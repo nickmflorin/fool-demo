@@ -1,0 +1,573 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="5354" height="3143" viewBox="0 0 5354 3143" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<defs><marker id="arrow-event" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/></marker><marker id="arrow-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
+<rect width="5354" height="3143" fill="#ffffff"/>
+<text x="30" y="34" font-size="18" font-weight="bold" fill="#1e293b" text-anchor="start">Pull request, issue and milestone flow: Linking a pull request to its issues</text>
+<text x="30" y="54" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">generated from flow.yaml · 2026-11-30</text>
+<rect x="24" y="386" width="1754.75" height="1004" rx="14" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1.5"/>
+<text x="36" y="405" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Finding the issues  ·  session</text>
+<rect x="1988.75" y="973" width="1692.25" height="1255" rx="14" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1.5"/>
+<text x="2000.75" y="992" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Judging what the pull request finishes  ·  session</text>
+<rect x="3695" y="2101" width="1028.5" height="595" rx="14" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1.5"/>
+<text x="3707" y="2120" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Does it close a milestoned issue?  ·  pr-issue-link</text>
+<rect x="4433.5" y="2736" width="813.5" height="228" rx="14" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="4445.5" y="2755" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Recording the rulings  ·  pr-scanning-issues</text>
+<path d="M1637.8,298.1 Q1764.8,346.5 1764.8,366.3 Q1764.8,386.0 1355.0,447.8" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M5052.0,2944.0 Q5052.0,2964.0 5052.0,2981.0 Q5052.0,2998.0 2741.3,3072.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3923.5,266.6 Q1609.8,346.5 1609.8,366.3 Q1609.8,386.0 1355.0,441.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1304.5,297.7 Q1448.8,346.5 1448.8,366.3 Q1448.8,386.0 1355.0,422.6" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1068.7,293.0 Q1226.8,346.5 1226.8,366.3 Q1226.8,386.0 1232.9,406.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1250.5,521.0 Q1250.5,541.0 1250.5,561.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1365.5,627.6 Q1499.3,662.5 1499.3,695.0 Q1499.3,727.5 1499.3,762.8 Q1499.3,798.0 1499.3,833.3 Q1499.3,868.5 1499.3,903.8 Q1499.3,939.0 1499.3,956.0 Q1499.3,973.0 1499.3,1001.3 Q1499.3,1029.5 1499.3,1067.5 Q1499.3,1105.5 1499.3,1140.0 Q1499.3,1174.5 1499.3,1209.0 Q1499.3,1243.5 1499.3,1285.0 Q1499.3,1326.5 1499.3,1358.3 Q1499.3,1390.0 3340.9,1400.0 Q5182.5,1410.0 5182.5,1434.8 Q5182.5,1459.5 5182.5,1488.5 Q5182.5,1517.5 5182.5,1550.0 Q5182.5,1582.5 5182.5,1617.8 Q5182.5,1653.0 5182.5,1685.3 Q5182.5,1717.5 5182.5,1749.8 Q5182.5,1782.0 5182.5,1824.3 Q5182.5,1866.5 5182.5,1906.0 Q5182.5,1945.5 5182.5,1974.5 Q5182.5,2003.5 5182.5,2035.3 Q5182.5,2067.0 5182.5,2084.0 Q5182.5,2101.0 5182.5,2132.8 Q5182.5,2164.5 5182.5,2196.3 Q5182.5,2228.0 5182.5,2245.0 Q5182.5,2262.0 5182.5,2297.3 Q5182.5,2332.5 5182.5,2367.8 Q5182.5,2403.0 5182.5,2438.3 Q5182.5,2473.5 5182.5,2511.5 Q5182.5,2549.5 5182.5,2591.0 Q5182.5,2632.5 5182.5,2664.3 Q5182.5,2696.0 5182.5,2706.0 Q5182.5,2716.0 5182.5,2726.0 Q5182.5,2736.0 5182.5,2767.8 Q5182.5,2799.5 5182.5,2831.3 Q5182.5,2863.0 5130.8,2883.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1135.5,615.1 Q825.0,662.5 825.0,691.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M929.5,743.8 Q1277.3,798.0 1277.3,839.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M760.9,764.0 Q701.3,798.0 701.3,832.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1165.3,876.7 Q317.8,939.0 317.8,956.0 Q317.8,973.0 317.8,1000.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1376.0,898.0 Q1513.3,939.0 1513.3,956.0 Q1513.3,973.0 3325.3,1026.1" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M361.5,1059.0 Q430.5,1105.5 430.5,1145.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M274.0,1059.0 Q205.0,1105.5 205.0,1152.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M242.3,1197.0 Q319.5,1243.5 319.5,1285.0 Q319.5,1326.5 319.5,1358.3 Q319.5,1390.0 319.5,1400.0 Q319.5,1410.0 319.5,1434.8 Q319.5,1459.5 319.5,1488.5 Q319.5,1517.5 319.5,1550.0 Q319.5,1582.5 319.5,1617.8 Q319.5,1653.0 319.5,1685.3 Q319.5,1717.5 319.5,1749.8 Q319.5,1782.0 319.5,1824.3 Q319.5,1866.5 319.5,1906.0 Q319.5,1945.5 319.5,1974.5 Q319.5,2003.5 319.5,2035.3 Q319.5,2067.0 319.5,2084.0 Q319.5,2101.0 319.5,2132.8 Q319.5,2164.5 319.5,2196.3 Q319.5,2228.0 758.4,2245.0 Q1197.3,2262.0 1197.3,2297.3 Q1197.3,2332.5 1197.3,2367.8 Q1197.3,2403.0 1197.3,2438.3 Q1197.3,2473.5 1197.3,2511.5 Q1197.3,2549.5 1144.4,2603.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M186.3,1197.0 Q147.5,1243.5 147.5,1290.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3715.3,2022.7 Q3535.5,2067.0 3535.5,2084.0 Q3535.5,2101.0 3220.5,2151.4" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M3325.3,1060.6 Q3159.3,1105.5 3159.3,1140.0 Q3159.3,1174.5 3159.3,1209.0 Q3159.3,1243.5 2772.5,1309.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3325.3,1041.5 Q2714.3,1105.5 1971.8,1167.2" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3476.1,1066.0 Q3515.0,1105.5 3515.0,1140.0 Q3515.0,1174.5 3515.0,1209.0 Q3515.0,1243.5 3515.0,1285.0 Q3515.0,1326.5 3515.0,1358.3 Q3515.0,1390.0 3515.0,1400.0 Q3515.0,1410.0 3305.3,1442.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1971.8,1189.0 Q2301.5,1243.5 2570.5,1303.8" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2671.5,1370.0 Q2671.5,1390.0 2671.5,1400.0 Q2671.5,1410.0 3081.3,1448.9" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3305.3,1479.5 Q3517.5,1517.5 3517.5,1550.0 Q3517.5,1582.5 3517.5,1617.8 Q3517.5,1653.0 3517.5,1685.3 Q3517.5,1717.5 3517.5,1749.8 Q3517.5,1782.0 3517.5,1824.3 Q3517.5,1866.5 3517.5,1906.0 Q3517.5,1945.5 3517.5,1974.5 Q3517.5,2003.5 3517.5,2035.3 Q3517.5,2067.0 3517.5,2084.0 Q3517.5,2101.0 3220.5,2150.8" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3266.4,1489.0 Q3337.0,1517.5 3337.0,1550.0 Q3337.0,1582.5 3337.0,1617.8 Q3337.0,1653.0 3337.0,1685.3 Q3337.0,1717.5 3337.0,1749.8 Q3337.0,1782.0 3293.0,1830.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3081.3,1476.9 Q2820.8,1517.5 2820.8,1546.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3259.5,1903.0 Q3259.5,1945.5 3259.5,1974.5 Q3259.5,2003.5 3259.5,2035.3 Q3259.5,2067.0 3259.5,2084.0 Q3259.5,2101.0 3181.7,2142.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2708.8,1602.2 Q2420.8,1653.0 2420.8,1685.3 Q2420.8,1717.5 2420.8,1749.8 Q2420.8,1782.0 2420.8,1824.3 Q2420.8,1866.5 2420.8,1906.0 Q2420.8,1945.5 2420.8,1974.5 Q2420.8,2003.5 2420.8,2035.3 Q2420.8,2067.0 2420.8,2084.0 Q2420.8,2101.0 2420.8,2121.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2932.8,1607.7 Q3134.3,1653.0 3134.3,1685.3 Q3134.3,1717.5 3134.3,1749.8 Q3134.3,1782.0 3076.3,1816.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2919.9,1619.0 Q3012.3,1653.0 2968.5,1687.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3030.3,1747.2 Q3148.3,1782.0 3211.4,1830.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2929.3,1748.0 Q2929.3,1782.0 2953.8,1816.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2990.3,1917.0 Q2990.3,1945.5 2990.3,1974.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2990.3,2033.0 Q2990.3,2067.0 2990.3,2084.0 Q2990.3,2101.0 3086.3,2142.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3160.7,2187.0 Q3200.3,2228.0 3954.9,2245.0 Q4709.5,2262.0 4378.0,2315.2" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2420.8,2208.0 Q2420.8,2228.0 3558.1,2245.0 Q4695.5,2262.0 4378.0,2314.6" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4378.0,2358.1 Q4567.5,2403.0 4567.5,2444.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4162.0,2361.0 Q4003.0,2403.0 4003.0,2437.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3912.0,2497.0 Q3709.0,2549.5 1216.3,2629.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4003.0,2510.0 Q4003.0,2549.5 3964.9,2595.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4591.2,2503.0 Q4628.5,2549.5 4628.5,2591.0 Q4628.5,2632.5 4628.5,2664.3 Q4628.5,2696.0 4628.5,2706.0 Q4628.5,2716.0 4628.5,2726.0 Q4628.5,2736.0 4609.3,2756.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4543.8,2503.0 Q4506.5,2549.5 4506.5,2589.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4506.5,2676.0 Q4506.5,2696.0 4506.5,2706.0 Q4506.5,2716.0 4506.5,2726.0 Q4506.5,2736.0 4525.7,2756.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4567.5,2843.0 Q4567.5,2863.0 4954.0,2903.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3440.3,898.0 Q3440.3,939.0 3440.3,956.0 Q3440.3,973.0 3440.3,993.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-event)"/>
+<path d="M860.5,297.7 Q1004.8,346.5 1004.8,366.3 Q1004.8,386.0 1146.0,430.5" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M623.5,286.0 Q802.3,346.5 802.3,366.3 Q802.3,386.0 1146.0,445.4" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M451.0,283.8 Q636.3,346.5 636.3,366.3 Q636.3,386.0 1146.0,450.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1455.8,271.1 Q557.3,346.5 557.3,366.3 Q557.3,386.0 557.3,424.8 Q557.3,463.5 557.3,502.3 Q557.3,541.0 557.3,569.3 Q557.3,597.5 557.3,630.0 Q557.3,662.5 557.3,695.0 Q557.3,727.5 557.3,762.8 Q557.3,798.0 557.3,833.3 Q557.3,868.5 557.3,903.8 Q557.3,939.0 557.3,956.0 Q557.3,973.0 557.3,1001.3 Q557.3,1029.5 557.3,1067.5 Q557.3,1105.5 557.3,1140.0 Q557.3,1174.5 557.3,1209.0 Q557.3,1243.5 557.3,1303.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M4956.5,2177.0 Q4529.5,2228.0 4529.5,2245.0 Q4529.5,2262.0 4378.0,2303.2" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M4740.5,2177.6 Q4363.5,2228.0 4363.5,2245.0 Q4363.5,2262.0 4318.4,2296.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M1637.8,266.3 Q4290.8,346.5 4290.8,366.3 Q4290.8,386.0 4290.8,424.8 Q4290.8,463.5 4290.8,502.3 Q4290.8,541.0 4290.8,569.3 Q4290.8,597.5 4290.8,630.0 Q4290.8,662.5 4290.8,695.0 Q4290.8,727.5 4290.8,762.8 Q4290.8,798.0 4290.8,833.3 Q4290.8,868.5 4290.8,903.8 Q4290.8,939.0 4290.8,956.0 Q4290.8,973.0 4290.8,1001.3 Q4290.8,1029.5 4290.8,1067.5 Q4290.8,1105.5 4290.8,1140.0 Q4290.8,1174.5 4290.8,1209.0 Q4290.8,1243.5 4290.8,1285.0 Q4290.8,1326.5 4290.8,1358.3 Q4290.8,1390.0 4290.8,1400.0 Q4290.8,1410.0 4290.8,1434.8 Q4290.8,1459.5 4290.8,1488.5 Q4290.8,1517.5 4290.8,1550.0 Q4290.8,1582.5 4290.8,1617.8 Q4290.8,1653.0 4290.8,1685.3 Q4290.8,1717.5 4290.8,1749.8 Q4290.8,1782.0 4290.8,1824.3 Q4290.8,1866.5 4290.8,1906.0 Q4290.8,1945.5 4290.8,1974.5 Q4290.8,2003.5 4290.8,2035.3 Q4290.8,2067.0 4290.8,2084.0 Q4290.8,2101.0 4290.8,2132.8 Q4290.8,2164.5 4290.8,2196.3 Q4290.8,2228.0 4290.8,2245.0 Q4290.8,2262.0 4280.7,2296.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M4063.0,300.0 Q4124.8,346.5 4124.8,366.3 Q4124.8,386.0 4124.8,424.8 Q4124.8,463.5 4124.8,502.3 Q4124.8,541.0 4124.8,569.3 Q4124.8,597.5 4124.8,630.0 Q4124.8,662.5 4124.8,695.0 Q4124.8,727.5 4124.8,762.8 Q4124.8,798.0 4124.8,833.3 Q4124.8,868.5 4124.8,903.8 Q4124.8,939.0 4124.8,956.0 Q4124.8,973.0 4124.8,1001.3 Q4124.8,1029.5 4124.8,1067.5 Q4124.8,1105.5 4124.8,1140.0 Q4124.8,1174.5 4124.8,1209.0 Q4124.8,1243.5 4124.8,1285.0 Q4124.8,1326.5 4124.8,1358.3 Q4124.8,1390.0 4124.8,1400.0 Q4124.8,1410.0 4124.8,1434.8 Q4124.8,1459.5 4124.8,1488.5 Q4124.8,1517.5 4124.8,1550.0 Q4124.8,1582.5 4124.8,1617.8 Q4124.8,1653.0 4124.8,1685.3 Q4124.8,1717.5 4124.8,1749.8 Q4124.8,1782.0 4124.8,1824.3 Q4124.8,1866.5 4124.8,1906.0 Q4124.8,1945.5 4124.8,1974.5 Q4124.8,2003.5 4124.8,2035.3 Q4124.8,2067.0 4124.8,2084.0 Q4124.8,2101.0 4124.8,2132.8 Q4124.8,2164.5 4124.8,2196.3 Q4124.8,2228.0 4124.8,2245.0 Q4124.8,2262.0 4194.8,2296.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M456.3,1342.0 Q143.5,1390.0 143.5,1400.0 Q143.5,1410.0 143.5,1434.8 Q143.5,1459.5 143.5,1488.5 Q143.5,1517.5 143.5,1550.0 Q143.5,1582.5 143.5,1617.8 Q143.5,1653.0 143.5,1685.3 Q143.5,1717.5 143.5,1749.8 Q143.5,1782.0 143.5,1824.3 Q143.5,1866.5 143.5,1906.0 Q143.5,1945.5 143.5,1974.5 Q143.5,2003.5 143.5,2035.3 Q143.5,2067.0 143.5,2084.0 Q143.5,2101.0 143.5,2132.8 Q143.5,2164.5 143.5,2196.3 Q143.5,2228.0 600.9,2245.0 Q1058.3,2262.0 1058.3,2297.3 Q1058.3,2332.5 1058.3,2367.8 Q1058.3,2403.0 1058.3,2438.3 Q1058.3,2473.5 1058.3,2511.5 Q1058.3,2549.5 1095.0,2603.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M557.3,1350.0 Q557.3,1390.0 1549.6,1400.0 Q2542.0,1410.0 2542.0,1434.8 Q2542.0,1459.5 2542.0,1488.5 Q2542.0,1517.5 2542.0,1546.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2643.0,1617.0 Q2748.3,1653.0 2748.3,1685.3 Q2748.3,1717.5 2748.3,1749.8 Q2748.3,1782.0 2748.3,1824.3 Q2748.3,1866.5 2748.3,1906.0 Q2748.3,1945.5 2748.3,1974.5 Q2748.3,2003.5 2748.3,2035.3 Q2748.3,2067.0 2748.3,2084.0 Q2748.3,2101.0 3057.5,2151.3" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2574.2,1619.0 Q2604.3,1653.0 2604.3,1685.3 Q2604.3,1717.5 2604.3,1749.8 Q2604.3,1782.0 2604.3,1824.3 Q2604.3,1866.5 2604.3,1906.0 Q2604.3,1945.5 2604.3,1974.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2604.3,2033.0 Q2604.3,2067.0 2604.3,2084.0 Q2604.3,2101.0 3057.5,2154.8" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2441.0,1598.3 Q2090.3,1653.0 2090.3,1685.3 Q2090.3,1717.5 2090.3,1749.8 Q2090.3,1782.0 2090.3,1824.3 Q2090.3,1866.5 2090.3,1906.0 Q2090.3,1945.5 2090.3,1974.5 Q2090.3,2003.5 2090.3,2035.3 Q2090.3,2067.0 2090.3,2084.0 Q2090.3,2101.0 2090.3,2142.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2643.0,1605.9 Q2846.3,1653.0 2890.0,1687.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2828.3,1726.4 Q2196.3,1782.0 2196.3,1824.3 Q2196.3,1866.5 2196.3,1906.0 Q2196.3,1945.5 2196.3,1974.5 Q2196.3,2003.5 2196.3,2035.3 Q2196.3,2067.0 2196.3,2084.0 Q2196.3,2101.0 2196.3,2132.8 Q2196.3,2164.5 2196.3,2196.3 Q2196.3,2228.0 1620.3,2245.0 Q1044.3,2262.0 1044.3,2297.3 Q1044.3,2332.5 1044.3,2367.8 Q1044.3,2403.0 1044.3,2438.3 Q1044.3,2473.5 1044.3,2511.5 Q1044.3,2549.5 1090.0,2603.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M3057.5,2170.7 Q2308.5,2228.0 2308.5,2245.0 Q2308.5,2262.0 2308.5,2297.3 Q2308.5,2332.5 2308.5,2367.8 Q2308.5,2403.0 2308.5,2438.3 Q2308.5,2473.5 2308.5,2511.5 Q2308.5,2549.5 2308.5,2591.0 Q2308.5,2632.5 2308.5,2664.3 Q2308.5,2696.0 2308.5,2706.0 Q2308.5,2716.0 2308.5,2726.0 Q2308.5,2736.0 2308.5,2767.8 Q2308.5,2799.5 2308.5,2831.3 Q2308.5,2863.0 2308.5,2888.3 Q2308.5,2913.5 2308.5,2938.8 Q2308.5,2964.0 2308.5,2981.0 Q2308.5,2998.0 2545.3,3052.8" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2090.3,2187.0 Q2090.3,2228.0 1478.8,2245.0 Q867.3,2262.0 867.3,2297.3 Q867.3,2332.5 867.3,2367.8 Q867.3,2403.0 867.3,2438.3 Q867.3,2473.5 867.3,2511.5 Q867.3,2549.5 867.3,2591.0 Q867.3,2632.5 867.3,2664.3 Q867.3,2696.0 867.3,2706.0 Q867.3,2716.0 867.3,2726.0 Q867.3,2736.0 867.3,2767.8 Q867.3,2799.5 867.3,2831.3 Q867.3,2863.0 867.3,2888.3 Q867.3,2913.5 867.3,2938.8 Q867.3,2964.0 867.3,2981.0 Q867.3,2998.0 2545.3,3071.2" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M3985.8,2033.0 Q3985.8,2067.0 3985.8,2084.0 Q3985.8,2101.0 3985.8,2128.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M3985.8,2201.0 Q3985.8,2228.0 3985.8,2245.0 Q3985.8,2262.0 4162.0,2305.7" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M4313.7,2369.0 Q4354.5,2403.0 4354.5,2457.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M4162.0,2351.3 Q3864.0,2403.0 3864.0,2438.3 Q3864.0,2473.5 3864.0,2511.5 Q3864.0,2549.5 3902.1,2595.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<g><title>link.scan · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="1146" y="406" width="209" height="115" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1250.5" y="427" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pr-scanning-issues:</text>
+<text x="1250.5" y="441" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">attribution.mts applies what</text>
+<text x="1250.5" y="455" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">it can prove (a closing</text>
+<text x="1250.5" y="469" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">link, a commit scope, a</text>
+<text x="1250.5" y="483" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">branch name, a referenced</text>
+<text x="1250.5" y="497" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pull request)</text>
+<text x="1250.5" y="512" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.marker · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<polygon points="1149.5,561 1351.5,561 1365.5,597.5 1351.5,634 1149.5,634 1135.5,597.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1250.5" y="582" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Is there a ruling marker,</text>
+<text x="1250.5" y="596" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">and was it written for this</text>
+<text x="1250.5" y="610" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">head?</text>
+<text x="1250.5" y="625" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.match · owner: issue-matcher</title>
+<g opacity="0.45">
+<rect x="720.5" y="691" width="209" height="73" rx="9" fill="#f5f3ff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="723.5" y="694" width="203" height="67" rx="7" fill="none" stroke="#475569" stroke-width="0.8"/>
+<text x="825" y="712" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue-matcher: which open</text>
+<text x="825" y="726" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issues does the work satisfy</text>
+<text x="825" y="740" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">or advance?</text>
+<text x="825" y="755" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-matcher</text>
+</g>
+</g>
+<g><title>link.count · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<polygon points="1179.25,839 1375.25,839 1389.25,868.5 1375.25,898 1179.25,898 1165.25,868.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1277.25" y="860" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">How many issues does the</text>
+<text x="1277.25" y="874" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">work belong to?</text>
+<text x="1277.25" y="889" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">skill decides · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.cap · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<polygon points="216.75,1000 418.75,1000 432.75,1029.5 418.75,1059 216.75,1059 202.75,1029.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="317.75" y="1021" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Is the change a feat, fix,</text>
+<text x="317.75" y="1035" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">perf or test?</text>
+<text x="317.75" y="1050" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.ask.file · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="104" y="1152" width="202" height="45" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="205" y="1173" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">File the missing issue now?</text>
+<text x="205" y="1188" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.leaf.nolink · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="326" y="1145" width="209" height="59" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="430.5" y="1166" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">No link is needed: the check</text>
+<text x="430.5" y="1180" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">exempts the type</text>
+<text x="430.5" y="1195" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.leaf.missing · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="49.5" y="1290" width="196" height="73" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="147.5" y="1311" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The issue is named as</text>
+<text x="147.5" y="1325" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">missing, and pr-issue-link</text>
+<text x="147.5" y="1339" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">fails</text>
+<text x="147.5" y="1354" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.w.reparent · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="585.75" y="832" width="231" height="73" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="585.75" y="832" width="6" height="73" fill="#475569"/>
+<text x="701.25" y="853" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A set-parent row, where an</text>
+<text x="701.25" y="867" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue belongs under another</text>
+<text x="701.25" y="881" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">parent</text>
+<text x="701.25" y="896" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via the issue gate · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.hand · owner: session</title>
+<rect x="456.25" y="1303" width="202" height="47" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="557.25" y="1324" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The session names the issue</text>
+<text x="557.25" y="1338" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the work belongs to</text>
+</g>
+<g><title>link.ready · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<polygon points="3339.25,993 3541.25,993 3555.25,1029.5 3541.25,1066 3339.25,1066 3325.25,1029.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="3440.25" y="1014" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Does each issue have a</text>
+<text x="3440.25" y="1028" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">milestone and acceptance</text>
+<text x="3440.25" y="1042" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">criteria?</text>
+<text x="3440.25" y="1057" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.verdict · owner: issue-matcher</title>
+<g opacity="0.45">
+<rect x="2570.5" y="1283" width="202" height="87" rx="9" fill="#f5f3ff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="2573.5" y="1286" width="196" height="81" rx="7" fill="none" stroke="#475569" stroke-width="0.8"/>
+<text x="2671.5" y="1304" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue-matcher rules each</text>
+<text x="2671.5" y="1318" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">acceptance criterion: done,</text>
+<text x="2671.5" y="1332" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">done differently, or not</text>
+<text x="2671.5" y="1346" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">done</text>
+<text x="2671.5" y="1361" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-matcher</text>
+</g>
+</g>
+<g><title>link.outcome · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<polygon points="3095.25,1430 3291.25,1430 3305.25,1459.5 3291.25,1489 3095.25,1489 3081.25,1459.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="3193.25" y="1451" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">What do the verdicts add up</text>
+<text x="3193.25" y="1465" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">to?</text>
+<text x="3193.25" y="1480" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">agent decides · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.w.amend · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="3144" y="1830" width="231" height="73" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="3144" y="1830" width="6" height="73" fill="#475569"/>
+<text x="3259.5" y="1851" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Amend the issue body to</text>
+<text x="3259.5" y="1865" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">describe what was built,</text>
+<text x="3259.5" y="1879" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">keeping its concept</text>
+<text x="3259.5" y="1894" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via the issue gate · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.rest · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<polygon points="2722.75,1546 2918.75,1546 2932.75,1582.5 2918.75,1619 2722.75,1619 2708.75,1582.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="2820.75" y="1567" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Is the rest still wanted?</text>
+<text x="2820.75" y="1581" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">(the developer says, where</text>
+<text x="2820.75" y="1595" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">the skill cannot tell)</text>
+<text x="2820.75" y="1610" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">skill decides · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.ask.scope · owner: session</title>
+<rect x="2828.25" y="1687" width="202" height="61" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2"/>
+<text x="2929.25" y="1708" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Scope question on a gap in</text>
+<text x="2929.25" y="1722" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the concept, never a silent</text>
+<text x="2929.25" y="1736" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">drop</text>
+</g>
+<g><title>link.split · owner: issue-splitting</title>
+<g opacity="0.45">
+<rect x="2889.25" y="1816" width="202" height="101" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="2990.25" y="1837" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue-splitting narrows the</text>
+<text x="2990.25" y="1851" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue to what this pull</text>
+<text x="2990.25" y="1865" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">request does; a new issue</text>
+<text x="2990.25" y="1879" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">carries the rest, same</text>
+<text x="2990.25" y="1893" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">milestone and parent</text>
+<text x="2990.25" y="1908" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-splitting</text>
+</g>
+</g>
+<g><title>link.w.split · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="2874.75" y="1974" width="231" height="59" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="2874.75" y="1974" width="6" height="59" fill="#475569"/>
+<text x="2990.25" y="1995" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The narrowed issue and the</text>
+<text x="2990.25" y="2009" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">new issue</text>
+<text x="2990.25" y="2024" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via the issue gate · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.w.closes · owner: session</title>
+<rect x="3057.5" y="2142" width="163" height="45" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<rect x="3057.5" y="2142" width="6" height="45" fill="#475569"/>
+<text x="3139" y="2163" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Closes #n in the body</text>
+<text x="3139" y="2178" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via github</text>
+</g>
+<g><title>link.w.partof · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="2305.25" y="2121" width="231" height="87" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="2305.25" y="2121" width="6" height="87" fill="#475569"/>
+<text x="2420.75" y="2142" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Part of #n in the body, and</text>
+<text x="2420.75" y="2156" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">a comment on the issue</text>
+<text x="2420.75" y="2170" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">saying what this pull</text>
+<text x="2420.75" y="2184" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">request does</text>
+<text x="2420.75" y="2199" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via the issue gate · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.judge.hand · owner: session</title>
+<polygon points="2455,1546 2629,1546 2643,1582.5 2629,1619 2455,1619 2441,1582.5" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="2542" y="1567" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Does the work finish the</text>
+<text x="2542" y="1581" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">issue, finish it another</text>
+<text x="2542" y="1595" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">way, or leave part?</text>
+<text x="2542" y="1610" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">skill decides</text>
+</g>
+<g><title>link.w.amend.hand · owner: session</title>
+<rect x="2516.25" y="1974" width="176" height="59" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<rect x="2516.25" y="1974" width="6" height="59" fill="#475569"/>
+<text x="2604.25" y="1995" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Amend the issue body to</text>
+<text x="2604.25" y="2009" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">describe what was built</text>
+<text x="2604.25" y="2024" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via github</text>
+</g>
+<g><title>link.w.partof.hand · owner: session</title>
+<rect x="2005.75" y="2142" width="169" height="45" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<rect x="2005.75" y="2142" width="6" height="45" fill="#475569"/>
+<text x="2090.25" y="2163" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Part of #n in the body</text>
+<text x="2090.25" y="2178" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via github</text>
+</g>
+<g><title>link.closes · owner: pr-issue-link</title>
+<polygon points="4176,2296 4364,2296 4378,2332.5 4364,2369 4176,2369 4162,2332.5" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="4270" y="2317" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">pr-issue-link: exempt, or</text>
+<text x="4270" y="2331" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">does it close a milestoned</text>
+<text x="4270" y="2345" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">issue?</text>
+<text x="4270" y="2360" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides</text>
+</g>
+<g><title>link.ask.slice · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="3912" y="2437" width="182" height="73" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="4003" y="2458" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">It only advances issues:</text>
+<text x="4003" y="2472" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">give this slice a child</text>
+<text x="4003" y="2486" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue of its own?</text>
+<text x="4003" y="2501" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.leaf.checkfails · owner: pr-issue-link</title>
+<rect x="3832.5" y="2595" width="202" height="75" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="3933.5" y="2616" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pr-issue-link fails until a</text>
+<text x="3933.5" y="2630" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">closing issue has a</text>
+<text x="3933.5" y="2644" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">milestone, or no-issue is</text>
+<text x="3933.5" y="2658" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">applied</text>
+</g>
+<g><title>link.base · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<polygon points="4466.5,2444 4668.5,2444 4682.5,2473.5 4668.5,2503 4466.5,2503 4452.5,2473.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="4567.5" y="2465" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Is the base the default</text>
+<text x="4567.5" y="2479" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">branch?</text>
+<text x="4567.5" y="2494" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides · pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.ask.panel · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="4405.5" y="2589" width="202" height="87" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="4506.5" y="2610" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A closing keyword does not</text>
+<text x="4506.5" y="2624" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">link on another base: the</text>
+<text x="4506.5" y="2638" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">developer links it from the</text>
+<text x="4506.5" y="2652" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Development panel</text>
+<text x="4506.5" y="2667" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.w.integration · owner: integration-batch</title>
+<rect x="3894.25" y="2128" width="183" height="73" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<rect x="3894.25" y="2128" width="6" height="73" fill="#475569"/>
+<text x="3985.75" y="2149" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A closing line for each</text>
+<text x="3985.75" y="2163" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">member's issue in the</text>
+<text x="3985.75" y="2177" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">integration body</text>
+<text x="3985.75" y="2192" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via github · integration-batch</text>
+</g>
+<g><title>link.leaf.passes · owner: pr-issue-link</title>
+<rect x="4276.5" y="2457" width="156" height="33" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="4354.5" y="2478" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pr-issue-link passes</text>
+</g>
+<g><title>link.record · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="4466.5" y="2756" width="202" height="87" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="4466.5" y="2756" width="6" height="87" fill="#475569"/>
+<text x="4567.5" y="2777" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A hidden marker on the pull</text>
+<text x="4567.5" y="2791" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">request: the head judged,</text>
+<text x="4567.5" y="2805" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">and each ruling per</text>
+<text x="4567.5" y="2819" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">criterion</text>
+<text x="4567.5" y="2834" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via the feedback pipeline</text>
+</g>
+</g>
+<g><title>link.done · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="4954" y="2883" width="196" height="61" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="5052" y="2904" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The lines the body carries</text>
+<text x="5052" y="2918" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">are settled, and control</text>
+<text x="5052" y="2932" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">returns to the caller</text>
+</g>
+</g>
+<g><title>link.e.scan · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="880.5" y="234" width="202" height="59" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="981.5" y="255" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Which issues does this pull</text>
+<text x="981.5" y="269" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">request close?</text>
+<text x="981.5" y="284" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-scanning-issues</text>
+</g>
+</g>
+<g><title>groom.e.done · owner: pr-scanning-issues</title>
+<g opacity="0.45">
+<rect x="475.5" y="241" width="163" height="45" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="557" y="262" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Is issue #n finished?</text>
+<text x="557" y="277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-scanning-issues</text>
+</g>
+</g>
+<g><title>link.e.gather · owner: integration-batch</title>
+<rect x="3891.25" y="1974" width="189" height="59" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="3985.75" y="1995" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Gather pull requests into</text>
+<text x="3985.75" y="2009" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">the integration branch</text>
+<text x="3985.75" y="2024" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">integration-batch</text>
+</g>
+<a href="../../pull-requests/diagrams/opening-pr.svg"><title>Creating, marking ready, pushing and describing: Creating a pull request</title>
+<rect x="1455.75" y="227" width="182" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1546.75" y="248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Creating, marking ready,</text>
+<text x="1546.75" y="262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pushing and describing:</text>
+<text x="1546.75" y="276" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Creating a pull request</text>
+<text x="1546.75" y="291" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<a href="../../pull-requests/diagrams/opening-pr.svg"><title>Creating, marking ready, pushing and describing: Writing and refreshing the body</title>
+<rect x="2545.25" y="3032" width="196" height="87" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="2643.25" y="3053" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Creating, marking ready,</text>
+<text x="2643.25" y="3067" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pushing and describing:</text>
+<text x="2643.25" y="3081" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Writing and refreshing the</text>
+<text x="2643.25" y="3095" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">body</text>
+<text x="2643.25" y="3110" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<a href="../../pull-requests/diagrams/opening-pr.svg"><title>Creating, marking ready, pushing and describing: Marking a draft ready</title>
+<rect x="3923.5" y="227" width="182" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="4014.5" y="248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Creating, marking ready,</text>
+<text x="4014.5" y="262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pushing and describing:</text>
+<text x="4014.5" y="276" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Marking a draft ready</text>
+<text x="4014.5" y="291" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<a href="../../pull-requests/diagrams/opening-pr.svg"><title>Creating, marking ready, pushing and describing: Pushing, and the step after any push</title>
+<rect x="1102.5" y="220" width="202" height="87" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1203.5" y="241" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Creating, marking ready,</text>
+<text x="1203.5" y="255" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pushing and describing:</text>
+<text x="1203.5" y="269" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Pushing, and the step after</text>
+<text x="1203.5" y="283" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">any push</text>
+<text x="1203.5" y="298" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<a href="filing-issue.svg"><title>Issue filing: Drafting, and the duplicate pass</title>
+<rect x="1014.25" y="2603" width="202" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1115.25" y="2624" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Issue filing: Drafting, and</text>
+<text x="1115.25" y="2638" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the duplicate pass</text>
+<text x="1115.25" y="2653" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in filing-issue.svg</text>
+</a>
+<a href="filing-issue.svg"><title>Issue filing: Filing</title>
+<rect x="3715.25" y="1981" width="156" height="45" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="3793.25" y="2002" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Issue filing: Filing</text>
+<text x="3793.25" y="2017" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in filing-issue.svg</text>
+</a>
+<a href="choosing-milestone.svg"><title>Choosing the milestone: Choosing the milestone</title>
+<rect x="1795.75" y="1145" width="176" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1883.75" y="1166" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Choosing the milestone:</text>
+<text x="1883.75" y="1180" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Choosing the milestone</text>
+<text x="1883.75" y="1195" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in choosing-milestone.svg</text>
+</a>
+<a href="filing-issue.svg"><title>An issue is filed by hand on GitHub</title>
+<rect x="3335.75" y="839" width="209" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="3440.25" y="860" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">An issue is filed by hand on</text>
+<text x="3440.25" y="874" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">GitHub</text>
+<text x="3440.25" y="889" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in filing-issue.svg</text>
+</a>
+<a href="grooming-issues.svg"><title>Grooming, sizing, splitting and reorganizing: The grooming run and its checks</title>
+<g opacity="0.45">
+<rect x="658.5" y="227" width="202" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="759.5" y="248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Grooming, sizing, splitting</text>
+<text x="759.5" y="262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">and reorganizing: The</text>
+<text x="759.5" y="276" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">grooming run and its checks</text>
+<text x="759.5" y="291" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in grooming-issues.svg</text>
+</g>
+</a>
+<a href="../../pull-requests/diagrams/fixing-ci.svg"><title>CI: Fixing CI</title>
+<rect x="331" y="241" width="120" height="45" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="391" y="262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">CI: Fixing CI</text>
+<text x="391" y="277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in fixing-ci.svg</text>
+</a>
+<a href="../../pull-requests/diagrams/opening-pr.svg"><title>A pull request is created in the GitHub UI or with gh</title>
+<rect x="4956.5" y="2135" width="209" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="5061" y="2156" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A pull request is created in</text>
+<text x="5061" y="2170" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the GitHub UI or with gh</text>
+<text x="5061" y="2185" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<a href="../../pull-requests/diagrams/opening-pr.svg"><title>A draft is marked ready in the GitHub UI</title>
+<rect x="4740.5" y="2135" width="196" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="4838.5" y="2156" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A draft is marked ready in</text>
+<text x="4838.5" y="2170" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the GitHub UI</text>
+<text x="4838.5" y="2185" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<text x="1840.25" y="344" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">which issues does the</text>
+<text x="1840.25" y="355" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">work close or advance?</text>
+<text x="5125" y="2995.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the caller writes the</text>
+<text x="5125" y="3006.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">lines with the body</text>
+<text x="1685.25" y="338.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">is there an issue, and</text>
+<text x="1685.25" y="349.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">what does the work now</text>
+<text x="1685.25" y="360.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">finish?</text>
+<text x="1527.25" y="338.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: re-judge only what</text>
+<text x="1527.25" y="349.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the new commits could</text>
+<text x="1527.25" y="360.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">change</text>
+<text x="5261" y="1715" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes, for this head:</text>
+<text x="5261" y="1726" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">nothing is judged again</text>
+<text x="903.5" y="665.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">none, or the head moved</text>
+<text x="776.75" y="795.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">an issue belongs under</text>
+<text x="776.75" y="806.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">another parent</text>
+<text x="343.75" y="942" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">none</text>
+<text x="1558.75" y="942" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">one or more</text>
+<text x="451" y="1108.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no</text>
+<text x="228.5" y="1108.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes</text>
+<text x="398" y="1858.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: issue-creating,</text>
+<text x="398" y="1869.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">with the related issues</text>
+<text x="398" y="1880.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the scan found</text>
+<text x="168" y="1246.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no</text>
+<text x="3603" y="2064.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">filed for this pull</text>
+<text x="3603" y="2075.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">request</text>
+<text x="3182.75" y="1177.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes</text>
+<text x="2787.25" y="1097.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no milestone: slotted</text>
+<text x="2787.25" y="1108.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">now, by reading every</text>
+<text x="2787.25" y="1119.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">charter</text>
+<text x="3596" y="1235.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no criteria: judged</text>
+<text x="3596" y="1246.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">against the concept, and</text>
+<text x="3596" y="1257.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">asked where unclear</text>
+<text x="2377" y="1241" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">linking: slotted, then</text>
+<text x="2377" y="1252" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">judged</text>
+<text x="3596" y="1779.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">every criterion done as</text>
+<text x="3596" y="1790.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">written</text>
+<text x="3410" y="1650.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">every criterion done,</text>
+<text x="3410" y="1661.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">some differently</text>
+<text x="2871.75" y="1520.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">some not done</text>
+<text x="2493.75" y="1858.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: a later pull</text>
+<text x="2493.75" y="1869.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">request in this stack</text>
+<text x="2493.75" y="1880.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">finishes it</text>
+<text x="3207.25" y="1720.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: as separate work</text>
+<text x="3071.25" y="1656" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no longer wanted</text>
+<text x="3223.75" y="1779.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">dropped, and the issue</text>
+<text x="3223.75" y="1790.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">says so</text>
+<text x="2955.25" y="1785" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">kept</text>
+<text x="3057.75" y="2064.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">Closes the narrowed</text>
+<text x="3057.75" y="2075.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issue</text>
+<text x="4635" y="2400.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes, or the type is</text>
+<text x="4635" y="2411.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">exempt</text>
+<text x="4073" y="2400.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no: it only advances</text>
+<text x="4073" y="2411.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issues</text>
+<text x="3784.5" y="2541.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: a child of the</text>
+<text x="3784.5" y="2552.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issue it advances, in</text>
+<text x="3784.5" y="2563.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the parent's milestone</text>
+<text x="4084" y="2547" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no: a later pull request</text>
+<text x="4084" y="2558" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">is to close it</text>
+<text x="4652" y="2635.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes</text>
+<text x="4565.5" y="2547" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no: a stacked or</text>
+<text x="4565.5" y="2558" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">integration base</text>
+<text x="3507.75" y="936.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">when a pull request</text>
+<text x="3507.75" y="947.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">links it</text>
+<text x="1074.75" y="338.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">judging, opt-in: the</text>
+<text x="1074.75" y="349.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">scan on each pull</text>
+<text x="1074.75" y="360.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">request listed</text>
+<text x="875.25" y="338.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the scan on each pull</text>
+<text x="875.25" y="349.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">request linked to the</text>
+<text x="875.25" y="360.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issue</text>
+<text x="717.25" y="344" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pr-issue-link: no</text>
+<text x="717.25" y="355" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">milestoned closing issue</text>
+<text x="627.25" y="795.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">which issue does the</text>
+<text x="627.25" y="806.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">work belong to?</text>
+<text x="4610.5" y="2259.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pr-issue-link, if ready</text>
+<text x="4610.5" y="2270.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">and into a listed branch</text>
+<text x="4444.5" y="2259.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pr-issue-link, if into a</text>
+<text x="4444.5" y="2270.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">listed branch</text>
+<text x="4371.75" y="1324" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pr-issue-link, if ready</text>
+<text x="4371.75" y="1335" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">and into a listed branch</text>
+<text x="4205.75" y="1324" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pr-issue-link, if into a</text>
+<text x="4205.75" y="1335" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">listed branch</text>
+<text x="216.5" y="1948.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">none exists: file one</text>
+<text x="2584.5" y="1462.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">one exists</text>
+<text x="2785.25" y="1869.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">finished</text>
+<text x="2674.25" y="1785" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">finished another way</text>
+<text x="2141.25" y="1869.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">only advanced</text>
+<text x="2927.25" y="1650.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">part of the concept left</text>
+<text x="2927.25" y="1661.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">undone</text>
+<text x="2247.25" y="2167.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">file the rest</text>
+<text x="2378.5" y="2630" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the body carries the</text>
+<text x="2378.5" y="2641" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">line</text>
+<text x="937.25" y="2630" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the body carries the</text>
+<text x="937.25" y="2641" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">line</text>
+<text x="4053.25" y="2259.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pr-issue-link, once</text>
+<text x="4053.25" y="2270.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">ready</text>
+<text x="4408" y="2406" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes, or exempt</text>
+<text x="3884.5" y="2476.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no</text>
+<rect x="30" y="70" width="5294" height="110" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="44" y="90" font-size="11.5" font-weight="bold" fill="#1e293b" text-anchor="start">Legend</text>
+<rect x="44" y="100" width="40" height="12" rx="3" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="94" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">request to Claude</text>
+<rect x="44" y="118" width="40" height="12" rx="3" fill="#fef9c3" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="94" y="128" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">event outside Claude</text>
+<rect x="44" y="136" width="40" height="12" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="94" y="146" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">decision</text>
+<rect x="44" y="154" width="40" height="12" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="94" y="164" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">step</text>
+<rect x="1360.5" y="100" width="40" height="12" rx="3" fill="#f5f3ff" stroke="#475569" stroke-width="1.2"/>
+<text x="1410.5" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">agent call</text>
+<rect x="1360.5" y="118" width="40" height="12" rx="3" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<text x="1410.5" y="128" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">write</text>
+<rect x="1360.5" y="136" width="40" height="12" rx="3" fill="#ffe4e6" stroke="#475569" stroke-width="1.2"/>
+<text x="1410.5" y="146" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">question to the developer</text>
+<rect x="1360.5" y="154" width="40" height="12" rx="3" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="1410.5" y="164" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">end state</text>
+<rect x="2677" y="100" width="40" height="12" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="2727" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">continues in another view</text>
+<line x1="2677" y1="124" x2="2717" y2="124" stroke="#334155" stroke-width="2"/>
+<text x="2727" y="128" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">flow, labelled by its branch</text>
+<line x1="2677" y1="142" x2="2717" y2="142" stroke="#64748b" stroke-width="2" stroke-dasharray="2 4"/>
+<text x="2727" y="146" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">uses a shared service</text>
+<line x1="2677" y1="160" x2="2717" y2="160" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="2727" y="164" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">what notices an outside event</text>
+<rect x="3993.5" y="100" width="40" height="12" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.45"/>
+<text x="4043.5" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">Planned, not built yet</text>
+</svg>

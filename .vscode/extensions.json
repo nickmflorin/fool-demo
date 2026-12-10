@@ -1,0 +1,9 @@
+{
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "anthropic.claude-code",
+    "streetsidesoftware.code-spell-checker",
+    "TypeScriptTeam.native-preview"
+  ]
+}

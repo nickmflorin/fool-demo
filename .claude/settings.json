@@ -1,0 +1,479 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "env": {
+    "CHANGE_SCOPE_MODE": "warn",
+    "CHECKOUT_SELECTION_MODE": "deny",
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "8",
+    "COMMIT_ATTRIBUTION_MODE": "deny",
+    "AGENT_TIER_MODE": "deny",
+    "AGENT_TIER_RAISE_POLICY": "verify",
+    "BULK_EDIT_ARMING_MODE": "ask",
+    "BULK_EDIT_MODE": "off",
+    "DESIGN_DOCUMENT_RULES_MODE": "hold",
+    "DISPATCH_LIMIT_MODE": "deny",
+    "DOCS_ADDITIONS_MODE": "ask",
+    "DOC_DEBT_COMMIT_GATE_MODE": "deny",
+    "DRAFT_READY_GATE_MODE": "ask",
+    "GH_API_READ_ONLY_MODE": "ask",
+    "HINDSIGHT_PROPOSAL_MODE": "hold",
+    "LOCAL_CORPUS_WRITES_MODE": "deny",
+    "LOCAL_VERIFYING_GATE_MODE": "warn",
+    "MERGE_FEEDBACK_GATE_MODE": "deny",
+    "MISSING_INSTALL_MODE": "warn",
+    "NO_VERIFY_GUARD_MODE": "warn",
+    "PREFER_CLAUDE_DOCS_MCP_MODE": "deny",
+    "PREFER_HAIKU_EXPLORE_MODE": "deny",
+    "PREFER_NARROW_LINT_MODE": "deny",
+    "PREFER_NATIVE_TOOLS_MODE": "warn",
+    "PROTECT_GENERATED_TREES_MODE": "deny",
+    "PR_ATTENTION_MODE": "hold",
+    "PR_CLAIM_GATE_MODE": "deny",
+    "PR_RULES_MODE": "deny",
+    "RESUME_CEILING_MODE": "deny",
+    "REVIEW_LEDGER_RECONCILE_MODE": "warn",
+    "REVIEW_PROCEDURE_MODE": "hold",
+    "REVIEW_ROUTING_MODE": "deny",
+    "REVIEW_WRITE_GATE_MODE": "deny",
+    "SHELL_WRITE_REPORT_MODE": "warn",
+    "SPEND_BUDGET_MODE": "warn",
+    "SPEND_BUDGET_STOP_MODE": "deny",
+    "WORKTREE_ISOLATION_MODE": "deny",
+    "WRITE_SCOPE_COMPACTION_MODE": "keep"
+  },
+  "enabledMcpjsonServers": ["claude-code-docs"],
+  "extraKnownMarketplaces": {
+    "larder": {
+      "source": {
+        "path": "./tooling/agents",
+        "source": "directory"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true,
+    "improve@larder": true,
+    "pr-progress-panel@larder": true,
+    "skill-creator@claude-plugins-official": true,
+    "statusline@larder": true,
+    "typescript-lsp@claude-plugins-official": true
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; exec node \"$r/tooling/agents/src/plugins/statusline/bin/statusline\"",
+    "refreshInterval": 5
+  },
+  "permissions": {
+    "allow": [
+      "Bash(gh run view *)",
+      "Bash(gh run list *)",
+      "Bash(gh run watch *)",
+      "Bash(mkdir -p .store/*)",
+      "Bash(mkdir -p /*/.store/.data.local/*)",
+      "mcp__github__issue_write",
+      "mcp__github__pull_request_read",
+      "Bash(yarn rules:check)",
+      "Bash(claude agents --json)",
+      "mcp__claude-code-docs__query_docs_filesystem_claude_code_docs",
+      "mcp__github__get_me",
+      "mcp__github__issue_read",
+      "Bash(yarn docs:structure:check)",
+      "mcp__github__search_issues",
+      "mcp__claude-code-docs__search_claude_code_docs",
+      "mcp__github__list_pull_requests",
+      "Bash(yarn rules:build:check)",
+      "Bash(claude --version)",
+      "Bash(printenv ASK_ME_QUESTIONS_PER_CALL)",
+      "Bash(yarn docs:links:check)"
+    ],
+    "additionalDirectories": ["../../../.store"],
+    "deny": [
+      "Read(./apps/**/dist/**)",
+      "Read(./packages/**/dist/**)",
+      "Read(./services/**/dist/**)",
+      "Read(./tooling/**/dist/**)",
+      "Read(./apps/**/build/**)",
+      "Read(./packages/**/build/**)",
+      "Read(./services/**/build/**)",
+      "Read(./tooling/**/build/**)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/github/src/worktrees/scripts/setup-worktree/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" --hook || exit 0",
+            "timeout": 120,
+            "statusMessage": "Seeding this worktree from the primary checkout"
+          },
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" checkout-health deprecated-local-config session-sentinels record-session reconcile-review-ledgers pr-attention || exit 0",
+            "timeout": 40,
+            "statusMessage": "Running the session-start hooks"
+          },
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/settings/validation/validate-settings/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" --session || exit 0",
+            "timeout": 10,
+            "statusMessage": "Validating the hook overrides in the settings"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" record-session || exit 0",
+            "timeout": 5,
+            "statusMessage": "Closing this session's ledger entry"
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "[Rr][Ee][Vv][Ii][Ee][Ww]|[Aa][Uu][Dd][Ii][Tt]|[Cc][Rr][Ii][Tt][Ii][Qq][Uu][Ee]|[Ii][Nn][Ss][Pp][Ee][Cc][Tt]",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" review-routing review-procedure || exit 0",
+            "timeout": 20,
+            "statusMessage": "Routing and recording a typed review command"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" stop-report pr-feedback-reminder design-document-rules spend-budget-notice pr-attention || exit 0",
+            "timeout": 25,
+            "statusMessage": "Running the prompt hooks"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" prefer-narrow-lint prefer-native-tools rule-reminder protect-generated-trees worktree-isolation checkout-selection pr-claim-gate draft-ready-gate merge-feedback-gate gh-api-read-only bulk-edit-arming local-verifying-gate commit-attribution no-verify-guard doc-debt-commit-gate review-write-gate pr-attention || exit 0",
+            "timeout": 230,
+            "statusMessage": "Running the Bash guards"
+          },
+          {
+            "type": "command",
+            "if": "Bash(gh pr diff *)",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" review-scope review-procedure || exit 0",
+            "timeout": 100,
+            "statusMessage": "Handing the review its rule selection and recording the step"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__github__pull_request_read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" review-scope review-procedure || exit 0",
+            "timeout": 100,
+            "statusMessage": "Handing the review its rule selection and recording the step"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__github__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" rule-reminder || exit 0",
+            "timeout": 10,
+            "statusMessage": "Checking rule-subject triggers"
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" rule-reminder || exit 0",
+            "timeout": 10,
+            "statusMessage": "Checking rule-subject triggers"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__github__push_files|mcp__github__create_or_update_file|mcp__github__delete_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" checkout-selection || exit 0",
+            "timeout": 10,
+            "statusMessage": "Keeping work off main through the GitHub API"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__github__push_files|mcp__github__create_or_update_file|mcp__github__delete_file|mcp__github__update_pull_request_branch|mcp__github__merge_pull_request|mcp__github__update_pull_request|mcp__github__issue_write|mcp__github__add_issue_comment|mcp__github__add_reply_to_pull_request_comment",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" pr-claim-gate draft-ready-gate || exit 0",
+            "timeout": 20,
+            "statusMessage": "Checking the pull request write against its claim and readiness"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__github__merge_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" merge-feedback-gate || exit 0",
+            "timeout": 60,
+            "statusMessage": "Holding a merge until its feedback is answered"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" rule-reminder protect-generated-trees worktree-isolation local-corpus-writes change-scope:pre-edit write-scope-reminder design-document-rules docs-additions pr-attention || exit 0",
+            "timeout": 80,
+            "statusMessage": "Running the write guards"
+          }
+        ]
+      },
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" design-document-rules || exit 0",
+            "timeout": 10,
+            "statusMessage": "Holding the plan on the rules it makes concrete"
+          }
+        ]
+      },
+      {
+        "matcher": "SendMessage",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" resume-ceiling || exit 0",
+            "timeout": 10,
+            "statusMessage": "Checking the recipient's context against the resume ceiling"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" spend-budget-stop || exit 0",
+            "timeout": 10,
+            "statusMessage": "Checking the subagent's read tokens against its budget"
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" prefer-haiku-explore dispatch-limit agent-tier review-procedure || exit 0",
+            "timeout": 40,
+            "statusMessage": "Checking the subagent launch"
+          }
+        ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" review-procedure || exit 0",
+            "timeout": 10,
+            "statusMessage": "Recording a pr-reviewer's report"
+          }
+        ]
+      },
+      {
+        "matcher": "WebFetch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" prefer-claude-docs-mcp || exit 0",
+            "timeout": 10,
+            "statusMessage": "Steering a fetch of the Claude Code documentation to its MCP server"
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" review-routing review-procedure || exit 0",
+            "timeout": 20,
+            "statusMessage": "Routing and recording a review skill"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|mcp__github__pull_request_review_write|mcp__github__add_comment_to_pending_review|mcp__github__add_issue_comment|mcp__github__add_reply_to_pull_request_comment|mcp__github__update_issue_comment",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" reconcile-review-ledgers || exit 0",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" pr-attention || exit 0",
+            "timeout": 30,
+            "statusMessage": "Checking what the pull request's state calls for"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(git*push*)",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" after-push || exit 0",
+            "timeout": 30,
+            "statusMessage": "Checking what the push calls for on its pull requests"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" record-touched-checkout parity-sync-reminder repeated-edit-nudge check-runner:after-edit || exit 0",
+            "timeout": 90,
+            "statusMessage": "Recording the write and running the after-edit checks"
+          }
+        ]
+      },
+      {
+        "matcher": "Read|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" write-scope-reminder record || exit 0",
+            "timeout": 10,
+            "statusMessage": "Recording the rule this call read and the prose a write owes"
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" doc-debt-notice spend-budget-notice pr-attention || exit 0",
+            "timeout": 20,
+            "statusMessage": "Telling the session what its agents left and spent"
+          }
+        ]
+      },
+      {
+        "matcher": "EnterPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" design-document-rules || exit 0",
+            "timeout": 10,
+            "statusMessage": "Naming the rules a plan is held on"
+          }
+        ]
+      },
+      {
+        "matcher": "EnterWorktree",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/github/src/worktrees/scripts/setup-worktree/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" --hook || exit 0",
+            "timeout": 120,
+            "statusMessage": "Seeding the worktree from the primary checkout"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" missing-install || exit 0",
+            "timeout": 20,
+            "statusMessage": "Checking the failure for a missing install"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/github/src/worktrees/scripts/setup-worktree/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" --hook || exit 0",
+            "timeout": 120,
+            "statusMessage": "Seeding the subagent's worktree from the primary checkout"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" check-runner:at-subagent-stop doc-debt-report spend-budget-record review-procedure || exit 0",
+            "timeout": 110,
+            "statusMessage": "Collecting the finishing agent's verdicts, doc debt and spend"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" check-runner:at-stop record-session review-procedure write-scope-reminder:stop hindsight-proposal pr-attention || exit 0",
+            "timeout": 220,
+            "statusMessage": "Running the at-stop checks and turn-end hooks"
+          }
+        ]
+      }
+    ]
+  }
+}

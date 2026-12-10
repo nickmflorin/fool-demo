@@ -1,0 +1,204 @@
+name: Lint and annotate
+description: >
+  Runs one or more workspaces' ESLint and Prettier checks, and publishes the ESLint findings to the
+  pull request as check-run annotations rather than as workflow commands.
+
+  The problem matcher `actions/setup-node` registers reads the terminal report and turns each line
+  into a `::warning file=…` command, which GitHub caps at ten annotations per severity level per
+  step. ESLint reports alphabetically by path, so on a workspace carrying grandfathered warnings the
+  cap is spent on files the branch never opened and the author sees none of their own. This runs the
+  linter into a JSON report instead, prints that report for the log, and publishes it through the
+  Checks API, which takes fifty annotations per request and as many requests as the findings need.
+
+inputs:
+  workspace:
+    description: >
+      The workspaces to lint, as their manifests name them and separated by spaces — `api`, or
+      `@tooling/agents @tooling/docs`. Each gets a report and a check run of its own, and every one
+      is linted however many fail. Leave it empty to lint the repository root, which runs
+      `eslint:root` and `prettier:root` rather than a workspace's own `eslint` and `prettier`.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # The matcher is registered by `actions/setup-node` with no way to decline it, so it is removed
+    # here rather than never added. Left in place it would report every finding a second time, at
+    # the level it scraped from the terminal, against the ten-per-level cap this exists to escape.
+    - name: Stop the problem matcher from double-reporting
+      shell: bash
+      run: echo '::remove-matcher owner=eslint-stylish::'
+
+    # The flag `--output-file` rather than a redirect, because the script name carries `TIMING=1`
+    # and the timing table it prints on completion would otherwise land inside the JSON.
+    #
+    # The exit code is carried to the last step rather than failing here, because the findings are
+    # worth publishing precisely when the linter failed. Getting that right takes both halves of
+    # what follows, and neither is optional:
+    #
+    # The expression `|| code=$?` rather than a bare call. A composite `run:` is executed by
+    # `bash --noprofile --norc -e -o pipefail`, so `-e` is already in force before the script's
+    # first line and `set -uo pipefail` does not clear it. A bare failing call therefore ends the
+    # step where it stands, and every line below it (the capture included) never runs. Putting the
+    # call on the left of `||` makes it a tested command, which `-e` leaves alone.
+    #
+    # Each step below reads the list the same way and names a workspace's files by its position in
+    # it, so the report the linter wrote for the second workspace is the one every later step reads
+    # for the second workspace. An empty list is the one entry `''`, the repository root.
+    - name: ESLint
+      id: eslint
+      shell: bash
+      env:
+        WORKSPACE: ${{ inputs.workspace }}
+      run: |
+        set -uo pipefail
+        read -ra targets <<< "${WORKSPACE}"
+        if [ "${#targets[@]}" -eq 0 ]; then targets=(''); fi
+        code=0
+        for index in "${!targets[@]}"; do
+            target="${targets[${index}]}"
+            report="${RUNNER_TEMP}/eslint-report-${index}.json"
+            if [ -z "${target}" ]; then
+                yarn eslint:root --format json --output-file "${report}" || code=$?
+            else
+                yarn workspace "${target}" eslint --format json --output-file "${report}" || code=$?
+            fi
+        done
+        echo "exit-code=${code}" >> "$GITHUB_OUTPUT"
+
+    # A warning on a line the pull request added or modified fails the job, while a warning on any
+    # other line stays reported and never blocks, so the grandfathered backlog cannot grow through a
+    # new violation. This step reads the reports ESLint already wrote rather than linting again,
+    # prints each blocking warning, and writes the lines the pull request changed, leaving out a hunk
+    # that only re-lays out code and a moved file's unedited lines. It measures from the merge base
+    # with the pull request's base branch, which is why every job using this action checks out with
+    # full history. The publish step gates on that document, the same gate the spelling check uses,
+    # so this step's own exit code fails nothing; a document it could not write fails the gate. A
+    # run for no pull request has no base, so the step does not run and nothing blocks.
+    - name: Find warnings on changed lines
+      id: changed
+      if: always() && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        BASE_REF: ${{ github.base_ref }}
+        WORKSPACE: ${{ inputs.workspace }}
+      run: |
+        set -uo pipefail
+        read -ra targets <<< "${WORKSPACE}"
+        if [ "${#targets[@]}" -eq 0 ]; then targets=(''); fi
+        prefix="${RUNNER_TEMP}/eslint-changed-lines"
+        echo "changed-lines=${prefix}" >> "$GITHUB_OUTPUT"
+        for index in "${!targets[@]}"; do
+            yarn workspace @tooling/agents lint-delta \
+              --base "origin/${BASE_REF}" \
+              --results "${RUNNER_TEMP}/eslint-report-${index}.json" \
+              --changed-lines "${prefix}-${index}.json" || true
+        done
+
+    # The JSON report is unreadable as a log, so it is rendered through the repository's formatter:
+    # errors first, then the warnings on changed lines with their locations, then every other
+    # warning, condensed per rule once a rule passes the threshold. The same digest is appended to
+    # the job summary. A run with no pull request renders without the changed lines.
+    - name: Summarize the findings
+      if: always()
+      shell: bash
+      env:
+        CHANGED_LINES: ${{ steps.changed.outputs.changed-lines }}
+        FORCE_COLOR: '1'
+        WORKSPACE: ${{ inputs.workspace }}
+      run: |
+        set -uo pipefail
+        export ESLINT_SUMMARY_MARKDOWN="${GITHUB_STEP_SUMMARY}"
+        read -ra targets <<< "${WORKSPACE}"
+        if [ "${#targets[@]}" -eq 0 ]; then targets=(''); fi
+        code=0
+        for index in "${!targets[@]}"; do
+            target="${targets[${index}]}"
+            report="${RUNNER_TEMP}/eslint-report-${index}.json"
+            export ESLINT_CHANGED_LINES="${CHANGED_LINES:+${CHANGED_LINES}-${index}.json}"
+            echo "::group::${target:-repository root}"
+            if [ -z "${target}" ]; then
+                yarn exec eslint-report "${report}" || code=$?
+            else
+                yarn workspace "${target}" exec eslint-report "${report}" || code=$?
+            fi
+            echo '::endgroup::'
+        done
+        exit "${code}"
+
+    # The condition `if: always()` is the second half. The capture above stops the ordinary failure
+    # from skipping this step, and the condition stops anything else from doing so (a crash in the
+    # linter, a runner signal), since a report nobody publishes is the one outcome this action
+    # exists to prevent. A missing report file is handled by the publisher as an empty one. On a pull
+    # request the publisher is also the gate: it reads the changed-lines document and fails on a
+    # finding on a changed line. Its exit code is carried to the last step, like ESLint's.
+    - name: Publish the findings
+      id: publish
+      if: always()
+      shell: bash
+      env:
+        ANNOTATIONS_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        ANNOTATIONS_IS_FORK:
+          ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        ANNOTATIONS_PULL_NUMBER: ${{ github.event.pull_request.number }}
+        CHANGED_LINES: ${{ steps.changed.outputs.changed-lines }}
+        GITHUB_TOKEN: ${{ github.token }}
+        WORKSPACE: ${{ inputs.workspace }}
+      run: |
+        set -uo pipefail
+        read -ra targets <<< "${WORKSPACE}"
+        if [ "${#targets[@]}" -eq 0 ]; then targets=(''); fi
+        code=0
+        for index in "${!targets[@]}"; do
+            target="${targets[${index}]}"
+            gate=()
+            if [ -n "${CHANGED_LINES}" ]; then
+                gate=(--fail-on-changed-lines --changed-lines "${CHANGED_LINES}-${index}.json")
+            fi
+            yarn workspace @tooling/github annotate \
+              --name "lint findings (${target:-repository root})" \
+              --eslint "${RUNNER_TEMP}/eslint-report-${index}.json" \
+              --no-listing \
+              "${gate[@]}" || code=$?
+        done
+        echo "exit-code=${code}" >> "$GITHUB_OUTPUT"
+
+    # Prettier reports a whole file rather than a line, so it has nothing to annotate and stays a
+    # plain check. It runs after the publish so a formatting failure does not withhold the lint
+    # findings from the pull request. The root checks only the files outside every workspace,
+    # because each workspace's own lint step checks its files.
+    - name: Prettier
+      if: always()
+      shell: bash
+      env:
+        WORKSPACE: ${{ inputs.workspace }}
+      run: |
+        set -uo pipefail
+        read -ra targets <<< "${WORKSPACE}"
+        if [ "${#targets[@]}" -eq 0 ]; then targets=(''); fi
+        code=0
+        for target in "${targets[@]}"; do
+            if [ -z "${target}" ]; then
+                yarn prettier:root || code=$?
+            else
+                yarn workspace "${target}" prettier || code=$?
+            fi
+        done
+        exit "${code}"
+
+    # The default is 1 rather than 0, so a linter that crashed before writing its output fails the
+    # job instead of passing it. A step that already failed keeps the job red whatever this exits
+    # with, so running on `always()` cannot turn a Prettier failure into a pass. The publish step's
+    # gate defaults to 0, because a publish step that never recorded a code failed on its own.
+    - name: Fail on the lint result
+      if: always()
+      shell: bash
+      env:
+        EXIT_CODE: ${{ steps.eslint.outputs.exit-code }}
+        GATE_EXIT_CODE: ${{ steps.publish.outputs.exit-code }}
+      run: |
+        if [ "${EXIT_CODE:-1}" != "0" ]; then
+            exit "${EXIT_CODE:-1}"
+        fi
+        exit "${GATE_EXIT_CODE:-0}"

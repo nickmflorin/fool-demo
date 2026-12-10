@@ -1,0 +1,6 @@
+{
+  "name": "pr-progress-panel",
+  "version": "0.1.0",
+  "description": "A pane that shows where each orchestrated pull request stands, read from the session's status file.",
+  "author": { "name": "Larder maintainers" }
+}

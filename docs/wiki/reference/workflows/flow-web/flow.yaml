@@ -1,0 +1,3508 @@
+# The pull request, issue and milestone flow as a web.
+#
+# cspell:ignore uicreate uiready scopeq nolink partof sweepq asis noround watchq regen moveq
+# cspell:ignore noaddr verifyq watchci
+#
+# One source for every diagram: `yarn docs:diagram:flows` reads this file and writes the overview
+# and the detail views as SVG, and each flow's and cluster's Mermaid diagram into the region of the
+# workflow page that claims it. `yarn docs:diagram:flows:check` fails when a committed view or
+# region differs, and on a flow or cluster that no page claims, that two pages claim, or that a
+# marker names and this file does not declare.
+#
+# kinds     entry     a request the developer makes of Claude
+#           event     something that happens outside Claude; its out-edges say what notices it
+#           decision  a question; `by` names who answers: script, skill, agent, developer, hook, github
+#           step      work a skill or a script does
+#           agent     a call to a read-only agent
+#           write     a change to GitHub or the branch; `via` names the route:
+#                     issue-gate, pipeline (the feedback pipeline), github (a direct call) or git
+#           ask       a question put to the developer
+#           leaf      an end state; `continues: true` marks one that still has a way out
+# state     built (the default) or planned; a node with no state takes its flow's
+# extends   true on a step that is not built and adds to an owner already committed; a node with no
+#           state takes its flow's, as it takes the state
+# owner     the skill, agent, script or hook that does the step; none where nothing owns it
+# owners    every owner a flow or node names, but none, with its kind: skill, agent or hook where
+#           it is one, committed or planned, and other for a script, a GitHub workflow, the
+#           session, github, git or a description of several
+# edges     [from, to, label, style]; style is flow (default), event (what notices an outside
+#           event) or call (a shared sub-flow)
+
+meta:
+  title: Pull request, issue and milestone flow
+  date: 2026-11-30
+
+owners:
+  branch-split-planner: agent
+  ci-log-reader: agent
+  ci.yml: other
+  classify: other
+  compose-review: other
+  conflict-resolver: agent
+  docs-syncing-plan: skill
+  duplicate detector: other
+  feedback-triager: agent
+  git: other
+  github: other
+  improve: other
+  integration-batch: skill
+  integration-branch: skill
+  issue gate: other
+  issue-creating: skill
+  issue-matcher: agent
+  issue-sizing: skill
+  issue-splitting: skill
+  issues-grooming: skill
+  local-verifier: agent
+  local-verifying: skill
+  milestone-consolidating: skill
+  milestone-creating: skill
+  milestone-splitting: skill
+  plan-analyst: agent
+  pr-addressing: skill
+  pr-claim-gate: hook
+  pr-create-gate: hook
+  pr-creating: skill
+  pr-describer: agent
+  pr-describing: skill
+  pr-feedback: skill
+  'pr-feedback, pr-submitting-review and the review-write gate': other
+  pr-finding-refuter: agent
+  pr-fixing-ci: skill
+  pr-following-up: skill
+  pr-issue-link: other
+  pr-landing: skill
+  pr-managing: skill
+  pr-merging: skill
+  pr-peer-reviewing: skill
+  pr-pushing: skill
+  pr-rebasing: skill
+  pr-reconciling-reviews: skill
+  pr-reviewer: agent
+  pr-reviewing: skill
+  pr-scanning-issues: skill
+  pr-self-reviewing: skill
+  pr-splitting-branches: skill
+  pr-submitting-review: skill
+  'pr-submitting-review, through pr-peer-reviewing and pr-self-reviewing': other
+  pr-surveying: skill
+  pr-watching-ci: skill
+  pr-writer: agent
+  'pr-reviewing:stop-review': other
+  pre-push hook: other
+  reconcile-review-ledgers: hook
+  reconcile-reviews: other
+  review-routing: hook
+  rule-reminder: hook
+  'rules:bundle': other
+  'rules:coverage': other
+  scheduler: other
+  session: other
+  pr-attention check: other
+  'pr-attention check, the replay grace, and the pr-claim-gate hook': other
+  submit-review: other
+
+clusters:
+  - { id: pr, label: Pull request lifecycle }
+  - { id: run, label: 'Stacks, bulk runs and watching' }
+  - { id: link, label: Linking a pull request to its issues }
+  - { id: file, label: Issue filing }
+  - { id: ms, label: Milestone organization }
+  - { id: groom, label: 'Grooming, sizing and splitting' }
+  - { id: review, label: Review and addressing }
+  - { id: ci, label: CI }
+  - { id: shared, label: Shared services }
+
+# A view is one detail diagram. A cluster has one view, or two where one diagram would not stay
+# legible. `rankdir` is the direction the view is laid out in.
+views:
+  - id: opening-pr
+    cluster: pr
+    label: 'Creating, marking ready, pushing and describing'
+    flows: [pr.create, pr.ready, pr.push, pr.describe]
+
+  - id: merging-pr
+    cluster: pr
+    label: 'Landing, merging and following up'
+    flows: [pr.merge, pr.follow, pr.land]
+
+  - id: running-pr-stacks
+    cluster: run
+    label: 'Stacks, bulk runs and watching'
+    flows: [run.rebase, run.router, run.split, run.manage, run.survey, run.integration]
+
+  - id: linking-pr-issues
+    cluster: link
+    label: Linking a pull request to its issues
+    flows: [link.scan, link.judge, link.check, link.record]
+
+  - id: filing-issue
+    cluster: file
+    label: Issue filing
+    flows: [file.draft, file.shape, file.apply]
+
+  - id: choosing-milestone
+    cluster: ms
+    label: Choosing the milestone
+    flows: [ms.slot, ms.span]
+
+  - id: organizing-milestones
+    cluster: ms
+    label: 'Creating, adopting, splitting and consolidating milestones'
+    flows: [ms.create, ms.adopt, ms.split, ms.merge, ms.direct]
+
+  - id: grooming-issues
+    cluster: groom
+    label: 'Grooming, sizing, splitting and reorganizing'
+    rankdir: LR
+    flows: [groom.run, groom.size, groom.plan]
+
+  - id: reviewing-pr
+    cluster: review
+    label: Reviewing
+    flows: [review.round, review.compose, review.post, review.capture]
+
+  - id: addressing-pr-feedback
+    cluster: review
+    label: 'Addressing feedback, replying and reconciling'
+    flows: [review.addr, review.answer, review.reconcile]
+
+  - { id: fixing-ci, cluster: ci, label: CI, flows: [ci.fix, ci.watch, ci.local] }
+  - id: shared-services
+    cluster: shared
+    label: Shared services
+    rankdir: LR
+    flows: [shared.claim, shared.gate, shared.pipe]
+
+# A flow is the unit a skill owns. A node takes its cluster and owner from its flow unless it
+# names its own. An entry sits in the view of the flow it enters; an event and a loose leaf name
+# the flow whose view they are drawn in.
+flows:
+  - id: pr.create
+    cluster: pr
+    label: Creating a pull request
+    owner: session
+
+  - { id: pr.ready, cluster: pr, label: Marking a draft ready, owner: session }
+  - id: pr.push
+    cluster: pr
+    label: 'Pushing, and the step after any push'
+    owner: session
+
+  - id: pr.describe
+    cluster: pr
+    label: Writing and refreshing the body
+    owner: session
+
+  - { id: pr.merge, cluster: pr, label: Merging when asked, owner: pr-merging }
+  - id: pr.follow
+    cluster: pr
+    label: Following up what a pull request left
+    owner: pr-following-up
+    state: planned
+
+  - id: run.rebase
+    cluster: run
+    label: Rebasing a pull request or a stack
+    owner: pr-rebasing
+
+  - id: run.router
+    cluster: run
+    label: Rebasing many through their sessions
+    owner: pr-rebasing
+
+  - id: run.split
+    cluster: run
+    label: Splitting a branch
+    owner: pr-splitting-branches
+
+  - id: run.manage
+    cluster: run
+    label: Managing and watching
+    owner: pr-managing
+
+  - id: run.survey
+    cluster: run
+    label: Where the developer is needed
+    owner: pr-surveying
+
+  - id: link.scan
+    cluster: link
+    label: Finding the issues
+    owner: session
+
+  - id: link.judge
+    cluster: link
+    label: Judging what the pull request finishes
+    owner: session
+
+  - id: link.check
+    cluster: link
+    label: Does it close a milestoned issue?
+    owner: pr-issue-link
+
+  - id: link.record
+    cluster: link
+    label: Recording the rulings
+    owner: pr-scanning-issues
+    state: planned
+
+  - id: file.draft
+    cluster: file
+    label: 'Drafting, and the duplicate pass'
+    owner: session
+
+  - id: file.shape
+    cluster: file
+    label: 'Sibling apps, size and the extra-large rule'
+    owner: issue-creating
+    state: planned
+
+  - { id: file.apply, cluster: file, label: Filing, owner: session }
+  - id: ms.slot
+    cluster: ms
+    label: Choosing the milestone
+    owner: session
+
+  - id: ms.span
+    cluster: ms
+    label: Work that spans milestones
+    owner: issue-creating
+    state: planned
+
+  - id: ms.create
+    cluster: ms
+    label: 'Creating a milestone, and its sweep'
+    owner: session
+
+  - id: ms.adopt
+    cluster: ms
+    label: A charter for an existing milestone
+    owner: milestone-creating
+    state: planned
+
+  - id: ms.split
+    cluster: ms
+    label: Splitting a milestone along its seams
+    owner: milestone-splitting
+    state: planned
+
+  - id: ms.merge
+    cluster: ms
+    label: Consolidating milestones
+    owner: milestone-consolidating
+    state: planned
+
+  - id: ms.direct
+    cluster: ms
+    label: A single named change
+    owner: session
+
+  - id: groom.run
+    cluster: groom
+    label: The grooming run and its checks
+    owner: issues-grooming
+    state: planned
+
+  - id: groom.size
+    cluster: groom
+    label: 'Sizing, and splitting an issue'
+    owner: issue-sizing
+    state: planned
+
+  - id: review.round
+    cluster: review
+    label: The review round and its state
+    owner: pr-reviewing
+
+  - id: review.compose
+    cluster: review
+    label: Composing one review
+    owner: pr-reviewing
+
+  - id: review.post
+    cluster: review
+    label: Posting by mode
+    owner: pr-submitting-review, through pr-peer-reviewing and pr-self-reviewing
+
+  - id: review.capture
+    cluster: review
+    label: A third-party or built-in review
+    owner: review-routing
+
+  - id: review.addr
+    cluster: review
+    label: Addressing feedback
+    owner: pr-addressing
+
+  - id: review.answer
+    cluster: review
+    label: 'Replying, and the answered check'
+    owner: pr-feedback
+
+  - { id: ci.fix, cluster: ci, label: Fixing CI, owner: pr-fixing-ci }
+  - { id: ci.watch, cluster: ci, label: Watching the run, owner: pr-watching-ci }
+  - { id: ci.local, cluster: ci, label: Verifying locally, owner: local-verifying }
+  - id: shared.claim
+    cluster: shared
+    label: Pull request ownership
+    owner: pr-attention check, the replay grace, and the pr-claim-gate hook
+
+  - id: shared.gate
+    cluster: shared
+    label: The issue gate
+    owner: issue gate
+    state: planned
+
+  - id: shared.pipe
+    cluster: shared
+    label: The feedback pipeline
+    owner: pr-feedback, pr-submitting-review and the review-write gate
+  - id: review.reconcile
+    cluster: review
+    label: Reconciling the review ledgers
+    owner: pr-reconciling-reviews
+    state: built
+  - id: pr.land
+    cluster: pr
+    label: Landing one pull request
+    owner: pr-landing
+    state: built
+  - id: groom.plan
+    cluster: groom
+    label: Reorganizing a plan's issues
+    owner: docs-syncing-plan
+    state: built
+  - id: run.integration
+    cluster: run
+    label: Creating an integration branch and repointing at it
+    owner: integration-branch
+    state: built
+
+nodes:
+  # Pull request lifecycle: entries
+  - id: pr.e.create
+    kind: entry
+    cluster: pr
+    label: Create a pull request for this
+    owner: session
+    state: built
+
+  - id: pr.e.draft
+    kind: entry
+    cluster: pr
+    label: Open a draft pull request
+    owner: session
+    state: built
+
+  - id: pr.e.ready
+    kind: entry
+    cluster: pr
+    label: Mark the draft ready
+    owner: session
+    state: built
+
+  - id: pr.e.push
+    kind: entry
+    cluster: pr
+    label: Push this
+    owner: session
+    state: built
+
+  - id: pr.e.describe
+    kind: entry
+    cluster: pr
+    label: Update the description
+    owner: session
+    state: built
+
+  - id: pr.e.merge
+    kind: entry
+    cluster: pr
+    label: Merge this pull request
+    owner: pr-merging
+    state: built
+
+  - id: pr.e.followup
+    kind: entry
+    cluster: pr
+    label: Follow up what pull request N left
+    owner: pr-following-up
+    state: planned
+
+  # Pull request lifecycle: events outside Claude
+  - id: pr.x.uicreate
+    kind: event
+    flow: pr.create
+    label: A pull request is created in the GitHub UI or with gh
+    owner: github
+
+  - id: pr.x.push
+    kind: event
+    flow: pr.push
+    label: Commits are pushed from a terminal
+    owner: git
+
+  - id: pr.x.uiready
+    kind: event
+    flow: pr.ready
+    label: A draft is marked ready in the GitHub UI
+    owner: github
+
+  - id: pr.x.merged
+    kind: event
+    flow: pr.merge
+    label: 'The pull request is merged: in the GitHub UI, with gh, or by pr-merging'
+    owner: github
+
+  - id: pr.x.closed
+    kind: event
+    flow: pr.merge
+    label: The pull request is closed without merging
+    owner: github
+
+  # Creating
+  - id: pr.create.start
+    kind: step
+    flow: pr.create
+    label: 'pr-creating resolves the branch and its base, and records ownership'
+    state: planned
+    owner: pr-creating
+
+  - id: pr.create.mode
+    kind: decision
+    flow: pr.create
+    by: developer
+    label: Draft or ready? (a draft unless asked)
+    state: planned
+    owner: pr-creating
+
+  - id: pr.create.gate
+    kind: decision
+    flow: pr.create
+    by: hook
+    label: 'Create gate: does the body follow the template?'
+    state: planned
+    owner: pr-create-gate
+
+  - id: pr.w.create
+    kind: write
+    flow: pr.create
+    via: github
+    label: Create the pull request
+    owner: session
+
+  - id: pr.leaf.draft
+    kind: leaf
+    flow: pr.create
+    label: 'A draft exists: CI skips, and no watch starts'
+    owner: github
+  - id: pr.create.base
+    kind: step
+    flow: pr.create
+    label: The session picks the base, surveys open pull requests and trial-merges
+  - id: pr.create.hold
+    kind: decision
+    flow: pr.create
+    by: hook
+    label: "rule-reminder: is this the session's first create?"
+    owner: rule-reminder
+
+  - id: pr.leaf.open
+    kind: leaf
+    flow: pr.ready
+    label: 'An open pull request: CI and reviewers start'
+    owner: github
+
+  # Marking ready
+  - id: pr.ready.start
+    kind: step
+    flow: pr.ready
+    label:
+      The asked session owns the pull request; pr-claim-gate refuses only an unpinned force push
+    owner: session
+
+  - id: pr.w.ready
+    kind: write
+    flow: pr.ready
+    via: github
+    label: Mark the draft ready
+    owner: session
+
+  # Verifying before a ready create, an open or a push
+  - id: pr.verify
+    kind: step
+    flow: pr.push
+    owner: local-verifying
+    label: 'local-verifying runs what the ledger lacks, crediting checks CI already passed'
+    state: planned
+    extends: true
+
+  - id: pr.verify.q
+    kind: decision
+    flow: pr.push
+    by: script
+    label: Did verification pass?
+    state: planned
+    owner: pr-pushing
+
+  - id: pr.leaf.unverified
+    kind: leaf
+    flow: pr.push
+    label: 'Stopped: the failure is reported, and nothing changes on GitHub'
+    owner: pre-push hook
+
+  # Pushing, and the step after any push
+  - id: pr.push.q
+    kind: decision
+    flow: pr.push
+    by: script
+    label: Is the pull request a draft?
+    owner: pre-push hook
+
+  - id: pr.w.push
+    kind: write
+    flow: pr.push
+    via: git
+    label: 'Push, never forced'
+    owner: session
+
+  - id: pr.afterpush
+    kind: decision
+    flow: pr.push
+    by: script
+    label: 'After any push: has the head moved past the head the links were judged at?'
+    state: planned
+    owner: pr-pushing
+
+  - id: pr.leaf.current
+    kind: leaf
+    flow: pr.describe
+    label: The body and the links are true for this head
+    state: planned
+    owner: pr-describing
+
+  # Describing
+  - id: pr.describe
+    kind: agent
+    flow: pr.describe
+    owner: pr-describer
+    label:
+      'pr-describer drafts the title and body, or corrects only what the change made false;
+      pr-describing writes it'
+    state: planned
+  - id: pr.describe.hand
+    kind: step
+    flow: pr.describe
+    label: The session writes the body from the template, or corrects what a push made false
+  - id: pr.leaf.body
+    kind: leaf
+    flow: pr.describe
+    label: The body is true for this head
+
+  # Merging when asked
+  - id: pr.merge.gate
+    kind: step
+    flow: pr.merge
+    label:
+      'pr-merging records ownership; pr-merging:gate reads draft, feedback, base CI, conflicts,
+      checks, reviews and --after'
+
+  - id: pr.merge.q
+    kind: decision
+    flow: pr.merge
+    by: script
+    label: What does the merge gate find?
+
+  - id: pr.leaf.refuse
+    kind: leaf
+    flow: pr.merge
+    label: 'Refused: a draft or a closed pull request is never merged'
+
+  - { id: pr.leaf.held, kind: leaf, flow: pr.merge, label: 'Held, and the report names why' }
+  - id: pr.ask.merge
+    kind: ask
+    flow: pr.merge
+    label: 'Under --admin, a standing request for changes is the only hold: merge anyway?'
+
+  - id: pr.w.merge
+    kind: write
+    flow: pr.merge
+    via: github
+    label: Squash merge pinned to the head the gate printed
+
+  # What notices a merge
+  - id: pr.leaf.nothing
+    kind: leaf
+    flow: pr.push
+    loose: true
+    owner: none
+    label: Nothing re-reads the body until a session next pushes
+  - id: pr.push.typecheck
+    kind: decision
+    flow: pr.push
+    by: hook
+    label: 'pre-push: does the planned typecheck pass?'
+    owner: pre-push hook
+
+  - id: pr.leaf.unseen
+    kind: leaf
+    flow: pr.merge
+    loose: true
+    owner: none
+    label: 'Nothing notices until the developer asks, a watch runs or a grooming run reads it'
+  - id: pr.merge.after
+    kind: step
+    flow: pr.merge
+    label: Confirm the merge and each closed issue; report the squash commit and the last head
+  - id: pr.leaf.merged
+    kind: leaf
+    flow: pr.merge
+    label: Merged, and the report names the squash commit
+
+  # Following up
+  - id: pr.follow.inventory
+    kind: step
+    flow: pr.follow
+    label: 'leftovers.mts lists what the pull request left, each item with its origin'
+
+  - { id: pr.follow.any, kind: decision, flow: pr.follow, by: script, label: Is anything left? }
+  - { id: pr.leaf.nofollow, kind: leaf, flow: pr.follow, label: 'Nothing left: no follow-up opens' }
+  - id: pr.follow.route
+    kind: decision
+    flow: pr.follow
+    by: script
+    label: What kind of leftover?
+
+  - id: pr.follow.test
+    kind: decision
+    flow: pr.follow
+    by: skill
+    label: Does the point hold against the code and the rules?
+
+  - id: pr.follow.mech
+    kind: decision
+    flow: pr.follow
+    by: skill
+    label: Is the fix mechanical?
+
+  - id: pr.ask.followfix
+    kind: ask
+    flow: pr.follow
+    label: Approve each fix that is not mechanical
+
+  - id: pr.follow.fix
+    kind: step
+    flow: pr.follow
+    label: A fresh branch from the updated base; forks fix only the files the leftovers name; verify
+  - id: pr.follow.answer
+    kind: write
+    flow: pr.follow
+    via: pipeline
+    label: Reply on every thread of the original
+
+  # Stacks, bulk runs and watching: entries and events
+  - id: run.e.rebase
+    kind: entry
+    cluster: run
+    label: 'Rebase this pull request, the stack, or all of mine'
+    owner: pr-rebasing
+    state: built
+
+  - id: run.e.split
+    kind: entry
+    cluster: run
+    label: Split this branch into pull requests
+    owner: pr-splitting-branches
+    state: built
+
+  - id: run.e.manage
+    kind: entry
+    cluster: run
+    label: Run these actions over my pull requests
+    owner: pr-managing
+    state: built
+
+  - id: run.e.survey
+    kind: entry
+    cluster: run
+    label: Which pull requests need my re-review?
+    owner: pr-surveying
+    state: built
+
+  - id: run.x.basemoved
+    kind: event
+    flow: run.rebase
+    label: The base branch moves under a pull request
+    owner: github
+
+  - id: run.leaf.nothing
+    kind: leaf
+    flow: run.rebase
+    loose: true
+    owner: none
+    label: 'Nothing notices: the pull request waits for a rebase request'
+
+  # Rebasing many
+  - id: run.rebase.scope
+    kind: decision
+    flow: run.router
+    by: script
+    label: 'One pull request or stack in this session, or many?'
+
+  - id: run.router
+    kind: step
+    flow: run.router
+    label: "Group into streams; gather each stream's owner, pushes and worktrees"
+
+  - id: run.session
+    kind: decision
+    flow: run.router
+    by: script
+    label: Is any pull request of the stream behind its base?
+
+  - id: run.send
+    kind: step
+    flow: run.router
+    label:
+      'Rebase each pull request of the stream in this session: the replay script, or a pr-writer
+      where a conflict is predicted'
+
+  - id: run.leaf.current
+    kind: leaf
+    flow: run.router
+    label: 'Skipped as current: no pull request of the stream is behind'
+  - id: run.leaf.routed
+    kind: leaf
+    flow: run.router
+    label: 'One table: rebased, skipped or stopped on a decision; each report relayed'
+
+  # Rebasing one
+  - id: run.rebase.check
+    kind: decision
+    flow: run.rebase
+    by: script
+    label: "Is this session the occupant of the branch's checkout, with a clean tree?"
+
+  - id: run.writer
+    kind: agent
+    flow: run.rebase
+    owner: pr-writer
+    label: A pr-writer in its own worktree runs the rebase for the one branch
+
+  - id: run.rebase.trial
+    kind: step
+    flow: run.rebase
+    label: Trial merge predicts the conflicts; rebase
+
+  - id: run.rebase.conflict
+    kind: decision
+    flow: run.rebase
+    by: script
+    label: What conflict is left?
+
+  - id: run.resolver
+    kind: agent
+    flow: run.rebase
+    owner: conflict-resolver
+    label: 'conflict-resolver edits one conflicted file, or returns a decision'
+
+  - id: run.ask.conflict
+    kind: ask
+    flow: run.rebase
+    label: Both hunks are put to the developer
+
+  - id: run.rebase.scopeq
+    kind: decision
+    flow: run.rebase
+    by: script
+    label: Does the change underneath touch this pull request or its imports?
+
+  - { id: run.w.lease, kind: write, flow: run.rebase, via: git, label: 'Push with lease, alone' }
+  - id: run.rebase.next
+    kind: decision
+    flow: run.rebase
+    by: script
+    label: 'Did the lease hold, and is a pull request stacked above?'
+
+  - id: run.leaf.rebased
+    kind: leaf
+    flow: run.rebase
+    label:
+      'Rebased: each head, conflict, regeneration and scope verdict reported; nothing verified
+      unasked'
+  - id: run.regen
+    kind: step
+    flow: run.rebase
+    label: Regenerate the generated files, commit and push; name a lockfile resolution dropped
+
+  # Splitting
+  - id: run.split.plan
+    kind: agent
+    flow: run.split
+    owner: branch-split-planner
+    label: branch-split-planner proposes the seams and rules on dangling paths
+
+  - id: run.ask.seams
+    kind: ask
+    flow: run.split
+    label: "Settle source, base, layout and seams: the planner's beside the developer's own"
+
+  - id: run.split.build
+    kind: step
+    flow: run.split
+    label: split:branches builds each branch in the object store; the source is untouched
+  - id: run.split.classify
+    kind: step
+    flow: run.split
+    label: split:branches classify lists what each path names that a branch would lack
+  - id: run.split.verify
+    kind: step
+    flow: run.split
+    label: Verify the last branch equals the source; validators per branch
+  - id: run.split.moveq
+    kind: decision
+    flow: run.split
+    by: developer
+    label: Asked to move the source and push?
+  - id: run.w.split
+    kind: write
+    flow: run.split
+    via: git
+    label: Source onto the stack, push with lease, open each as a draft
+  - id: run.leaf.split
+    kind: leaf
+    flow: run.split
+    label: Branches built; the source untouched, nothing pushed
+  - id: run.split.handoff
+    kind: step
+    flow: run.split
+    label: Hand the stack to pr-rebasing and pr-managing, with the fan-out's approval cost
+    state: planned
+    extends: true
+
+  # Managing and watching
+  - id: run.manage.resolve
+    kind: step
+    flow: run.manage
+    label:
+      Resolve the targets and the actions; ask once for an axis left out; a stack comes in whole
+
+  - id: run.snapshot
+    kind: step
+    flow: run.manage
+    owner: scheduler
+    label: 'Snapshot: layers, mergeability, CI, unanswered feedback, owners'
+    state: planned
+
+  - id: run.need
+    kind: decision
+    flow: run.manage
+    by: script
+    label: What does each pull request need now?
+    state: planned
+    extends: true
+
+  - id: run.wait
+    kind: decision
+    flow: run.manage
+    by: developer
+    label: 'Once, or watching?'
+    state: planned
+    extends: true
+
+  - id: run.leaf.end
+    kind: leaf
+    flow: run.manage
+    label: 'The run ends: one pass, or every pull request merged, closed or stopped'
+    state: planned
+    extends: true
+  - id: run.manage.streams
+    kind: step
+    flow: run.manage
+    label:
+      pr-managing:streams groups streams and finds each one's owner and writing sessions; overlap
+      orders them under land; review-plan picks the shape and cap of the reviews
+  - id: run.manage.hold
+    kind: decision
+    flow: run.manage
+    by: script
+    label: Clear, ambiguous, or partly named?
+  - id: run.ask.manage
+    kind: ask
+    flow: run.manage
+    label: 'One question for each target or action left out: this session, the whole stack, or skip'
+  - id: run.manage.dispatch
+    kind: step
+    flow: run.manage
+    label:
+      'The operation plan says what starts: each unit that pushes goes to a writer in its own
+      worktree, marked beside a writing session or stalled on its grace; every review starts at
+      once, up to the cap'
+  - id: run.manage.chain
+    kind: step
+    flow: run.manage
+    label:
+      Each writer runs one step through its single-pull-request skill, and the plan is read again at
+      each report; a stack's addresses are ordered by file overlap
+  - id: run.leaf.managed
+    kind: leaf
+    flow: run.manage
+    label: One report of each unit's outcome and what each writer left
+
+  - id: run.survey.table
+    kind: leaf
+    flow: run.survey
+    label: "One table: the peers' pull requests waiting on a re-review, with the author's replies"
+  - id: run.survey.run
+    kind: step
+    flow: run.survey
+    label: pr-surveying:rereviews reads each reviewed pull request; the skill reads each reply
+  - id: run.e.needed
+    kind: entry
+    cluster: run
+    label: Where am I needed?
+    state: planned
+    extends: true
+  - id: run.survey.need
+    kind: leaf
+    flow: run.survey
+    label:
+      'One table: a re-review due, an answer owed, a held decision, a rebase or conflict decision, a
+      merge decision'
+    state: planned
+    extends: true
+
+  # Linking a pull request to its issues
+  - id: link.e.scan
+    kind: entry
+    cluster: link
+    label: Which issues does this pull request close?
+    owner: pr-scanning-issues
+    state: planned
+
+  - id: link.scan
+    kind: step
+    flow: link.scan
+    label:
+      'pr-scanning-issues: attribution.mts applies what it can prove (a closing link, a commit
+      scope, a branch name, a referenced pull request)'
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.marker
+    kind: decision
+    flow: link.scan
+    by: script
+    label: 'Is there a ruling marker, and was it written for this head?'
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.match
+    kind: agent
+    flow: link.scan
+    owner: issue-matcher
+    label: 'issue-matcher: which open issues does the work satisfy or advance?'
+    state: planned
+
+  - id: link.count
+    kind: decision
+    flow: link.scan
+    by: skill
+    label: How many issues does the work belong to?
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.cap
+    kind: decision
+    flow: link.scan
+    by: script
+    label: 'Is the change a feat, fix, perf or test?'
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.ask.file
+    kind: ask
+    flow: link.scan
+    label: File the missing issue now?
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.leaf.nolink
+    kind: leaf
+    flow: link.scan
+    label: 'No link is needed: the check exempts the type'
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.leaf.missing
+    kind: leaf
+    flow: link.scan
+    label: 'The issue is named as missing, and pr-issue-link fails'
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.w.reparent
+    kind: write
+    flow: link.scan
+    via: issue-gate
+    label: 'A set-parent row, where an issue belongs under another parent'
+    state: planned
+    owner: pr-scanning-issues
+  - id: link.hand
+    kind: step
+    flow: link.scan
+    label: The session names the issue the work belongs to
+
+  - id: link.ready
+    kind: decision
+    flow: link.judge
+    by: script
+    label: Does each issue have a milestone and acceptance criteria?
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.verdict
+    kind: agent
+    flow: link.judge
+    owner: issue-matcher
+    label: 'issue-matcher rules each acceptance criterion: done, done differently, or not done'
+    state: planned
+
+  - id: link.outcome
+    kind: decision
+    flow: link.judge
+    by: agent
+    label: What do the verdicts add up to?
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.w.amend
+    kind: write
+    flow: link.judge
+    via: issue-gate
+    label: 'Amend the issue body to describe what was built, keeping its concept'
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.rest
+    kind: decision
+    flow: link.judge
+    by: skill
+    label: 'Is the rest still wanted? (the developer says, where the skill cannot tell)'
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.ask.scope
+    kind: ask
+    flow: link.judge
+    label: 'Scope question on a gap in the concept, never a silent drop'
+    owner: session
+
+  - id: link.split
+    kind: step
+    flow: link.judge
+    owner: issue-splitting
+    label:
+      'issue-splitting narrows the issue to what this pull request does; a new issue carries the
+      rest, same milestone and parent'
+    state: planned
+
+  - id: link.w.split
+    kind: write
+    flow: link.judge
+    via: issue-gate
+    label: The narrowed issue and the new issue
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.w.closes
+    kind: write
+    flow: link.judge
+    via: github
+    label: 'Closes #n in the body'
+    owner: session
+
+  - id: link.w.partof
+    kind: write
+    flow: link.judge
+    via: issue-gate
+    label: 'Part of #n in the body, and a comment on the issue saying what this pull request does'
+    state: planned
+    owner: pr-scanning-issues
+  - id: link.judge.hand
+    kind: decision
+    flow: link.judge
+    by: skill
+    label: Does the work finish the issue, finish it another way, or leave part?
+  - id: link.w.amend.hand
+    kind: write
+    flow: link.judge
+    via: github
+    label: Amend the issue body to describe what was built
+  - id: link.w.partof.hand
+    kind: write
+    flow: link.judge
+    via: github
+    label: 'Part of #n in the body'
+
+  - id: link.closes
+    kind: decision
+    flow: link.check
+    by: script
+    label: 'pr-issue-link: exempt, or does it close a milestoned issue?'
+    owner: pr-issue-link
+
+  - id: link.ask.slice
+    kind: ask
+    flow: link.check
+    label: 'It only advances issues: give this slice a child issue of its own?'
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.leaf.checkfails
+    kind: leaf
+    flow: link.check
+    label: 'pr-issue-link fails until a closing issue has a milestone, or no-issue is applied'
+    owner: pr-issue-link
+
+  - id: link.base
+    kind: decision
+    flow: link.check
+    by: script
+    label: Is the base the default branch?
+    state: planned
+    owner: pr-scanning-issues
+
+  - id: link.ask.panel
+    kind: ask
+    flow: link.check
+    label:
+      'A closing keyword does not link on another base: the developer links it from the Development
+      panel'
+    state: planned
+    owner: pr-scanning-issues
+  - id: link.w.integration
+    kind: write
+    flow: link.check
+    via: github
+    label: A closing line for each member's issue in the integration body
+    owner: integration-batch
+  - id: link.leaf.passes
+    kind: leaf
+    flow: link.check
+    label: pr-issue-link passes
+
+  - id: link.record
+    kind: write
+    flow: link.record
+    via: pipeline
+    label: 'A hidden marker on the pull request: the head judged, and each ruling per criterion'
+
+  - id: link.done
+    kind: step
+    flow: link.record
+    label: 'The lines the body carries are settled, and control returns to the caller'
+
+  # Issue filing
+  - id: file.e.one
+    kind: entry
+    cluster: file
+    label: Create an issue for this
+    owner: session
+    state: built
+
+  - id: file.e.many
+    kind: entry
+    cluster: file
+    label: Create these issues
+    owner: session
+    state: built
+
+  - id: file.e.named
+    kind: entry
+    cluster: file
+    label: Create an issue in milestone M
+    owner: session
+    state: built
+
+  - id: file.e.child
+    kind: entry
+    cluster: file
+    label: 'Create an issue under parent #n'
+    owner: session
+    state: built
+
+  - id: file.e.answer
+    kind: entry
+    cluster: file
+    label: 'Answer a finding with: file an issue'
+    owner: session
+    state: built
+
+  - id: file.e.improve
+    kind: entry
+    cluster: file
+    label: The improve plugin files an observation
+    owner: issue-creating
+    state: planned
+
+  - id: file.x.hand
+    kind: event
+    flow: file.draft
+    label: An issue is filed by hand on GitHub
+    owner: github
+
+  - id: file.x.edit
+    kind: event
+    flow: file.apply
+    label: 'An issue is edited, moved or closed by hand'
+    owner: github
+
+  - id: file.x.autoclose
+    kind: event
+    flow: file.apply
+    label: GitHub closes an issue when a pull request with a closing link merges
+    owner: github
+
+  - id: file.draft
+    kind: step
+    flow: file.draft
+    label:
+      'issue-creating reads the docs, the code, the issues and the milestones, and drafts from a
+      template'
+    state: planned
+    owner: issue-creating
+
+  - id: file.dup
+    kind: step
+    flow: file.draft
+    owner: duplicate detector
+    label:
+      'The duplicate detector shortlists near titles, open and closed, and the briefs against one
+      another'
+    state: planned
+
+  - id: file.match
+    kind: agent
+    flow: file.draft
+    owner: issue-matcher
+    label: issue-matcher rules each near match
+    state: planned
+
+  - id: file.rel
+    kind: decision
+    flow: file.draft
+    by: agent
+    label: How does the draft relate to an existing issue?
+    state: planned
+    owner: issue-creating
+
+  - id: file.ask.overlap
+    kind: ask
+    flow: file.draft
+    label:
+      'It shares an acceptance criterion: narrow the draft, file it as a child, or file it as it is?'
+    state: planned
+    owner: issue-creating
+
+  - id: file.leaf.dup
+    kind: leaf
+    flow: file.draft
+    label:
+      'A duplicate of an open issue: not filed, and the existing one is linked to the work the brief
+      came from'
+    state: planned
+    owner: issue-creating
+
+  - id: file.ask.closed
+    kind: ask
+    flow: file.draft
+    label: 'A duplicate of a closed issue, shown with its state: go on with the draft?'
+    state: planned
+    owner: issue-creating
+
+  - id: file.app
+    kind: decision
+    flow: file.shape
+    by: skill
+    label: Does the brief name an app?
+
+  - id: file.sib
+    kind: agent
+    flow: file.shape
+    owner: issue-matcher
+    label: Siblings from the codebase index; issue-matcher rules which already have the change
+
+  - id: file.ask.sib
+    kind: ask
+    flow: file.shape
+    label: 'Which sibling apps does it apply to? One parent, one child per app'
+
+  - id: file.size
+    kind: decision
+    flow: file.shape
+    by: developer
+    label: 'What size? (from the brief, or one question)'
+
+  - id: file.split
+    kind: step
+    flow: file.shape
+    owner: issue-splitting
+    label: 'xl: issue-splitting drafts two or more children, and the issue becomes their parent'
+
+  - id: file.plan
+    kind: decision
+    flow: file.apply
+    by: script
+    label: Does the run need a plan?
+    state: planned
+    owner: issue-creating
+
+  - id: file.w.file
+    kind: write
+    flow: file.apply
+    via: issue-gate
+    label: 'File the issues: template sections, type, labels, milestone, size, points, parent links'
+    state: planned
+    owner: issue-creating
+
+  - id: file.board
+    kind: decision
+    flow: file.apply
+    by: script
+    label: Is the project scope present for the board fields?
+    state: planned
+    owner: issue-creating
+
+  - id: file.leaf.filed
+    kind: leaf
+    flow: file.apply
+    continues: true
+    label:
+      'Filed, with the milestone and its one-line reason; a reply of move reopens the milestone'
+    state: planned
+    owner: issue-creating
+
+  - id: file.leaf.incomplete
+    kind: leaf
+    flow: file.apply
+    label: 'Filed, and the board fields are reported incomplete'
+    state: planned
+    owner: issue-creating
+  - id: file.w.hand
+    kind: write
+    flow: file.apply
+    via: github
+    label: File the issue, with its milestone
+  - id: file.leaf.hand
+    kind: leaf
+    flow: file.apply
+    continues: true
+    label: Filed, and the board workflow adds it
+    owner: github
+  - id: file.w.track
+    kind: write
+    flow: file.apply
+    via: github
+    label: Widen the related issue, or add a line to it
+    owner: improve
+  - id: file.x.mainred
+    kind: event
+    flow: file.apply
+    label: CI fails on main after a merge or on its schedule
+    owner: github
+  - id: file.w.mainred
+    kind: write
+    flow: file.apply
+    via: github
+    label: Open a main-red issue, or comment on the open one
+    owner: ci.yml
+
+  - id: file.leaf.nothing
+    kind: leaf
+    flow: file.draft
+    loose: true
+    owner: none
+    label: Nothing checks it until pr-issue-link reads its milestone on a closing pull request
+  - id: file.hand
+    kind: step
+    flow: file.draft
+    label: The session drafts the issue from a template
+
+  # Milestone organization
+  - id: ms.e.create
+    kind: entry
+    cluster: ms
+    label: Create a milestone
+    owner: session
+    state: built
+
+  - id: ms.e.adopt
+    kind: entry
+    cluster: ms
+    label: Give milestone M a charter
+    owner: milestone-creating
+    state: planned
+
+  - id: ms.e.split
+    kind: entry
+    cluster: ms
+    label: Split milestone M
+    owner: milestone-splitting
+    state: planned
+
+  - id: ms.e.merge
+    kind: entry
+    cluster: ms
+    label: Consolidate milestones A and B
+    owner: milestone-consolidating
+    state: planned
+
+  - id: ms.e.move
+    kind: entry
+    cluster: ms
+    label: 'Move issue #n, or re-parent it'
+    owner: session
+    state: built
+
+  - id: ms.e.close
+    kind: entry
+    cluster: ms
+    label: Close milestone M
+    owner: session
+    state: built
+
+  - id: ms.x.hand
+    kind: event
+    flow: ms.create
+    label: A milestone is created by hand on GitHub
+    owner: github
+
+  - id: ms.x.edit
+    kind: event
+    flow: ms.create
+    label: 'A milestone is edited, renamed or closed by hand'
+    owner: github
+
+  # Choosing the milestone
+  - id: ms.slot.start
+    kind: decision
+    flow: ms.slot
+    by: script
+    label: Did the developer name a milestone?
+    state: planned
+    owner: issue-creating
+
+  - id: ms.slot.exists
+    kind: decision
+    flow: ms.slot
+    by: script
+    label: Does the name match a milestone?
+    state: planned
+    owner: issue-creating
+
+  - id: ms.slot.out
+    kind: decision
+    flow: ms.slot
+    by: skill
+    label: Does its charter exclude the draft in its Out list?
+    state: planned
+    owner: issue-creating
+
+  - id: ms.ask.out
+    kind: ask
+    flow: ms.slot
+    label: 'File there anyway, pick another, or create one?'
+    state: planned
+    owner: issue-creating
+
+  - id: ms.slot.better
+    kind: decision
+    flow: ms.slot
+    by: skill
+    label: 'Is another milestone the obvious fit, or does the work span two?'
+    state: planned
+    owner: issue-creating
+
+  - id: ms.slot.parent
+    kind: decision
+    flow: ms.slot
+    by: script
+    label: Does the brief name a parent?
+    state: planned
+    owner: issue-creating
+
+  - id: ms.read
+    kind: step
+    flow: ms.slot
+    label: 'A reader fetches every open charter, and the skill reads them all against the draft'
+    state: planned
+    owner: issue-creating
+
+  - id: ms.fit
+    kind: decision
+    flow: ms.slot
+    by: skill
+    label: How does the draft fit?
+    state: planned
+    owner: issue-creating
+
+  - id: ms.flag
+    kind: decision
+    flow: ms.slot
+    by: script
+    label: What does --ask-milestone say?
+    state: planned
+    owner: issue-creating
+
+  - id: ms.why
+    kind: decision
+    flow: ms.slot
+    by: skill
+    label: Why is the fit unclear?
+    state: planned
+    owner: issue-creating
+
+  - id: ms.ask.pick
+    kind: ask
+    flow: ms.slot
+    label:
+      'Which milestone? Each is offered with its reason and open count, and a new one beside them'
+    state: planned
+    owner: issue-creating
+
+  - id: ms.ask.none
+    kind: ask
+    flow: ms.slot
+    label: 'None fits (asked even under never): a new milestone, a weak fit, or hold the filing?'
+    state: planned
+    owner: issue-creating
+
+  - id: ms.leaf.held
+    kind: leaf
+    flow: ms.slot
+    label: 'The filing is held: no issue is filed without a milestone'
+    state: planned
+    owner: issue-creating
+
+  - id: ms.slot.done
+    kind: step
+    flow: ms.slot
+    label: 'The milestone is chosen, with its one-line reason'
+    state: planned
+    owner: issue-creating
+  - id: ms.slot.hand
+    kind: step
+    flow: ms.slot
+    label: The session takes the named milestone, or picks an open one unasked
+
+  # Work that spans milestones
+  - id: ms.ask.span
+    kind: ask
+    flow: ms.span
+    label: 'The work and its related issues span two or more milestones: gather them?'
+
+  # Creating
+  - id: ms.create.draft
+    kind: step
+    flow: ms.create
+    label: 'milestone-creating drafts the charter: Goal, In, Out and Done When'
+    state: planned
+    owner: milestone-creating
+
+  - id: ms.create.overlap
+    kind: decision
+    flow: ms.create
+    by: skill
+    label: Does the drafted charter duplicate or overlap an existing milestone?
+    state: planned
+    owner: milestone-creating
+
+  - id: ms.ask.existing
+    kind: ask
+    flow: ms.create
+    label:
+      'Extend the existing milestone, gather the overlapping work, or create the milestone as
+      drafted?'
+    state: planned
+    owner: milestone-creating
+
+  - id: ms.create.sweepq
+    kind: decision
+    flow: ms.create
+    by: script
+    label: Does it sweep? (on when run directly or from a split; off from a filing)
+    state: planned
+    owner: milestone-creating
+
+  - id: ms.sweep
+    kind: step
+    flow: ms.create
+    label:
+      'The skill names the donor milestones from the charters, reads their open titles and the
+      issues in no milestone, and proposes moves'
+    state: planned
+    owner: milestone-creating
+
+  - id: ms.confirm
+    kind: agent
+    flow: ms.create
+    owner: issue-matcher
+    label: 'issue-matcher: does each issue belong under the charter?'
+    state: planned
+
+  - id: ms.leaf.stays
+    kind: leaf
+    flow: ms.create
+    label: An issue not confirmed stays where it is
+    state: planned
+    owner: milestone-creating
+
+  - id: ms.w.moves
+    kind: write
+    flow: ms.create
+    via: issue-gate
+    label:
+      'Set-milestone rows (a parent moves with its subtree), and an Out entry on each donor charter'
+    state: planned
+    owner: milestone-creating
+
+  - id: ms.w.create
+    kind: write
+    flow: ms.create
+    via: issue-gate
+    label: 'A create-milestone row, in the same plan as its moves'
+    state: planned
+    owner: milestone-creating
+
+  - id: ms.leaf.created
+    kind: leaf
+    flow: ms.create
+    label: 'The milestone exists, with its charter'
+    state: planned
+    owner: milestone-creating
+
+  # Adopting
+  - id: ms.adopt.draft
+    kind: step
+    flow: ms.adopt
+    label: 'Drafts a charter from the title, the description and the issue titles'
+
+  - { id: ms.w.charter, kind: write, flow: ms.adopt, via: issue-gate, label: An edit-charter row }
+  - { id: ms.leaf.chartered, kind: leaf, flow: ms.adopt, label: The charter is in place }
+  # Splitting
+  - id: ms.split.marker
+    kind: decision
+    flow: ms.split
+    by: script
+    label: 'Was a split declined, with no issue gained since?'
+
+  - id: ms.split.read
+    kind: step
+    flow: ms.split
+    label: Reads its open titles and the charters of its neighbors
+
+  - id: ms.split.seams
+    kind: decision
+    flow: ms.split
+    by: skill
+    label: 'Are there clusters that are separate deliverables, each with its own Done When?'
+
+  - { id: ms.leaf.asis, kind: leaf, flow: ms.split, label: 'Left as it is, whatever its size' }
+  # Consolidating
+  - id: ms.merge.read
+    kind: step
+    flow: ms.merge
+    label: Reads both charters and both sets of open titles
+
+  - { id: ms.merge.how, kind: decision, flow: ms.merge, by: skill, label: Which resolution fits? }
+  - id: ms.w.close
+    kind: write
+    flow: ms.adopt
+    owner: issues-grooming
+    via: issue-gate
+    label: A close-milestone row
+
+  # A single named change
+  - id: ms.direct
+    kind: step
+    flow: ms.direct
+    label: 'One row through the gate, the request as its approval'
+    state: planned
+    owner: issue-creating
+
+  - id: ms.direct.close
+    kind: step
+    flow: ms.direct
+    owner: milestone-creating
+    label: 'One row through the gate, the request as its approval, with no sweep'
+    state: planned
+
+  - id: ms.direct.w.close
+    kind: write
+    flow: ms.direct
+    owner: milestone-creating
+    via: issue-gate
+    label: A close-milestone row
+    state: planned
+  - id: ms.direct.hand
+    kind: write
+    flow: ms.direct
+    via: github
+    label: Set the milestone or the parent through the GitHub tools
+  - id: ms.direct.close.hand
+    kind: write
+    flow: ms.direct
+    via: github
+    label: Close the milestone with gh api
+
+  - id: ms.leaf.nothing
+    kind: leaf
+    flow: ms.create
+    loose: true
+    owner: none
+    label: 'Nothing notices: no charter, no sweep and no overlap check'
+  - id: ms.create.hand
+    kind: write
+    flow: ms.create
+    via: github
+    label: Create the milestone with gh api, scoped so it can finish
+
+  # Grooming, sizing and splitting
+  - id: groom.e.backlog
+    kind: entry
+    cluster: groom
+    label: Groom the backlog
+    owner: issues-grooming
+    state: planned
+
+  - id: groom.e.ms
+    kind: entry
+    cluster: groom
+    label: 'Groom, or organize, milestone M'
+    owner: issues-grooming
+    state: planned
+
+  - id: groom.e.size
+    kind: entry
+    cluster: groom
+    label: Size these issues
+    owner: issue-sizing
+    state: planned
+
+  - id: groom.e.split
+    kind: entry
+    cluster: groom
+    label: 'Split issue #n'
+    owner: issue-splitting
+    state: planned
+
+  - id: groom.e.done
+    kind: entry
+    cluster: link
+    label: 'Is issue #n finished?'
+    owner: pr-scanning-issues
+    state: planned
+
+  - id: groom.scope
+    kind: step
+    flow: groom.run
+    label:
+      'issues-grooming: the scope, the checks named or the nine defaults, and the budget of
+      milestones read'
+
+  - id: groom.stale
+    kind: step
+    flow: groom.run
+    owner: classify
+    label:
+      'stale: the thresholds and exemptions, and an open issue whose linked pull request merged'
+
+  - id: groom.overlap
+    kind: agent
+    flow: groom.run
+    owner: issue-matcher
+    label: 'overlap: the detector shortlists, and issue-matcher rules satisfies or duplicates'
+
+  - id: groom.moves
+    kind: agent
+    flow: groom.run
+    owner: issue-matcher
+    label: 'moves: the skill reads every charter against each issue, and issue-matcher confirms'
+
+  - id: groom.tree
+    kind: decision
+    flow: groom.run
+    by: script
+    label: 'tree: what is wrong with the tree?'
+
+  - id: groom.charters
+    kind: step
+    flow: groom.run
+    owner: classify
+    label: 'charters: each open milestone the parser cannot read'
+
+  - id: groom.splits
+    kind: step
+    flow: groom.run
+    label: 'milestone-splits: each milestone the budget reaches, largest first'
+
+  - id: groom.pairs
+    kind: decision
+    flow: groom.run
+    by: skill
+    label:
+      'milestone-overlap and milestone-conflicts: does one reading of every charter name a pair?'
+
+  - id: groom.finished
+    kind: decision
+    flow: groom.run
+    by: skill
+    label:
+      'finished-milestones: an open one with no open issue left and Done When holding, or a closed
+      one still holding an open issue?'
+
+  - id: groom.done
+    kind: step
+    flow: groom.run
+    label:
+      'done: issues whose work landed, linked or not, and merged pull requests whose links were
+      judged before their last push'
+
+  - id: groom.siblings
+    kind: agent
+    flow: groom.run
+    owner: issue-matcher
+    label: 'siblings (opt-in): a child per sibling app not yet covered'
+
+  - id: groom.w.rows
+    kind: write
+    flow: groom.run
+    via: issue-gate
+    label: 'One editable plan: each row with its reason, and a header that says what was read'
+
+  - { id: groom.leaf.clean, kind: leaf, flow: groom.run, label: Nothing is proposed }
+  - id: groom.sizing
+    kind: decision
+    flow: groom.size
+    by: skill
+    label: 'issue-sizing: a leaf with no size a person set? Which size?'
+
+  - id: groom.leaf.kept
+    kind: leaf
+    flow: groom.size
+    label: 'A value a person set stands, and a parent takes none'
+
+  - id: groom.issuesplit
+    kind: step
+    flow: groom.size
+    owner: issue-splitting
+    label:
+      'issue-splitting drafts at least two children of xs to l, each checked against existing issues'
+
+  # Review and addressing
+  - id: review.e.review
+    kind: entry
+    cluster: review
+    label: Review pull request N
+    owner: pr-reviewing
+    state: built
+
+  - id: review.e.self
+    kind: entry
+    cluster: review
+    label: Review my own pull request
+    owner: pr-self-reviewing
+    state: built
+
+  - id: review.e.draft
+    kind: entry
+    cluster: review
+    label: Review the draft pull request
+    owner: pr-reviewing
+    state: built
+
+  - id: review.e.submit
+    kind: entry
+    cluster: review
+    label: 'Submit the review: approve, or request changes'
+    owner: pr-submitting-review
+    state: built
+
+  - id: review.e.address
+    kind: entry
+    cluster: review
+    label: Address the feedback
+    owner: pr-addressing
+    state: built
+
+  - id: review.e.reply
+    kind: entry
+    cluster: review
+    label: Reply to this comment
+    owner: pr-feedback
+    state: built
+
+  - id: review.e.resume
+    kind: entry
+    cluster: review
+    label: Finish a stopped review from its handoff
+    owner: pr-reviewing
+    state: built
+
+  - id: review.e.third
+    kind: entry
+    cluster: review
+    label: Run /code-review or a third-party review on a pull request
+    owner: review-routing
+    state: built
+
+  - id: review.x.human
+    kind: event
+    flow: review.addr
+    label: A person leaves a review or a comment
+    owner: github
+
+  - id: review.x.bot
+    kind: event
+    flow: review.addr
+    label: 'A bot leaves a review: Copilot, or the CI review producer'
+    owner: github
+
+  - id: review.x.author
+    kind: event
+    flow: review.round
+    label: 'The author replies, or re-requests the review'
+    owner: github
+
+  # The round
+  - id: review.start
+    kind: step
+    flow: review.round
+    label:
+      'pr-reviewing resolves the pull request and its mode, detects an earlier round and pins the
+      head'
+
+  - id: review.state
+    kind: decision
+    flow: review.round
+    by: script
+    label: What does the review state allow?
+    state: planned
+    extends: true
+    owner: pr-reviewing
+
+  - id: review.leaf.withheld
+    kind: leaf
+    flow: review.round
+    label:
+      'Nothing posts: findings are withheld in the ledger, and only a new blocking one posts alone'
+
+  - id: review.leaf.refused
+    kind: leaf
+    flow: review.round
+    label: The round is refused, and nothing posts
+
+  - id: review.leaf.noround
+    kind: leaf
+    flow: review.round
+    label: 'A rebase only: nothing is reviewed or posted, and the items re-anchor at the next post'
+
+  - id: review.leaf.merged
+    kind: leaf
+    flow: review.round
+    label: 'Merged or closed: no review; the items are withheld in the ledger'
+  - id: review.e.peer
+    kind: entry
+    cluster: review
+    label: Peer-review pull request N
+    owner: pr-peer-reviewing
+  - id: review.w.chip
+    kind: write
+    flow: review.round
+    via: pipeline
+    label: A /reviewing comment on a peer's open pull request with no chip; a failure is swallowed
+  - id: review.leaf.stop
+    kind: leaf
+    flow: review.round
+    label:
+      'Stopped before any agent: a deep conflict, only generated files or a corpus past its ceiling'
+
+  # Composing
+  - id: review.run
+    kind: agent
+    flow: review.compose
+    owner: pr-reviewer
+    label:
+      'pr-reviewer returns the rules and lens sets (pr-lens-reviewer, pr-finding-refuter with
+      --refute), beside a pr-rule-reviewer per corpus slice'
+
+  - id: review.convert
+    kind: agent
+    flow: review.compose
+    owner: feedback-triager
+    label:
+      'The correctness source runs, and feedback-triager types its findings and their relation to
+      ours'
+
+  - id: review.compose
+    kind: step
+    flow: review.compose
+    owner: compose-review
+    label: 'One review is composed: lens over rules over correctness'
+
+  - id: review.conflict
+    kind: decision
+    flow: review.compose
+    by: script
+    label: Does a correctness finding contradict a rule or a lens?
+
+  - id: review.ask.conflict
+    kind: ask
+    flow: review.compose
+    label:
+      'Refutation did not settle it: the finding is put to the developer before the review posts'
+
+  - id: review.leaf.overruled
+    kind: leaf
+    flow: review.compose
+    label: 'No failing input: overruled, named in the presentation, never posted'
+  - id: review.coverage
+    kind: decision
+    flow: review.compose
+    by: script
+    owner: rules:coverage
+    label: Did each reader read every one of its chunks?
+  - id: review.split
+    kind: step
+    flow: review.compose
+    owner: 'rules:bundle'
+    label:
+      'A compacted reader is split, a lead keeping its convention part and the code review rule: the
+      produced readers launch, and no kept reader is relaunched'
+  - id: review.stop
+    kind: step
+    flow: review.compose
+    owner: 'pr-reviewing:stop-review'
+    label:
+      'The review stops, no review posts: a notice is written, and a handoff is saved for a fresh
+      session'
+  - id: review.w.notice
+    kind: write
+    flow: review.compose
+    via: pipeline
+    label: 'The notice is posted with pr-feedback: the review stopped, and which readers are owed'
+  - id: review.leaf.stopped
+    kind: leaf
+    flow: review.compose
+    label: 'Stopped: a fresh session finishes the review from the handoff'
+  - id: review.overruled.ledger
+    kind: step
+    flow: review.compose
+    owner: compose-review
+    label: The ledger closes the item as overruled, naming the rule or lens
+    state: planned
+  - id: review.audit
+    kind: step
+    flow: review.compose
+    label: 'The earlier comments are audited: scored applied, partial or open, each with a proposal'
+
+  # Posting
+  - id: review.mode
+    kind: decision
+    flow: review.post
+    by: script
+    label: 'Whose pull request is it, and is it a draft?'
+
+  - id: review.event
+    kind: decision
+    flow: review.post
+    by: script
+    label: 'Which event do the findings derive, or did the developer name?'
+
+  - id: review.w.submit
+    kind: write
+    flow: review.post
+    via: pipeline
+    label: 'Submit: approve or request changes, never COMMENT on another author'
+
+  - id: review.w.pending
+    kind: write
+    flow: review.post
+    via: pipeline
+    label: 'Held as a pending review, and in the ledger'
+
+  - id: review.notes
+    kind: decision
+    flow: review.post
+    by: script
+    label: Does the developer hold hand-written notes in a pending review of their own?
+
+  - id: review.w.self
+    kind: write
+    flow: review.post
+    via: pipeline
+    label: 'One comment review, posted on the own pull request'
+  - id: review.submit.state
+    kind: decision
+    flow: review.post
+    by: script
+    owner: submit-review
+    label: 'submit-review reconciles the ledger: what does the review state allow?'
+  - id: review.leaf.leftover
+    kind: leaf
+    flow: review.post
+    label:
+      "Merged or closed: a point about its change is a leftover for pr-following-up, one outside it
+      an issue on the developer's yes"
+    owner: pr-following-up
+    state: planned
+  - id: review.ask.event
+    kind: ask
+    flow: review.post
+    label:
+      'Pick the event and the findings that post: no action was named, or a named approve meets open
+      findings'
+    owner: pr-peer-reviewing
+  - id: review.leaf.postnothing
+    kind: leaf
+    flow: review.post
+    label: 'Post nothing: the findings stay in the conversation'
+  - id: review.ask.audit
+    kind: ask
+    flow: review.post
+    label: Act on which audit proposals? A deletion is asked by itself
+  - id: review.w.maint
+    kind: write
+    flow: review.post
+    via: pipeline
+    label: Approved edits land, and our threads scored applied are resolved
+  - id: review.w.notes
+    kind: write
+    flow: review.post
+    via: github
+    label: The developer's notes are saved, addressed, and their pending review discarded
+  - id: review.leaf.noaddr
+    kind: leaf
+    flow: review.post
+    label: Posted, and left unaddressed (--no-address)
+
+  # Third-party
+  - id: review.capture
+    kind: step
+    flow: review.capture
+    label:
+      review-routing opens a capture; the write gate refuses and saves each review post while it
+      holds
+
+  - id: review.captured
+    kind: decision
+    flow: review.capture
+    by: hook
+    label: Is the capture composed before the turn ends?
+
+  - id: review.leaf.discard
+    kind: leaf
+    flow: review.capture
+    label: 'Held once, then closed as discarded: nothing is posted'
+
+  # Addressing
+  - id: review.addr.collect
+    kind: step
+    flow: review.addr
+    label: 'collect-feedback reads every thread, summary, comment and pending note'
+
+  - id: review.addr.triage
+    kind: agent
+    flow: review.addr
+    owner: feedback-triager
+    label: feedback-triager grades each item it did not form itself
+    state: planned
+    extends: true
+
+  - id: review.addr.test
+    kind: decision
+    flow: review.addr
+    by: agent
+    label: Does the point hold against the code and the rules?
+
+  - id: review.refute
+    kind: agent
+    flow: review.addr
+    owner: pr-finding-refuter
+    label: pr-finding-refuter tries to break a doubtful claim
+    state: planned
+    extends: true
+
+  - id: review.addr.kind
+    kind: decision
+    flow: review.addr
+    by: skill
+    label: What does the item ask for?
+
+  - id: review.addr.mech
+    kind: decision
+    flow: review.addr
+    by: skill
+    label: Is the change mechanical?
+
+  - id: review.ask.fix
+    kind: ask
+    flow: review.addr
+    label: 'Approve, decline or hold each change that is not mechanical'
+
+  - id: review.ask.where
+    kind: ask
+    flow: review.addr
+    label: 'The point is outside what this pull request touches: file it as an issue?'
+    state: planned
+    extends: true
+
+  - id: review.addr.fix
+    kind: step
+    flow: review.addr
+    label:
+      The approved fixes are made (a code-fixer per workspace, or forks in self mode) and committed
+
+  - id: review.leaf.deferred
+    kind: leaf
+    flow: review.addr
+    label: 'Deferred: the report names it as a leftover for a follow-up'
+    state: planned
+    extends: true
+
+  # Replying
+  - id: review.oneoff
+    kind: decision
+    flow: review.answer
+    by: hook
+    label:
+      'Review-write gate: is a reply, comment or edit recorded, and does a capture hold a review
+      post?'
+
+  - id: review.reply
+    kind: write
+    flow: review.answer
+    via: pipeline
+    label:
+      "A reply on the item's own surface through pr-feedback: fixed in a commit, declined with the
+      mechanism, or answered"
+
+  - id: review.answered
+    kind: decision
+    flow: review.answer
+    by: script
+    label: 'Answered check: does any active item still lack a reply?'
+
+  - id: review.leaf.held
+    kind: leaf
+    flow: review.answer
+    label: 'The round is held: the report names the item and its question'
+
+  - id: review.w.ready
+    kind: write
+    flow: review.answer
+    via: pipeline
+    label: A /ready-to-re-review comment
+    state: planned
+    extends: true
+
+  - { id: review.leaf.done, kind: leaf, flow: review.answer, label: The round is complete }
+  - id: review.w.resolve
+    kind: write
+    flow: review.answer
+    via: github
+    label: A fixed self-review or bot thread is resolved; a person's stays open
+  - id: review.leaf.direct
+    kind: leaf
+    flow: review.answer
+    label:
+      A review the developer named outside a review skill posts directly, unless a capture holds
+  - id: review.leaf.nothing
+    kind: leaf
+    flow: review.addr
+    loose: true
+    owner: none
+    label: 'Nothing notices until the developer asks, a hook prompts, or a watch round runs'
+  - id: review.addr.owner
+    kind: decision
+    flow: review.addr
+    by: skill
+    label: Is it the developer's pull request, or a takeover or push they named?
+  - id: review.addr.leaf.foreign
+    kind: leaf
+    flow: review.addr
+    label: "Another author's: dispositions proposed and replies drafted, nothing changed or pushed"
+  - id: review.ask.others
+    kind: ask
+    flow: review.addr
+    label: "--self: address each other reviewer's feedback in this pass too?"
+  - id: review.addr.dirty
+    kind: decision
+    flow: review.addr
+    by: github
+    label: Does the branch conflict with its base?
+  - id: review.addr.w.rebase
+    kind: write
+    flow: review.addr
+    via: git
+    label: Rebased onto the base, and the rewrite pushed alone
+  - id: review.addr.verify
+    kind: decision
+    flow: review.addr
+    by: skill
+    label: Verify before the push? The request decides, then the addressing-feedback setting
+  - id: review.addr.recollect
+    kind: step
+    flow: review.addr
+    label:
+      After the push and the body correction, collect-feedback runs again; a new item takes a
+      disposition first
+
+  # CI
+  - id: ci.e.fix
+    kind: entry
+    cluster: ci
+    label: Fix the CI
+    owner: pr-fixing-ci
+    state: built
+
+  - id: ci.e.watch
+    kind: entry
+    cluster: ci
+    label: Fix the CI and watch it
+    owner: pr-fixing-ci
+    state: built
+
+  - id: ci.e.issue
+    kind: entry
+    cluster: ci
+    label: Fix the CI by establishing an issue for the work
+    owner: pr-fixing-ci
+    state: planned
+    extends: true
+
+  - id: ci.e.local
+    kind: entry
+    cluster: ci
+    label: Make it green locally
+    owner: local-verifying
+    state: built
+  - id: link.e.gather
+    kind: entry
+    cluster: link
+    label: Gather pull requests into the integration branch
+    owner: integration-batch
+    state: built
+  - id: file.e.track
+    kind: entry
+    cluster: file
+    label: Track an observation on its related issue
+    owner: improve
+    state: built
+  - id: groom.e.plan
+    kind: entry
+    cluster: groom
+    label: Sync a plan and reorganize its issues
+    owner: docs-syncing-plan
+    state: built
+
+  - id: ci.x.done
+    kind: event
+    flow: ci.watch
+    label: CI finishes on the head
+    owner: github
+
+  - id: ci.read
+    kind: step
+    flow: ci.fix
+    label: local-verifying ci lists the failing jobs; pr-fixing-ci reads each log in full
+
+  - id: ci.kind
+    kind: decision
+    flow: ci.fix
+    by: script
+    label: Which local check reproduces each failed step?
+
+  - id: ci.leaf.draft
+    kind: leaf
+    flow: ci.fix
+    label: 'A draft: every job skipped, so CI has checked nothing'
+
+  - id: ci.cause
+    kind: decision
+    flow: ci.fix
+    by: skill
+    label: Does it reproduce, or look flaky or need a rebase?
+
+  - id: ci.leaf.left
+    kind: leaf
+    flow: ci.fix
+    label: 'Not fixed: a flaky job or a needed rebase is put to the developer, never re-run'
+
+  - id: ci.fix
+    kind: step
+    flow: ci.fix
+    label: "Record ownership; fix the cause the log names, under local-verifying's discipline"
+  - id: ci.reader
+    kind: agent
+    flow: ci.fix
+    label: ci-log-reader reads a job the script cannot place
+    owner: ci-log-reader
+    state: planned
+  - id: ci.state
+    kind: decision
+    flow: ci.fix
+    by: script
+    label: A draft, behind its remote, nothing failed, or failures?
+  - id: ci.leaf.behind
+    kind: leaf
+    flow: ci.fix
+    label: 'Stopped: the branch is behind its remote'
+  - id: ci.leaf.nofail
+    kind: leaf
+    flow: ci.fix
+    label: 'Nothing failed: the pending jobs are reported'
+  - id: ci.leaf.nolocal
+    kind: leaf
+    flow: ci.fix
+    label: 'Reported, not fixed: no local form, or the edit that clears issue-link'
+  - id: ci.kind.pr
+    kind: decision
+    flow: ci.fix
+    by: script
+    label: Does a check that reads the pull request fail (issue link, commitlint)?
+    state: planned
+    extends: true
+  - id: ci.leaf.redbase
+    kind: leaf
+    flow: ci.fix
+    label: 'Never fixed here: the report names the red base'
+    state: planned
+    extends: true
+  - id: ci.verifyq
+    kind: decision
+    flow: ci.fix
+    by: script
+    label: Does the request or the fixing-ci setting say verify?
+  - id: ci.ask.verify
+    kind: ask
+    flow: ci.fix
+    label: 'The setting says ask: verify before the push?'
+  - id: ci.w.push
+    kind: write
+    flow: ci.fix
+    via: git
+    label: Commit by path; push, never forced
+
+  - { id: ci.watchq, kind: ask, flow: ci.watch, label: Watch the run this push starts? }
+  - id: ci.wait
+    kind: step
+    flow: ci.watch
+    label:
+      'pr-watching-ci fixes each failing job as it fails, holds the push until the run ends, pushes
+      once; three rounds'
+    owner: pr-watching-ci
+
+  - id: ci.leaf.pushed
+    kind: leaf
+    flow: ci.watch
+    label: 'Reports the commit it pushed, and that CI was not read after it'
+
+  - id: ci.result
+    kind: decision
+    flow: ci.watch
+    by: github
+    label: Red or green?
+    owner: pr-watching-ci
+
+  - id: ci.local
+    kind: step
+    flow: ci.local
+    label:
+      'local-verifying: cheapest checks first, typecheck last; it never reads CI, commits or pushes'
+
+  - id: ci.leaf.local
+    kind: leaf
+    flow: ci.local
+    label: 'The branch passes locally, or the report names what failed'
+  - id: ci.local.fan
+    kind: decision
+    flow: ci.local
+    by: script
+    label: Does next list a fan-out past three workspaces?
+  - id: ci.ask.fanout
+    kind: ask
+    flow: ci.local
+    label: Run the fan-out, the narrow set, or neither?
+  - id: ci.verifier
+    kind: agent
+    flow: ci.local
+    owner: local-verifier
+    label: local-verifier runs the lowest unfinished tier, applies the mechanical fixes
+  - id: ci.local.back
+    kind: decision
+    flow: ci.local
+    by: agent
+    label: PASSING, a stopping point, or failures handed back?
+  - id: ci.local.agents
+    kind: step
+    flow: ci.local
+    label: test-failure-triage and test-writer on what came back; dispatch again
+
+  - id: ci.leaf.nothing
+    kind: leaf
+    flow: ci.watch
+    loose: true
+    owner: none
+    label: Nothing notices a result until the developer asks or a watch polls
+  - id: ci.e.watchci
+    kind: entry
+    cluster: ci
+    label: Watch CI on this pull request
+  - id: ci.watch.pre
+    kind: step
+    flow: ci.watch
+    label: 'Preflight: open, ready, a base CI runs on; record ownership'
+  - id: ci.leaf.watchend
+    kind: leaf
+    flow: ci.watch
+    label:
+      'The watch ends in its report: green, budget, a stop, a change, a conflict or new feedback'
+
+  # Shared services
+  - id: shared.claim
+    kind: decision
+    flow: shared.claim
+    by: script
+    label: Is another session writing on the branch?
+    owner: pr-attention check
+
+  - id: shared.claim.take
+    kind: step
+    flow: shared.claim
+    label: 'Record ownership for the asked session, and carry on'
+  - id: shared.claim.checkpoint
+    kind: step
+    flow: shared.claim
+    label: 'Send the writing session one checkpoint: commit by path and push now'
+  - id: shared.claim.grace
+    kind: step
+    flow: shared.claim
+    label:
+      'A rewrite waits the bounded grace: the replay script exits 3 until that session stops writing'
+  - id: shared.claim.refused
+    kind: leaf
+    flow: shared.claim
+    owner: pr-claim-gate
+    label: pr-claim-gate refuses a force push that pins no lease
+
+  - id: shared.gate.plan
+    kind: step
+    flow: shared.gate
+    label: 'The issue gate: every change is a row of one editable plan'
+
+  - id: shared.gate.valid
+    kind: decision
+    flow: shared.gate
+    by: script
+    label:
+      "Do the structural rules hold? (an xl leaf has two children; a child shares its parent's
+      milestone; three levels at most)"
+
+  - { id: shared.gate.refuse, kind: leaf, flow: shared.gate, label: The row is refused }
+  - id: shared.gate.approve
+    kind: ask
+    flow: shared.gate
+    label: The developer edits the plan and approves it once
+
+  - id: shared.gate.drift
+    kind: decision
+    flow: shared.gate
+    by: script
+    label: Did an issue change since the scan?
+
+  - id: shared.gate.rescan
+    kind: leaf
+    flow: shared.gate
+    label: 'The apply stops, and asks for a new scan'
+
+  - id: shared.gate.apply
+    kind: write
+    flow: shared.gate
+    via: github
+    label: 'One apply script: milestones, parents, children, then moves, with done-flags'
+
+  - id: shared.gate.decline
+    kind: write
+    flow: shared.gate
+    via: github
+    label: 'A hidden marker records each declined row, raised again only after a change'
+
+  - id: shared.gate.done
+    kind: leaf
+    flow: shared.gate
+    label: 'Applied, and a second run repeats nothing'
+
+  - id: shared.pipe.in
+    kind: step
+    flow: shared.pipe
+    label:
+      'Review findings arrive as typed items for submit-review; a reply, comment or edit arrives at
+      pr-feedback as a body'
+
+  - id: shared.pipe.render
+    kind: step
+    flow: shared.pipe
+    label:
+      'Each item rated within its severity band, same-subject items collapsed across the three
+      parts, then rendered'
+
+  - id: shared.pipe.event
+    kind: decision
+    flow: shared.pipe
+    by: script
+    label: Is an event named or derived?
+
+  - id: shared.pipe.pending
+    kind: leaf
+    flow: shared.pipe
+    label: 'Held as a pending review, and in the ledger'
+
+  - id: shared.pipe.gate
+    kind: decision
+    flow: shared.pipe
+    by: hook
+    label:
+      'Review-write gate: does the ledger record this reply, comment or edit, and does no capture
+      hold a review post?'
+
+  - id: shared.pipe.denied
+    kind: leaf
+    flow: shared.pipe
+    label: 'Denied, naming the pr-feedback command; a review post under a capture is saved'
+
+  - id: shared.pipe.post
+    kind: write
+    flow: shared.pipe
+    via: github
+    label: 'Posted to GitHub, and the outcome recorded in the review ledger'
+  - id: shared.pipe.dedupe
+    kind: step
+    flow: shared.pipe
+    label: Deduped against the threads other reviewers already left
+    state: planned
+  - id: shared.pipe.compgate
+    kind: decision
+    flow: shared.pipe
+    by: hook
+    label: 'A review post: does the round record a complete composition?'
+    state: planned
+  - id: shared.pipe.marker
+    kind: write
+    flow: shared.pipe
+    via: github
+    label: The hidden state marker is written
+    state: planned
+  - id: review.e.reconcile
+    kind: entry
+    cluster: review
+    label: Reconcile the review ledgers
+  - id: review.x.ledger
+    kind: event
+    flow: review.reconcile
+    owner: reconcile-review-ledgers
+    label:
+      A review is written to a pull request with a ledger, or a session starts with stale ledgers
+  - id: review.recon.run
+    kind: step
+    flow: review.reconcile
+    owner: reconcile-reviews
+    label: reconcile-reviews levels each ledger with GitHub; it posts, creates and deletes nothing
+  - id: review.recon.out
+    kind: decision
+    flow: review.reconcile
+    by: script
+    label: Was the ledger brought level?
+  - id: review.recon.leaf.level
+    kind: leaf
+    flow: review.reconcile
+    label: 'Level: unsettled writes are named, and a merged or closed one is closed locally'
+  - id: review.recon.leaf.report
+    kind: leaf
+    flow: review.reconcile
+    continues: true
+    label: 'Absent, quarantined, read-only, busy, failed or skipped: reported, nothing changed'
+  - id: pr.e.land
+    kind: entry
+    cluster: pr
+    label: Get this pull request in
+  - id: pr.land.start
+    kind: step
+    flow: pr.land
+    label: Resolve the pull request and its checkout; record ownership
+  - id: pr.land.gate
+    kind: step
+    flow: pr.land
+    label: Read pr-merging:gate again
+  - id: pr.land.q
+    kind: decision
+    flow: pr.land
+    by: script
+    label: Which step does the first hold name?
+  - id: pr.land.wait
+    kind: step
+    flow: pr.land
+    label: Wait for the other checks, or for the --after pull request to close
+  - id: pr.leaf.landreport
+    kind: leaf
+    flow: pr.land
+    label:
+      'Reported: the squash commit, what was answered, rebased and fixed, or the hold it stopped on'
+  - id: groom.plan.report
+    kind: agent
+    flow: groom.plan
+    label: plan-analyst proposes issue splits, and issues for uncovered items
+    owner: plan-analyst
+  - id: groom.plan.ask
+    kind: ask
+    flow: groom.plan
+    label: Write the whole batch?
+  - id: groom.plan.w
+    kind: write
+    flow: groom.plan
+    via: github
+    label: Narrow and close split issues, and file the rest
+  - id: run.e.integration
+    kind: entry
+    cluster: run
+    label: Create an integration branch, or repoint my pull requests at it
+    owner: integration-branch
+    state: built
+  - id: run.integration.find
+    kind: step
+    flow: run.integration
+    label:
+      "Find the developer's active branch under integration/, whose pull request into main is theirs"
+  - id: run.integration.q
+    kind: decision
+    flow: run.integration
+    by: skill
+    label: "How many of the developer's integration branches are active?"
+  - id: run.integration.leaf.many
+    kind: leaf
+    flow: run.integration
+    label: 'Two or more: stopped, each one named with its pull requests'
+  - id: run.integration.w.create
+    kind: write
+    flow: run.integration
+    via: github
+    label: Push integration/<slug> from its seed, and open its draft pull request
+  - id: run.integration.w.repoint
+    kind: write
+    flow: run.integration
+    via: github
+    label: "Repoint the developer's pull requests based on main at the branch"
+  - id: run.integration.leaf.base
+    kind: leaf
+    flow: run.integration
+    label: New work and new pull requests base on the integration branch
+
+edges:
+  # Creating, marking ready, pushing, describing
+  - [pr.e.create, pr.create.start]
+  - [pr.e.draft, pr.create.start]
+  - [pr.create.start, shared.claim, '', call]
+  - [pr.create.start, link.scan, which issues does the work close or advance?]
+  - [link.done, pr.describe, the caller writes the lines with the body]
+  - [pr.describe, pr.create.mode, creating]
+  - [pr.describe, pr.verify, marking ready]
+  - [pr.describe, pr.leaf.current, refreshing]
+  - [pr.create.mode, pr.create.gate, a draft]
+  - [pr.create.mode, pr.verify, 'ready: verify first']
+  - [pr.verify, pr.verify.q]
+  - [pr.verify.q, pr.create.gate, 'passed, creating']
+  - [pr.verify.q, pr.w.ready, 'passed, marking ready']
+  - [pr.verify.q, pr.w.push, 'passed, pushing']
+  - [pr.verify.q, pr.leaf.unverified, failed]
+  - [pr.create.gate, pr.describe, 'denied, naming the rule the body broke']
+  - [pr.create.gate, pr.w.create, passes]
+  - [pr.w.create, pr.leaf.draft, a draft]
+  - [pr.w.create, pr.leaf.open, ready]
+  - [pr.e.ready, pr.ready.start]
+  - [pr.ready.start, link.scan, 'is there an issue, and what does the work now finish?']
+  - [pr.w.ready, pr.leaf.open]
+  - [pr.e.push, pr.push.q]
+  - [pr.push.q, pr.w.push, 'a draft: no verification unless asked']
+  - [pr.push.q, pr.verify, 'open: verify first, once for several quick pushes']
+  - [pr.w.push, pr.afterpush]
+  - [pr.afterpush, link.scan, 'yes: re-judge only what the new commits could change']
+  - [pr.afterpush, pr.leaf.current, 'no: a rebase with the same patch id changes nothing']
+  - [pr.e.describe, pr.describe]
+  - [pr.x.uicreate, pr.afterpush, the next Claude action that pushes or opens it, event]
+  - [pr.x.push, run.snapshot, a watch that is running, event]
+  - [pr.x.push, pr.afterpush, the next Claude action on the pull request, event]
+  - [pr.x.push, pr.leaf.nothing, the body and the links stay as they were, event]
+  - [pr.x.uiready, pr.leaf.nothing, 'no scan, no body refresh, no local verification', event]
+  - [pr.x.closed, pr.leaf.unseen, the comment on the issue and the marker stay, event]
+  # Merging when asked, and what notices any merge
+  - [pr.e.merge, pr.merge.gate]
+  - [pr.merge.gate, shared.claim, '', call]
+  - [pr.merge.gate, pr.merge.q]
+  - [pr.merge.q, pr.leaf.refuse, a draft]
+  - [pr.w.merge, pr.x.merged, one of several ways a merge happens]
+  - [pr.x.merged, file.x.autoclose, 'GitHub, at once', event]
+  - [pr.x.merged, run.snapshot, a watch on it switches to the follow-up, event]
+  - - pr.x.merged
+    - run.survey.table
+    - listed while leftovers or a stale ruling remain
+    - event
+
+  - [pr.x.merged, groom.done, 'the next grooming run: its ruling marker missing or stale', event]
+  - [pr.x.merged, groom.stale, 'the next grooming run: an issue still open', event]
+  - [pr.x.merged, run.x.basemoved, pull requests stacked above are retargeted, event]
+  - [pr.x.merged, pr.leaf.unseen, 'leftover feedback, when none of these runs', event]
+  # Following up
+  - [pr.e.followup, pr.follow.inventory]
+  - [pr.follow.inventory, pr.follow.any]
+  - [pr.follow.any, pr.leaf.nofollow, no]
+  - [pr.follow.any, pr.follow.route, yes]
+  - - pr.follow.route
+    - review.reply
+    - a note is dropped with a reply; a question is answered on its thread
+
+  - [pr.follow.route, pr.follow.test, 'a nit, a fix or a blocking item']
+  - [pr.follow.test, review.reply, 'no: declined, with the mechanism']
+  - [pr.follow.test, pr.follow.mech, yes]
+  - [pr.follow.mech, pr.follow.fix, yes]
+  - [pr.follow.mech, pr.ask.followfix, no]
+  - [pr.ask.followfix, pr.follow.fix, approved]
+  - [pr.ask.followfix, review.reply, declined]
+  - [pr.follow.fix, pr.create.start, 'opens through pr-creating, with Follows #n']
+
+  # Rebasing
+  - [run.e.rebase, run.rebase.scope]
+  - [run.rebase.scope, run.router, many]
+  - [run.rebase.scope, run.rebase.check, one]
+  - [run.router, run.session]
+  - [run.session, run.send, one or more behind]
+  - [run.send, run.rebase.check, 'each pull request, bottom-up']
+  - [run.rebase.check, shared.claim, '', call]
+  - [run.rebase.check, run.writer, no]
+  - [run.writer, run.rebase.trial]
+  - [run.rebase.check, run.rebase.trial, yes]
+  - [run.rebase.trial, run.rebase.conflict]
+  - [run.rebase.conflict, run.resolver, 'anything else, one file at a time']
+  - [run.resolver, run.ask.conflict, returned as a decision]
+  - - run.rebase.next
+    - run.rebase.trial
+    - 'the lease failed: re-queue; or one is stacked above: carry up, lowest first'
+
+  - [run.rebase.next, run.leaf.rebased, 'held, and nothing above']
+  - [run.x.basemoved, run.snapshot, a run that includes the pull request, event]
+  - [run.x.basemoved, run.leaf.nothing, otherwise, event]
+  - [run.split.plan, run.ask.seams]
+  - [run.ask.seams, run.split.build, approved]
+  # Managing and watching
+  - [run.e.manage, run.manage.resolve]
+  - [run.snapshot, run.need]
+  - [run.need, review.start, "a peer's, with new commits or a prepared draft review"]
+  - [run.need, review.addr.collect, 'own, with unanswered feedback']
+  - [run.need, ci.read, 'own, with a red ci-success']
+  - [run.need, run.rebase.check, the base moved]
+  - [run.need, pr.merge.gate, 'approved, green, answered, and the run named merge']
+  - [run.need, pr.follow.inventory, 'merged mid-run, with comments open']
+  - [run.need, run.wait, nothing now]
+  - [run.wait, run.leaf.end, once]
+  - [run.wait, run.snapshot, 'watching: on a push, a reply, a CI result or a review']
+
+  # Linking
+  - [link.e.scan, link.scan]
+  - [link.scan, link.marker]
+  - [link.marker, link.done, 'yes, for this head: nothing is judged again']
+  - [link.marker, link.match, 'none, or the head moved']
+  - [link.match, link.count]
+  - [link.match, link.w.reparent, an issue belongs under another parent]
+  - [link.count, link.cap, none]
+  - [link.count, link.ready, one or more]
+  - [link.cap, link.leaf.nolink, no]
+  - [link.cap, link.ask.file, yes]
+  - [link.ask.file, file.draft, 'yes: issue-creating, with the related issues the scan found']
+  - [link.ask.file, link.leaf.missing, no]
+  - [file.leaf.filed, link.w.closes, filed for this pull request]
+  - [link.ready, link.verdict, yes]
+  - [link.ready, ms.read, 'no milestone: slotted now, by reading every charter']
+  - - link.ready
+    - link.outcome
+    - 'no criteria: judged against the concept, and asked where unclear'
+
+  - [ms.slot.done, link.verdict, 'linking: slotted, then judged']
+  - [link.verdict, link.outcome]
+  - [link.outcome, link.w.closes, every criterion done as written]
+  - [link.outcome, link.w.amend, 'every criterion done, some differently']
+  - [link.outcome, link.rest, some not done]
+  - [link.w.amend, link.w.closes]
+  - [link.rest, link.w.partof, 'yes: a later pull request in this stack finishes it']
+  - [link.rest, link.split, 'yes: as separate work']
+  - [link.rest, link.ask.scope, no longer wanted]
+  - [link.ask.scope, link.w.amend, 'dropped, and the issue says so']
+  - [link.ask.scope, link.split, kept]
+  - [link.split, link.w.split]
+  - [link.w.split, link.w.closes, Closes the narrowed issue]
+  - [link.w.closes, link.closes]
+  - [link.w.partof, link.closes]
+  - [link.closes, link.base, 'yes, or the type is exempt']
+  - [link.closes, link.ask.slice, 'no: it only advances issues']
+  - - link.ask.slice
+    - file.draft
+    - "yes: a child of the issue it advances, in the parent's milestone"
+
+  - [link.ask.slice, link.leaf.checkfails, 'no: a later pull request is to close it']
+  - [link.base, link.record, yes]
+  - [link.base, link.ask.panel, 'no: a stacked or integration base']
+  - [link.ask.panel, link.record]
+  - [link.record, link.done]
+
+  # Filing
+  - [file.e.one, file.draft]
+  - [file.e.many, file.draft, 'each brief, in one plan']
+  - [file.e.named, file.draft, --milestone]
+  - [file.e.child, file.draft, names a parent]
+  - [file.e.answer, file.draft, 'the deferred template, the source work passed as related']
+  - [file.e.improve, file.draft]
+  - [file.draft, file.dup]
+  - [file.dup, file.match]
+  - [file.match, file.rel]
+  - [file.rel, file.app, 'unrelated, or related: its milestone becomes a candidate']
+  - [file.rel, file.ask.overlap, it overlaps]
+  - - file.rel
+    - file.leaf.dup
+    - 'it duplicates an open issue: dropped once the developer says yes'
+
+  - [file.rel, file.ask.closed, it duplicates a closed issue]
+  - [file.ask.overlap, file.app]
+  - [file.ask.closed, file.app, 'yes: the draft continues']
+  - [file.app, file.size, 'no, or --no-siblings']
+  - [file.app, file.sib, yes]
+  - [file.sib, file.ask.sib]
+  - [file.ask.sib, file.size]
+  - [file.size, ms.slot.start, xs to l]
+  - [file.size, file.split, xl]
+  - [file.split, ms.slot.start]
+  - [ms.slot.done, file.plan, filing]
+  - - file.plan
+    - file.w.file
+    - "no: one to three new issues from the developer's own briefs, applied at once"
+
+  - - file.plan
+    - shared.gate.plan
+    - 'yes: more than three issues, a new milestone, a parent with children, or anything existing
+      changed'
+
+  - [file.w.file, file.board]
+  - [file.board, file.leaf.filed, yes]
+  - [file.board, file.leaf.incomplete, no]
+  - [file.x.hand, groom.moves, 'the next grooming run: no milestone', event]
+  - [file.x.hand, groom.tree, 'the next grooming run: xl with no children', event]
+  - [file.x.hand, groom.overlap, 'the next grooming run: a duplicate', event]
+  - [file.x.hand, link.ready, when a pull request links it, event]
+  - [file.x.hand, file.leaf.nothing, 'at filing: the template only prompts', event]
+  - [file.x.edit, shared.gate.drift, an apply in flight stops, event]
+  - [file.x.edit, shared.gate.decline, a proposal put back by hand reads as declined, event]
+  - [file.x.edit, file.leaf.nothing, otherwise, event]
+  - [file.x.autoclose, groom.finished, it may leave its milestone with no open issue, event]
+  - [file.x.autoclose, groom.done, closed on a ruling older than the last push, event]
+
+  # Choosing the milestone
+  - [ms.slot.start, ms.slot.exists, yes]
+  - [ms.slot.start, ms.slot.parent, no]
+  - [ms.slot.exists, ms.slot.out, yes]
+  - [ms.slot.exists, ms.ask.none, 'no: offer to create it']
+  - [ms.slot.out, ms.ask.out, yes]
+  - [ms.slot.out, ms.slot.better, no]
+  - [ms.ask.out, ms.slot.done, there anyway]
+  - [ms.ask.out, ms.read, another]
+  - [ms.ask.out, ms.create.draft, a new one]
+  - - ms.slot.better
+    - ms.slot.done
+    - 'neither; or another fits better: filed where named, with one line and the command that would
+      move it'
+
+  - [ms.slot.better, ms.ask.span, the work spans the named milestone and another]
+  - [ms.slot.parent, ms.slot.done, "yes: the parent's milestone, with no question"]
+  - [ms.slot.parent, ms.read, no]
+  - [ms.read, ms.fit]
+  - [ms.fit, ms.flag, 'obvious: one charter covers it']
+  - [ms.fit, ms.why, 'unclear: two or more could hold it, or one with doubt']
+  - [ms.fit, ms.ask.none, none]
+  - [ms.flag, ms.ask.pick, every]
+  - [ms.flag, ms.slot.done, 'unclear or never: slotted, with one line']
+  - [ms.why, ms.ask.pick, 'two could hold it, or one with doubt']
+  - [ms.why, ms.slot.done, 'under never: the best fit, with a warning']
+  - [ms.why, ms.ask.span, its related issues sit in two milestones]
+  - [ms.ask.pick, ms.slot.done, an existing one]
+  - [ms.ask.pick, ms.create.draft, a new one]
+  - [ms.ask.none, ms.create.draft, 'a new one, with no sweep from a filing']
+  - [ms.ask.none, ms.slot.done, 'one of the three nearest, as a weak fit']
+  - [ms.ask.none, ms.leaf.held, hold]
+  - [ms.ask.span, ms.slot.done, 'no: filed where chosen, and nothing moves']
+  - [ms.ask.span, ms.merge.read, 'yes: milestone-consolidating, whose plan carries the moves']
+  # Creating, adopting, splitting, consolidating, a single change
+  - [ms.e.create, ms.create.draft]
+  - [ms.create.draft, ms.create.overlap]
+  - [ms.create.overlap, ms.create.sweepq, neither]
+  - [ms.create.overlap, ms.ask.existing, it duplicates or overlaps one]
+  - [ms.ask.existing, ms.w.charter, 'extend: the existing milestone, its charter widened']
+  - [ms.ask.existing, ms.merge.read, 'gather: milestone-consolidating']
+  - [ms.ask.existing, ms.create.sweepq, create it as drafted]
+  - [ms.create.sweepq, ms.sweep, yes]
+  - [ms.create.sweepq, ms.w.create, no]
+  - [ms.sweep, ms.confirm]
+  - [ms.confirm, ms.w.moves, confirmed]
+  - [ms.confirm, ms.leaf.stays, not confirmed]
+  - [ms.w.moves, ms.w.create, 'creating: one plan, one approval']
+  - [ms.w.moves, ms.w.close, 'consolidating: the emptied milestone closes']
+  - [ms.w.create, ms.leaf.created]
+  - [ms.w.create, ms.slot.done, a filing asked for it]
+  - [ms.e.adopt, ms.adopt.draft]
+  - [ms.adopt.draft, ms.w.charter]
+  - [ms.w.charter, ms.leaf.chartered]
+  - [ms.e.split, ms.split.marker]
+  - [ms.split.marker, ms.leaf.asis, 'yes: not judged again']
+  - [ms.split.marker, ms.split.read, no]
+  - [ms.split.read, ms.split.seams]
+  - [ms.split.seams, ms.leaf.asis, no]
+  - [ms.split.seams, ms.create.draft, 'yes: once per child, its cluster as the candidates']
+  - [ms.e.merge, ms.merge.read]
+  - [ms.merge.read, ms.merge.how]
+  - [ms.merge.how, ms.confirm, 'one absorbs the other: each issue confirmed against the survivor']
+  - [ms.merge.how, ms.create.draft, both give work to a new milestone]
+  - [ms.merge.how, ms.w.charter, 'both stay: sharper Out lists, or a contradiction edited out']
+  - [ms.e.move, ms.direct]
+  - [ms.direct, ms.w.moves, a move or a re-parent]
+  - [ms.e.close, ms.direct.close]
+  - [ms.direct.close, ms.direct.w.close]
+  - [ms.x.hand, groom.charters, the next grooming run, event]
+  - [ms.x.hand, ms.read, the next filing reads it by its title and issues, event]
+  - [ms.x.hand, ms.leaf.nothing, at creation, event]
+  - [ms.x.edit, groom.charters, a charter the parser can no longer read, event]
+  - [ms.x.edit, shared.gate.decline, moves put back by hand read as declined, event]
+  - [ms.x.edit, groom.finished, 'the next grooming run: closed with open issues in it', event]
+
+  # Grooming, sizing, splitting an issue
+  - [groom.e.backlog, groom.scope]
+  - [groom.e.ms, groom.scope, --milestone]
+  - [groom.scope, groom.stale]
+  - [groom.scope, groom.overlap]
+  - [groom.scope, groom.moves]
+  - [groom.scope, groom.tree]
+  - [groom.scope, groom.charters]
+  - [groom.scope, groom.splits]
+  - [groom.scope, groom.pairs]
+  - [groom.scope, groom.finished]
+  - [groom.scope, groom.done, 'listing by default, judging opt-in']
+  - [groom.scope, groom.siblings, opt-in]
+  - [groom.scope, groom.sizing, 'size, opt-in']
+  - [groom.stale, groom.w.rows, 'a ping, a grace period or a close']
+  - [groom.overlap, groom.w.rows, 'a merge, or a close as a duplicate']
+  - [groom.moves, groom.w.rows, a set-milestone row]
+  - [groom.tree, groom.issuesplit, an xl leaf with no children]
+  - [groom.tree, groom.w.rows, "a child outside its parent's milestone, or a fourth level"]
+  - [groom.charters, ms.adopt.draft]
+  - [groom.splits, ms.split.marker]
+  - [groom.pairs, ms.merge.read, yes]
+  - [groom.pairs, groom.leaf.clean, no]
+  - [groom.finished, ms.w.close, 'an open one finished: close it']
+  - - groom.finished
+    - groom.w.rows
+    - 'a closed one with an open issue: a set-milestone row into the one that fits'
+
+  - [groom.finished, groom.leaf.clean, neither]
+  - [groom.done, link.scan, 'judging, opt-in: the scan on each pull request listed']
+  - [groom.siblings, groom.w.rows]
+  - [groom.sizing, groom.leaf.kept, no]
+  - [groom.sizing, groom.w.rows, 'xs to l: a size and points']
+  - [groom.sizing, groom.issuesplit, xl]
+  - [groom.issuesplit, groom.w.rows]
+  - [groom.w.rows, shared.gate.plan, '', call]
+  - [groom.e.size, groom.sizing]
+  - [groom.e.split, groom.issuesplit]
+  - [groom.e.done, link.scan, the scan on each pull request linked to the issue]
+
+  # Reviewing
+  - [review.e.review, review.start]
+  - [review.e.self, review.start]
+  - [review.e.draft, review.start]
+  - [review.start, review.state]
+  - [review.state, review.run, 'no review of ours yet: the whole diff']
+  - [review.state, review.reply, 'ready for a re-review: first reply to every author reply']
+  - - review.state
+    - review.leaf.withheld
+    - 'a verdict stands, the head is unchanged, the author is not ready'
+
+  - - review.state
+    - review.leaf.refused
+    - 'the head moved, the author is not ready, nothing forces it'
+
+  - [review.state, review.leaf.noround, the same patch id]
+  - [review.state, review.leaf.merged, merged or closed]
+  - [review.convert, review.compose]
+  - [review.compose, review.conflict]
+  - [review.conflict, review.mode, 'no; or its failing input survived refutation, and it posts']
+  - [review.conflict, review.ask.conflict, 'yes, and refutation did not settle it']
+  - [review.conflict, review.leaf.overruled, 'yes, with no failing input']
+  - [review.ask.conflict, review.mode]
+  - [review.mode, review.event, "a teammate's, open"]
+  - [review.mode, review.w.pending, a draft]
+  - [review.mode, review.notes, "the developer's own"]
+  - [review.event, review.w.submit, 'approve: no fix or blocking finding']
+  - [review.event, review.w.submit, 'request changes: a fix or a blocking finding']
+  - [review.notes, review.w.self, no]
+  - [review.w.self, review.addr.collect, 'answered at once, as --self']
+  - [review.e.third, review.capture]
+  - [review.capture, review.captured]
+  - [review.captured, review.start, 'yes: pr-reviewing --code-review=captured']
+  - [review.captured, review.leaf.discard, no]
+  # Addressing and replying
+  - [review.e.address, review.addr.collect]
+  - [review.addr.collect, shared.claim, '', call]
+  - [review.addr.collect, review.addr.triage]
+  - [review.addr.triage, review.addr.test]
+  - [review.addr.test, review.reply, 'no: declined, with the mechanism']
+  - [review.addr.test, review.refute, doubtful]
+  - [review.addr.test, review.addr.kind, yes]
+  - [review.refute, review.addr.kind, confirmed]
+  - [review.refute, review.reply, 'refuted: declined']
+  - [review.addr.kind, review.reply, 'a question: answered']
+  - [review.addr.kind, review.addr.mech, a change in code this pull request touches]
+  - [review.addr.kind, review.ask.where, a change outside it]
+  - [review.addr.mech, review.ask.fix, no]
+  - [review.ask.fix, review.reply, declined]
+  - [review.ask.fix, review.leaf.held, held]
+  - [review.ask.fix, review.leaf.deferred, deferred]
+  - - review.ask.where
+    - file.draft
+    - 'yes: issue-creating, the deferred template, and the reply on its thread names it'
+
+  - [review.ask.where, review.reply, 'no: answered on its thread']
+
+  - [review.e.reply, review.oneoff]
+  - - review.oneoff
+    - review.reply
+    - 'a reply, a comment or an edit: formatted, with no review-level hold'
+  - [review.reply, shared.pipe.in, '', call]
+  - [review.reply, review.answered]
+  - [review.answered, review.leaf.held, yes]
+  - [review.answered, review.w.ready, 'no, after addressing']
+  - [review.w.ready, review.leaf.done]
+  - - review.x.human
+    - review.addr.collect
+    - 'the developer asks, or the pr-feedback-reminder hook prompts'
+    - event
+
+  - [review.x.human, run.snapshot, a watch that is running, event]
+  - [review.x.human, review.leaf.nothing, otherwise, event]
+  - [review.x.bot, review.addr.collect, 'tested as evidence, like any reviewer', event]
+  - [review.x.bot, review.leaf.nothing, otherwise, event]
+  - - review.x.author
+    - review.state
+    - 'the next review request or watch round: ready for a re-review'
+    - event
+
+  - [review.x.author, run.survey.table, a re-review due, event]
+
+  # CI
+  - [ci.e.fix, ci.read]
+  - [ci.e.watch, ci.read]
+  - [ci.e.issue, ci.read]
+  - [ci.e.local, ci.local]
+  - [ci.kind, ci.cause, 'a lint, type, test or build failure']
+  - [ci.cause, ci.fix, yes]
+  - [ci.watchq, ci.leaf.pushed, no]
+  - [ci.wait, ci.result]
+  - [ci.x.done, ci.result, '', event]
+  - [ci.x.done, review.x.bot, the CI review gate posts its review, event]
+  - [ci.result, run.snapshot, 'either, where a watch is running', event]
+  - [ci.result, ci.leaf.nothing, otherwise, event]
+  - [shared.claim, shared.claim.checkpoint, yes]
+  - [shared.claim.checkpoint, shared.claim.grace, a rewrite is next]
+  - [shared.claim.grace, shared.claim.take, 'the session stopped writing, or the grace passed']
+  - [shared.gate.plan, shared.gate.valid]
+  - [shared.gate.valid, shared.gate.refuse, no]
+  - [shared.gate.valid, shared.gate.approve, 'yes: a dry run, then the plan is shown']
+  - [shared.gate.valid, shared.gate.drift, 'yes, and the request or a rule is already the approval']
+  - [shared.gate.approve, shared.gate.drift, approved rows]
+  - [shared.gate.approve, shared.gate.decline, declined rows]
+  - [shared.gate.drift, shared.gate.rescan, yes]
+  - [shared.gate.drift, shared.gate.apply, no]
+  - [shared.gate.apply, shared.gate.done]
+  - [shared.pipe.in, shared.pipe.render]
+  - [shared.pipe.render, shared.pipe.event]
+  - [shared.pipe.event, shared.pipe.pending, 'no: a draft, or a post mode of pending']
+  - [shared.pipe.event, shared.pipe.gate, 'yes, or it is a reply']
+  - [shared.pipe.gate, shared.pipe.post, yes]
+  - [shared.pipe.gate, shared.pipe.denied, no]
+  - [review.e.peer, review.start]
+  - - review.start
+    - review.run
+    - 'a first round: the whole diff; a re-review: the delta or the interdiff'
+
+  - [review.start, review.leaf.noround, 'history rewritten, and no patch changed']
+  - [review.start, review.w.chip, a peer's open pull request with no chip]
+  - [review.w.chip, shared.claim, '', call]
+  - - review.start
+    - review.leaf.stop
+    - 'a deep conflict, nothing hand-written, or past the ceiling'
+
+  - [review.start, run.manage.resolve, 'several pull requests: every review at once, under a plan']
+  - [review.run, review.coverage]
+  - [review.coverage, review.convert, yes]
+  - [review.coverage, review.run, 'no: a reader that did not report is relaunched once']
+  - [review.coverage, review.split, 'no: a slice or a lead compacted']
+  - [review.split, review.run, 'the produced readers launch, and the lead is relaunched']
+  - [review.coverage, review.stop, 'no, twice; or a lead with nothing left to shed']
+  - [review.stop, review.w.notice]
+  - [review.w.notice, review.leaf.stopped]
+  - [review.e.resume, review.run, 'pr-reviewing:resume-review: only the owed readers launch']
+  - [review.conflict, review.overruled.ledger, 'yes, with no failing input']
+  - [review.compose, review.audit, then the earlier comments are audited]
+  - [review.audit, review.ask.audit, proposals to act on]
+  - [review.ask.audit, review.w.maint, approved]
+  - [review.w.maint, shared.claim, '', call]
+  - [review.mode, review.submit.state, submit-review reads GitHub before any post, call]
+  - [review.e.submit, review.submit.state, reconciled with GitHub first]
+  - - review.event
+    - review.ask.event
+    - 'no action named, or a named approve over a blocking or fix finding'
+
+  - [review.ask.event, review.w.submit, approve or request changes]
+  - [review.ask.event, review.w.pending, held back]
+  - [review.ask.event, review.leaf.postnothing, post nothing]
+  - - review.submit.state
+    - review.leaf.withheld
+    - 'only nits under a standing approval, or the author not ready'
+
+  - - review.submit.state
+    - review.leaf.refused
+    - 'the head moved and the author is not ready, or another refusal'
+
+  - [review.submit.state, review.leaf.noround, 'the same patch id: rebased']
+  - [review.submit.state, review.leaf.merged, merged or closed]
+  - [review.submit.state, review.leaf.leftover, merged or closed]
+  - - review.submit.state
+    - review.reply
+    - 'an item addressed to the reviewer lacks a reply: answer, then run again'
+
+  - [review.submit.state, review.ask.event, a fix finding under a standing approval]
+  - [review.notes, review.w.notes, yes]
+  - [review.w.notes, review.w.self]
+  - [review.w.self, shared.claim, the addressing pass, call]
+  - [review.w.self, review.leaf.noaddr, --no-address]
+  - - review.x.author
+    - review.submit.state
+    - 'read at the next post: a requested re-review or the replies'
+    - event
+
+  - [review.addr.collect, review.addr.owner]
+  - - review.addr.owner
+    - review.addr.test
+    - "the developer's, or a named takeover: tested in the session"
+
+  - - review.addr.owner
+    - review.addr.leaf.foreign
+    - "another author's, with no takeover or push named"
+
+  - [review.addr.collect, review.ask.others, "--self: another reviewer's rows exist"]
+  - [review.ask.others, review.addr.test, added to the pass]
+  - [review.addr.mech, review.addr.dirty, yes]
+  - [review.ask.fix, review.addr.dirty, approved]
+  - [review.addr.kind, review.addr.dirty, "the author's own note: applied, never replied to"]
+  - [review.addr.dirty, review.addr.w.rebase, yes]
+  - [review.addr.dirty, review.addr.fix, no]
+  - [review.addr.w.rebase, review.addr.fix]
+  - [review.addr.fix, review.addr.verify]
+  - [review.addr.verify, ci.local, 'run, or asked: push only on PASSING']
+  - [review.addr.verify, pr.w.push, 'off, or asked not to']
+  - [pr.w.push, review.addr.recollect, 'addressing: the body is corrected first']
+  - [review.addr.recollect, review.reply, each reply names its commit]
+  - [review.reply, review.w.resolve, a fixed self-review or bot thread]
+  - [review.oneoff, review.leaf.direct, a review or review comment with no capture holding]
+  - [review.oneoff, review.capture, 'a review post while a capture holds: refused and saved']
+  - [review.answered, review.leaf.done, 'no, after addressing: the report closes on the ledger']
+  - [review.answered, review.submit.state, 'no, on a refused review: submit-review runs again']
+  - [review.e.reconcile, review.recon.run]
+  - [review.x.ledger, review.recon.run, the reconcile-review-ledgers hook, event]
+  - [review.recon.run, review.recon.out]
+  - [review.recon.out, review.recon.leaf.level, yes]
+  - [review.recon.out, review.recon.leaf.report, no]
+  - [shared.claim, shared.claim.take, no]
+  - [shared.claim.take, shared.claim.refused, an unpinned force push]
+  - [shared.pipe.render, shared.pipe.dedupe]
+  - [shared.pipe.dedupe, shared.pipe.event]
+  - [shared.pipe.gate, shared.pipe.compgate, a review post]
+  - [shared.pipe.compgate, shared.pipe.post, yes]
+  - [shared.pipe.compgate, shared.pipe.denied, no]
+  - [shared.pipe.post, shared.pipe.marker]
+  - [pr.merge.q, pr.leaf.held, 'any other hold: each line names what clears it']
+  - [pr.merge.q, pr.ask.merge, 'under --admin, only changes requested']
+  - [pr.merge.q, pr.w.merge, ready]
+  - [pr.ask.merge, pr.w.merge, yes]
+  - [pr.ask.merge, pr.leaf.held, no]
+  - [pr.w.merge, pr.merge.after]
+  - [pr.merge.after, pr.leaf.merged]
+  - [pr.e.land, pr.land.start]
+  - [pr.land.start, shared.claim, '', call]
+  - [pr.land.start, pr.leaf.refuse, "a draft, closed, or another author's with no takeover"]
+  - [pr.land.start, pr.land.gate]
+  - [pr.land.gate, pr.land.q]
+  - [pr.land.q, review.addr.collect, 'address: pr-addressing, then the gate again', call]
+  - [pr.land.q, run.rebase.check, 'rebase: pr-rebasing, then the gate again', call]
+  - [pr.land.q, ci.watch.pre, 'watch: pr-watching-ci', call]
+  - [pr.land.q, pr.land.gate, reread]
+  - [pr.land.q, pr.land.wait, 'settle, or wait on --after']
+  - [pr.land.wait, pr.land.gate]
+  - [pr.land.q, pr.merge.gate, 'merge, or ask under --admin']
+  - [pr.land.q, pr.leaf.landreport, stop]
+  - [ci.wait, pr.land.gate, 'inside pr-landing: green, new feedback or a conflict']
+  - [pr.merge.after, pr.leaf.landreport, inside pr-landing]
+  - [run.session, run.leaf.current, every pull request current]
+  - [run.send, run.leaf.routed, this session reports]
+  - [run.rebase.conflict, run.w.lease, 'none left, or a script resolved them']
+  - [run.resolver, run.w.lease, 'resolved, with its confidence']
+  - [run.ask.conflict, run.w.lease, answered]
+  - [run.w.lease, run.regen]
+  - [run.regen, run.rebase.scopeq]
+  - [run.rebase.scopeq, run.rebase.next, 'skip or verify: recorded for the report']
+  - [run.rebase.scopeq, ci.local, 'verify, and the developer asked by name']
+  - [run.rebase.next, ci.watch.pre, 'held, nothing above, and watching was named']
+  - [run.e.split, run.split.classify]
+  - [run.split.classify, run.split.plan]
+  - [run.split.build, run.split.verify]
+  - [run.split.verify, run.split.moveq]
+  - [run.split.moveq, run.w.split, yes]
+  - [run.split.moveq, run.leaf.split, no]
+  - [run.split.verify, run.split.handoff, the stack is handed on]
+  - [run.split.handoff, run.rebase.check, 'pr-rebasing, for the stack']
+  - [run.split.handoff, run.manage.resolve, 'pr-managing, for the stack']
+  - [run.manage.resolve, run.manage.streams]
+  - [run.manage.resolve, run.survey.run, '--reviewed: the ready ones', call]
+  - [run.manage.resolve, run.snapshot, 'watching: the planned scheduler']
+  - [run.manage.streams, run.manage.hold]
+  - [run.manage.hold, run.ask.manage, ambiguous or partly named]
+  - [run.manage.hold, run.manage.dispatch, clear]
+  - [run.ask.manage, run.manage.dispatch, answered]
+  - [run.manage.dispatch, run.manage.chain]
+  - [run.manage.dispatch, run.leaf.managed]
+  - [run.manage.chain, review.start, review]
+  - [run.manage.chain, review.addr.collect, address]
+  - [run.manage.chain, ci.read, fix-ci]
+  - [run.manage.chain, run.rebase.check, 'rebase, and the restack above']
+  - [run.manage.chain, pr.land.start, land]
+  - [run.e.survey, run.survey.run]
+  - [run.survey.run, run.survey.table]
+  - [run.e.needed, run.survey.need]
+  - [review.x.human, run.survey.need, an answer owed, event]
+  - [ci.result, run.survey.need, 'green: a merge decision', event]
+  - [ci.read, ci.state]
+  - [ci.read, ci.reader, a job the script cannot place]
+  - [ci.reader, ci.state]
+  - [ci.state, ci.leaf.draft, a draft]
+  - [ci.state, ci.leaf.behind, behind its remote]
+  - [ci.state, ci.leaf.nofail, nothing failed]
+  - [ci.state, ci.kind, failures]
+  - [ci.kind, ci.leaf.nolocal, 'no local form: an image build, e2e, the issue-link check']
+  - [ci.kind, ci.kind.pr, a check that reads the pull request]
+  - [ci.kind.pr, link.scan, 'pr-issue-link: no milestoned closing issue']
+  - [ci.kind.pr, pr.describe, 'pr-commitlint: the title is rewritten']
+  - [ci.cause, ci.leaf.left, 'flaky, or needs a rebase']
+  - [ci.cause, ci.leaf.redbase, a red base]
+  - [ci.fix, shared.claim, '', call]
+  - [ci.fix, ci.verifyq]
+  - [ci.verifyq, ci.local, 'run, or the request said verify: scoped to the fix', call]
+  - [ci.verifyq, ci.ask.verify, ask]
+  - [ci.ask.verify, ci.local, yes, call]
+  - [ci.ask.verify, ci.w.push, no]
+  - [ci.verifyq, ci.w.push, 'off, said not to, or the scoped status passes']
+  - [ci.w.push, ci.watchq]
+  - [ci.watchq, ci.watch.pre, 'Watch CI, or the request said watch']
+  - [ci.e.watchci, ci.watch.pre]
+  - [ci.watch.pre, shared.claim, '', call]
+  - [ci.watch.pre, ci.wait, 'open, ready, on a CI base']
+  - [ci.watch.pre, ci.leaf.watchend, 'closed, a draft, or a base CI ignores']
+  - [ci.wait, ci.kind, 'a FAILING JOB line: pr-fixing-ci steps 2 to 4', call]
+  - [ci.result, ci.wait, 'red, under three rounds: push the round, watch the next run']
+  - [ci.result, ci.leaf.watchend, 'green, or the third round']
+  - [ci.local, ci.local.fan]
+  - [ci.local.fan, ci.ask.fanout, yes]
+  - [ci.local.fan, ci.verifier, no]
+  - [ci.ask.fanout, ci.verifier, answered]
+  - [ci.verifier, ci.local.back]
+  - [ci.local.back, ci.leaf.local, 'PASSING, or a stopping point']
+  - [ci.local.back, ci.local.agents, failures that need an agent]
+  - [ci.local.agents, ci.verifier, next round]
+  - [pr.e.create, pr.create.base]
+  - [pr.e.draft, pr.create.base]
+  - [pr.create.base, link.hand, which issue does the work belong to?]
+  - [pr.describe.hand, pr.create.hold, creating]
+  - [pr.create.hold, pr.describe.hand, 'the first: denied once, with its rules']
+  - [pr.create.hold, pr.w.create, 'a repeat, or a later create']
+  - [pr.ready.start, pr.w.ready]
+  - [pr.ready.start, shared.claim, '', call]
+  - [pr.push.q, pr.push.typecheck, open and ready]
+  - [pr.push.typecheck, pr.w.push, passes]
+  - [pr.push.typecheck, pr.leaf.unverified, fails]
+  - [pr.e.describe, pr.describe.hand]
+  - [pr.w.push, pr.describe.hand, 'an open or draft pull request: read the body']
+  - [pr.describe.hand, pr.leaf.body, refreshing]
+  - [run.split.build, pr.create.base, 'each as a draft, when asked']
+  - [pr.w.create, pr.follow.answer, a follow-up]
+  - [pr.follow.answer, review.reply]
+  - [pr.x.uicreate, ci.x.done, 'CI and commitlint, if ready and into a listed branch', event]
+  - [pr.x.uicreate, pr.leaf.nothing, no hook sees a call Claude did not make, event]
+  - [pr.x.push, ci.x.done, 'CI runs, if open, ready and into a listed branch', event]
+  - [pr.x.uiready, ci.x.done, 'CI and commitlint start, if into a listed branch', event]
+  - [pr.x.uicreate, link.closes, 'pr-issue-link, if ready and into a listed branch', event]
+  - [pr.x.uiready, link.closes, 'pr-issue-link, if into a listed branch', event]
+  - [pr.w.create, link.closes, 'pr-issue-link, if ready and into a listed branch', event]
+  - [pr.w.ready, link.closes, 'pr-issue-link, if into a listed branch', event]
+  - [link.hand, file.hand, 'none exists: file one']
+  - [link.hand, link.judge.hand, one exists]
+  - [link.judge.hand, link.w.closes, finished]
+  - [link.judge.hand, link.w.amend.hand, finished another way]
+  - [link.w.amend.hand, link.w.closes]
+  - [link.judge.hand, link.w.partof.hand, only advanced]
+  - [link.judge.hand, link.ask.scope, part of the concept left undone]
+  - [link.ask.scope, file.hand, file the rest]
+  - [file.leaf.hand, link.w.closes, filed for this pull request]
+  - [link.w.closes, pr.describe.hand, the body carries the line]
+  - [link.w.partof.hand, pr.describe.hand, the body carries the line]
+  - [link.e.gather, link.w.integration]
+  - [link.w.integration, link.closes, 'pr-issue-link, once ready', event]
+  - [link.closes, link.leaf.passes, 'yes, or exempt']
+  - [link.closes, link.leaf.checkfails, no]
+  - [file.e.one, file.hand]
+  - [file.e.many, file.hand, each brief]
+  - [file.e.named, file.hand, into that milestone]
+  - [file.e.child, file.hand, under the parent]
+  - [file.e.answer, file.hand]
+  - [file.hand, ms.slot.hand]
+  - [ms.slot.hand, file.w.hand]
+  - [file.w.hand, file.leaf.hand]
+  - [file.e.track, file.w.track]
+  - [file.x.mainred, file.w.mainred, '', event]
+  - [ms.e.create, ms.create.hand]
+  - [ms.e.move, ms.direct.hand]
+  - [ms.e.close, ms.direct.close.hand]
+  - [ms.x.edit, ms.leaf.nothing, otherwise, event]
+  - [groom.e.plan, groom.plan.report]
+  - [groom.plan.report, groom.plan.ask]
+  - [groom.plan.ask, groom.plan.w, on the word]
+  - [run.e.integration, run.integration.find]
+  - [run.integration.find, run.integration.q]
+  - [run.integration.q, run.integration.leaf.many, two or more]
+  - [run.integration.q, run.integration.w.create, 'none: create']
+  - [run.integration.q, run.integration.w.repoint, 'one: repoint']
+  - [run.integration.w.repoint, shared.claim, '', call]
+  - [run.integration.w.create, run.integration.leaf.base]
+  - [run.integration.w.repoint, run.integration.leaf.base]

@@ -1,0 +1,1 @@
+../../../../../.rule-library/workspaces/apps/kitchen/legacy-placement.md

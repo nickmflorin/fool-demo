@@ -1,0 +1,1 @@
+../../../.rule-library/workflow/issue-details-follow-decisions.md

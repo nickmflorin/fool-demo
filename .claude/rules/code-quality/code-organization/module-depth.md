@@ -1,0 +1,1 @@
+../../../../.rule-library/code-quality/code-organization/module-depth.md

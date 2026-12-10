@@ -1,0 +1,1 @@
+../../../../.rule-library/architecture/data-exchange/generated-enums.md

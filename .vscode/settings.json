@@ -1,0 +1,183 @@
+{
+  // The path names the repository's TypeScript 6 for a developer who switches back to tsserver. The
+  // TypeScript 7 native server skips a directory that holds `tsserver.js` and runs its own compiler.
+  "js/ts.tsdk.path": "node_modules/@typescript/old/lib",
+  "js/ts.tsdk.promptToUseWorkspaceVersion": true,
+
+  "editor.rulers": [100],
+  // Matches the root .prettierrc (tabWidth: 2).
+  "editor.tabSize": 2,
+  "editor.trimAutoWhitespace": true,
+
+  // One fix pipeline on save: ESLint applies its fixes (including Prettier's layout pass via
+  // eslint-plugin-prettier) for code files and for JSON and YAML, and Prettier remains the default
+  // formatter for every file that is not JavaScript or TypeScript.
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+
+  /* Formatting for JS/TS is applied by the ESLint "source.fixAll.eslint" code action on explicit
+     saves (see "editor.codeActionsOnSave" above). That code action applies the same autofixes as
+     ESLint (including "prettier/prettier"). "editor.formatOnSave" is disabled for these languages
+     so the ESLint formatter does not run a second, near-identical pass on every save;
+     "defaultFormatter" is kept so manual "Format Document" still routes through ESLint, matching
+     CI. */
+  "[typescript]": {
+    "editor.defaultFormatter": "dbaeumer.vscode-eslint",
+    "editor.formatOnSave": false
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "dbaeumer.vscode-eslint",
+    "editor.formatOnSave": false
+  },
+  "[javascript]": {
+    "editor.defaultFormatter": "dbaeumer.vscode-eslint",
+    "editor.formatOnSave": false
+  },
+  "[javascriptreact]": {
+    "editor.defaultFormatter": "dbaeumer.vscode-eslint",
+    "editor.formatOnSave": false
+  },
+
+  /* Shows the suggestion details bar at the bottom of the completion popup, which exposes the
+     source module of an auto-import candidate before it is accepted. */
+  "editor.suggest.showStatusBar": true,
+  /* Triggers the completion popup automatically while typing in code contexts, which is the
+     mechanism through which auto-import suggestions appear without an explicit shortcut.
+     Suppressed inside comments and string literals to avoid noise during prose or path entry. */
+  "editor.quickSuggestions": {
+    "other": "on",
+    "comments": "off",
+    "strings": "off"
+  },
+  /* Auto-closes an editor tab when its underlying file is deleted by an external process, such as
+     a `git checkout` to a branch where the file does not exist. This clears the orphaned ESLint
+     and tsserver diagnostics that would otherwise linger in the Problems panel for a stale tab. */
+  "workbench.editor.closeOnFileDelete": true,
+
+  // Each file resolves against its own workspace's flat config (and through projectService, its
+  // own tsconfig), so in-editor results match the per-workspace CLI runs exactly.
+  "eslint.useFlatConfig": true,
+  "eslint.workingDirectories": [{ "mode": "auto" }],
+  /* The extension probes only the JS/TS languages by default; the json and yml lint modules make
+     these languages first-class lint surfaces too. */
+  "eslint.validate": [
+    "javascript",
+    "javascriptreact",
+    "typescript",
+    "typescriptreact",
+    "json",
+    "jsonc",
+    "yaml"
+  ],
+  "eslint.format.enable": true,
+  "eslint.rules.customizations": [{ "rule": "*", "fixable": true, "severity": "upgrade" }],
+  /* Truncates each ESLint entry in the Problems panel (and its inline diagnostic) to the first
+     line of the rule's message. Several rules in the shared config carry multi-sentence messages
+     that explain the policy behind the rule; the full text remains available on hover, while the
+     panel stays one scannable line per finding. */
+  "eslint.problems.shortenToSingleLine": true,
+  "eslint.codeActionsOnSave.mode": "all",
+  "eslint.run": "onSave",
+  /* Turns off verbose ESLint extension logging to its Output channel. Only enable when actively
+     debugging the ESLint extension itself; otherwise it adds non-trivial overhead per lint
+     pass. */
+  "eslint.debug": false,
+
+  /* Delays auto-save to 30s so that file-change events do not race with in-flight parsers in
+     other extensions (test-runner discovery, tsserver). 10s was frequent enough that mid-edit
+     saves were dropping test CodeLens decorations. */
+  "files.autoSaveDelay": 30000,
+  "files.autoSave": "afterDelay",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": true,
+  /* ".claude/worktrees" is deliberately absent here: a path matched by "files.exclude" is hidden
+     from the explorer, so opening a worktree file revealed only that file, dimmed, rather than its
+     folder. The worktrees stay out of search and quick-open through "search.exclude" below. */
+  "files.exclude": {
+    "**/.git": true,
+    "**/.svn": true,
+    "**/.hg": true,
+    "**/CVS": true,
+    "**/.DS_Store": true
+  },
+
+  "npm.packageManager": "yarn",
+  "npm.scriptRunner": "yarn",
+
+  // The TypeScript 7 native server does not read the tsserver memory, watch or project diagnostics
+  // settings below, which apply once tsserver runs.
+  /* Raises the tsserver heap from the default 3 GB to 8 GB. With every workspace's project
+     loaded across the monorepo, the default ceiling is hit often, which causes tsserver to OOM
+     and restart and takes downstream extensions (test CodeLens, ESLint type-aware rules) with
+     it. */
+  "js/ts.tsserver.maxMemory": 8192,
+  /* Switches tsserver from polling-based file watching to native OS file events (FSEvents on
+     macOS). Drops idle CPU usage and makes save-to-diagnostic latency sub-second instead of
+     depending on the next polling tick. "dynamicPriorityPolling" is the fallback only for paths
+     where fsEvents cannot be subscribed (some bind mounts, NFS), prioritizing recently-touched
+     files over cold ones.
+
+     tsserver runs its own watchers and never reads "files.watcherExclude", so ".claude/worktrees"
+     is excluded here as well; otherwise it stays subscribed to every worktree's source while the
+     editor's own watcher has already let go of it. */
+  "js/ts.tsserver.watchOptions": {
+    "watchFile": "useFsEvents",
+    "watchDirectory": "useFsEvents",
+    "fallbackPolling": "dynamicPriorityPolling",
+    "excludeDirectories": ["**/.claude/worktrees"]
+  },
+  "js/ts.preferences.preferTypeOnlyAutoImports": true,
+  "js/ts.preferences.quoteStyle": "single",
+  "js/ts.format.enabled": false,
+  "js/ts.preferences.importModuleSpecifier": "non-relative",
+  /* Only scans direct dependencies for auto imports listed in nearest package.json. This avoids
+     scanning every package in the "node_modules" folder. */
+  "js/ts.preferences.includePackageJsonAutoImports": "auto",
+  // Surfaces auto-import candidates in the completion popup as identifiers are typed.
+  "js/ts.suggest.autoImports": true,
+  /* Disables whole-project diagnostic passes on every edit, which are expensive in a large
+     monorepo and rarely surface issues that the per-file diagnostics miss. */
+  "js/ts.tsserver.experimental.enableProjectDiagnostics": false,
+  /* Disables Automatic Type Acquisition, which fetches "@types/*" packages for untyped
+     JavaScript. All first-party code is TypeScript, so this work is unnecessary and slows
+     down the language server on startup. The TypeScript 7 native server reads this setting too. */
+  "js/ts.tsserver.automaticTypeAcquisition.enabled": false,
+
+  /* Excludes high-churn directories from the file watcher to prevent the OS-level watch
+     budget from being saturated, which manifests as missed file events and editor lag.
+
+     ".claude/worktrees" is the largest single contributor and the one the "node_modules" glob
+     above does not cover: every in-flight branch gets a full checkout there, so the subtree
+     carries hundreds of thousands of watchable source files that no editor in this window ever
+     opens. Without this exclusion it saturates the watch budget on its own. */
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/node_modules/**": true,
+    "**/dist/**": true,
+    "**/build/**": true,
+    "**/coverage/**": true,
+    "**/.cache/**": true,
+    "**/.claude/worktrees/**": true
+  },
+
+  /* Excludes generated and vendored directories from workspace search to keep results focused
+     on first-party source and to reduce indexing cost. ".claude/worktrees" holds a full checkout
+     per in-flight branch, so left in, quick-open offers every path 70-odd times over. */
+  "search.exclude": {
+    "**/.claude/worktrees": true,
+    "**/node_modules": true,
+    "**/dist": true,
+    "**/build": true,
+    "**/coverage": true,
+    "**/yarn.lock": true,
+    "**/*.tsbuildinfo": true
+  },
+
+  /* TSLint will conflict with ESLint. This is turned off just in case a developer has it
+     installed and enabled locally. */
+  "tslint.enable": false
+}

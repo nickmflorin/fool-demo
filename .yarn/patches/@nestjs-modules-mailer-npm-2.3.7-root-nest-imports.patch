@@ -1,0 +1,11 @@
+diff --git a/dist/interfaces/mailer-async-options.interface.d.ts b/dist/interfaces/mailer-async-options.interface.d.ts
+index e3e6d2decfe188b23d7d5c3426976859447990f1..13db5602c4975ca40847b00f6debe4bc94ec0932 100644
+--- a/dist/interfaces/mailer-async-options.interface.d.ts
++++ b/dist/interfaces/mailer-async-options.interface.d.ts
+@@ -1,5 +1,4 @@
+-import { Provider } from '@nestjs/common';
+-import { ModuleMetadata, Type } from '@nestjs/common/interfaces';
++import { ModuleMetadata, Provider, Type } from '@nestjs/common';
+ import { MailerOptions } from './mailer-options.interface';
+ import { MailerOptionsFactory } from './mailer-options-factory.interface';
+ export interface MailerAsyncOptions extends Pick<ModuleMetadata, 'imports'> {

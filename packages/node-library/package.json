@@ -1,0 +1,73 @@
+{
+  "name": "@larder/node-lib",
+  "description": "The Node-only library product workspaces' scripts and the tooling workspaces that run commands share, consumed from source by Node directly with no compile step: the command-line seams, the caught-error readers, the styled console output and the registry factory, the commander argument parser and the Result type",
+  "workspace": {
+    "delivery": "just-in-time",
+    "dependents": [
+      "larder",
+      "@tooling/agents",
+      "@tooling/cspell",
+      "@tooling/docs",
+      "@tooling/github",
+      "@tooling/lib",
+      "@tooling/monorepo"
+    ],
+    "docs": "docs/wiki/reference/workspaces/packages/node-library",
+    "subtype": "reusable",
+    "target": {
+      "path": "packages/node-library",
+      "name": "@larder/node-lib"
+    },
+    "type": "package"
+  },
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./cli": "./src/cli/index.mts",
+    "./errors": "./src/errors.mts",
+    "./output/stdout": "./src/output/stdout.mts",
+    "./registry": "./src/registry.mts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "lint": "yarn eslint && yarn prettier",
+    "prettier": "prettier-all",
+    "prettier:cached": "prettier-all --cache",
+    "prettier:cached:changed": "prettier-changed --cache",
+    "prettier:changed": "prettier-changed",
+    "prettier:format": "prettier-all --write",
+    "prettier:format:cached": "prettier-all --write --cache",
+    "prettier:format:cached:changed": "prettier-changed --write --cache",
+    "prettier:format:changed": "prettier-changed --write",
+    "format": "yarn prettier:format && yarn eslint:format",
+    "lint:errors": "yarn eslint:errors && yarn prettier",
+    "eslint": "TIMING=1 eslint-all",
+    "eslint:cached": "eslint-all --cache",
+    "eslint:cached:changed": "eslint-changed --cache",
+    "eslint:changed": "eslint-changed",
+    "eslint:errors": "eslint-all --quiet",
+    "eslint:errors:changed": "eslint-changed --quiet",
+    "eslint:format": "eslint-all --fix",
+    "eslint:format:changed": "eslint-changed --fix",
+    "eslint:format:fast": "ESLINT_PROGRESS_LABEL=formatting eslint-progress -c eslint.config.format.mjs --fix --cache --cache-strategy content --cache-location .eslintcache.format --no-error-on-unmatched-pattern"
+  },
+  "dependencies": {
+    "@commander-js/extra-typings": "^15.1.0",
+    "commander": "~15.1.0"
+  },
+  "devDependencies": {
+    "@tooling/eslint": "workspace:*",
+    "@tooling/prettier": "workspace:*",
+    "@tooling/testing": "workspace:*",
+    "@tooling/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "@vitest/coverage-istanbul": "catalog:",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

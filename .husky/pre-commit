@@ -1,0 +1,48 @@
+# Runs the commit's checks — the `at-commit` cells checks.config.mts turns on, with the machine's
+# checks.config.local.mts applied over them — and refuses the commit on a finding. The runner is
+# tooling/agents/src/checks/scripts/run-checks/exec.mts, and it decides everything; this file only
+# hands over.
+#
+# The runner is the same one the agent's hooks run after an edit and at Stop, reading the same
+# settings, so a commit made from a terminal is checked exactly as a commit an agent makes mid-turn.
+#
+# CHECKS=off, for a bulk sweep's or batch's commit only, skips every check for one commit and keeps
+# commit-msg running, which --no-verify does not: --no-verify skips both, so a commit made that way
+# reaches CI with its message unchecked. It is honored here as well as in the runner, so a checkout
+# the runner cannot load in still has it.
+case "${CHECKS:-}" in
+  off) exit 0 ;;
+esac
+
+# Husky writes core.hooksPath as the relative `.husky/_`, which git resolves in the checkout running
+# the hook, so this file can be a copy newer than the tree it checks: a checkout whose branch
+# predates the runner has no runner to run, node would exit non-zero on the missing module, and
+# every commit there would be refused. The checks CI runs cover that checkout instead, as commit-msg
+# does for its own config.
+runner=tooling/agents/src/checks/scripts/run-checks/exec.mts
+if [ ! -f "$runner" ]; then
+  printf >&2 'pre-commit: this checkout predates the check schedule, so no check ran; CI checks it.\n'
+  exit 0
+fi
+
+# A commit that runs past this many seconds is flagged with a plain note, never refused. The commit
+# carries every check the schedule turns on, and a model pass over the diff alone can take longer
+# than any fixed allowance for an ordinary commit, so the figure marks a run worth a look and is not
+# a limit.
+slow_after=30
+started=$(date +%s)
+
+# Reported from an EXIT trap so a refused commit reports too: `sh -e` aborts the hook at the failure,
+# and a print at the bottom of the file would describe only the commits that passed. The trap
+# returns without calling `exit`, so the status the hook exits with is the one the runner set.
+report_elapsed() {
+  elapsed=$(($(date +%s) - started))
+  if [ "$elapsed" -gt "$slow_after" ]; then
+    printf 'pre-commit: %ss (slower than the usual %ss)\n' "$elapsed" "$slow_after"
+  else
+    printf 'pre-commit: %ss\n' "$elapsed"
+  fi
+}
+trap report_elapsed EXIT
+
+node "$runner" at-commit

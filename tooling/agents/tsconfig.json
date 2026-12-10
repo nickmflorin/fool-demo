@@ -1,0 +1,11 @@
+{
+  "extends": "@tooling/tsconfig/tsconfig.tooling.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": false,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["**/*.mts", "src/plugins/claude-code.d.ts"]
+}

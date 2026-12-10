@@ -1,0 +1,33 @@
+export { DuplicatePointer } from './duplicate-pointer.mts';
+export { DuplicatePosts } from './duplicate-posts.mts';
+export { DuplicateRepair } from './duplicate-repair.mts';
+export type {
+  BodyEditOutcome,
+  BodyRowDuplicate,
+  CommentRewriteOutcome,
+  ConversationCommentDuplicate,
+  DeletedDuplicate,
+  DeletionOutcome,
+  DuplicatePointerOptions,
+  DuplicatePostFinding,
+  DuplicatePostsBodyRowRef,
+  DuplicatePostsCommentRef,
+  DuplicatePostsInputs,
+  DuplicatePostsLedger,
+  DuplicatePostsRepairPlan,
+  DuplicatePostsReview,
+  DuplicatePostsReviewComment,
+  DuplicatePostsReviewRef,
+  DuplicateRepairCommentRoute,
+  DuplicateRepairOptions,
+  DuplicateRepairReport,
+  DuplicateRepairRequest,
+  DuplicateRepairReviewRoute,
+  ReviewDuplicate,
+  ReviewRewriteOutcome,
+  RewrittenCommentDuplicate,
+  RewrittenDuplicate,
+  RewrittenReviewDuplicate,
+  ThreadCommentDuplicate,
+  ThreadCommentKind,
+} from './types.mts';

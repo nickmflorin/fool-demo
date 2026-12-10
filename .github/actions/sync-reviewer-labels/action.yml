@@ -1,0 +1,133 @@
+name: Sync reviewer labels
+description: >
+  Claims, releases or ignores one "actively reviewing: <login>" label for the person behind a pull
+  request event, by running the reviewer-label verdict script from the checkout. The caller checks
+  out the default branch with the script first, so the script that runs while the token holds write
+  scopes is the reviewed copy.
+
+inputs:
+  token:
+    description: The token that gh uses, with pull-requests and issues write scopes.
+    required: true
+  repo:
+    description: The repository, as owner/name.
+    required: true
+  event:
+    description: The triggering event name.
+    required: true
+  pr-number:
+    description: The pull request number.
+    required: true
+  pr-author:
+    description: The login of the pull request's author.
+    required: true
+  actor:
+    description: The login of the person who commented or reviewed.
+    required: true
+  actor-type:
+    description: The account type the payload gives that person, such as User or Bot.
+    required: true
+  body:
+    description: The comment or review text, passed through the environment and never interpolated.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+
+    - name: Sync reviewer labels
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        REPO: ${{ inputs.repo }}
+        EVENT: ${{ inputs.event }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        PR_AUTHOR: ${{ inputs.pr-author }}
+        ACTOR: ${{ inputs.actor }}
+        ACTOR_TYPE: ${{ inputs.actor-type }}
+        # A comment body is attacker-controlled text, and interpolating it into the script would run
+        # it as shell, so it is read from the environment.
+        BODY: ${{ inputs.body }}
+        LABEL_PREFIX: 'actively reviewing: '
+        FALLBACK_PREFIX: 'reviewing: '
+      run: |
+        set -euo pipefail
+
+        # A label name is capped at 50 characters and a login runs to 39, which overflows the
+        # 20-character prefix. The shorter prefix fits any login exactly, so it takes over rather
+        # than mangling the name.
+        label="${LABEL_PREFIX}${ACTOR}"
+        if [ "${#label}" -gt 50 ]; then
+            label="${FALLBACK_PREFIX}${ACTOR}"
+        fi
+
+        if [ "${EVENT}" = 'pull_request_target' ]; then
+            stale=$(gh pr view "${PR_NUMBER}" --repo "${REPO}" --json labels --jq '
+                [ .labels[].name
+                  | select(startswith(env.LABEL_PREFIX) or startswith(env.FALLBACK_PREFIX)) ]
+                | join(",")
+            ')
+            if [ -n "${stale}" ]; then
+                gh pr edit "${PR_NUMBER}" --repo "${REPO}" --remove-label "${stale}"
+            fi
+            echo "PR #${PR_NUMBER}: closed, reviewer labels removed"
+            exit 0
+        fi
+
+        if [ "${ACTOR}" = "${PR_AUTHOR}" ]; then
+            echo "PR #${PR_NUMBER}: ${ACTOR} opened it, no label"
+            exit 0
+        fi
+        if [ "${ACTOR_TYPE}" = 'Bot' ]; then
+            echo "PR #${PR_NUMBER}: ${ACTOR} is a bot, no label"
+            exit 0
+        fi
+
+        # GitHub accepts comments on a closed or merged PR after the close sweep has run. Without
+        # this check, a later "/reviewing" writes a chip that nothing will ever strip.
+        state=$(gh pr view "${PR_NUMBER}" --repo "${REPO}" --json state --jq '.state')
+        if [ "${state}" != 'OPEN' ]; then
+            echo "PR #${PR_NUMBER}: ${state}, no label"
+            exit 0
+        fi
+
+        verdict=$(node tooling/github/src/pull-requests/scripts/reviewer-label-verdict/exec.mts)
+        reason="${verdict#* }"
+
+        case "${verdict%% *}" in
+            ignore)
+                echo "PR #${PR_NUMBER}: ${ACTOR} reads as ${reason}, no label"
+                exit 0
+                ;;
+            release)
+                # Removing a label the repository has never created is an error rather than a
+                # no-op, so the release path reads the PR's labels instead of assuming this one is
+                # among them.
+                carried=$(gh pr view "${PR_NUMBER}" --repo "${REPO}" \
+                    --json labels --jq '.labels[].name')
+                if grep -qxF "${label}" <<< "${carried}"; then
+                    gh pr edit "${PR_NUMBER}" --repo "${REPO}" --remove-label "${label}"
+                    echo "PR #${PR_NUMBER}: ${ACTOR} released (${reason})"
+                else
+                    echo "PR #${PR_NUMBER}: ${ACTOR} carries no reviewer label (${reason})"
+                fi
+                exit 0
+                ;;
+            claim) ;;
+            *)
+                echo "Unrecognized verdict: ${verdict}" >&2
+                exit 1
+                ;;
+        esac
+
+        # Creating a label that already exists fails, and that failure is tolerated. Its error
+        # still goes to the log, so a permissions or rate-limit failure is readable beside the
+        # add-label failure it goes on to cause.
+        gh label create "${label}" --repo "${REPO}" --color 'f6f8fa' \
+            --description 'Engaged with this pull request as a reviewer' || true
+        gh pr edit "${PR_NUMBER}" --repo "${REPO}" --add-label "${label}"
+        echo "PR #${PR_NUMBER}: ${ACTOR} labelled as reviewing (${reason})"

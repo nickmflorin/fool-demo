@@ -1,0 +1,9 @@
+version: 1
+created: '{{created}}'
+actions:
+  plan: null
+  handoff: null
+  issue: null
+  background: null
+tracker: null
+sightingWindowMinutes: 30

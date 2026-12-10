@@ -1,0 +1,1 @@
+../../../.rule-library/architecture/server-first.md

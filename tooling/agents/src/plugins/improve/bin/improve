@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+'use strict';
+
+import('../lib/cli/cli.mts').then(
+  cli => cli.main({ argv: process.argv, cwd: process.cwd(), environment: process.env }),
+  error => {
+    process.stderr.write(`improve: internal error: ${error && error.message}\n`);
+    process.exitCode = 1;
+  },
+);

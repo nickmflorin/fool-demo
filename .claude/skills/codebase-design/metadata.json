@@ -1,0 +1,19 @@
+{
+  "upstream": {
+    "repository": "https://github.com/utarn/engineer-skills",
+    "path": "skills/engineering/codebase-design",
+    "pinnedCommit": "c11722d7df29ee673e7960a878aeb21027a9423a",
+    "verified": "2026-10-15"
+  },
+  "license": "MIT",
+  "abstract": "A shared vocabulary for designing deep modules (module, interface, seam, adapter, depth, leverage, locality), with a procedure for deepening a cluster of shallow modules and a parallel design-it-twice pattern for comparing alternative interfaces.",
+  "modifications": [
+    "The upstream LICENSE is carried beside the skill, because the MIT license requires its notice in every copy.",
+    "The two untagged code fences in SKILL.md are tagged `text`, which this repository requires of every fence.",
+    "DESIGN-IT-TWICE.md names `docs/wiki/reference/` and the monorepo taxonomy page as the domain vocabulary, in place of a CONTEXT.md this repository does not have.",
+    "SKILL.md's frontmatter gains a `when_to_use` field naming the moments this repository wants the skill loaded: creating a source file or folder, drawing a file tree, splitting or merging modules, and deciding what a barrel or an exports map publishes.",
+    "DESIGN-IT-TWICE.md writes its one British spelling in American English, which the spell checker requires.",
+    "`agents/openai.yaml` is not vendored: it is display metadata for another harness, and nothing in this repository reads it.",
+    "Prettier rewraps the prose at 100 characters and writes emphasis as `_x_`, per `.prettierrc.yaml`, so a re-sync diffs against the reflowed text rather than the upstream line breaks."
+  ]
+}

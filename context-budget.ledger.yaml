@@ -1,0 +1,110 @@
+measurements:
+  always-on: 64499
+  per-file-type: 77788
+  plan-start: 130309
+  plan-start-with-signals: 423172
+  plan-tier: 70371
+  total: 92408
+  universal: 0
+per-turn-floor: 64499
+types:
+  .claude/skills/pr-addressing/module.md:
+    rules: 2
+    scoped-tokens: 8515
+    turn-tokens: 73014
+  .claude/skills/pr-reviewing/module.md:
+    rules: 2
+    scoped-tokens: 11694
+    turn-tokens: 76193
+  .claude/skills/pr-self-reviewing/module.md:
+    rules: 3
+    scoped-tokens: 13289
+    turn-tokens: 77788
+  apps/*/app/module.css:
+    rules: 3
+    scoped-tokens: 4504
+    turn-tokens: 69003
+  apps/*/app/module.md:
+    rules: 2
+    scoped-tokens: 3448
+    turn-tokens: 67947
+  apps/*/app/module.ts:
+    rules: 4
+    scoped-tokens: 5272
+    turn-tokens: 69771
+  apps/kitchen/app/module.css:
+    rules: 4
+    scoped-tokens: 5342
+    turn-tokens: 69841
+  apps/kitchen/app/module.md:
+    rules: 3
+    scoped-tokens: 4286
+    turn-tokens: 68785
+  apps/kitchen/app/module.ts:
+    rules: 6
+    scoped-tokens: 8494
+    turn-tokens: 72993
+  apps/kitchen/module.ts:
+    rules: 4
+    scoped-tokens: 4849
+    turn-tokens: 69348
+  apps/cookbook/app/module.css:
+    rules: 4
+    scoped-tokens: 5383
+    turn-tokens: 69882
+  apps/cookbook/app/module.ts:
+    rules: 6
+    scoped-tokens: 8536
+    turn-tokens: 73035
+  apps/pantry-console/app/module.css:
+    rules: 4
+    scoped-tokens: 5391
+    turn-tokens: 69890
+  apps/pantry-console/app/module.ts:
+    rules: 6
+    scoped-tokens: 8544
+    turn-tokens: 73043
+  docs/engineering-journal/plans/module.md:
+    rules: 1
+    scoped-tokens: 2385
+    turn-tokens: 66884
+  module.js:
+    rules: 2
+    scoped-tokens: 1824
+    turn-tokens: 66323
+  module.md:
+    rules: 0
+    scoped-tokens: 0
+    turn-tokens: 64499
+  module.py:
+    rules: 1
+    scoped-tokens: 1056
+    turn-tokens: 65555
+  package.json:
+    rules: 2
+    scoped-tokens: 4048
+    turn-tokens: 68547
+  routes/module.tsx:
+    rules: 3
+    scoped-tokens: 3192
+    turn-tokens: 67691
+  services/api/src/module.resolver.ts:
+    rules: 5
+    scoped-tokens: 7657
+    turn-tokens: 72156
+  ui/module.css:
+    rules: 2
+    scoped-tokens: 1697
+    turn-tokens: 66196
+  ui/module.md:
+    rules: 1
+    scoped-tokens: 641
+    turn-tokens: 65140
+  ui/module.ts:
+    rules: 3
+    scoped-tokens: 2464
+    turn-tokens: 66963
+  yarn.config.cjs:
+    rules: 3
+    scoped-tokens: 4816
+    turn-tokens: 69315

@@ -1,0 +1,16 @@
+examples:
+  - The design-document gate held an audit page on 43 rules
+  - gcloud-login prompted for a browser code the session could not read
+  - Three agents each re-read the same rules before a one-line move
+name: AI context and workflow efficiency
+not:
+  A product defect, a failing test or a lint finding, which go to the developer under the
+  repository's adjacent-finding question; a preference about wording; anything already in an open
+  pull request the session knows of.
+status: active
+watch:
+  "What drains context, tokens or time in this repository's AI processes: rules loaded for a write
+  or a read that the task did not need, a write gate holding on rules the file does not exercise, a
+  hook or skill step that repeats work, a subagent re-reading what the session read, a check that
+  ran more than once, a wait on a tool or login that could not complete, a protocol step that cost a
+  turn. Record the number (rules, tokens, seconds, turns) and the path or hook in the details."

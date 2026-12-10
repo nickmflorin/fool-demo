@@ -1,0 +1,29 @@
+{
+  "name": "improve",
+  "version": "0.1.0",
+  "description": "Records friction and inefficiency observations inside developer-defined focus areas, raises them at the end of the turn, and tracks what was decided and resolved in a local ledger.",
+  "author": { "name": "Larder maintainers" },
+  "userConfig": {
+    "raise": {
+      "type": "string",
+      "title": "How candidates are raised at the end of a turn",
+      "options": ["mention", "prompt", "silent"],
+      "default": "mention",
+      "description": "mention: the developer sees a short notice of the new candidates and nothing is asked. prompt: the handle protocol runs at the end of the turn. silent: nothing is raised until /improve:handle is run."
+    },
+    "log": {
+      "type": "string",
+      "title": "When a candidate is written to the ledger",
+      "options": ["auto", "manual"],
+      "default": "auto",
+      "description": "auto: as soon as it is staged, consolidated under the observation it repeats, with handle still deciding what to do. manual: only when the developer decides in handle."
+    },
+    "focus": {
+      "type": "string",
+      "title": "Candidates outside every focus area",
+      "options": ["strict", "open"],
+      "default": "strict",
+      "description": "strict: only what an active focus area describes is staged. open: anything is staged, unassigned, and handle offers to create a focus area."
+    }
+  }
+}

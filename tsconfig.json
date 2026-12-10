@@ -1,0 +1,23 @@
+{
+  "extends": "@tooling/tsconfig/tsconfig.node.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": true,
+    "noImplicitAny": false,
+    "noEmit": true,
+    "target": "ES2024"
+  },
+  "include": [
+    "checks.config.mts",
+    "commitlint.config.mjs",
+    "cspell.config.mts",
+    "eslint.config.format.mjs",
+    "eslint.config.mjs",
+    "yarn.config.cjs",
+    "pr-workflow.config.mts",
+    "checks.config.local.mts",
+    "pr-workflow.config.local.mts",
+    "tooling/eslint/src/plugins/larder/rule-docs.d.cts"
+  ]
+}

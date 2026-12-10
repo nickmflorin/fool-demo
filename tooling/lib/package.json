@@ -1,0 +1,91 @@
+{
+  "name": "@tooling/lib",
+  "private": true,
+  "type": "module",
+  "description": "What every tooling module reads and that depends on no workspace but @larder/node-lib: the repository root, the tooling error hierarchy, the JSON and frontmatter readers, the Claude hook payload readers, the validator runner, the filesystem, process and shell helpers, the markdown-table and regular-expression helpers, and the local-file test",
+  "workspace": {
+    "delivery": "just-in-time",
+    "dependents": [
+      "@tooling/agents",
+      "@tooling/cspell",
+      "@tooling/docs",
+      "@tooling/eslint",
+      "@tooling/github",
+      "@tooling/monorepo",
+      "@tooling/prettier"
+    ],
+    "docs": "docs/wiki/reference/workspaces/tooling/lib",
+    "subtype": "tooling",
+    "target": {
+      "path": "tooling/lib",
+      "name": "@tooling/lib"
+    },
+    "type": "package"
+  },
+  "exports": {
+    "./claude-hooks": "./src/claude-hooks.mts",
+    "./concurrency": "./src/concurrency.mts",
+    "./constants": "./src/constants.mts",
+    "./duplicates": "./src/duplicates.mts",
+    "./entry": "./src/entry.mts",
+    "./errors": "./src/errors/index.mts",
+    "./files": "./src/files/index.mts",
+    "./frontmatter": "./src/frontmatter.mts",
+    "./fs": "./src/fs.mts",
+    "./integers": "./src/integers.mts",
+    "./json-file": "./src/json-file.mts",
+    "./local-files": "./src/local-files.mts",
+    "./markdown": "./src/markdown/index.mts",
+    "./parse-json": "./src/parse-json.mts",
+    "./processes": "./src/processes.mts",
+    "./regexp": "./src/regexp.mts",
+    "./shell": "./src/shell/index.mts",
+    "./text-columns": "./src/text-columns.mts",
+    "./types": "./src/types.mts",
+    "./validator": "./src/validator.mts"
+  },
+  "scripts": {
+    "lint": "yarn eslint && yarn prettier",
+    "prettier": "prettier-all",
+    "prettier:cached": "prettier-all --cache",
+    "prettier:cached:changed": "prettier-changed --cache",
+    "prettier:changed": "prettier-changed",
+    "prettier:format": "prettier-all --write",
+    "prettier:format:cached": "prettier-all --write --cache",
+    "prettier:format:cached:changed": "prettier-changed --write --cache",
+    "prettier:format:changed": "prettier-changed --write",
+    "format": "yarn prettier:format && yarn eslint:format",
+    "lint:errors": "yarn eslint:errors && yarn prettier",
+    "eslint": "TIMING=1 eslint-all",
+    "eslint:cached": "eslint-all --cache",
+    "eslint:cached:changed": "eslint-changed --cache",
+    "eslint:changed": "eslint-changed",
+    "eslint:errors": "eslint-all --quiet",
+    "eslint:errors:changed": "eslint-changed --quiet",
+    "eslint:format": "eslint-all --fix",
+    "eslint:format:changed": "eslint-changed --fix",
+    "eslint:format:fast": "ESLINT_PROGRESS_LABEL=formatting eslint-progress -c eslint.config.format.mjs --fix --cache --cache-strategy content --cache-location .eslintcache.format --no-error-on-unmatched-pattern",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@larder/node-lib": "workspace:*",
+    "js-yaml": "catalog:"
+  },
+  "devDependencies": {
+    "@tooling/eslint": "workspace:*",
+    "@tooling/prettier": "workspace:*",
+    "@tooling/testing": "workspace:*",
+    "@tooling/tsconfig": "workspace:*",
+    "@types/js-yaml": "catalog:",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "@vitest/coverage-istanbul": "catalog:",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

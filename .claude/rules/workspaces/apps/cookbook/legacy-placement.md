@@ -1,0 +1,1 @@
+../../../../../.rule-library/workspaces/apps/cookbook/legacy-placement.md

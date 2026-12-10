@@ -1,0 +1,482 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4540" height="2655" viewBox="0 0 4540 2655" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<defs><marker id="arrow-event" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/></marker><marker id="arrow-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
+<rect width="4540" height="2655" fill="#ffffff"/>
+<text x="30" y="34" font-size="18" font-weight="bold" fill="#1e293b" text-anchor="start">Pull request, issue and milestone flow: Issue filing</text>
+<text x="30" y="54" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">generated from flow.yaml · 2026-11-30</text>
+<rect x="61.75" y="383" width="2229.5" height="2248" rx="14" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+<text x="73.75" y="402" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Drafting, and the duplicate pass  ·  session</text>
+<rect x="3813.5" y="1038" width="387" height="607" rx="14" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="3825.5" y="1057" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Sibling apps, size and the extra-large rule  ·  issue-creating</text>
+<rect x="3220" y="1801" width="1295.25" height="519" rx="14" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+<text x="3232" y="1820" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Filing  ·  session</text>
+<path d="M3102.0,2156.0 Q3102.0,2184.5 3102.0,2220.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M2074.0,293.0 Q2089.0,338.0 2089.0,360.5 Q2089.0,383.0 1364.8,438.9" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4377.3,2300.0 Q4377.3,2320.0 4377.3,2348.0 Q4377.3,2376.0 3839.5,2454.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2277.3,293.0 Q2277.3,338.0 2277.3,360.5 Q2277.3,383.0 1364.8,440.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1882.7,279.0 Q1952.0,338.0 1952.0,360.5 Q1952.0,383.0 1364.8,437.4" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1674.1,279.0 Q1683.0,338.0 1683.0,360.5 Q1683.0,383.0 1364.8,431.5" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M809.6,286.0 Q846.8,338.0 846.8,360.5 Q846.8,383.0 1168.8,431.7" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M367.5,286.0 Q397.5,338.0 397.5,360.5 Q397.5,383.0 1168.8,439.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M135.2,286.0 Q153.3,338.0 153.3,360.5 Q153.3,383.0 1168.8,440.9" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1375.8,286.0 Q1375.8,338.0 1375.8,360.5 Q1375.8,383.0 1341.4,403.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1266.8,490.0 Q1266.8,510.0 1266.8,530.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1266.8,617.0 Q1266.8,637.0 1266.8,657.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1266.8,716.0 Q1266.8,736.0 1266.8,756.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1367.6,815.0 Q1502.8,854.5 1502.8,896.0 Q1502.8,937.5 1502.8,973.5 Q1502.8,1009.5 1502.8,1023.8 Q1502.8,1038.0 3830.5,1078.6" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1315.7,815.0 Q1381.3,854.5 1381.3,894.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1217.8,815.0 Q1152.3,854.5 1152.3,894.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1152.3,808.5 Q923.3,854.5 923.3,901.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1381.3,981.0 Q1381.3,1009.5 1381.3,1023.8 Q1381.3,1038.0 3830.5,1078.7" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M923.3,974.0 Q923.3,1009.5 923.3,1023.8 Q923.3,1038.0 3830.5,1078.9" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3992.2,1103.0 Q4056.5,1131.5 4056.5,1167.5 Q4056.5,1203.5 4056.5,1239.5 Q4056.5,1275.5 4056.5,1305.0 Q4056.5,1334.5 4056.5,1364.0 Q4056.5,1393.5 4000.0,1422.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3941.5,1103.0 Q3941.5,1131.5 3941.5,1160.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3941.5,1247.0 Q3941.5,1275.5 3941.5,1304.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3941.5,1365.0 Q3941.5,1393.5 3941.5,1422.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4026.1,1481.0 Q4107.8,1509.5 4107.8,1545.5 Q4107.8,1581.5 4107.8,1613.3 Q4107.8,1645.0 4107.8,1655.0 Q4107.8,1665.0 4029.5,1688.3" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3941.5,1481.0 Q3941.5,1509.5 3941.5,1538.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3941.5,1625.0 Q3941.5,1645.0 3941.5,1655.0 Q3941.5,1665.0 3941.5,1685.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4029.5,1735.1 Q4189.8,1772.5 4189.8,1786.8 Q4189.8,1801.0 4189.8,1821.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4215.8,1866.0 Q4267.8,1911.0 4267.8,1956.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4112.3,1866.0 Q3957.5,1911.0 3957.5,1955.3 Q3957.5,1999.5 3957.5,2031.3 Q3957.5,2063.0 3957.5,2091.3 Q3957.5,2119.5 3957.5,2152.0 Q3957.5,2184.5 3957.5,2220.5 Q3957.5,2256.5 3957.5,2288.3 Q3957.5,2320.0 3957.5,2348.0 Q3957.5,2376.0 3957.5,2440.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4267.8,2043.0 Q4267.8,2063.0 4267.8,2090.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4317.4,2149.0 Q4377.3,2184.5 4377.3,2213.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M4218.1,2149.0 Q4158.3,2184.5 4158.3,2227.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2578.0,2286.0 Q2664.3,2320.0 2664.3,2348.0 Q2664.3,2376.0 2802.5,2433.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-event)"/>
+<path d="M2513.5,2286.0 Q2525.3,2320.0 2525.3,2348.0 Q2525.3,2376.0 3630.5,2461.4" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M2435.4,2286.0 Q2357.3,2320.0 2357.3,2348.0 Q2357.3,2376.0 2494.4,2432.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M2891.8,2286.0 Q2914.3,2320.0 2914.3,2348.0 Q2914.3,2376.0 3859.5,2460.7" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-event)"/>
+<path d="M2852.7,2286.0 Q2830.3,2320.0 2830.3,2348.0 Q2830.3,2376.0 2684.1,2432.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M3102.0,2293.0 Q3102.0,2320.0 3102.0,2348.0 Q3102.0,2376.0 2973.4,2433.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-event)"/>
+<path d="M569.5,293.0 Q569.5,338.0 569.5,360.5 Q569.5,383.0 1168.8,437.6" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2018.9,293.0 Q1966.0,338.0 1966.0,360.5 Q1966.0,383.0 1966.0,414.8 Q1966.0,446.5 1966.0,478.3 Q1966.0,510.0 1966.0,541.8 Q1966.0,573.5 1966.0,605.3 Q1966.0,637.0 1966.0,661.8 Q1966.0,686.5 1966.0,711.3 Q1966.0,736.0 1966.0,760.8 Q1966.0,785.5 1966.0,820.0 Q1966.0,854.5 1966.0,896.0 Q1966.0,937.5 1966.0,973.5 Q1966.0,1009.5 1966.0,1023.8 Q1966.0,1038.0 1966.0,1059.3 Q1966.0,1080.5 1966.0,1106.0 Q1966.0,1131.5 1966.0,1167.5 Q1966.0,1203.5 1966.0,1239.5 Q1966.0,1275.5 1966.0,1305.0 Q1966.0,1334.5 1966.0,1364.0 Q1966.0,1393.5 1966.0,1422.5 Q1966.0,1451.5 1966.0,1480.5 Q1966.0,1509.5 1966.0,1545.5 Q1966.0,1581.5 1966.0,1613.3 Q1966.0,1645.0 1966.0,1655.0 Q1966.0,1665.0 1966.0,1689.8 Q1966.0,1714.5 1966.0,1743.5 Q1966.0,1772.5 1966.0,1786.8 Q1966.0,1801.0 1966.0,1822.3 Q1966.0,1843.5 1966.0,1877.3 Q1966.0,1911.0 1966.0,1955.3 Q1966.0,1999.5 1966.0,2031.3 Q1966.0,2063.0 1966.0,2091.3 Q1966.0,2119.5 1966.0,2152.0 Q1966.0,2184.5 1966.0,2220.5 Q1966.0,2256.5 1966.0,2288.3 Q1966.0,2320.0 1966.0,2348.0 Q1966.0,2376.0 1966.0,2422.8 Q1966.0,2469.5 1966.0,2502.5 Q1966.0,2535.5 1845.1,2564.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M3630.5,2473.6 Q2041.8,2535.5 1850.0,2569.2" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M3746.0,2286.0 Q3746.0,2320.0 3746.0,2348.0 Q3746.0,2376.0 3739.3,2433.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1852.9,279.0 Q1844.0,338.0 1844.0,360.5 Q1844.0,383.0 1844.0,414.8 Q1844.0,446.5 1844.0,478.3 Q1844.0,510.0 1844.0,541.8 Q1844.0,573.5 1844.0,605.3 Q1844.0,637.0 1844.0,661.8 Q1844.0,686.5 1844.0,711.3 Q1844.0,736.0 1844.0,760.8 Q1844.0,785.5 1844.0,820.0 Q1844.0,854.5 1844.0,896.0 Q1844.0,937.5 1844.0,973.5 Q1844.0,1009.5 1844.0,1023.8 Q1844.0,1038.0 1844.0,1059.3 Q1844.0,1080.5 1844.0,1106.0 Q1844.0,1131.5 1844.0,1167.5 Q1844.0,1203.5 1844.0,1239.5 Q1844.0,1275.5 1844.0,1305.0 Q1844.0,1334.5 1844.0,1364.0 Q1844.0,1393.5 1844.0,1422.5 Q1844.0,1451.5 1844.0,1480.5 Q1844.0,1509.5 1844.0,1545.5 Q1844.0,1581.5 1844.0,1613.3 Q1844.0,1645.0 1844.0,1655.0 Q1844.0,1665.0 1844.0,1689.8 Q1844.0,1714.5 1844.0,1743.5 Q1844.0,1772.5 1844.0,1786.8 Q1844.0,1801.0 1844.0,1822.3 Q1844.0,1843.5 1844.0,1877.3 Q1844.0,1911.0 1844.0,1955.3 Q1844.0,1999.5 1844.0,2031.3 Q1844.0,2063.0 1844.0,2091.3 Q1844.0,2119.5 1844.0,2152.0 Q1844.0,2184.5 1844.0,2220.5 Q1844.0,2256.5 1844.0,2288.3 Q1844.0,2320.0 1844.0,2348.0 Q1844.0,2376.0 1844.0,2422.8 Q1844.0,2469.5 1844.0,2502.5 Q1844.0,2535.5 1790.0,2564.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1668.8,279.0 Q1663.8,338.0 1663.8,360.5 Q1663.8,383.0 1663.8,414.8 Q1663.8,446.5 1663.8,478.3 Q1663.8,510.0 1663.8,541.8 Q1663.8,573.5 1663.8,605.3 Q1663.8,637.0 1663.8,661.8 Q1663.8,686.5 1663.8,711.3 Q1663.8,736.0 1663.8,760.8 Q1663.8,785.5 1663.8,820.0 Q1663.8,854.5 1663.8,896.0 Q1663.8,937.5 1663.8,973.5 Q1663.8,1009.5 1663.8,1023.8 Q1663.8,1038.0 1663.8,1059.3 Q1663.8,1080.5 1663.8,1106.0 Q1663.8,1131.5 1663.8,1167.5 Q1663.8,1203.5 1663.8,1239.5 Q1663.8,1275.5 1663.8,1305.0 Q1663.8,1334.5 1663.8,1364.0 Q1663.8,1393.5 1663.8,1422.5 Q1663.8,1451.5 1663.8,1480.5 Q1663.8,1509.5 1663.8,1545.5 Q1663.8,1581.5 1663.8,1613.3 Q1663.8,1645.0 1663.8,1655.0 Q1663.8,1665.0 1663.8,1689.8 Q1663.8,1714.5 1663.8,1743.5 Q1663.8,1772.5 1663.8,1786.8 Q1663.8,1801.0 1663.8,1822.3 Q1663.8,1843.5 1663.8,1877.3 Q1663.8,1911.0 1663.8,1955.3 Q1663.8,1999.5 1663.8,2031.3 Q1663.8,2063.0 1663.8,2091.3 Q1663.8,2119.5 1663.8,2152.0 Q1663.8,2184.5 1663.8,2220.5 Q1663.8,2256.5 1663.8,2288.3 Q1663.8,2320.0 1663.8,2348.0 Q1663.8,2376.0 1663.8,2422.8 Q1663.8,2469.5 1663.8,2502.5 Q1663.8,2535.5 1708.6,2564.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M776.4,286.0 Q755.0,338.0 755.0,360.5 Q755.0,383.0 755.0,414.8 Q755.0,446.5 755.0,478.3 Q755.0,510.0 755.0,541.8 Q755.0,573.5 755.0,605.3 Q755.0,637.0 755.0,661.8 Q755.0,686.5 755.0,711.3 Q755.0,736.0 755.0,760.8 Q755.0,785.5 755.0,820.0 Q755.0,854.5 755.0,896.0 Q755.0,937.5 755.0,973.5 Q755.0,1009.5 755.0,1023.8 Q755.0,1038.0 755.0,1059.3 Q755.0,1080.5 755.0,1106.0 Q755.0,1131.5 755.0,1167.5 Q755.0,1203.5 755.0,1239.5 Q755.0,1275.5 755.0,1305.0 Q755.0,1334.5 755.0,1364.0 Q755.0,1393.5 755.0,1422.5 Q755.0,1451.5 755.0,1480.5 Q755.0,1509.5 755.0,1545.5 Q755.0,1581.5 755.0,1613.3 Q755.0,1645.0 755.0,1655.0 Q755.0,1665.0 755.0,1689.8 Q755.0,1714.5 755.0,1743.5 Q755.0,1772.5 755.0,1786.8 Q755.0,1801.0 755.0,1822.3 Q755.0,1843.5 755.0,1877.3 Q755.0,1911.0 755.0,1955.3 Q755.0,1999.5 755.0,2031.3 Q755.0,2063.0 755.0,2091.3 Q755.0,2119.5 755.0,2152.0 Q755.0,2184.5 755.0,2220.5 Q755.0,2256.5 755.0,2288.3 Q755.0,2320.0 755.0,2348.0 Q755.0,2376.0 755.0,2422.8 Q755.0,2469.5 755.0,2502.5 Q755.0,2535.5 1641.0,2582.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M335.2,286.0 Q308.3,338.0 308.3,360.5 Q308.3,383.0 308.3,414.8 Q308.3,446.5 308.3,478.3 Q308.3,510.0 308.3,541.8 Q308.3,573.5 308.3,605.3 Q308.3,637.0 308.3,661.8 Q308.3,686.5 308.3,711.3 Q308.3,736.0 308.3,760.8 Q308.3,785.5 308.3,820.0 Q308.3,854.5 308.3,896.0 Q308.3,937.5 308.3,973.5 Q308.3,1009.5 308.3,1023.8 Q308.3,1038.0 308.3,1059.3 Q308.3,1080.5 308.3,1106.0 Q308.3,1131.5 308.3,1167.5 Q308.3,1203.5 308.3,1239.5 Q308.3,1275.5 308.3,1305.0 Q308.3,1334.5 308.3,1364.0 Q308.3,1393.5 308.3,1422.5 Q308.3,1451.5 308.3,1480.5 Q308.3,1509.5 308.3,1545.5 Q308.3,1581.5 308.3,1613.3 Q308.3,1645.0 308.3,1655.0 Q308.3,1665.0 308.3,1689.8 Q308.3,1714.5 308.3,1743.5 Q308.3,1772.5 308.3,1786.8 Q308.3,1801.0 308.3,1822.3 Q308.3,1843.5 308.3,1877.3 Q308.3,1911.0 308.3,1955.3 Q308.3,1999.5 308.3,2031.3 Q308.3,2063.0 308.3,2091.3 Q308.3,2119.5 308.3,2152.0 Q308.3,2184.5 308.3,2220.5 Q308.3,2256.5 308.3,2288.3 Q308.3,2320.0 308.3,2348.0 Q308.3,2376.0 308.3,2422.8 Q308.3,2469.5 308.3,2502.5 Q308.3,2535.5 1641.0,2583.7" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M119.9,286.0 Q111.0,338.0 111.0,360.5 Q111.0,383.0 111.0,414.8 Q111.0,446.5 111.0,478.3 Q111.0,510.0 111.0,541.8 Q111.0,573.5 111.0,605.3 Q111.0,637.0 111.0,661.8 Q111.0,686.5 111.0,711.3 Q111.0,736.0 111.0,760.8 Q111.0,785.5 111.0,820.0 Q111.0,854.5 111.0,896.0 Q111.0,937.5 111.0,973.5 Q111.0,1009.5 111.0,1023.8 Q111.0,1038.0 111.0,1059.3 Q111.0,1080.5 111.0,1106.0 Q111.0,1131.5 111.0,1167.5 Q111.0,1203.5 111.0,1239.5 Q111.0,1275.5 111.0,1305.0 Q111.0,1334.5 111.0,1364.0 Q111.0,1393.5 111.0,1422.5 Q111.0,1451.5 111.0,1480.5 Q111.0,1509.5 111.0,1545.5 Q111.0,1581.5 111.0,1613.3 Q111.0,1645.0 111.0,1655.0 Q111.0,1665.0 111.0,1689.8 Q111.0,1714.5 111.0,1743.5 Q111.0,1772.5 111.0,1786.8 Q111.0,1801.0 111.0,1822.3 Q111.0,1843.5 111.0,1877.3 Q111.0,1911.0 111.0,1955.3 Q111.0,1999.5 111.0,2031.3 Q111.0,2063.0 111.0,2091.3 Q111.0,2119.5 111.0,2152.0 Q111.0,2184.5 111.0,2220.5 Q111.0,2256.5 111.0,2288.3 Q111.0,2320.0 111.0,2348.0 Q111.0,2376.0 111.0,2422.8 Q111.0,2469.5 111.0,2502.5 Q111.0,2535.5 1641.0,2584.2" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1850.0,2568.2 Q2027.8,2535.5 2027.8,2502.5 Q2027.8,2469.5 2027.8,2422.8 Q2027.8,2376.0 2027.8,2348.0 Q2027.8,2320.0 2027.8,2288.3 Q2027.8,2256.5 2027.8,2220.5 Q2027.8,2184.5 2027.8,2152.0 Q2027.8,2119.5 2027.8,2091.3 Q2027.8,2063.0 2027.8,2031.3 Q2027.8,1999.5 2027.8,1955.3 Q2027.8,1911.0 2027.8,1877.3 Q2027.8,1843.5 2027.8,1822.3 Q2027.8,1801.0 2027.8,1786.8 Q2027.8,1772.5 3853.5,1717.2" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M3853.5,1740.6 Q3746.0,1772.5 3746.0,1786.8 Q3746.0,1801.0 3746.0,1822.3 Q3746.0,1843.5 3746.0,1877.3 Q3746.0,1911.0 3746.0,1955.3 Q3746.0,1999.5 3746.0,2031.3 Q3746.0,2063.0 3746.0,2090.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M3746.0,2149.0 Q3746.0,2184.5 3746.0,2227.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2857.3,2127.8 Q3547.0,2184.5 3547.0,2227.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2635.3,2127.0 Q3331.5,2184.5 3331.5,2227.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<g><title>file.draft · owner: issue-creating</title>
+<g opacity="0.45">
+<rect x="1168.75" y="403" width="196" height="87" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1266.75" y="424" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue-creating reads the</text>
+<text x="1266.75" y="438" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">docs, the code, the issues</text>
+<text x="1266.75" y="452" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">and the milestones, and</text>
+<text x="1266.75" y="466" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">drafts from a template</text>
+<text x="1266.75" y="481" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-creating</text>
+</g>
+</g>
+<g><title>file.dup · owner: duplicate detector</title>
+<g opacity="0.45">
+<rect x="1162.25" y="530" width="209" height="87" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1266.75" y="551" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The duplicate detector</text>
+<text x="1266.75" y="565" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">shortlists near titles, open</text>
+<text x="1266.75" y="579" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">and closed, and the briefs</text>
+<text x="1266.75" y="593" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">against one another</text>
+<text x="1266.75" y="608" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">duplicate detector</text>
+</g>
+</g>
+<g><title>file.match · owner: issue-matcher</title>
+<g opacity="0.45">
+<rect x="1175.75" y="657" width="182" height="59" rx="9" fill="#f5f3ff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="1178.75" y="660" width="176" height="53" rx="7" fill="none" stroke="#475569" stroke-width="0.8"/>
+<text x="1266.75" y="678" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue-matcher rules each</text>
+<text x="1266.75" y="692" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">near match</text>
+<text x="1266.75" y="707" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-matcher</text>
+</g>
+</g>
+<g><title>file.rel · owner: issue-creating</title>
+<g opacity="0.45">
+<polygon points="1166.25,756 1367.25,756 1381.25,785.5 1367.25,815 1166.25,815 1152.25,785.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1266.75" y="777" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">How does the draft relate to</text>
+<text x="1266.75" y="791" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">an existing issue?</text>
+<text x="1266.75" y="806" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">agent decides · issue-creating</text>
+</g>
+</g>
+<g><title>file.ask.overlap · owner: issue-creating</title>
+<g opacity="0.45">
+<rect x="1276.75" y="894" width="209" height="87" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1381.25" y="915" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">It shares an acceptance</text>
+<text x="1381.25" y="929" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">criterion: narrow the draft,</text>
+<text x="1381.25" y="943" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">file it as a child, or file</text>
+<text x="1381.25" y="957" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">it as it is?</text>
+<text x="1381.25" y="972" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-creating</text>
+</g>
+</g>
+<g><title>file.leaf.dup · owner: issue-creating</title>
+<g opacity="0.45">
+<rect x="1047.75" y="894" width="209" height="87" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1152.25" y="915" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A duplicate of an open</text>
+<text x="1152.25" y="929" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue: not filed, and the</text>
+<text x="1152.25" y="943" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">existing one is linked to</text>
+<text x="1152.25" y="957" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the work the brief came from</text>
+<text x="1152.25" y="972" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-creating</text>
+</g>
+</g>
+<g><title>file.ask.closed · owner: issue-creating</title>
+<g opacity="0.45">
+<rect x="818.75" y="901" width="209" height="73" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="923.25" y="922" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A duplicate of a closed</text>
+<text x="923.25" y="936" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issue, shown with its state:</text>
+<text x="923.25" y="950" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">go on with the draft?</text>
+<text x="923.25" y="965" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-creating</text>
+</g>
+</g>
+<g><title>file.hand · owner: session</title>
+<rect x="1641" y="2564" width="209" height="47" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="1745.5" y="2585" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The session drafts the issue</text>
+<text x="1745.5" y="2599" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">from a template</text>
+</g>
+<g><title>file.app · owner: issue-creating</title>
+<g opacity="0.45">
+<polygon points="3844.5,1058 4038.5,1058 4052.5,1080.5 4038.5,1103 3844.5,1103 3830.5,1080.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="3941.5" y="1079" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Does the brief name an app?</text>
+<text x="3941.5" y="1094" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">skill decides</text>
+</g>
+</g>
+<g><title>file.sib · owner: issue-matcher</title>
+<g opacity="0.45">
+<rect x="3843.5" y="1160" width="196" height="87" rx="9" fill="#f5f3ff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="3846.5" y="1163" width="190" height="81" rx="7" fill="none" stroke="#475569" stroke-width="0.8"/>
+<text x="3941.5" y="1181" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Siblings from the codebase</text>
+<text x="3941.5" y="1195" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">index; issue-matcher rules</text>
+<text x="3941.5" y="1209" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">which already have the</text>
+<text x="3941.5" y="1223" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">change</text>
+<text x="3941.5" y="1238" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-matcher</text>
+</g>
+</g>
+<g><title>file.ask.sib · owner: issue-creating</title>
+<g opacity="0.45">
+<rect x="3843.5" y="1304" width="196" height="61" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="3941.5" y="1325" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Which sibling apps does it</text>
+<text x="3941.5" y="1339" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">apply to? One parent, one</text>
+<text x="3941.5" y="1353" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">child per app</text>
+</g>
+</g>
+<g><title>file.size · owner: issue-creating</title>
+<g opacity="0.45">
+<polygon points="3844.5,1422 4038.5,1422 4052.5,1451.5 4038.5,1481 3844.5,1481 3830.5,1451.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="3941.5" y="1443" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">What size? (from the brief,</text>
+<text x="3941.5" y="1457" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">or one question)</text>
+<text x="3941.5" y="1472" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">developer decides</text>
+</g>
+</g>
+<g><title>file.split · owner: issue-splitting</title>
+<g opacity="0.45">
+<rect x="3843.5" y="1538" width="196" height="87" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="3941.5" y="1559" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">xl: issue-splitting drafts</text>
+<text x="3941.5" y="1573" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">two or more children, and</text>
+<text x="3941.5" y="1587" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the issue becomes their</text>
+<text x="3941.5" y="1601" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">parent</text>
+<text x="3941.5" y="1616" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-splitting</text>
+</g>
+</g>
+<g><title>file.plan · owner: issue-creating</title>
+<g opacity="0.45">
+<polygon points="4099.25,1821 4280.25,1821 4294.25,1843.5 4280.25,1866 4099.25,1866 4085.25,1843.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="4189.75" y="1842" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Does the run need a plan?</text>
+<text x="4189.75" y="1857" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides · issue-creating</text>
+</g>
+</g>
+<g><title>file.w.file · owner: issue-creating</title>
+<g opacity="0.45">
+<rect x="4162.75" y="1956" width="210" height="87" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="4162.75" y="1956" width="6" height="87" fill="#475569"/>
+<text x="4267.75" y="1977" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">File the issues: template</text>
+<text x="4267.75" y="1991" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">sections, type, labels,</text>
+<text x="4267.75" y="2005" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">milestone, size, points,</text>
+<text x="4267.75" y="2019" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">parent links</text>
+<text x="4267.75" y="2034" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via the issue gate · issue-creating</text>
+</g>
+</g>
+<g><title>file.board · owner: issue-creating</title>
+<g opacity="0.45">
+<polygon points="4167.25,2090 4368.25,2090 4382.25,2119.5 4368.25,2149 4167.25,2149 4153.25,2119.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="4267.75" y="2111" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Is the project scope present</text>
+<text x="4267.75" y="2125" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">for the board fields?</text>
+<text x="4267.75" y="2140" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides · issue-creating</text>
+</g>
+</g>
+<g><title>file.leaf.filed · owner: issue-creating</title>
+<g opacity="0.45">
+<rect x="4279.25" y="2213" width="196" height="87" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="4377.25" y="2234" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Filed, with the milestone</text>
+<text x="4377.25" y="2248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">and its one-line reason; a</text>
+<text x="4377.25" y="2262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">reply of move reopens the</text>
+<text x="4377.25" y="2276" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">milestone</text>
+<text x="4377.25" y="2291" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-creating</text>
+</g>
+</g>
+<g><title>file.leaf.incomplete · owner: issue-creating</title>
+<g opacity="0.45">
+<rect x="4057.25" y="2227" width="202" height="59" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="4158.25" y="2248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Filed, and the board fields</text>
+<text x="4158.25" y="2262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">are reported incomplete</text>
+<text x="4158.25" y="2277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-creating</text>
+</g>
+</g>
+<g><title>file.w.hand · owner: session</title>
+<rect x="3655" y="2090" width="182" height="59" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<rect x="3655" y="2090" width="6" height="59" fill="#475569"/>
+<text x="3746" y="2111" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">File the issue, with its</text>
+<text x="3746" y="2125" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">milestone</text>
+<text x="3746" y="2140" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via github</text>
+</g>
+<g><title>file.leaf.hand · owner: github</title>
+<rect x="3668" y="2227" width="156" height="59" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="3746" y="2248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Filed, and the board</text>
+<text x="3746" y="2262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">workflow adds it</text>
+<text x="3746" y="2277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">github</text>
+</g>
+<g><title>file.w.track · owner: improve</title>
+<rect x="3446" y="2227" width="202" height="59" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<rect x="3446" y="2227" width="6" height="59" fill="#475569"/>
+<text x="3547" y="2248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Widen the related issue, or</text>
+<text x="3547" y="2262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">add a line to it</text>
+<text x="3547" y="2277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via github · improve</text>
+</g>
+<g><title>file.w.mainred · owner: ci.yml</title>
+<rect x="3237" y="2227" width="189" height="59" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<rect x="3237" y="2227" width="6" height="59" fill="#475569"/>
+<text x="3331.5" y="2248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Open a main-red issue, or</text>
+<text x="3331.5" y="2262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">comment on the open one</text>
+<text x="3331.5" y="2277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via github · ci.yml</text>
+</g>
+<g><title>file.e.one · owner: session</title>
+<rect x="1765.25" y="234" width="182" height="45" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="1856.25" y="255" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Create an issue for this</text>
+<text x="1856.25" y="270" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">session</text>
+</g>
+<g><title>file.e.many · owner: session</title>
+<rect x="1596.25" y="234" width="149" height="45" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="1670.75" y="255" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Create these issues</text>
+<text x="1670.75" y="270" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">session</text>
+</g>
+<g><title>file.e.named · owner: session</title>
+<rect x="684" y="227" width="209" height="59" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="788.5" y="248" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Create an issue in milestone</text>
+<text x="788.5" y="262" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">M</text>
+<text x="788.5" y="277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">session</text>
+</g>
+<g><title>file.e.child · owner: session</title>
+<rect x="246" y="227" width="209" height="59" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="350.5" y="248" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Create an issue under parent</text>
+<text x="350.5" y="262" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">#n</text>
+<text x="350.5" y="277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">session</text>
+</g>
+<g><title>file.e.answer · owner: session</title>
+<rect x="24" y="227" width="202" height="59" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="125" y="248" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Answer a finding with: file</text>
+<text x="125" y="262" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">an issue</text>
+<text x="125" y="277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">session</text>
+</g>
+<g><title>file.e.improve · owner: issue-creating</title>
+<g opacity="0.45">
+<rect x="1274.75" y="227" width="202" height="59" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="1375.75" y="248" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">The improve plugin files an</text>
+<text x="1375.75" y="262" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">observation</text>
+<text x="1375.75" y="277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">issue-creating</text>
+</g>
+</g>
+<g><title>file.x.hand · owner: github</title>
+<rect x="2398.75" y="2227" width="209" height="59" rx="18" fill="#fef9c3" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="2503.25" y="2248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">An issue is filed by hand on</text>
+<text x="2503.25" y="2262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">GitHub</text>
+<text x="2503.25" y="2277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">github</text>
+</g>
+<g><title>file.x.edit · owner: github</title>
+<rect x="2767.75" y="2227" width="209" height="59" rx="18" fill="#fef9c3" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="2872.25" y="2248" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">An issue is edited, moved or</text>
+<text x="2872.25" y="2262" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">closed by hand</text>
+<text x="2872.25" y="2277" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">github</text>
+</g>
+<g><title>file.x.autoclose · owner: github</title>
+<rect x="3001" y="2220" width="202" height="73" rx="18" fill="#fef9c3" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="3102" y="2241" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">GitHub closes an issue when</text>
+<text x="3102" y="2255" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">a pull request with a</text>
+<text x="3102" y="2269" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">closing link merges</text>
+<text x="3102" y="2284" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">github</text>
+</g>
+<g><title>file.x.mainred · owner: github</title>
+<rect x="2453.25" y="2090" width="182" height="59" rx="18" fill="#fef9c3" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="2544.25" y="2111" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">CI fails on main after a</text>
+<text x="2544.25" y="2125" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">merge or on its schedule</text>
+<text x="2544.25" y="2140" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">github</text>
+</g>
+<g><title>file.leaf.nothing</title>
+<rect x="2485.25" y="2432" width="202" height="75" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="2586.25" y="2453" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Nothing checks it until</text>
+<text x="2586.25" y="2467" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pr-issue-link reads its</text>
+<text x="2586.25" y="2481" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">milestone on a closing pull</text>
+<text x="2586.25" y="2495" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">request</text>
+</g>
+<g><title>file.e.track · owner: improve</title>
+<rect x="2655.25" y="2090" width="202" height="59" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="2756.25" y="2111" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Track an observation on its</text>
+<text x="2756.25" y="2125" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">related issue</text>
+<text x="2756.25" y="2140" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">improve</text>
+</g>
+<a href="../../pull-requests/diagrams/merging-pr.svg"><title>The pull request is merged: in the GitHub UI, with gh, or by pr-mergi…</title>
+<rect x="3001" y="2083" width="202" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="3102" y="2104" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The pull request is merged:</text>
+<text x="3102" y="2118" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">in the GitHub UI, with gh,</text>
+<text x="3102" y="2132" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">or by pr-mergi…</text>
+<text x="3102" y="2147" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in merging-pr.svg</text>
+</a>
+<a href="linking-pr-issues.svg"><title>Linking a pull request to its issues: Finding the issues</title>
+<rect x="1967.25" y="220" width="189" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="2061.75" y="241" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Linking a pull request to</text>
+<text x="2061.75" y="255" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">its issues: Finding the</text>
+<text x="2061.75" y="269" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issues</text>
+<text x="2061.75" y="284" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in linking-pr-issues.svg</text>
+</a>
+<a href="linking-pr-issues.svg"><title>Linking a pull request to its issues: Judging what the pull request finishes</title>
+<rect x="3630.5" y="2433" width="209" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="3735" y="2454" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Linking a pull request to</text>
+<text x="3735" y="2468" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">its issues: Judging what the</text>
+<text x="3735" y="2482" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pull request finishes</text>
+<text x="3735" y="2497" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in linking-pr-issues.svg</text>
+</a>
+<a href="linking-pr-issues.svg"><title>Linking a pull request to its issues: Does it close a milestoned issue?</title>
+<rect x="2176.25" y="220" width="202" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="2277.25" y="241" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Linking a pull request to</text>
+<text x="2277.25" y="255" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">its issues: Does it close a</text>
+<text x="2277.25" y="269" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">milestoned issue?</text>
+<text x="2277.25" y="284" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in linking-pr-issues.svg</text>
+</a>
+<a href="choosing-milestone.svg"><title>Choosing the milestone: Choosing the milestone</title>
+<rect x="3853.5" y="1685" width="176" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="3941.5" y="1706" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Choosing the milestone:</text>
+<text x="3941.5" y="1720" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Choosing the milestone</text>
+<text x="3941.5" y="1735" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in choosing-milestone.svg</text>
+</a>
+<a href="../../diagrams/shared-services.svg"><title>Shared services: The issue gate</title>
+<g opacity="0.45">
+<rect x="3859.5" y="2440" width="196" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="3957.5" y="2461" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Shared services: The issue</text>
+<text x="3957.5" y="2475" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">gate</text>
+<text x="3957.5" y="2490" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in shared-services.svg</text>
+</g>
+</a>
+<a href="grooming-issues.svg"><title>Grooming, sizing, splitting and reorganizing: The grooming run and its checks</title>
+<g opacity="0.45">
+<rect x="2790" y="2433" width="202" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="2891" y="2454" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Grooming, sizing, splitting</text>
+<text x="2891" y="2468" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">and reorganizing: The</text>
+<text x="2891" y="2482" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">grooming run and its checks</text>
+<text x="2891" y="2497" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in grooming-issues.svg</text>
+</g>
+</a>
+<a href="../../pull-requests/diagrams/addressing-pr-feedback.svg"><title>Addressing feedback, replying and reconciling: Addressing feedback</title>
+<rect x="475" y="220" width="189" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="569.5" y="241" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Addressing feedback,</text>
+<text x="569.5" y="255" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">replying and reconciling:</text>
+<text x="569.5" y="269" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Addressing feedback</text>
+<text x="569.5" y="284" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in addressing-pr-feedback.svg</text>
+</a>
+<text x="3158.5" y="2187.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">GitHub, at once</text>
+<text x="2167.5" y="330" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: issue-creating,</text>
+<text x="2167.5" y="341" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">with the related issues</text>
+<text x="2167.5" y="352" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the scan found</text>
+<text x="4444.75" y="2373.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">filed for this pull</text>
+<text x="4444.75" y="2384.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">request</text>
+<text x="2352.75" y="330" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: a child of the</text>
+<text x="2352.75" y="341" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issue it advances, in</text>
+<text x="2352.75" y="352" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the parent's milestone</text>
+<text x="1761.5" y="341" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">each brief, in one plan</text>
+<text x="892.25" y="341" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">--milestone</text>
+<text x="451" y="341" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">names a parent</text>
+<text x="228.75" y="330" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the deferred template,</text>
+<text x="228.75" y="341" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the source work passed</text>
+<text x="228.75" y="352" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">as related</text>
+<text x="1581.25" y="929.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">unrelated, or related:</text>
+<text x="1581.25" y="940.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">its milestone becomes a</text>
+<text x="1581.25" y="951.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">candidate</text>
+<text x="1426.75" y="857.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">it overlaps</text>
+<text x="1230.75" y="846.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">it duplicates an open</text>
+<text x="1230.75" y="857.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issue: dropped once the</text>
+<text x="1230.75" y="868.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">developer says yes</text>
+<text x="998.75" y="852" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">it duplicates a closed</text>
+<text x="998.75" y="863" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issue</text>
+<text x="1004.25" y="1012.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: the draft continues</text>
+<text x="4126.5" y="1278.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no, or --no-siblings</text>
+<text x="3965" y="1134.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes</text>
+<text x="4142.25" y="1584.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">xs to l</text>
+<text x="3962" y="1512.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">xl</text>
+<text x="4221.25" y="1775.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">filing</text>
+<text x="4346.25" y="1897.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no: one to three new</text>
+<text x="4346.25" y="1908.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issues from the</text>
+<text x="4346.25" y="1919.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">developer's own briefs,</text>
+<text x="4346.25" y="1930.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">applied at once</text>
+<text x="4038.5" y="2100.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: more than three</text>
+<text x="4038.5" y="2111.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issues, a new milestone,</text>
+<text x="4038.5" y="2122.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">a parent with children,</text>
+<text x="4038.5" y="2133.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">or anything existing</text>
+<text x="4038.5" y="2144.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">changed</text>
+<text x="4400.75" y="2187.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes</text>
+<text x="4178.75" y="2187.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no</text>
+<text x="2745.25" y="2351.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the next grooming run:</text>
+<text x="2745.25" y="2362.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no milestone; the next</text>
+<text x="2745.25" y="2373.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">grooming run: xl with no</text>
+<text x="2745.25" y="2384.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">children; the next</text>
+<text x="2745.25" y="2395.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">grooming run: a</text>
+<text x="2745.25" y="2406.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">duplicate</text>
+<text x="2592.75" y="2373.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">when a pull request</text>
+<text x="2592.75" y="2384.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">links it</text>
+<text x="2435.75" y="2373.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">at filing: the template</text>
+<text x="2435.75" y="2384.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">only prompts</text>
+<text x="2987.25" y="2362.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">an apply in flight</text>
+<text x="2987.25" y="2373.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">stops; a proposal put</text>
+<text x="2987.25" y="2384.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">back by hand reads as</text>
+<text x="2987.25" y="2395.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">declined</text>
+<text x="2870.25" y="2379" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">otherwise</text>
+<text x="3177.5" y="2357" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">it may leave its</text>
+<text x="3177.5" y="2368" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">milestone with no open</text>
+<text x="3177.5" y="2379" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issue; closed on a</text>
+<text x="3177.5" y="2390" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">ruling older than the</text>
+<text x="3177.5" y="2401" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">last push</text>
+<text x="650.5" y="324.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes: issue-creating, the</text>
+<text x="650.5" y="335.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">deferred template, and</text>
+<text x="650.5" y="346.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the reply on its thread</text>
+<text x="650.5" y="357.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">names it</text>
+<text x="2039" y="1396.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">none exists: file one</text>
+<text x="2092.75" y="2538.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">file the rest</text>
+<text x="3813.5" y="2373.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">filed for this pull</text>
+<text x="3813.5" y="2384.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">request</text>
+<text x="1706.25" y="1396.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">each brief</text>
+<text x="822.5" y="1396.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">into that milestone</text>
+<text x="367.25" y="1396.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">under the parent</text>
+<rect x="30" y="70" width="4480" height="110" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="44" y="90" font-size="11.5" font-weight="bold" fill="#1e293b" text-anchor="start">Legend</text>
+<rect x="44" y="100" width="40" height="12" rx="3" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="94" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">request to Claude</text>
+<rect x="44" y="118" width="40" height="12" rx="3" fill="#fef9c3" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="94" y="128" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">event outside Claude</text>
+<rect x="44" y="136" width="40" height="12" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="94" y="146" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">decision</text>
+<rect x="44" y="154" width="40" height="12" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="94" y="164" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">step</text>
+<rect x="1157" y="100" width="40" height="12" rx="3" fill="#f5f3ff" stroke="#475569" stroke-width="1.2"/>
+<text x="1207" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">agent call</text>
+<rect x="1157" y="118" width="40" height="12" rx="3" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<text x="1207" y="128" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">write</text>
+<rect x="1157" y="136" width="40" height="12" rx="3" fill="#ffe4e6" stroke="#475569" stroke-width="1.2"/>
+<text x="1207" y="146" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">question to the developer</text>
+<rect x="1157" y="154" width="40" height="12" rx="3" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="1207" y="164" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">end state</text>
+<rect x="2270" y="100" width="40" height="12" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="2320" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">continues in another view</text>
+<line x1="2270" y1="124" x2="2310" y2="124" stroke="#334155" stroke-width="2"/>
+<text x="2320" y="128" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">flow, labelled by its branch</text>
+<line x1="2270" y1="142" x2="2310" y2="142" stroke="#64748b" stroke-width="2" stroke-dasharray="2 4"/>
+<text x="2320" y="146" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">uses a shared service</text>
+<line x1="2270" y1="160" x2="2310" y2="160" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="2320" y="164" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">what notices an outside event</text>
+<rect x="3383" y="100" width="40" height="12" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.45"/>
+<text x="3433" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">Planned, not built yet</text>
+</svg>

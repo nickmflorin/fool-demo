@@ -1,0 +1,64 @@
+{
+  "name": "@larder/pantry",
+  "description": "The pantry model Larder's service and command line share: the pantry item, stock changes, reorder and expiry rules, and the pantry that holds the items, consumed from source by Node directly with no compile step",
+  "workspace": {
+    "delivery": "just-in-time",
+    "dependents": [
+      "api",
+      "larder"
+    ],
+    "docs": "docs/wiki/reference/workspaces/packages/pantry",
+    "subtype": "reusable",
+    "target": {
+      "path": "packages/pantry",
+      "name": "@larder/pantry"
+    },
+    "type": "package"
+  },
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "lint": "yarn eslint && yarn prettier",
+    "prettier": "prettier-all",
+    "prettier:cached": "prettier-all --cache",
+    "prettier:cached:changed": "prettier-changed --cache",
+    "prettier:changed": "prettier-changed",
+    "prettier:format": "prettier-all --write",
+    "prettier:format:cached": "prettier-all --write --cache",
+    "prettier:format:cached:changed": "prettier-changed --write --cache",
+    "prettier:format:changed": "prettier-changed --write",
+    "format": "yarn prettier:format && yarn eslint:format",
+    "lint:errors": "yarn eslint:errors && yarn prettier",
+    "eslint": "TIMING=1 eslint-all",
+    "eslint:cached": "eslint-all --cache",
+    "eslint:cached:changed": "eslint-changed --cache",
+    "eslint:changed": "eslint-changed",
+    "eslint:errors": "eslint-all --quiet",
+    "eslint:errors:changed": "eslint-changed --quiet",
+    "eslint:format": "eslint-all --fix",
+    "eslint:format:changed": "eslint-changed --fix",
+    "eslint:format:fast": "ESLINT_PROGRESS_LABEL=formatting eslint-progress -c eslint.config.format.mjs --fix --cache --cache-strategy content --cache-location .eslintcache.format --no-error-on-unmatched-pattern"
+  },
+  "dependencies": {
+    "@larder/units": "workspace:*"
+  },
+  "devDependencies": {
+    "@tooling/eslint": "workspace:*",
+    "@tooling/prettier": "workspace:*",
+    "@tooling/testing": "workspace:*",
+    "@tooling/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "@vitest/coverage-istanbul": "catalog:",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

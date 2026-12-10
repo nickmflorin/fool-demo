@@ -1,0 +1,6 @@
+{
+  "name": "statusline",
+  "version": "0.1.0",
+  "description": "Renders the status line, records what the session is doing for it to show, and sets the VS Code panel indicators.",
+  "author": { "name": "Larder maintainers" }
+}

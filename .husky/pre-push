@@ -1,0 +1,94 @@
+# Git LFS (preserved — husky owns core.hooksPath, so .git/hooks is bypassed). stdin carries the ref
+# list `git lfs pre-push` reads, so it is buffered here and replayed rather than consumed.
+refs=$(cat)
+
+# Every path in the pushed range. An all-zero sha means a deleted branch, which has nothing to
+# check, or a new one, whose range is everything the remote does not already have; the pattern match
+# recognizes both without hard-coding a sha length. The body stays in a function because a `case`
+# inside a `$(...)` substitution trips the parser in `sh` on macOS.
+paths_in_push() {
+  while read -r _ local_sha _ remote_sha; do
+    case "$local_sha" in
+      *[!0]*) ;;
+      *) continue ;;
+    esac
+    case "$remote_sha" in
+      *[!0]*) git -c core.quotePath=false log --name-only --pretty=format: \
+        "$remote_sha..$local_sha" ;;
+      *) git -c core.quotePath=false log --name-only --pretty=format: "$local_sha" \
+        --not --remotes ;;
+    esac
+  done | sed '/^$/d' | sort -u
+}
+
+# Of those, the ones Git LFS filters.
+lfs_paths_in_push() {
+  paths_in_push | git check-attr --stdin filter | grep ': filter: lfs$'
+}
+
+# The guard is not a check and has no cell in the schedule: a pointer pushed without its object
+# breaks the file for everyone who clones afterwards, so nothing turns it off.
+if command -v git-lfs >/dev/null 2>&1; then
+  printf '%s\n' "$refs" | git lfs pre-push "$@"
+else
+  # Without git-lfs, a push that adds or changes an LFS-tracked file uploads a pointer whose object
+  # never reaches the server, leaving the file broken for everyone who clones afterwards. A push
+  # touching no LFS-tracked path cannot cause that, so it is warned about rather than blocked.
+  # `|| true` is load-bearing, not defensive: husky runs hooks as `sh -e`, the detection pipeline
+  # ends in a `grep` that exits 1 when it matches nothing, and that is precisely the allow-through
+  # case. Without it the hook dies here, refusing the push and printing neither message below.
+  lfs_paths=$(printf '%s\n' "$refs" | lfs_paths_in_push || true)
+
+  if [ -n "$lfs_paths" ]; then
+    msg="This push adds or changes Git LFS files, but 'git-lfs' is not on your path, so their "
+    msg="${msg}contents would never reach the server. Install it (brew install git-lfs), run "
+    msg="${msg}'git lfs install', and push again."
+    printf >&2 "\n%s\n\n%s\n\n" "$msg" "$lfs_paths"
+    exit 2
+  fi
+
+  msg="'git-lfs' is not on your path. This push touches no LFS-tracked file, so it is allowed "
+  msg="${msg}through; install git-lfs before pushing one."
+  printf >&2 "\n%s\n\n" "$msg"
+fi
+
+# The push's checks — the `at-push` cells checks.config.mts turns on, with the machine's
+# checks.config.local.mts applied over them, run in
+# tooling/agents/src/checks/scripts/run-checks/exec.mts, which reads the same ref list. By default
+# the typecheck is on for a push to a pull request open for review, and skipped for a draft or a
+# branch with none, and the suites are off; `$2`, the remote's URL, names the repository that pull
+# request is read from. The ref list comes from the buffered `$refs` and never from stdin again:
+# `git lfs pre-push` above may already have consumed it. CHECKS=off and the missing-runner guard sit
+# after the LFS guard, which has no cell and runs whatever the schedule says; the runner guard is
+# what lets a worktree on a branch that predates the runner push at all, since every worktree runs
+# this file from the main checkout's hooks path.
+case "${CHECKS:-}" in
+  off) exit 0 ;;
+esac
+
+runner=tooling/agents/src/checks/scripts/run-checks/exec.mts
+if [ ! -f "$runner" ]; then
+  printf >&2 'pre-push: this checkout predates the check schedule, so no check ran; CI checks it.\n'
+  exit 0
+fi
+
+# A push that runs past this many seconds is flagged with a plain note, never refused. A push to a
+# pull request open for review that runs the typecheck and the suites also spends however long
+# local-verifying's planned checks take, which can pass it; a local-verifying run that already
+# covers the pushed tree skips them.
+slow_after=30
+started=$(date +%s)
+
+# Reported from an EXIT trap so a refused push reports too. A push the LFS guard refuses reports
+# nothing, correctly: no check ran, so there is no cost to state.
+report_elapsed() {
+  elapsed=$(($(date +%s) - started))
+  if [ "$elapsed" -gt "$slow_after" ]; then
+    printf 'pre-push: %ss (slower than the usual %ss)\n' "$elapsed" "$slow_after"
+  else
+    printf 'pre-push: %ss\n' "$elapsed"
+  fi
+}
+trap report_elapsed EXIT
+
+printf '%s\n' "$refs" | node "$runner" at-push "$2"

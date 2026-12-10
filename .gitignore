@@ -1,0 +1,103 @@
+# Dependencies and package-manager state. The four .yarn entries carry a slash, which anchors them
+# to this directory, so a package running its own yarn needs its own line. The directory
+# node_modules is listed both ways because a trailing slash matches directories only, and a worktree
+# whose dependencies are shared carries it as a symlink, which is a blob the slashed pattern never
+# sees.
+node_modules/
+node_modules
+.yarn/cache
+.yarn/unplugged
+.yarn/build-state.yml
+.yarn/install-state.gz
+
+# Build output.
+dist/
+build/
+
+# Generated build info.
+*.tsbuildinfo
+
+# Tool caches.
+.cache/
+.tmp/
+.temp/
+.eslintcache
+.eslintcache.*
+.cspellcache
+.prettiercache
+
+# The knowledge graph graphify writes beside the folder it scans, which the format and spelling
+# checks would otherwise read as changed files.
+graphify-out/
+
+# Test coverage. Regenerate with `yarn test:cov` rather than committing it.
+coverage/
+# A folder named for coverage inside a source tree is code, such as a scorer or a router.
+!**/src/**/coverage/
+.vitest/
+
+# Test and tooling artifacts.
+lint-results.txt
+lint.log
+lint.txt
+
+# The command `yarn dictionary:audit` writes this next to the real cspell config and removes it when
+# it exits; it lingers only if the run is interrupted before that.
+/cspell.audit-probe.mts
+
+# Environment files. Every suffixed form is covered because `.env.local` is a real framework
+# override and `.env.bak` is what an editor leaves behind; only the committed examples are exempt.
+**/.env
+**/.env.*
+!**/.env.example
+
+# Editors and IDEs. The repository's own `.vscode/` is tracked deliberately and is not listed here.
+.idea/
+.junie/
+
+# Operating systems.
+.DS_Store
+Thumbs.db
+
+# Git hooks. Husky regenerates this directory on install.
+.husky/_/
+
+# Claude Code per-machine state. The directory `.claude/local/` is where a developer's own rules and
+# skills sit, and `workflow/rule-precedence` calls it gitignored: a claim this line is what makes
+# true, rather than each checkout excluding the path for itself. The path `.claude/worktrees` is
+# listed both ways because the slashed pattern matches only a directory that exists, and the docs
+# validator asks git whether the path is ignored from a worktree, where no such directory exists.
+# The path `.claude/local` is listed both ways because a seeded worktree holds it as a symlink to
+# the main checkout's, which the slashed pattern does not match.
+.claude/settings.local.json
+.claude/worktrees/
+.claude/worktrees
+.worktrees/
+.claude/local/
+.claude/local
+
+# Scratch for the subagent-driven-development skill: one directory per plan, holding its ledger,
+# task briefs, implementer reports and review packages. The skill treats this path as ignored, and
+# this line is what makes that true: without it a plan's diff dumps land in the tree they describe.
+.superpowers/
+
+# Per-developer local files, marked by the `.local.` filename segment, a `.local` suffix or a
+# `.local/` directory, whatever the extension. These sit beside committed files in the rule trees,
+# the wiki, or at the root, and take lower precedence. The parity checker and the parity reminder
+# hook skip them by the same marker, and the worktree-isolation hook lets a worktree session read
+# the main checkout's copy only where git reports it ignored, so a marker this file misses is a
+# local file no worktree can read.
+*.local.*
+*.local
+.local/
+
+# The per-machine Prettier ignore file, read by the check and the formatter alike. It means "never
+# format this, on this machine": a local tree that must not be rewritten, such as a vendored editor
+# theme of minified CSS. Scratch work does not belong in it: an entry here suppresses formatting as
+# well as checking, and the check already takes its scope from what git tracks.
+.prettierignore.local
+
+# The tsconfig Claude Code writes beside a plugin that carries a mod, extending the types it
+# generates under that plugin's .claude-plugin folder. It is rewritten at every load, so it is
+# never committed.
+**/src/plugins/*/tsconfig.json

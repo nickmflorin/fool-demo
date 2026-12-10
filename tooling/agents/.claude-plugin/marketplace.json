@@ -1,0 +1,22 @@
+{
+  "name": "larder",
+  "description": "The Claude Code plugins this repository ships to every developer who works in it.",
+  "owner": { "name": "Larder" },
+  "plugins": [
+    {
+      "name": "improve",
+      "source": "./src/plugins/improve",
+      "description": "Records friction and inefficiency observations inside developer-defined focus areas, raises them at the end of the turn, and tracks what was decided and resolved in a local ledger."
+    },
+    {
+      "name": "pr-progress-panel",
+      "source": "./src/plugins/pr-progress-panel",
+      "description": "Opens a pane showing where each pull request an orchestrating session runs stands."
+    },
+    {
+      "name": "statusline",
+      "source": "./src/plugins/statusline",
+      "description": "Renders the status line, records what the session is doing for it to show, and sets the VS Code panel indicators."
+    }
+  ]
+}

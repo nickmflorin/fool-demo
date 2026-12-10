@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+
+import * as barrel from '../src/index.mts';
+
+describe('index', () => {
+  it('exposes the public names', () => {
+    expect(Object.keys(barrel).toSorted()).toStrictEqual([
+      'InvalidItemError',
+      'ItemNotFoundError',
+      'Pantry',
+      'consume',
+      'isExpired',
+      'needsReorder',
+      'pantryItem',
+      'reorderQuantityOf',
+      'restock',
+    ]);
+  });
+});

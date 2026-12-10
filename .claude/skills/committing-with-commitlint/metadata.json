@@ -1,0 +1,15 @@
+{
+  "upstream": {
+    "repository": "https://github.com/conventional-changelog/commitlint",
+    "path": "skills/committing-with-commitlint",
+    "pinnedCommit": "36dc150fc3c0ef5f0860e9f2ef7729a6d9c7db72",
+    "verified": "2026-10-01"
+  },
+  "license": "MIT",
+  "abstract": "commitlint's own agent skill: read the resolved config, write a compliant message, validate it on stdin, and self-correct from a rejection.",
+  "modifications": [
+    "Every `npx commitlint` is `yarn exec commitlint`, because this repository runs binaries through yarn and never npx.",
+    "The two untagged code fences are tagged `text`, which this repository requires of every fence.",
+    "The upstream closing line forbidding `git commit --no-verify` is removed; `CHECKS=off` skips the pre-commit checks and keeps the commit-msg hook, and CI's commitlint job holds a commit that skipped both."
+  ]
+}

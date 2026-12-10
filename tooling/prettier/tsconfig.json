@@ -1,0 +1,9 @@
+{
+  "extends": "@tooling/tsconfig/tsconfig.tooling.json",
+  "compilerOptions": {
+    "lib": ["ES2024"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["**/*.mts"]
+}

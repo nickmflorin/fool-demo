@@ -1,0 +1,1 @@
+../../../../../.rule-library/workspaces/apps/pantry-console/legacy-placement.md

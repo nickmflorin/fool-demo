@@ -1,0 +1,59 @@
+#!/usr/bin/env node
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const main = async () => {
+  const [
+    { ghOrNull, gitOrNull },
+    { Paths },
+    { ClaudeSettingsFile },
+    { StatuslineConfig },
+    { StatusInputReader },
+    { Statusline },
+  ] = await Promise.all([
+    import('@tooling/github/git/runner'),
+    import('@tooling/monorepo/config/paths'),
+    import('@tooling/monorepo/model/claude/settings'),
+    import('../lib/config.mts'),
+    import('../lib/status-input.mts'),
+    import('../lib/statusline.mts'),
+  ]);
+  const input = new StatusInputReader(StatusInputReader.parse(fs.readFileSync(0, 'utf8')));
+  const runGit = (args, options) => gitOrNull(['--no-optional-locks', ...args], options);
+  const topLevel =
+    runGit(['rev-parse', '--show-toplevel'], { cwd: input.directory })?.trim() || null;
+  const projectRoot = topLevel ?? input.directory;
+  const branch = runGit(['branch', '--show-current'], { cwd: input.directory })?.trim() ?? '';
+  const dataDirectory = path.join(projectRoot, Paths.store.data.path);
+  const temporaryDirectory = path.join(dataDirectory, 'statusline');
+  try {
+    fs.mkdirSync(temporaryDirectory, { recursive: true });
+  } catch (error) {
+    process.stderr.write(`statusline: could not create ${temporaryDirectory}: ${error.message}\n`);
+  }
+  const config = new StatuslineConfig(
+    [
+      ClaudeSettingsFile.user(),
+      ClaudeSettingsFile.at(path.join(projectRoot, '.claude', 'settings.json')),
+      ClaudeSettingsFile.at(path.join(projectRoot, '.claude', 'settings.local.json')),
+    ],
+    process.env,
+  );
+  const statusline = new Statusline({
+    branch,
+    clock: Date.now,
+    config,
+    dataDirectory,
+    input,
+    runGh: ghOrNull,
+    runGit,
+    temporaryDirectory,
+    topLevel,
+  });
+  process.stdout.write(statusline.render());
+};
+
+main().catch(error => {
+  process.stderr.write(`statusline: internal error: ${error && error.message}\n`);
+});

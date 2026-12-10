@@ -1,0 +1,28 @@
+examples:
+  - The developer says 'never write a comment in a spec file' after an agent added one; no hook
+    refuses it, and the rule that covers it attaches only on read, so a gate on the write is the fix
+    to propose.
+  - A Copilot review flags a module-scope constant in SCREAMING_CASE for the third time; the local
+    PascalCase narrowing has no ESLint rule behind it, so a custom naming rule would replace the
+    correction.
+  - While writing a loader, the rules say how to type a result but nothing says where a thrown error
+    is caught, and two neighboring files do it differently; the gap is a missing rule.
+  - 'Not this: an agent re-reads the same five rule files before each write. That is a context cost
+    and belongs to ai-context-workflows.'
+name: Rule and guardrail gaps
+not:
+  Context, token or time cost of the AI process itself (that is ai-context-workflows); a one-off
+  preference with no general form, such as wording for a single reply; a product defect that no rule
+  would have prevented, which goes to the developer under the adjacent-finding question; a
+  correction already captured by a committed rule that the agent followed once re-read.
+status: active
+watch:
+  'Anything that shows a rule, constraint, guard, hook or lint check could have prevented work from
+  being redone: the developer corrects an agent, tells it not to do something or to do something it
+  should have done unprompted; a PR review (human, Copilot or pr-reviewing) catches a bug, a
+  convention breach or a style problem; the session finds a case the rules leave undefined, so the
+  work could be done the right or the wrong way; a rule exists but was missed, misread, or is too
+  soft to bind; or a check a deterministic tool (a custom or existing ESLint rule, a hook, a
+  validator) could enforce is being enforced only by prose or by a person. Record what happened, the
+  evidence (the correction, the review comment, the path of the rule or its absence), and the
+  candidate fix: a new or hardened rule, a gate, a hook, or an ESLint rule.'

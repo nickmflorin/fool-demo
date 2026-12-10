@@ -1,0 +1,26 @@
+# Generated artifacts, collapsed in a GitHub diff and left out of the language stats. Each is
+# written by a command and checked in CI, so reviewing it is reviewing its generator: the Copilot
+# mirror comes from .rule-library/ through `yarn rules:build`, the rule index is symlinks
+# into that same library, and the codebase index comes from the manifests through `yarn docs:index`.
+# A collapsed file is still in the diff: GitHub hides it behind a click rather than dropping it.
+# The requirement cards and the card bundle skills come from that same library through
+# `yarn rules:build`, and the identifier tables through
+# `yarn workspace @tooling/monorepo claude:ids`.
+# A pull request review reads this attribute too: the pr-reviewing skill leaves every path marked
+# here out of the changed-file list and the diff it hands its reviewers.
+.github/instructions/** linguist-generated=true
+.claude/rules/** linguist-generated=true
+.rule-cards/** linguist-generated=true
+.claude/skills/rule-cards-*/** linguist-generated=true
+tooling/monorepo/src/config/generated/*-ids.mts linguist-generated=true
+docs/wiki/reference/codebase-index.md linguist-generated=true
+# The files below carry a generated-file header in their first lines, or are lockfiles a package
+# manager writes. `yarn generated:marks:check` fails a file that carries such a header, or that
+# RegeneratedFiles names, and has no mark here.
+*.lock linguist-generated=true
+*.generated.* linguist-generated=true
+*.gen.* linguist-generated=true
+docs/wiki/reference/ai/plugins/improve/cli.md linguist-generated=true
+docs/wiki/reference/ai/rule-scope.md linguist-generated=true
+docs/wiki/reference/architecture/tooling-layers.md linguist-generated=true
+docs/wiki/reference/ai/settings/hooks/overrides.md linguist-generated=true

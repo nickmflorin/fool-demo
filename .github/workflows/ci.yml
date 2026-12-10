@@ -1,0 +1,72 @@
+name: CI
+
+# A pull request into main is what CI judges. The push to main runs the same job for one reason: a
+# cache entry a pull request saves is readable by that pull request alone, while every branch reads
+# the entries main saved, so the run on main is what keeps a pull request's install to seconds.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+
+# A newer push to the same pull request supersedes the run in flight.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  WORKSPACES: '{@larder/units,@larder/pantry,api,larder}'
+
+jobs:
+  checks:
+    name: checks
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node and Yarn, and install
+        uses: ./.github/actions/setup-yarn
+
+      - name: Prettier
+        run: yarn workspaces foreach -A -p --include "$WORKSPACES" run prettier
+
+      - name: ESLint
+        run: yarn workspaces foreach -A -p --include "$WORKSPACES" run eslint
+
+      - name: CSpell
+        run:
+          yarn exec cspell lint --no-progress packages/units packages/pantry services/api
+          clis/larder
+
+      - name: Typecheck
+        run: yarn workspaces foreach -A -p --include "$WORKSPACES" run typecheck
+
+      - name: Tests
+        run: yarn workspaces foreach -A -p --include "$WORKSPACES" run test
+
+  # The one status check the repository requires before a merge. It runs whatever `checks`
+  # concluded, so a failed or cancelled run reports a failure rather than leaving the check absent.
+  ci-success:
+    name: ci-success
+    if: always() && github.event.pull_request.draft != true
+    needs: [checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every needed job to have passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "::error::A needed job concluded as '$result'."
+              exit 1
+            fi
+          done

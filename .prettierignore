@@ -1,0 +1,41 @@
+# Package-manager internals. Prettier infers no parser for either, so these matter only to
+# invocations that omit --ignore-unknown, where they turn a hard error into a skip and make "the
+# lockfile is never rewritten" unconditional rather than incidental.
+yarn.lock
+.yarn/
+
+# Build output. Prettier does not read .gitignore, so a local build is otherwise fair game: the
+# per-workspace dist/ and coverage/ trees.
+dist/
+build/
+coverage/
+
+# The local-verifying skill's ledger and run logs, written as JSON by the commands that read them
+# back. A full run walks the disk, so without this entry it checks every log the last
+# local-verifying run left.
+.cache/
+
+# Git worktrees: local-only checkouts, each of which formats itself in its own tree.
+.claude/worktrees/
+
+# The rule index: every entry is a symlink into .rule-library/, where the body is formatted
+# at its own path. Prettier refuses an explicitly named symlink with "is a symbolic link", so a
+# commit's check or an after-edit pass that names the index path would fail rather than format.
+.claude/rules/
+
+# The requirements cards and their bundle skills, written by `yarn rules:build` and compared byte
+# for byte by its check, so a formatting pass would put every card permanently at odds with the
+# generator. The CSpell config reads this file too, so the cards are not spell-checked either.
+.rule-cards/
+.claude/skills/rule-cards-*/
+
+# The context budget's ledger, written by `yarn context-budget:record`. Prettier reformats YAML it
+# is given, so a formatting pass over this file would put it permanently at odds with what the
+# checker writes, and every run would then report drift the diff cannot explain.
+context-budget.ledger.yaml
+
+# The pull request and issue templates. Each guidance comment is one line that GitHub soft-wraps,
+# and Prettier's prose wrap would hard-wrap them, which is the churn the pr-descriptions rule bars
+# from GitHub prose.
+.github/pull_request_template.md
+.github/ISSUE_TEMPLATE/

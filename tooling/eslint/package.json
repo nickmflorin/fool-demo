@@ -1,0 +1,113 @@
+{
+  "name": "@tooling/eslint",
+  "private": true,
+  "type": "module",
+  "description": "Shared ESLint flat configuration for the larder monorepo",
+  "workspace": {
+    "delivery": "just-in-time",
+    "dependents": [
+      "@tooling/agents",
+      "@tooling/docs"
+    ],
+    "docs": "docs/wiki/reference/workspaces/tooling/eslint",
+    "subtype": "tooling",
+    "target": {
+      "path": "tooling/eslint",
+      "name": "@tooling/eslint"
+    },
+    "type": "package"
+  },
+  "bin": {
+    "eslint-all": "./src/scripts/eslint-all.mts",
+    "eslint-changed": "./src/scripts/eslint-changed.mts",
+    "eslint-progress": "./src/scripts/eslint-progress.mjs",
+    "eslint-report": "./src/scripts/eslint-report.mts",
+    "eslint-rule-census": "./src/scripts/rule-census/exec.mts"
+  },
+  "exports": {
+    ".": "./src/configs/base/index.mjs",
+    "./agents/rule-scope": "./src/agents/rule-scope.mts",
+    "./configs/harness": "./src/configs/public/harness.mjs",
+    "./configs/node-run": "./src/configs/public/node-run.mjs",
+    "./configs/react-18": "./src/configs/public/react-18.mjs",
+    "./configs/react-19": "./src/configs/public/react-19.mjs",
+    "./constants": "./src/constants.mjs",
+    "./dev": "./src/support/dev/index.mjs",
+    "./dev/configs": "./src/support/dev/configs.mts",
+    "./dev/rule-meta": "./src/support/dev/rule-meta.mts",
+    "./dev/tier-config": "./src/support/dev/tier-config.mts",
+    "./disable-catalog": "./src/support/rules/disable-catalog.mjs",
+    "./external-references": {
+      "default": "./src/plugins/larder/rules/external-references/patterns.mjs",
+      "types": "./src/plugins/larder/rules/external-references/external-references.d.mts"
+    },
+    "./formatter": "./src/formatter/formatter.mts",
+    "./rules": "./src/support/rules/index.mjs"
+  },
+  "scripts": {
+    "lint": "yarn eslint && yarn prettier",
+    "prettier": "prettier-all",
+    "prettier:cached": "prettier-all --cache",
+    "prettier:cached:changed": "prettier-changed --cache",
+    "prettier:changed": "prettier-changed",
+    "prettier:format": "prettier-all --write",
+    "prettier:format:cached": "prettier-all --write --cache",
+    "prettier:format:cached:changed": "prettier-changed --write --cache",
+    "prettier:format:changed": "prettier-changed --write",
+    "format": "yarn prettier:format && yarn eslint:format",
+    "lint:errors": "yarn eslint:errors && yarn prettier",
+    "eslint": "TIMING=1 eslint-all",
+    "eslint:cached": "eslint-all --cache",
+    "eslint:cached:changed": "eslint-changed --cache",
+    "eslint:changed": "eslint-changed",
+    "eslint:errors": "eslint-all --quiet",
+    "eslint:errors:changed": "eslint-changed --quiet",
+    "eslint:format": "eslint-all --fix",
+    "eslint:format:changed": "eslint-changed --fix",
+    "eslint:format:fast": "ESLINT_PROGRESS_LABEL=formatting eslint-progress -c eslint.config.format.mjs --fix --cache --cache-strategy content --cache-location .eslintcache.format --no-error-on-unmatched-pattern",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@eslint-react/eslint-plugin": "^5.18.6",
+    "@stylistic/eslint-plugin": "^5.10.0",
+    "@tooling/github": "workspace:*",
+    "@tooling/lib": "workspace:*",
+    "@tooling/monorepo": "workspace:*",
+    "@typescript-eslint/eslint-plugin": "^8.72.2",
+    "@typescript-eslint/parser": "^8.72.2",
+    "@typescript/native": "catalog:",
+    "@vitest/eslint-plugin": "^1.6.27",
+    "eslint": "catalog:",
+    "eslint-config-prettier": "catalog:",
+    "eslint-import-resolver-typescript": "^4.4.5",
+    "eslint-plugin-import-x": "^4.17.1",
+    "eslint-plugin-jsdoc": "^64.0.0",
+    "eslint-plugin-json": "^5.0.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-perfectionist": "^5.10.1",
+    "eslint-plugin-prettier": "^5.5.6",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "catalog:",
+    "eslint-plugin-react-refresh": "^0.5.4",
+    "eslint-plugin-testing-library": "^7.16.2",
+    "eslint-plugin-unicorn": "^73.0.0",
+    "eslint-plugin-yml": "^1.19.1",
+    "globals": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "yaml-eslint-parser": "^2.1.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@tooling/prettier": "workspace:*",
+    "@tooling/testing": "workspace:*",
+    "@tooling/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-istanbul": "catalog:",
+    "prettier": "catalog:",
+    "vitest": "catalog:"
+  }
+}

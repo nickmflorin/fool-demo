@@ -1,0 +1,7 @@
+# `git pull --rebase` fires this rather than `post-merge`. A rebase records the tip it started from
+# as ORIG_HEAD, which is what the install compares `yarn.lock` against; an amend rewrites one commit
+# the developer made and moves nothing they pulled, so it is skipped.
+if [ "${1-}" = 'rebase' ]; then
+  . "$(dirname "$0")/lockfile-install.sh"
+  install_if_lockfile_moved ORIG_HEAD || true
+fi

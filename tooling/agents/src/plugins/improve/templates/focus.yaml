@@ -1,0 +1,9 @@
+id: '{{id}}'
+name: '{{name}}'
+status: active
+created: '{{created}}'
+watch: |
+  Describe what to notice while working in this focus area.
+examples: []
+not: |
+  Describe the nearest things that are not this focus area, and where they go instead.

@@ -1,0 +1,84 @@
+{
+  "name": "@tooling/testing",
+  "private": true,
+  "type": "module",
+  "description": "What every workspace's test runner reads and that depends on no workspace itself: the test worker cap, the unit test timeouts, the coverage scope and hint plugin, the network and process guards a unit suite runs under, the console guard, the git isolation an integration suite runs under, the jsdom environment a routed spec runs in, and a scratch directory for a spec",
+  "workspace": {
+    "delivery": "just-in-time",
+    "dependents": [
+      "@tooling/agents",
+      "@tooling/cspell",
+      "@tooling/docs",
+      "@tooling/eslint",
+      "@tooling/github",
+      "@tooling/lib",
+      "@tooling/monorepo",
+      "@tooling/prettier"
+    ],
+    "docs": "docs/wiki/reference/workspaces/tooling/testing",
+    "subtype": "tooling",
+    "target": {
+      "path": "tooling/testing",
+      "name": "@tooling/testing"
+    },
+    "type": "package"
+  },
+  "exports": {
+    "./console-guard": "./src/console-guard.mts",
+    "./coverage-hints": "./src/coverage-hints.mts",
+    "./coverage-scope": "./src/coverage-scope.mts",
+    "./git-environment": "./src/git-environment.mts",
+    "./istanbul/coverage-report": "./src/istanbul/coverage-report.mts",
+    "./jsdom-node-request-globals.config": "./src/jsdom-node-request-globals.config.mts",
+    "./network-guard": "./src/network-guard.mts",
+    "./scratch-dir": "./src/scratch-dir.mts",
+    "./shared-spec-cleanup-setup": "./src/shared-spec-cleanup-setup.mts",
+    "./spec-isolation": "./src/spec-isolation.mts",
+    "./suite-files/roles": "./src/suite-files/roles.mts",
+    "./test-timeouts": "./src/test-timeouts.mts",
+    "./test-workers": "./src/test-workers.mts",
+    "./vitest/integration-inputs": "./src/vitest/integration-inputs.mts",
+    "./vitest/related-args": "./src/vitest/related-args.mts"
+  },
+  "scripts": {
+    "lint": "yarn eslint && yarn prettier",
+    "prettier": "prettier-all",
+    "prettier:cached": "prettier-all --cache",
+    "prettier:cached:changed": "prettier-changed --cache",
+    "prettier:changed": "prettier-changed",
+    "prettier:format": "prettier-all --write",
+    "prettier:format:cached": "prettier-all --write --cache",
+    "prettier:format:cached:changed": "prettier-changed --write --cache",
+    "prettier:format:changed": "prettier-changed --write",
+    "format": "yarn prettier:format && yarn eslint:format",
+    "lint:errors": "yarn eslint:errors && yarn prettier",
+    "eslint": "TIMING=1 eslint-all",
+    "eslint:cached": "eslint-all --cache",
+    "eslint:cached:changed": "eslint-changed --cache",
+    "eslint:changed": "eslint-changed",
+    "eslint:errors": "eslint-all --quiet",
+    "eslint:errors:changed": "eslint-changed --quiet",
+    "eslint:format": "eslint-all --fix",
+    "eslint:format:changed": "eslint-changed --fix",
+    "eslint:format:fast": "ESLINT_PROGRESS_LABEL=formatting eslint-progress -c eslint.config.format.mjs --fix --cache --cache-strategy content --cache-location .eslintcache.format --no-error-on-unmatched-pattern",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@tooling/eslint": "workspace:*",
+    "@tooling/prettier": "workspace:*",
+    "@tooling/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "@typescript/native": "catalog:",
+    "@vitest/coverage-istanbul": "catalog:",
+    "eslint": "catalog:",
+    "prettier": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -1,0 +1,100 @@
+# Seeding a newly created worktree, then installing its dependencies over the tree the seed copied
+# from the primary's. Git passes an all-zero previous HEAD only for the checkout `git worktree add`
+# performs, so the three conditions together identify that one event: a branch checkout, with no
+# previous HEAD, into a tree whose git dir is not the common one.
+#
+# The script run is the new worktree's own copy rather than this file's neighbor. Husky writes
+# `core.hooksPath` as the relative `.husky/_`, which git resolves in the checkout that ran
+# `git worktree add`, so what executes here is that checkout's `.husky/post-checkout`, on whatever
+# commit it sits at, while the working directory is the new worktree. That checkout can sit behind a
+# move of the script, so the script is found by name in the new worktree's tracked files rather than
+# at a path this file fixes, and a worktree it cannot seed is reported rather than left in silence.
+#
+# This sits above the Git LFS forwarding because the husky wrapper invokes the hook with `sh -e`,
+# under which the first command to return non-zero ends the script. Below the forwarding, a git-lfs
+# that failed rather than being absent would take the seeding with it, and a worktree would be left
+# without the dependency tree for a reason that has nothing to do with dependencies. Neither half
+# needs the other: the seeding copies gitignored build artifacts out of the primary, where LFS
+# content is already resolved.
+#
+# Nothing here may fail the checkout, which has already happened by the time this runs. The script
+# catches its own failures and exits zero whatever it finds, so a failed seed or install reports and
+# the hook continues, and every git answer below is guarded so an unexpected one skips the seed
+# rather than aborting. The script is TypeScript that Node runs directly, so a machine with no `node`
+# on the hook's PATH skips the seed, and the `|| true` covers a Node too old to strip types, which
+# refuses the file with a non-zero exit before any of the script's own handling runs.
+if [ "${3-}" = '1' ] && [ "${1-}" = '0000000000000000000000000000000000000000' ]; then
+  worktree_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  git_dir="$(git rev-parse --absolute-git-dir 2>/dev/null || true)"
+  common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+
+  if [ -n "$worktree_root" ] && [ -n "$git_dir" ] && [ "$git_dir" != "$common_dir" ]; then
+    seed_path="$(git -C "$worktree_root" ls-files -- ':(glob)tooling/**/setup-worktree/exec.mts' \
+      2>/dev/null | head -n 1 || true)"
+    if [ -n "$seed_path" ] && command -v node >/dev/null 2>&1; then
+      node "$worktree_root/$seed_path" --install || true
+    else
+      printf >&2 '\npost-checkout: %s was neither seeded nor installed, %s. Run %s there.\n\n' \
+        "$worktree_root" "since no setup-worktree script or no node was found" "'yarn install'"
+    fi
+  fi
+fi
+
+# A branch switch can change a compiled library's sources under a `dist/` built from the old ones,
+# and every typecheck and suite reads the library's types from that `dist/`, so a stale one fails
+# them with errors the switched-to branch never made. `libs:compile:fast` compiles only the
+# libraries whose sources no longer match their `dist/`, and does nothing otherwise. A new worktree
+# is left to the seed above, and a checkout that stays on its commit compiles nothing. A failed
+# compile is reported and never fails the checkout, which has already happened.
+#
+# The switched-to branch can add or rename a workspace or a dependency, which a compile run against
+# the old `node_modules` cannot resolve, so the hook compares `yarn.lock` with the previous HEAD's
+# and installs first where it moved. A failed install skips the compile, so that no compile error
+# buries the install's report, and the hook names the compile to run after a successful install.
+#
+# A rebase that replays commits first checks out the new base, which leaves `HEAD` detached on a
+# commit that lacks some of the previous one's changes. An install there would link `node_modules` to
+# the base's lockfile, and `post-rewrite`, which compares only the commits the rebase starts and ends
+# on, would not restore the branch's own dependencies. The hook therefore installs only where `HEAD`
+# is on a branch, or where `git cherry` finds no change of the previous commit's that the new one
+# lacks. The second test keeps the install for a rebase with nothing to replay, such as a
+# fast-forward, which runs no `post-rewrite`.
+lacks_no_change() {
+  picks="$(git cherry "$2" "$1" 2>/dev/null)" || return 1
+  case "$picks" in
+    *+*) return 1 ;;
+  esac
+}
+
+if [ "${3-}" = '1' ] && [ "${1-}" != '0000000000000000000000000000000000000000' ] &&
+  [ "${1-}" != "${2-}" ]; then
+  install_failed=''
+  if git symbolic-ref -q HEAD >/dev/null 2>&1 || lacks_no_change "${1-}" "${2-}"; then
+    . "$(dirname "$0")/lockfile-install.sh"
+    install_if_lockfile_moved "${1-}" || install_failed='1'
+  elif ! git diff --quiet "${1-}" HEAD -- yarn.lock 2>/dev/null; then
+    printf >&2 '\npost-checkout: %s\n\n' \
+      "yarn.lock moved and no install ran; run 'yarn install' before compiling or checking."
+  fi
+  if [ -n "$install_failed" ]; then
+    printf >&2 '\npost-checkout: %s\n\n' \
+      "the library compile was skipped; once 'yarn install' succeeds, run 'yarn libs:compile:fast'."
+  elif command -v yarn >/dev/null 2>&1; then
+    yarn libs:compile:fast ||
+      printf >&2 '\npost-checkout: %s\n\n' \
+        "the library compile failed; run 'yarn libs:compile' before trusting a typecheck or a suite."
+  fi
+fi
+
+# Git LFS (preserved — husky owns core.hooksPath, so .git/hooks is bypassed). The operation has
+# already happened by the time this runs, so there is nothing for a hard failure to protect: a
+# missing git-lfs warns and returns cleanly rather than making git report a failed hook on every
+# checkout, commit and merge.
+if command -v git-lfs >/dev/null 2>&1; then
+  git lfs post-checkout "$@"
+else
+  msg="'git-lfs' is not on your path, so Git LFS files are left as pointer stubs rather than "
+  msg="${msg}their real contents. Install it (brew install git-lfs), run 'git lfs install', then "
+  msg="${msg}'git lfs pull'."
+  printf >&2 "\n%s\n\n" "$msg"
+fi

@@ -1,0 +1,14 @@
+# Holds the message to commitlint.config.mjs: a type from the repository's set, and no AI tool named
+# as a co-author. CHECKS=off, for a sweep's or batch's commit only, skips the pre-commit checks and
+# leaves this one running, which is why that switch exists beside --no-verify, which skips this
+# hook as well.
+
+# core.hooksPath is shared by every worktree, so a worktree on a branch that predates commitlint runs
+# this hook too, with no config to read. commitlint would then refuse every message for its empty
+# rule set, so the hook steps aside there and leaves the message to CI's commitlint job.
+if [ ! -f commitlint.config.mjs ] || [ ! -x node_modules/.bin/commitlint ]; then
+  printf >&2 'commit-msg: no commitlint config or binary in this checkout, so CI checks the message.\n'
+  exit 0
+fi
+
+yarn exec commitlint --edit "$1"

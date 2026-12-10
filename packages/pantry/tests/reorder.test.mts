@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { money, quantity } from '@larder/units';
+
+import type { PantryItem } from '../src/item.mts';
+
+import { needsReorder, reorderQuantityOf } from '../src/reorder.mts';
+
+const Item: PantryItem = {
+  caseSize: 12,
+  id: 'flour',
+  name: 'Flour',
+  stock: quantity(2, 'kg'),
+  threshold: quantity(1, 'kg'),
+  unitPrice: money(250, 'USD'),
+};
+
+const HalfKilo = quantity(500, 'g');
+
+describe('needsReorder', () => {
+  it.each<[string, PantryItem, boolean]>([
+    ['stock above the threshold', Item, false],
+    ['stock far above the threshold', { ...Item, stock: quantity(10, 'kg') }, false],
+    ['stock below the threshold', { ...Item, stock: quantity(0.5, 'kg') }, true],
+    ['no stock', { ...Item, stock: quantity(0, 'kg') }, true],
+    [
+      'stock below a threshold in another unit',
+      { ...Item, stock: quantity(0.4, 'kg'), threshold: HalfKilo },
+      true,
+    ],
+    [
+      'stock above a threshold in another unit',
+      { ...Item, stock: quantity(0.6, 'kg'), threshold: HalfKilo },
+      false,
+    ],
+  ])('reads %s', (_label, item, expected) => {
+    expect(needsReorder(item)).toBe(expected);
+  });
+});
+
+describe('reorderQuantityOf', () => {
+  it.each<[string, PantryItem, number]>([
+    ['stock above the threshold', Item, 0],
+    ['stock below the threshold', { ...Item, stock: quantity(0.5, 'kg') }, 1.5],
+    ['no stock', { ...Item, stock: quantity(0, 'kg') }, 2],
+    [
+      'a threshold in another unit',
+      { ...Item, stock: quantity(0.25, 'kg'), threshold: HalfKilo },
+      0.75,
+    ],
+  ])('orders for %s', (_label, item, expected) => {
+    expect(reorderQuantityOf(item)).toBeCloseTo(expected);
+  });
+});

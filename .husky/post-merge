@@ -1,0 +1,17 @@
+# A merge or a pull records the commit it started from as ORIG_HEAD, which is what the install
+# compares `yarn.lock` against.
+. "$(dirname "$0")/lockfile-install.sh"
+install_if_lockfile_moved ORIG_HEAD || true
+
+# Git LFS (preserved — husky owns core.hooksPath, so .git/hooks is bypassed). The operation has
+# already happened by the time this runs, so there is nothing for a hard failure to protect: a
+# missing git-lfs warns and returns cleanly rather than making git report a failed hook on every
+# checkout, commit and merge.
+if command -v git-lfs >/dev/null 2>&1; then
+  git lfs post-merge "$@"
+else
+  msg="'git-lfs' is not on your path, so Git LFS files are left as pointer stubs rather than "
+  msg="${msg}their real contents. Install it (brew install git-lfs), run 'git lfs install', then "
+  msg="${msg}'git lfs pull'."
+  printf >&2 "\n%s\n\n" "$msg"
+fi

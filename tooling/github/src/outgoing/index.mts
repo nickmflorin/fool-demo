@@ -1,0 +1,10 @@
+export { StagedCommit } from './commit.mts';
+export { syncCommittedIndex } from './committed-index.mts';
+export type { HiddenChangesOptions } from './hide.mts';
+export { restoreInterrupted, withHiddenChanges } from './hide.mts';
+export type { StagedCheck, StagedContentOptions } from './partly-staged.mts';
+export { withStagedContent } from './partly-staged.mts';
+export type { OutgoingPushOptions } from './push.mts';
+export { OutgoingPush } from './push.mts';
+export type { OrphanedStashNotesOptions } from './stashes.mts';
+export { orphanedStashNotes } from './stashes.mts';

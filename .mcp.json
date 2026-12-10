@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "claude-code-docs": {
+      "type": "http",
+      "url": "https://code.claude.com/docs/mcp"
+    },
+    "eslint": {
+      "command": "yarn",
+      "args": ["exec", "eslint", "--mcp"]
+    },
+    "github": {
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_PAT}",
+        "X-MCP-Exclude-Tools": "pull_request_review_write,add_comment_to_pending_review,add_reply_to_pull_request_comment,add_issue_comment,update_issue_comment"
+      }
+    }
+  }
+}

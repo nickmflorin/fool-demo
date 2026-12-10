@@ -1,0 +1,10 @@
+{
+  "extends": "@tooling/tsconfig/tsconfig.tooling.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["**/*.mts", "src/**/*.cjs"]
+}

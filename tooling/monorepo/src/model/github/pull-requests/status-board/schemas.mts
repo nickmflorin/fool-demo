@@ -1,0 +1,81 @@
+import { z } from 'zod';
+
+import {
+  PullRequestOperation,
+  PullRequestOperationSteps,
+} from '../../../../config/pull-requests/orchestration.mts';
+
+import { PullRequestStatusSessionIdPattern } from './constants.mts';
+
+const stageSchemaOf = <Operation extends PullRequestOperation>(operation: Operation) =>
+  z.object({
+    operation: z.literal(operation),
+    step: z.enum(PullRequestOperationSteps[operation]),
+  });
+
+/**
+ * Defines an operation on a pull request and the step of it reached, a step the operation has.
+ */
+export const PullRequestOperationStageSchema = z.discriminatedUnion('operation', [
+  stageSchemaOf(PullRequestOperation.Address),
+  stageSchemaOf(PullRequestOperation.FixCi),
+  stageSchemaOf(PullRequestOperation.Land),
+  stageSchemaOf(PullRequestOperation.Rebase),
+  stageSchemaOf(PullRequestOperation.ReReview),
+  stageSchemaOf(PullRequestOperation.Review),
+  stageSchemaOf(PullRequestOperation.Verify),
+]);
+
+const PullRequestNumberSchema = z.number().int().positive();
+
+const QueuePositionSchema = z.number().int().positive().nullable();
+
+const WriterSchema = z.string().min(1).nullable();
+
+/**
+ * Defines one pull request's entry as a status file stores it.
+ */
+export const StoredPullRequestStatusEntrySchema = PullRequestOperationStageSchema.and(
+  z.object({
+    lastEvent: z.object({
+      at: z.string().datetime({ precision: 3 }),
+      text: z.string().min(1),
+    }),
+    number: PullRequestNumberSchema,
+    queuePosition: QueuePositionSchema,
+    title: z.string().min(1).nullable(),
+    writer: WriterSchema,
+  }),
+);
+
+/**
+ * Defines a session's pull request status file as it is stored.
+ */
+export const StoredPullRequestStatusBoardSchema = z.object({
+  entries: z.array(StoredPullRequestStatusEntrySchema).readonly(),
+});
+
+/**
+ * Defines a pull request's status as a caller records it, the title left out where unchanged.
+ */
+export const PullRequestStatusUpdateSchema = PullRequestOperationStageSchema.and(
+  z.object({
+    number: PullRequestNumberSchema,
+    queuePosition: QueuePositionSchema,
+    title: z.string().min(1).optional(),
+    writer: WriterSchema,
+  }),
+);
+
+/**
+ * Defines one record a caller makes on a status board: the pull request's status and the event.
+ */
+export const PullRequestStatusEntryInputSchema = z.object({
+  event: z.string().min(1),
+  status: PullRequestStatusUpdateSchema,
+});
+
+/**
+ * Defines a session id as a status file's name accepts it.
+ */
+export const PullRequestStatusSessionIdSchema = z.string().regex(PullRequestStatusSessionIdPattern);

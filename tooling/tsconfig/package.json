@@ -1,0 +1,52 @@
+{
+  "name": "@tooling/tsconfig",
+  "private": true,
+  "description": "Shared TypeScript configurations for the larder monorepo",
+  "workspace": {
+    "delivery": "just-in-time",
+    "dependents": [],
+    "docs": "docs/wiki/reference/workspaces/tooling/tsconfig",
+    "subtype": "tooling",
+    "target": {
+      "path": "tooling/tsconfig",
+      "name": "@tooling/tsconfig"
+    },
+    "type": "package"
+  },
+  "exports": {
+    "./tsconfig.base.json": "./src/tsconfig.base.json",
+    "./tsconfig.node.json": "./src/tsconfig.node.json",
+    "./tsconfig.node.build.json": "./src/tsconfig.node.build.json",
+    "./tsconfig.package.json": "./src/tsconfig.package.json",
+    "./tsconfig.react-app.json": "./src/tsconfig.react-app.json",
+    "./tsconfig.tooling.json": "./src/tsconfig.tooling.json"
+  },
+  "scripts": {
+    "prettier": "prettier-all",
+    "prettier:cached": "prettier-all --cache",
+    "prettier:cached:changed": "prettier-changed --cache",
+    "prettier:changed": "prettier-changed",
+    "prettier:format": "prettier-all --write",
+    "prettier:format:cached": "prettier-all --write --cache",
+    "prettier:format:cached:changed": "prettier-changed --write --cache",
+    "prettier:format:changed": "prettier-changed --write",
+    "format": "yarn prettier:format && yarn eslint:format",
+    "lint": "yarn eslint && yarn prettier",
+    "lint:errors": "yarn eslint:errors && yarn prettier",
+    "eslint": "TIMING=1 eslint-all",
+    "eslint:cached": "eslint-all --cache",
+    "eslint:cached:changed": "eslint-changed --cache",
+    "eslint:changed": "eslint-changed",
+    "eslint:errors": "eslint-all --quiet",
+    "eslint:errors:changed": "eslint-changed --quiet",
+    "eslint:format": "eslint-all --fix",
+    "eslint:format:changed": "eslint-changed --fix",
+    "eslint:format:fast": "ESLINT_PROGRESS_LABEL=formatting eslint-progress -c eslint.config.format.mjs --fix --cache --cache-strategy content --cache-location .eslintcache.format --no-error-on-unmatched-pattern"
+  },
+  "devDependencies": {
+    "@tooling/eslint": "workspace:*",
+    "@tooling/prettier": "workspace:*",
+    "eslint": "catalog:",
+    "prettier": "catalog:"
+  }
+}

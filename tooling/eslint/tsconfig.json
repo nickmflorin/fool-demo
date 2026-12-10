@@ -1,0 +1,11 @@
+{
+  "extends": "@tooling/tsconfig/tsconfig.tooling.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "lib": ["ES2024"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["**/*.mts", "src/plugins/larder/rule-docs.d.cts"]
+}

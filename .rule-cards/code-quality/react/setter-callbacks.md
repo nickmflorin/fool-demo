@@ -1,0 +1,10 @@
+<!-- Generated from .rule-library/code-quality/react/setter-callbacks.md by `yarn rules:build` — edit the library file, never this one. Rule body: ff3fb9fad418 -->
+
+# Setter Callbacks
+
+- **A callback whose only job is one state-setter call is written inline, as an arrow at the one site that uses it.**
+- **Never declare a named function in a component body to hold one setter call and pass it as a prop.**
+- **Where the receiving prop's parameters match the setter's, pass the setter itself.**
+- **A named callback is right where it does more than call a setter, or is used at more than one site.**
+
+Full rule: .rule-library/code-quality/react/setter-callbacks.md

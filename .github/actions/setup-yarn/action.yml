@@ -1,0 +1,114 @@
+name: Setup Node + Yarn
+description: Node 24, Corepack/Yarn 4.19.0 (node-modules linker), cached immutable install.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js 24
+      uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+
+    - name: Enable Corepack + Yarn 4.19.0
+      shell: bash
+      run: |
+        corepack enable
+        corepack prepare yarn@4.19.0 --activate
+        yarn -v
+
+    # Ask Yarn where its cache is rather than naming a path: `.yarnrc.yml` never sets
+    # `enableGlobalCache`, so Yarn 4's default of `true` applies and the cache lives under $HOME,
+    # not `.yarn/cache`. Resolving the folder stays correct if `enableGlobalCache` is ever flipped,
+    # which naming either path would not.
+    - name: Resolve the Yarn cache folder
+      id: yarn-cache-dir
+      shell: bash
+      run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+
+    # The property `runner.arch` is in the key because a job may run on an arm runner and
+    # `runner.os` is "Linux" on both. Yarn resolves platform-specific optional dependencies
+    # (esbuild, rollup) into this cache, so an x64 entry restored onto arm64 is a cache hit that
+    # installs the wrong binaries.
+    - name: Restore Yarn downloads
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.yarn-cache-dir.outputs.dir }}
+        key: yarn-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
+        restore-keys: yarn-cache-${{ runner.os }}-${{ runner.arch }}-
+
+    # The second half of the install cost, and a separate cache because it is a separate thing. The
+    # Yarn cache above holds downloaded package archives and is what makes the Fetch step cheap;
+    # this holds the materialized tree and is what makes the Link step cheap. Fixing only the first
+    # left a 36s Link step behind every job, around a few seconds of real work.
+    #
+    # The file `install-state.gz` is the load-bearing half of this pair and is only ~3 MiB. Without
+    # it Yarn re-derives the dependency tree even with node_modules already on disk, and the Link
+    # step does the work again.
+    #
+    # The property `runner.arch` for the reason the cache above carries it, and more sharply: this
+    # tree contains the extracted platform-specific binaries themselves (esbuild, rollup), so an x64
+    # entry restored onto arm64 is not a slow build, it is a broken one.
+    - name: Restore node_modules
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          node_modules
+          packages/*/node_modules
+          services/*/node_modules
+          .yarn/install-state.gz
+        key: yarn-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
+        # No `restore-keys`. A partial hit is right for the download cache, where a stale entry
+        # means a few packages get fetched. It is wrong here: a node_modules built from a different
+        # lockfile is a tree Yarn must reconcile rather than reuse, and reconciling is the work
+        # being avoided. Miss cleanly and let the install do it properly.
+
+    # Deliberately not skipped on a cache hit. The setting `enableConstraintsChecks: true` in
+    # .yarnrc.yml runs `yarn constraints` inside `yarn install`, so skipping the install skips the
+    # Single Version Policy gate and the drift check: a pull request that edits a package.json
+    # without regenerating yarn.lock does not change this cache key, so it would hit, skip, and sail
+    # past the very check this step prints an error for. Nothing is gained either: with node_modules
+    # and install-state.gz restored, a full `yarn install --immutable` completes in about 2s.
+    - name: Install dependencies (immutable)
+      shell: bash
+      run: |
+        yarn install --immutable || {
+          echo "::error::Lockfile out of sync. Run 'yarn install' locally and commit yarn.lock."
+          exit 1
+        }
+
+    - name: Save node_modules
+      if: github.ref == 'refs/heads/main' || github.event_name == 'push'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          node_modules
+          packages/*/node_modules
+          services/*/node_modules
+          .yarn/install-state.gz
+        key: yarn-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}
+
+    # Restore always, save from main and from a push to any branch a workflow pushes on. Cache
+    # entries are scoped by ref: one written from a pull request is readable only by that same pull
+    # request, while a pull request can read its base branch's and the default branch's. The
+    # jobs share this action and one key per architecture, so saving from pull requests would write
+    # an entry per open PR that nobody else could restore, against the same 10 GiB
+    # repository-wide quota. Saving would not buy an intra-run hit either: the jobs run in parallel
+    # and a save happens in a post step, so on a cold key they all miss and all fetch.
+    #
+    # A push saves because a pushed branch is a base other pull requests read from.
+    #
+    # The input `restore-keys` above is what keeps a pull request's miss cheap: one that changes
+    # yarn.lock misses the exact key, falls back to its base's newest entry by prefix, and fetches
+    # only the packages that changed, because the cache is content-addressed zips keyed by package
+    # version.
+    #
+    # The ref test stays beside the event test: a pull request's `github.ref` is
+    # `refs/pull/N/merge` and its event is `pull_request`, so both exclude every PR, while the ref
+    # test keeps the publishers on main that are not pushes, such as a `workflow_dispatch` against
+    # main.
+    - name: Save Yarn downloads
+      if: github.ref == 'refs/heads/main' || github.event_name == 'push'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.yarn-cache-dir.outputs.dir }}
+        key: yarn-cache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock') }}

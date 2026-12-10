@@ -1,0 +1,478 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3156" height="2269" viewBox="0 0 3156 2269" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<defs><marker id="arrow-call" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker><marker id="arrow-event" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1d4ed8"/></marker><marker id="arrow-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs>
+<rect width="3156" height="2269" fill="#ffffff"/>
+<text x="30" y="34" font-size="18" font-weight="bold" fill="#1e293b" text-anchor="start">Pull request, issue and milestone flow: CI</text>
+<text x="30" y="54" font-size="11" font-weight="normal" fill="#334155" text-anchor="start">generated from flow.yaml · 2026-11-30</text>
+<rect x="290" y="319" width="2102.25" height="1167" rx="14" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5"/>
+<text x="302" y="338" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Fixing CI  ·  pr-fixing-ci</text>
+<rect x="204" y="1554" width="899.5" height="691" rx="14" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5"/>
+<text x="216" y="1573" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Watching the run  ·  pr-watching-ci</text>
+<rect x="2406.25" y="1371" width="657.5" height="874" rx="14" fill="#fff7ed" stroke="#fdba74" stroke-width="1.5"/>
+<text x="2418.25" y="1390" font-size="12.5" font-weight="bold" fill="#1e293b" text-anchor="start">Verifying locally  ·  local-verifying</text>
+<path d="M1989.3,2151.0 Q1989.3,2116.0 1989.3,2080.8 Q1989.3,2045.5 1989.3,2007.5 Q1989.3,1969.5 1989.3,1927.5 Q1989.3,1885.5 1989.3,1843.5 Q1989.3,1801.5 1989.3,1766.5 Q1989.3,1731.5 1989.3,1699.3 Q1989.3,1667.0 1989.3,1635.3 Q1989.3,1603.5 1989.3,1578.8 Q1989.3,1554.0 1989.3,1537.0 Q1989.3,1520.0 1989.3,1503.0 Q1989.3,1486.0 1989.3,1457.3 Q1989.3,1428.5 1989.3,1399.8 Q1989.3,1371.0 1989.3,1354.0 Q1989.3,1337.0 1989.3,1301.8 Q1989.3,1266.5 1989.3,1231.3 Q1989.3,1196.0 1989.3,1160.8 Q1989.3,1125.5 1989.3,1097.3 Q1989.3,1069.0 1989.3,1037.3 Q1989.3,1005.5 1989.3,966.8 Q1989.3,928.0 1989.3,892.8 Q1989.3,857.5 1989.3,819.5 Q1989.3,781.5 1989.3,747.0 Q1989.3,712.5 1989.3,683.5 Q1989.3,654.5 1989.3,625.5 Q1989.3,596.5 1989.3,571.8 Q1989.3,547.0 1989.3,522.3 Q1989.3,497.5 1989.3,465.8 Q1989.3,434.0 1635.8,384.2" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2185.8,272.0 Q2185.8,299.0 2185.8,309.0 Q2185.8,319.0 1635.8,361.4" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1187.3,272.0 Q1187.3,299.0 1187.3,309.0 Q1187.3,319.0 1426.8,354.2" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M343.0,279.0 Q343.0,299.0 343.0,309.0 Q343.0,319.0 1426.8,365.1" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M3049.8,1289.0 Q3049.8,1337.0 3049.8,1354.0 Q3049.8,1371.0 2897.8,1406.5" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M964.4,742.0 Q1021.5,781.5 1021.5,828.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1122.4,887.0 Q1262.8,928.0 1262.8,975.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M680.5,1619.1 Q410.0,1667.0 410.0,1701.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M699.2,1930.0 Q741.5,1969.5 678.1,2023.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1551.0,1893.6 Q727.5,1969.5 674.0,2023.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M1639.0,1908.0 Q1639.0,1969.5 1639.0,2009.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M691.4,2068.0 Q776.5,2116.0 1904.8,2182.5" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M601.1,2068.0 Q493.5,2116.0 1361.8,2180.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M2853.8,1303.0 Q2853.8,1337.0 2853.8,1354.0 Q2853.8,1371.0 2836.2,1391.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1783.3,2038.0 Q923.5,1969.5 923.5,1927.5 Q923.5,1885.5 923.5,1843.5 Q923.5,1801.5 882.9,1762.0" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="2 4" marker-end="url(#arrow-call)"/>
+<path d="M756.0,1916.2 Q937.5,1969.5 1783.3,2037.9" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M273.0,1269.1 Q2692.8,1337.0 2692.8,1354.0 Q2692.8,1371.0 2731.2,1391.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M178.5,1303.0 Q178.5,1337.0 178.5,1354.0 Q178.5,1371.0 178.5,1399.8 Q178.5,1428.5 178.5,1457.3 Q178.5,1486.0 569.6,1503.0 Q960.8,1520.0 960.8,1537.0 Q960.8,1554.0 960.8,1578.8 Q960.8,1603.5 960.8,1635.3 Q960.8,1667.0 903.2,1701.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M716.5,2061.2 Q942.5,2116.0 2188.5,2183.1" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M1635.8,394.0 Q1806.0,434.0 1806.0,465.8 Q1806.0,497.5 1806.0,522.3 Q1806.0,547.0 1580.0,579.9" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1426.8,376.0 Q487.8,434.0 487.8,468.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M487.8,527.0 Q487.8,547.0 1351.0,590.7" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1403.2,626.0 Q1343.0,654.5 1343.0,689.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1507.7,626.0 Q1548.5,654.5 1548.5,689.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1580.0,619.5 Q1754.0,654.5 1754.0,689.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1351.0,608.7 Q921.8,654.5 921.8,683.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M844.8,742.0 Q741.8,781.5 741.8,827.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1036.3,719.0 Q2143.3,781.5 2143.3,821.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2100.3,894.0 Q2060.3,928.0 2409.3,989.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M2186.2,894.0 Q2226.3,928.0 2618.3,990.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M913.5,869.9 Q408.0,928.0 408.0,975.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M993.6,887.0 Q954.8,928.0 954.8,982.0" fill="none" stroke="#334155" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" marker-end="url(#arrow-flow)"/>
+<path d="M1233.6,1036.0 Q1202.0,1069.0 1202.0,1097.3 Q1202.0,1125.5 1202.0,1160.8 Q1202.0,1196.0 1202.0,1231.3 Q1202.0,1266.5 1202.0,1301.8 Q1202.0,1337.0 1202.0,1354.0 Q1202.0,1371.0 1202.0,1399.8 Q1202.0,1428.5 1202.0,1457.3 Q1202.0,1486.0 1202.0,1503.0 Q1202.0,1520.0 1202.0,1537.0 Q1202.0,1554.0 1202.0,1578.8 Q1202.0,1603.5 1202.0,1635.3 Q1202.0,1667.0 1202.0,1699.3 Q1202.0,1731.5 1202.0,1766.5 Q1202.0,1801.5 1202.0,1856.0" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="2 4" marker-end="url(#arrow-call)"/>
+<path d="M1367.3,1028.1 Q1555.8,1069.0 1555.8,1089.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1653.8,1136.2 Q2202.8,1196.0 2202.8,1231.3 Q2202.8,1266.5 2202.8,1301.8 Q2202.8,1337.0 2202.8,1354.0 Q2202.8,1371.0 2708.8,1419.5" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="2 4" marker-end="url(#arrow-call)"/>
+<path d="M1555.8,1162.0 Q1555.8,1196.0 1555.8,1243.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1660.3,1279.6 Q2117.8,1337.0 2117.8,1354.0 Q2117.8,1371.0 2708.8,1420.6" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="2 4" marker-end="url(#arrow-call)"/>
+<path d="M1451.3,1279.2 Q976.8,1337.0 976.8,1354.0 Q976.8,1371.0 884.8,1399.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1457.8,1134.4 Q781.0,1196.0 781.0,1231.3 Q781.0,1266.5 781.0,1301.8 Q781.0,1337.0 781.0,1354.0 Q781.0,1371.0 784.4,1399.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M788.0,1458.0 Q788.0,1486.0 778.3,1503.0 Q768.5,1520.0 768.5,1537.0 Q768.5,1554.0 768.5,1580.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M768.5,1627.0 Q768.5,1667.0 812.3,1701.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M187.0,1612.5 Q681.0,1667.0 770.9,1701.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M922.1,1762.0 Q1013.5,1801.5 1135.8,1856.0" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="2 4" marker-end="url(#arrow-call)"/>
+<path d="M819.5,1762.0 Q778.0,1801.5 718.5,1841.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M757.0,1746.5 Q411.5,1801.5 411.5,1843.5 Q411.5,1885.5 411.5,1927.5 Q411.5,1969.5 411.5,2007.5 Q411.5,2045.5 411.5,2080.8 Q411.5,2116.0 367.5,2150.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M600.1,1841.0 Q554.5,1801.5 554.5,1766.5 Q554.5,1731.5 554.5,1699.3 Q554.5,1667.0 554.5,1635.3 Q554.5,1603.5 554.5,1578.8 Q554.5,1554.0 554.5,1537.0 Q554.5,1520.0 564.3,1503.0 Q574.0,1486.0 574.0,1457.3 Q574.0,1428.5 574.0,1399.8 Q574.0,1371.0 574.0,1354.0 Q574.0,1337.0 574.0,1301.8 Q574.0,1266.5 574.0,1231.3 Q574.0,1196.0 574.0,1160.8 Q574.0,1125.5 574.0,1097.3 Q574.0,1069.0 574.0,1037.3 Q574.0,1005.5 574.0,966.8 Q574.0,928.0 574.0,892.8 Q574.0,857.5 574.0,819.5 Q574.0,781.5 807.3,735.2" fill="none" stroke="#64748b" stroke-width="1.5" stroke-dasharray="2 4" marker-end="url(#arrow-call)"/>
+<path d="M624.9,2023.0 Q561.5,1969.5 603.8,1930.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M586.5,2057.6 Q272.5,2116.0 294.6,2150.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2803.3,1466.0 Q2803.3,1486.0 2803.3,1503.0 Q2803.3,1520.0 2803.3,1537.0 Q2803.3,1554.0 2803.3,1574.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2721.5,1633.0 Q2627.3,1667.0 2627.3,1708.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2879.0,1633.0 Q2966.3,1667.0 2966.3,1699.3 Q2966.3,1731.5 2966.3,1766.5 Q2966.3,1801.5 2874.1,1849.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2627.3,1755.0 Q2627.3,1801.5 2726.8,1849.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2851.3,1922.0 Q2913.8,1969.5 2913.8,2016.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2805.8,2064.9 Q2521.3,2116.0 2521.3,2157.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2913.8,2075.0 Q2913.8,2116.0 2850.4,2157.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M2760.6,2157.0 Q2703.3,2116.0 2703.3,2080.8 Q2703.3,2045.5 2703.3,2007.5 Q2703.3,1969.5 2759.8,1922.0" fill="none" stroke="#334155" stroke-width="1.3" marker-end="url(#arrow-flow)"/>
+<path d="M1748.5,1761.0 Q1748.5,1801.5 1668.3,1863.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M1529.5,1761.0 Q1529.5,1801.5 1609.7,1863.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<path d="M1317.0,1761.0 Q1317.0,1801.5 1552.8,1863.0" fill="none" stroke="#1d4ed8" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-event)"/>
+<g><title>ci.read · owner: pr-fixing-ci</title>
+<rect x="1426.75" y="339" width="209" height="61" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="1531.25" y="360" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">local-verifying ci lists the</text>
+<text x="1531.25" y="374" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">failing jobs; pr-fixing-ci</text>
+<text x="1531.25" y="388" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">reads each log in full</text>
+</g>
+<g><title>ci.kind · owner: pr-fixing-ci</title>
+<polygon points="821.25,683 1022.25,683 1036.25,712.5 1022.25,742 821.25,742 807.25,712.5" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="921.75" y="704" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Which local check reproduces</text>
+<text x="921.75" y="718" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">each failed step?</text>
+<text x="921.75" y="733" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides</text>
+</g>
+<g><title>ci.leaf.draft · owner: pr-fixing-ci</title>
+<rect x="1242" y="689" width="202" height="47" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="1343" y="710" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A draft: every job skipped,</text>
+<text x="1343" y="724" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">so CI has checked nothing</text>
+</g>
+<g><title>ci.cause · owner: pr-fixing-ci</title>
+<polygon points="927.5,828 1115.5,828 1129.5,857.5 1115.5,887 927.5,887 913.5,857.5" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="1021.5" y="849" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Does it reproduce, or look</text>
+<text x="1021.5" y="863" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">flaky or need a rebase?</text>
+<text x="1021.5" y="878" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">skill decides</text>
+</g>
+<g><title>ci.leaf.left · owner: pr-fixing-ci</title>
+<rect x="307" y="975" width="202" height="61" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="408" y="996" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Not fixed: a flaky job or a</text>
+<text x="408" y="1010" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">needed rebase is put to the</text>
+<text x="408" y="1024" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">developer, never re-run</text>
+</g>
+<g><title>ci.fix · owner: pr-fixing-ci</title>
+<rect x="1158.25" y="975" width="209" height="61" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="1262.75" y="996" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Record ownership; fix the</text>
+<text x="1262.75" y="1010" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">cause the log names, under</text>
+<text x="1262.75" y="1024" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">local-verifying's discipline</text>
+</g>
+<g><title>ci.reader · owner: ci-log-reader</title>
+<g opacity="0.45">
+<rect x="393.25" y="468" width="189" height="59" rx="9" fill="#f5f3ff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<rect x="396.25" y="471" width="183" height="53" rx="7" fill="none" stroke="#475569" stroke-width="0.8"/>
+<text x="487.75" y="489" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">ci-log-reader reads a job</text>
+<text x="487.75" y="503" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the script cannot place</text>
+<text x="487.75" y="518" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">ci-log-reader</text>
+</g>
+</g>
+<g><title>ci.state · owner: pr-fixing-ci</title>
+<polygon points="1365,567 1566,567 1580,596.5 1566,626 1365,626 1351,596.5" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="1465.5" y="588" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">A draft, behind its remote,</text>
+<text x="1465.5" y="602" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">nothing failed, or failures?</text>
+<text x="1465.5" y="617" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides</text>
+</g>
+<g><title>ci.leaf.behind · owner: pr-fixing-ci</title>
+<rect x="1464" y="689" width="169" height="47" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="1548.5" y="710" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Stopped: the branch is</text>
+<text x="1548.5" y="724" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">behind its remote</text>
+</g>
+<g><title>ci.leaf.nofail · owner: pr-fixing-ci</title>
+<rect x="1653" y="689" width="202" height="47" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="1754" y="710" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Nothing failed: the pending</text>
+<text x="1754" y="724" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">jobs are reported</text>
+</g>
+<g><title>ci.leaf.nolocal · owner: pr-fixing-ci</title>
+<rect x="637.25" y="827" width="209" height="61" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="741.75" y="848" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Reported, not fixed: no</text>
+<text x="741.75" y="862" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">local form, or the edit that</text>
+<text x="741.75" y="876" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">clears issue-link</text>
+</g>
+<g><title>ci.kind.pr · owner: pr-fixing-ci</title>
+<g opacity="0.45">
+<polygon points="2046.25,821 2240.25,821 2254.25,857.5 2240.25,894 2046.25,894 2032.25,857.5" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="2143.25" y="842" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Does a check that reads the</text>
+<text x="2143.25" y="856" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">pull request fail (issue</text>
+<text x="2143.25" y="870" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">link, commitlint)?</text>
+<text x="2143.25" y="885" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides</text>
+</g>
+</g>
+<g><title>ci.leaf.redbase · owner: pr-fixing-ci</title>
+<g opacity="0.45">
+<rect x="850.25" y="982" width="209" height="47" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="954.75" y="1003" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Never fixed here: the report</text>
+<text x="954.75" y="1017" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">names the red base</text>
+</g>
+</g>
+<g><title>ci.verifyq · owner: pr-fixing-ci</title>
+<polygon points="1471.75,1089 1639.75,1089 1653.75,1125.5 1639.75,1162 1471.75,1162 1457.75,1125.5" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="1555.75" y="1110" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Does the request or the</text>
+<text x="1555.75" y="1124" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">fixing-ci setting say</text>
+<text x="1555.75" y="1138" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">verify?</text>
+<text x="1555.75" y="1153" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides</text>
+</g>
+<g><title>ci.ask.verify · owner: pr-fixing-ci</title>
+<rect x="1451.25" y="1243" width="209" height="47" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2"/>
+<text x="1555.75" y="1264" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The setting says ask: verify</text>
+<text x="1555.75" y="1278" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">before the push?</text>
+</g>
+<g><title>ci.w.push · owner: pr-fixing-ci</title>
+<rect x="687" y="1399" width="202" height="59" rx="9" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<rect x="687" y="1399" width="6" height="59" fill="#475569"/>
+<text x="788" y="1420" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Commit by path; push, never</text>
+<text x="788" y="1434" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">forced</text>
+<text x="788" y="1449" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">via git</text>
+</g>
+<g><title>ci.watchq · owner: pr-watching-ci</title>
+<rect x="680.5" y="1580" width="176" height="47" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2"/>
+<text x="768.5" y="1601" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Watch the run this push</text>
+<text x="768.5" y="1615" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">starts?</text>
+</g>
+<g><title>ci.wait · owner: pr-watching-ci</title>
+<rect x="547" y="1841" width="209" height="89" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="651.5" y="1862" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pr-watching-ci fixes each</text>
+<text x="651.5" y="1876" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">failing job as it fails,</text>
+<text x="651.5" y="1890" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">holds the push until the run</text>
+<text x="651.5" y="1904" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">ends, pushes once; three</text>
+<text x="651.5" y="1918" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">rounds</text>
+</g>
+<g><title>ci.leaf.pushed · owner: pr-watching-ci</title>
+<rect x="309" y="1701" width="202" height="61" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="410" y="1722" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Reports the commit it</text>
+<text x="410" y="1736" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pushed, and that CI was not</text>
+<text x="410" y="1750" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">read after it</text>
+</g>
+<g><title>ci.result · owner: pr-watching-ci</title>
+<polygon points="600.5,2023 702.5,2023 716.5,2045.5 702.5,2068 600.5,2068 586.5,2045.5" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="651.5" y="2044" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Red or green?</text>
+<text x="651.5" y="2059" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">github decides</text>
+</g>
+<g><title>ci.watch.pre · owner: pr-watching-ci</title>
+<rect x="757" y="1701" width="189" height="61" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="851.5" y="1722" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Preflight: open, ready, a</text>
+<text x="851.5" y="1736" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">base CI runs on; record</text>
+<text x="851.5" y="1750" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">ownership</text>
+</g>
+<g><title>ci.leaf.watchend · owner: pr-watching-ci</title>
+<rect x="221" y="2150" width="196" height="75" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="319" y="2171" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The watch ends in its</text>
+<text x="319" y="2185" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">report: green, budget, a</text>
+<text x="319" y="2199" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">stop, a change, a conflict</text>
+<text x="319" y="2213" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">or new feedback</text>
+</g>
+<g><title>ci.local · owner: local-verifying</title>
+<rect x="2708.75" y="1391" width="189" height="75" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="2803.25" y="1412" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">local-verifying: cheapest</text>
+<text x="2803.25" y="1426" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">checks first, typecheck</text>
+<text x="2803.25" y="1440" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">last; it never reads CI,</text>
+<text x="2803.25" y="1454" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">commits or pushes</text>
+</g>
+<g><title>ci.leaf.local · owner: local-verifying</title>
+<rect x="2423.25" y="2157" width="196" height="61" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="2521.25" y="2178" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">The branch passes locally,</text>
+<text x="2521.25" y="2192" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">or the report names what</text>
+<text x="2521.25" y="2206" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">failed</text>
+</g>
+<g><title>ci.local.fan · owner: local-verifying</title>
+<polygon points="2716.25,1574 2890.25,1574 2904.25,1603.5 2890.25,1633 2716.25,1633 2702.25,1603.5" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="2803.25" y="1595" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Does next list a fan-out</text>
+<text x="2803.25" y="1609" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">past three workspaces?</text>
+<text x="2803.25" y="1624" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">script decides</text>
+</g>
+<g><title>ci.ask.fanout · owner: local-verifying</title>
+<rect x="2526.25" y="1708" width="202" height="47" rx="14" fill="#ffe4e6" stroke="#475569" stroke-width="1.2"/>
+<text x="2627.25" y="1729" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Run the fan-out, the narrow</text>
+<text x="2627.25" y="1743" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">set, or neither?</text>
+</g>
+<g><title>ci.verifier · owner: local-verifier</title>
+<rect x="2698.75" y="1849" width="209" height="73" rx="9" fill="#f5f3ff" stroke="#475569" stroke-width="1.2"/>
+<rect x="2701.75" y="1852" width="203" height="67" rx="7" fill="none" stroke="#475569" stroke-width="0.8"/>
+<text x="2803.25" y="1870" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">local-verifier runs the</text>
+<text x="2803.25" y="1884" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">lowest unfinished tier,</text>
+<text x="2803.25" y="1898" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">applies the mechanical fixes</text>
+<text x="2803.25" y="1913" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">local-verifier</text>
+</g>
+<g><title>ci.local.back · owner: local-verifying</title>
+<polygon points="2819.75,2016 3007.75,2016 3021.75,2045.5 3007.75,2075 2819.75,2075 2805.75,2045.5" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="2913.75" y="2037" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">PASSING, a stopping point,</text>
+<text x="2913.75" y="2051" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">or failures handed back?</text>
+<text x="2913.75" y="2066" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">agent decides</text>
+</g>
+<g><title>ci.local.agents · owner: local-verifying</title>
+<rect x="2712.25" y="2157" width="182" height="61" rx="9" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="2803.25" y="2178" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">test-failure-triage and</text>
+<text x="2803.25" y="2192" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">test-writer on what came</text>
+<text x="2803.25" y="2206" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">back; dispatch again</text>
+</g>
+<g><title>ci.e.fix · owner: pr-fixing-ci</title>
+<rect x="2125.75" y="227" width="120" height="45" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="2185.75" y="248" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Fix the CI</text>
+<text x="2185.75" y="263" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-fixing-ci</text>
+</g>
+<g><title>ci.e.watch · owner: pr-fixing-ci</title>
+<rect x="1099.25" y="227" width="176" height="45" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="1187.25" y="248" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Fix the CI and watch it</text>
+<text x="1187.25" y="263" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-fixing-ci</text>
+</g>
+<g><title>ci.e.issue · owner: pr-fixing-ci</title>
+<g opacity="0.45">
+<rect x="245" y="220" width="196" height="59" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="343" y="241" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Fix the CI by establishing</text>
+<text x="343" y="255" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">an issue for the work</text>
+<text x="343" y="270" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-fixing-ci</text>
+</g>
+</g>
+<g><title>ci.e.local · owner: local-verifying</title>
+<rect x="2968.25" y="1244" width="163" height="45" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="3049.75" y="1265" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Make it green locally</text>
+<text x="3049.75" y="1280" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">local-verifying</text>
+</g>
+<g><title>ci.x.done · owner: github</title>
+<rect x="1551" y="1863" width="176" height="45" rx="18" fill="#fef9c3" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="1639" y="1884" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">CI finishes on the head</text>
+<text x="1639" y="1899" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">github</text>
+</g>
+<g><title>ci.leaf.nothing</title>
+<rect x="1361.75" y="2157" width="202" height="61" rx="14" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="1462.75" y="2178" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Nothing notices a result</text>
+<text x="1462.75" y="2192" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">until the developer asks or</text>
+<text x="1462.75" y="2206" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">a watch polls</text>
+</g>
+<g><title>ci.e.watchci · owner: pr-watching-ci</title>
+<rect x="24" y="1574" width="163" height="59" rx="18" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="105.5" y="1595" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">Watch CI on this pull</text>
+<text x="105.5" y="1609" font-size="12" font-weight="bold" fill="#1e293b" text-anchor="middle">request</text>
+<text x="105.5" y="1624" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">pr-watching-ci</text>
+</g>
+<a href="running-pr-stacks.svg"><title>Stacks, bulk runs and watching: Managing and watching</title>
+<rect x="1904.75" y="2151" width="169" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1989.25" y="2172" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Stacks, bulk runs and</text>
+<text x="1989.25" y="2186" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">watching: Managing and</text>
+<text x="1989.25" y="2200" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">watching</text>
+<text x="1989.25" y="2215" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in running-pr-stacks.svg</text>
+</a>
+<a href="addressing-pr-feedback.svg"><title>A bot leaves a review: Copilot, or the CI review producer</title>
+<rect x="1544.5" y="2009" width="189" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1639" y="2030" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A bot leaves a review:</text>
+<text x="1639" y="2044" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Copilot, or the CI review</text>
+<text x="1639" y="2058" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">producer</text>
+<text x="1639" y="2073" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in addressing-pr-feedback.svg</text>
+</a>
+<a href="addressing-pr-feedback.svg"><title>Addressing feedback, replying and reconciling: Addressing feedback</title>
+<rect x="2759.25" y="1230" width="189" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="2853.75" y="1251" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Addressing feedback,</text>
+<text x="2853.75" y="1265" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">replying and reconciling:</text>
+<text x="2853.75" y="1279" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Addressing feedback</text>
+<text x="2853.75" y="1294" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in addressing-pr-feedback.svg</text>
+</a>
+<a href="merging-pr.svg"><title>Landing, merging and following up: Landing one pull request</title>
+<rect x="1783.25" y="2009" width="189" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1877.75" y="2030" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Landing, merging and</text>
+<text x="1877.75" y="2044" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">following up: Landing one</text>
+<text x="1877.75" y="2058" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pull request</text>
+<text x="1877.75" y="2073" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in merging-pr.svg</text>
+</a>
+<a href="running-pr-stacks.svg"><title>Stacks, bulk runs and watching: Rebasing a pull request or a stack</title>
+<rect x="84" y="1230" width="189" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="178.5" y="1251" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Stacks, bulk runs and</text>
+<text x="178.5" y="1265" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">watching: Rebasing a pull</text>
+<text x="178.5" y="1279" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">request or a stack</text>
+<text x="178.5" y="1294" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in running-pr-stacks.svg</text>
+</a>
+<a href="running-pr-stacks.svg"><title>Stacks, bulk runs and watching: Where the developer is needed</title>
+<rect x="2188.5" y="2151" width="163" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="2270" y="2172" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Stacks, bulk runs and</text>
+<text x="2270" y="2186" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">watching: Where the</text>
+<text x="2270" y="2200" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">developer is needed</text>
+<text x="2270" y="2215" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in running-pr-stacks.svg</text>
+</a>
+<a href="../../issues/diagrams/linking-pr-issues.svg"><title>Linking a pull request to its issues: Finding the issues</title>
+<rect x="2409.25" y="969" width="189" height="73" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="2503.75" y="990" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Linking a pull request to</text>
+<text x="2503.75" y="1004" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">its issues: Finding the</text>
+<text x="2503.75" y="1018" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">issues</text>
+<text x="2503.75" y="1033" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in linking-pr-issues.svg</text>
+</a>
+<a href="opening-pr.svg"><title>Creating, marking ready, pushing and describing: Writing and refreshing the body</title>
+<rect x="2618.25" y="962" width="196" height="87" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="2716.25" y="983" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Creating, marking ready,</text>
+<text x="2716.25" y="997" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">pushing and describing:</text>
+<text x="2716.25" y="1011" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Writing and refreshing the</text>
+<text x="2716.25" y="1025" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">body</text>
+<text x="2716.25" y="1040" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<a href="../../diagrams/shared-services.svg"><title>Shared services: Pull request ownership</title>
+<rect x="1120.5" y="1856" width="163" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1202" y="1877" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Shared services: Pull</text>
+<text x="1202" y="1891" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">request ownership</text>
+<text x="1202" y="1906" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in shared-services.svg</text>
+</a>
+<a href="opening-pr.svg"><title>A pull request is created in the GitHub UI or with gh</title>
+<rect x="1644" y="1702" width="209" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1748.5" y="1723" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A pull request is created in</text>
+<text x="1748.5" y="1737" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the GitHub UI or with gh</text>
+<text x="1748.5" y="1752" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<a href="opening-pr.svg"><title>Commits are pushed from a terminal</title>
+<rect x="1435" y="1702" width="189" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1529.5" y="1723" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">Commits are pushed from a</text>
+<text x="1529.5" y="1737" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">terminal</text>
+<text x="1529.5" y="1752" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<a href="opening-pr.svg"><title>A draft is marked ready in the GitHub UI</title>
+<rect x="1219" y="1702" width="196" height="59" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1317" y="1723" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">A draft is marked ready in</text>
+<text x="1317" y="1737" font-size="12" font-weight="normal" fill="#1e293b" text-anchor="middle">the GitHub UI</text>
+<text x="1317" y="1752" font-size="9.5" font-weight="normal" fill="#334155" text-anchor="middle">in opening-pr.svg</text>
+</a>
+<text x="2053.75" y="1193.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">own, with a red</text>
+<text x="2053.75" y="1204.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">ci-success; fix-ci</text>
+<text x="1094.5" y="779" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">a lint, type, test or</text>
+<text x="1094.5" y="790" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">build failure</text>
+<text x="1286.25" y="931" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes</text>
+<text x="430.5" y="1670" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no</text>
+<text x="1720" y="1967" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the CI review gate posts</text>
+<text x="1720" y="1978" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">its review</text>
+<text x="857.5" y="2113.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">either, where a watch is</text>
+<text x="857.5" y="2124.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">running</text>
+<text x="533.5" y="2119" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">otherwise</text>
+<text x="2934.75" y="1334.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">run, or asked: push only</text>
+<text x="2934.75" y="1345.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">on PASSING</text>
+<text x="996.5" y="1888.5" font-size="10" fill="#64748b" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">watch: pr-watching-ci</text>
+<text x="1018.5" y="1961.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">inside pr-landing:</text>
+<text x="1018.5" y="1972.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">green, new feedback or a</text>
+<text x="1018.5" y="1983.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">conflict</text>
+<text x="2771.25" y="1334.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">verify, and the</text>
+<text x="2771.25" y="1345.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">developer asked by name</text>
+<text x="1041.75" y="1517.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">held, nothing above, and</text>
+<text x="1041.75" y="1528.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">watching was named</text>
+<text x="1021" y="2119" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">green: a merge decision</text>
+<text x="566.25" y="431.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">a job the script cannot</text>
+<text x="566.25" y="442.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">place</text>
+<text x="1377.5" y="657.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">a draft</text>
+<text x="1610.5" y="657.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">behind its remote</text>
+<text x="1807.5" y="657.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">nothing failed</text>
+<text x="958.75" y="657.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">failures</text>
+<text x="820.25" y="773.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no local form: an image</text>
+<text x="820.25" y="784.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">build, e2e, the</text>
+<text x="820.25" y="795.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">issue-link check</text>
+<text x="2218.75" y="779" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">a check that reads the</text>
+<text x="2218.75" y="790" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pull request</text>
+<text x="2141.25" y="925.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pr-issue-link: no</text>
+<text x="2141.25" y="936.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">milestoned closing issue</text>
+<text x="2307.25" y="925.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pr-commitlint: the title</text>
+<text x="2307.25" y="936.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">is rewritten</text>
+<text x="489" y="931" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">flaky, or needs a rebase</text>
+<text x="997.25" y="931" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">a red base</text>
+<text x="2283.75" y="1258.5" font-size="10" fill="#64748b" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">run, or the request said</text>
+<text x="2283.75" y="1269.5" font-size="10" fill="#64748b" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">verify: scoped to the</text>
+<text x="2283.75" y="1280.5" font-size="10" fill="#64748b" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">fix</text>
+<text x="1579.25" y="1199" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">ask</text>
+<text x="2141.25" y="1340" font-size="10" fill="#64748b" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes</text>
+<text x="997.25" y="1340" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no</text>
+<text x="862" y="1264" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">off, said not to, or the</text>
+<text x="862" y="1275" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">scoped status passes</text>
+<text x="849.5" y="1664.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">Watch CI, or the request</text>
+<text x="849.5" y="1675.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">said watch</text>
+<text x="848" y="1799" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">open, ready, on a CI</text>
+<text x="848" y="1810" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">base</text>
+<text x="484.5" y="1967" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">closed, a draft, or a</text>
+<text x="484.5" y="1978" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">base CI ignores</text>
+<text x="652.5" y="1258.5" font-size="10" fill="#64748b" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">a FAILING JOB line:</text>
+<text x="652.5" y="1269.5" font-size="10" fill="#64748b" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">pr-fixing-ci steps 2 to</text>
+<text x="652.5" y="1280.5" font-size="10" fill="#64748b" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">4</text>
+<text x="642.5" y="1961.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">red, under three rounds:</text>
+<text x="642.5" y="1972.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">push the round, watch</text>
+<text x="642.5" y="1983.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">the next run</text>
+<text x="340" y="2113.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">green, or the third</text>
+<text x="340" y="2124.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">round</text>
+<text x="2650.75" y="1670" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">yes</text>
+<text x="2986.75" y="1734.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">no</text>
+<text x="2664.25" y="1804.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">answered</text>
+<text x="2596.75" y="2113.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">PASSING, or a stopping</text>
+<text x="2596.75" y="2124.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">point</text>
+<text x="2986.75" y="2113.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">failures that need an</text>
+<text x="2986.75" y="2124.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">agent</text>
+<text x="2745.75" y="2048.5" font-size="10" fill="#334155" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">next round</text>
+<text x="1827" y="1793.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">CI and commitlint, if</text>
+<text x="1827" y="1804.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">ready and into a listed</text>
+<text x="1827" y="1815.5" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">branch</text>
+<text x="1610.5" y="1799" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">CI runs, if open, ready</text>
+<text x="1610.5" y="1810" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">and into a listed branch</text>
+<text x="1398" y="1799" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">CI and commitlint start,</text>
+<text x="1398" y="1810" font-size="10" fill="#1d4ed8" text-anchor="middle" stroke="#ffffff" stroke-width="3" paint-order="stroke">if into a listed branch</text>
+<rect x="30" y="70" width="3096" height="110" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+<text x="44" y="90" font-size="11.5" font-weight="bold" fill="#1e293b" text-anchor="start">Legend</text>
+<rect x="44" y="100" width="40" height="12" rx="3" fill="#dbeafe" stroke="#475569" stroke-width="1.2"/>
+<text x="94" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">request to Claude</text>
+<rect x="44" y="118" width="40" height="12" rx="3" fill="#fef9c3" stroke="#475569" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="94" y="128" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">event outside Claude</text>
+<rect x="44" y="136" width="40" height="12" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
+<text x="94" y="146" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">decision</text>
+<rect x="44" y="154" width="40" height="12" rx="3" fill="#f8fafc" stroke="#475569" stroke-width="1.2"/>
+<text x="94" y="164" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">step</text>
+<rect x="811" y="100" width="40" height="12" rx="3" fill="#f5f3ff" stroke="#475569" stroke-width="1.2"/>
+<text x="861" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">agent call</text>
+<rect x="811" y="118" width="40" height="12" rx="3" fill="#dcfce7" stroke="#475569" stroke-width="1.2"/>
+<text x="861" y="128" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">write</text>
+<rect x="811" y="136" width="40" height="12" rx="3" fill="#ffe4e6" stroke="#475569" stroke-width="1.2"/>
+<text x="861" y="146" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">question to the developer</text>
+<rect x="811" y="154" width="40" height="12" rx="3" fill="#e2e8f0" stroke="#475569" stroke-width="1.2"/>
+<text x="861" y="164" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">end state</text>
+<rect x="1578" y="100" width="40" height="12" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="1628" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">continues in another view</text>
+<line x1="1578" y1="124" x2="1618" y2="124" stroke="#334155" stroke-width="2"/>
+<text x="1628" y="128" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">flow, labelled by its branch</text>
+<line x1="1578" y1="142" x2="1618" y2="142" stroke="#64748b" stroke-width="2" stroke-dasharray="2 4"/>
+<text x="1628" y="146" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">uses a shared service</text>
+<line x1="1578" y1="160" x2="1618" y2="160" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="1628" y="164" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">what notices an outside event</text>
+<rect x="2345" y="100" width="40" height="12" rx="3" fill="#ffffff" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.45"/>
+<text x="2395" y="110" font-size="10" font-weight="normal" fill="#334155" text-anchor="start">Planned, not built yet</text>
+</svg>

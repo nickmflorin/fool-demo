@@ -1,0 +1,34 @@
+# The context budget's policy. Every key it accepts, what each one defaults to and why no limit is
+# set for the other tiers: docs/wiki/reference/workspaces/tooling/agents/context-budget-files.md.
+# Every other key has a default, so a file carrying only the first key measures everything and
+# bounds nothing.
+#
+# The one limit set is plan-tier, the total of the rules naming `plan`. The command
+# `yarn rules:check` fails it, unlike the report's other limits, because every design document pays
+# the whole tier at its start: raising it is the edit that says a rule added to the tier earns its
+# place. It sits a little above what the context-budget report measures for that tier. The two
+# architecture rules, placement by domain and the tooling models, bind where a design puts a
+# responsibility, which is the decision a plan makes first. Module depth binds a module a design
+# draws, since its four tests decide whether the module earns its interface before any code exists.
+# Modularization binds the file tree a design draws, and its rule on supplementary files keeps a plan
+# from drawing a folder for every single-file subject. Change scope binds the survey of open pull
+# requests a plan makes before any decision, so a design never duplicates or contradicts work that
+# is already open, and never plans a second pull request for work an open one already carries. It
+# also binds how far a plan may reshape the layers a change passes through, so a design is drawn
+# against the code it lands in rather than added beside it. Diagrams binds the form
+# of every diagram a design draws, and its section on a generated SVG settles where such a diagram's
+# data and generator live before either is written. Its section on a generated Mermaid diagram
+# settles where a region of one sits on a page and who claims it, which a design that draws from a
+# data file decides at the same time. API surfaces binds which surface a design on an
+# api exposes first, and costly fields binds how it exposes a field that costs work to compute,
+# since whether such a field is resolved on selection is decided before any resolver exists. Server
+# first's test that a client reads the answer as sent binds the shape a design gives a concept, so a
+# design never draws a second type or a client-side derivation for it. Costly fields' section on a
+# loader whose answer depends on the caller binds the key a design gives such a loader, so no design
+# draws one batch per row that serves the first caller's answer to the next. Tooling layers binds
+# which workspace a design lets a tool import, and its list of the modules the lint config may load
+# settles whether a lint rule a design draws can read the data it needs.
+enabled: true
+limits:
+  plan-tier:
+    limit: 70500
