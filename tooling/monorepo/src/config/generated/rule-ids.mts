@@ -21,6 +21,7 @@ export const RuleId = Object.freeze({
   AssertionStyle: 'code-quality/testing/assertion-style',
   AsyncConcurrency: 'code-quality/async-concurrency',
   AuthIndependence: 'workspaces/ui/base/auth-independence',
+  Autopilot: 'workflow/autopilot',
   BarrelImports: 'code-quality/react/performance/barrel-imports',
   Barrels: 'code-quality/code-organization/barrels',
   BooleanProps: 'code-quality/react/boolean-props',

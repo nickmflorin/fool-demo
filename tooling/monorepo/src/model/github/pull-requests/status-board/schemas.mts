@@ -19,6 +19,7 @@ const stageSchemaOf = <Operation extends PullRequestOperation>(operation: Operat
 export const PullRequestOperationStageSchema = z.discriminatedUnion('operation', [
   stageSchemaOf(PullRequestOperation.Address),
   stageSchemaOf(PullRequestOperation.FixCi),
+  stageSchemaOf(PullRequestOperation.Implement),
   stageSchemaOf(PullRequestOperation.Land),
   stageSchemaOf(PullRequestOperation.Rebase),
   stageSchemaOf(PullRequestOperation.ReReview),
@@ -27,6 +28,8 @@ export const PullRequestOperationStageSchema = z.discriminatedUnion('operation',
 ]);
 
 const PullRequestNumberSchema = z.number().int().positive();
+
+const IssueNumberSchema = z.number().int().positive();
 
 const QueuePositionSchema = z.number().int().positive().nullable();
 
@@ -37,6 +40,7 @@ const WriterSchema = z.string().min(1).nullable();
  */
 export const StoredPullRequestStatusEntrySchema = PullRequestOperationStageSchema.and(
   z.object({
+    issue: IssueNumberSchema.nullable().default(null),
     lastEvent: z.object({
       at: z.string().datetime({ precision: 3 }),
       text: z.string().min(1),
@@ -56,10 +60,12 @@ export const StoredPullRequestStatusBoardSchema = z.object({
 });
 
 /**
- * Defines a pull request's status as a caller records it, the title left out where unchanged.
+ * Defines a pull request's status as a caller records it, the title and the issue left out where
+ * unchanged.
  */
 export const PullRequestStatusUpdateSchema = PullRequestOperationStageSchema.and(
   z.object({
+    issue: IssueNumberSchema.optional(),
     number: PullRequestNumberSchema,
     queuePosition: QueuePositionSchema,
     title: z.string().min(1).optional(),

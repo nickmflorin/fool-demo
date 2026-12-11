@@ -72,8 +72,10 @@ export type LocalVerifyingGatePosture =
  * Defines the identifier of every hook, each the name its registration and its logic go by.
  */
 export const ClaudeHookId = Object.freeze({
+  ActivityLog: 'activity-log',
   AfterPush: 'after-push',
   AgentTier: 'agent-tier',
+  AutopilotAnswers: 'autopilot-answers',
   BulkEditArming: 'bulk-edit-arming',
   ChangeScope: 'change-scope',
   CheckoutHealth: 'checkout-health',
@@ -213,6 +215,45 @@ export type ClaudeHookEntry = AgentHook | SettingsHook;
  * that sets its mode.
  */
 export const ClaudeHooks = defineRegistry(ClaudeHookId, [
+  {
+    descriptions: {
+      PostToolUse:
+        'A finished tool call, appended to the activity log of the run being recorded; it runs ' +
+        'asynchronously, answers nothing and writes nothing while no run is recorded',
+      PostToolUseFailure:
+        'A failed tool call, appended to the activity log of the run being recorded',
+      PreToolUse:
+        'A tool call about to run, appended to the activity log of the run being recorded with ' +
+        'the brief of an agent it launches',
+      SessionEnd: 'An ending session, appended to the activity log of the run being recorded',
+      SessionStart:
+        'A starting session, appended to the activity log of the run being recorded with its ' +
+        'model and its transcript',
+      SubagentStart:
+        'A starting subagent, appended to the activity log of the run being recorded with its ' +
+        'transcript',
+      SubagentStop: 'A finished subagent, appended to the activity log of the run being recorded',
+    },
+    guarded: false,
+    id: ClaudeHookId.ActivityLog,
+    registeredIn: HookRegistration.Settings,
+  },
+  {
+    descriptions: {
+      PostToolUse:
+        'An `AskUserQuestion` call that returned with the answers autopilot gave it, each ' +
+        "recorded in the session's autopilot state as a decision chosen by autopilot",
+      PreToolUse:
+        'An `AskUserQuestion` call of a session running under autopilot, answered with the ' +
+        'option each question marks `(Recommended)`; denied whole, and logged as parked, where ' +
+        'a question marks none or its recommended answer deletes data, merges a pull request or ' +
+        'writes to a branch of another author no takeover names; it does nothing for a session ' +
+        'with no autopilot state',
+    },
+    guarded: true,
+    id: ClaudeHookId.AutopilotAnswers,
+    registeredIn: HookRegistration.Settings,
+  },
   {
     descriptions: {
       PreToolUse:

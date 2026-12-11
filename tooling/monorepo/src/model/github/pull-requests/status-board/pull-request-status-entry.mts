@@ -56,6 +56,13 @@ export class PullRequestStatusEntry extends Model<StoredPullRequestStatusEntry> 
     return this.#indicator.value;
   }
 
+  /**
+   * The issue the entry's work closes, or null where none is recorded.
+   */
+  public get issue(): null | number {
+    return this.raw.issue;
+  }
+
   public get lastEvent(): StoredPullRequestStatusEntry['lastEvent'] {
     return this.raw.lastEvent;
   }

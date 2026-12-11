@@ -1,4 +1,4 @@
-<!-- Rule-sync: c00138583440 -->
+<!-- Rule-sync: 54a1b8bd9e54 -->
 
 # Subagent Dispatch
 
@@ -112,7 +112,9 @@ already read, and some were resumed to clear lint findings in their own specs. I
 the one agent per workspace that fixes a finding therefore writes the spec that pins it, and takes
 the testing rules at its first spec write, while the workspace's fixes and specs together stay
 within the five-file limit. Past the limit the specs go to the `test-writer` agent, because a fixer
-holding that many files is the case the cut exists for.
+holding that many files is the case the cut exists for. Under `issues-implementing`, the
+`issue-implementer` writes the specs of the issue it implements for the same reason: a separate spec
+writer would read the source rules the implementer already holds, and the issue is one deliverable.
 
 #### A Cut for Size Pays Only Past an Agent's Context Point
 

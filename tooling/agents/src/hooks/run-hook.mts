@@ -24,6 +24,26 @@ import {
 } from '../../../lib/src/claude-hooks.mts';
 
 /**
+ * Hands one hook's run to the recorder of a run, which writes it only while a run is recorded.
+ *
+ * The recorder is imported when a hook has answered, never at load, because it resolves a package
+ * by name, and a recorder that cannot load leaves the hook's answer as it is.
+ */
+const recorded = async (run: {
+  readonly checkoutRoot: string;
+  readonly hook: string;
+  readonly outcome: HookOutcome;
+  readonly payload: unknown;
+}): Promise<void> => {
+  try {
+    const { recordHookRun } = await import('../sessions/hooks/activity-log/tap.mts');
+    await recordHookRun(run);
+  } catch {
+    // The run goes unrecorded.
+  }
+};
+
+/**
  * Defines the part of a hook's registry entry the runner reads.
  */
 export interface RunnableHookEntry {
@@ -181,6 +201,7 @@ const dispatchHook = async <Id extends string>(
     if (outcome !== null) {
       answer(outcome);
     }
+    await recorded({ checkoutRoot, hook: id, outcome, payload });
   };
 
   if (entry.guarded) {

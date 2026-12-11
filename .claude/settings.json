@@ -124,6 +124,17 @@
             "statusMessage": "Validating the hook overrides in the settings"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "async": true,
+            "timeout": 10,
+            "statusMessage": "Recording the activity of the run"
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -134,6 +145,17 @@
             "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" record-session || exit 0",
             "timeout": 5,
             "statusMessage": "Closing this session's ledger entry"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "async": true,
+            "timeout": 10,
+            "statusMessage": "Recording the activity of the run"
           }
         ]
       }
@@ -334,6 +356,28 @@
             "statusMessage": "Routing and recording a review skill"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "async": true,
+            "timeout": 10,
+            "statusMessage": "Recording the activity of the run"
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" autopilot-answers || exit 0",
+            "timeout": 10,
+            "statusMessage": "Answering the question under autopilot"
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -424,6 +468,28 @@
             "statusMessage": "Seeding the worktree from the primary checkout"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "async": true,
+            "timeout": 10,
+            "statusMessage": "Recording the activity of the run"
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" autopilot-answers || exit 0",
+            "timeout": 10,
+            "statusMessage": "Answering the question under autopilot"
+          }
+        ]
       }
     ],
     "PostToolUseFailure": [
@@ -435,6 +501,17 @@
             "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" missing-install || exit 0",
             "timeout": 20,
             "statusMessage": "Checking the failure for a missing install"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "async": true,
+            "timeout": 10,
+            "statusMessage": "Recording the activity of the run"
           }
         ]
       }
@@ -449,6 +526,17 @@
             "statusMessage": "Seeding the subagent's worktree from the primary checkout"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "async": true,
+            "timeout": 10,
+            "statusMessage": "Recording the activity of the run"
+          }
+        ]
       }
     ],
     "SubagentStop": [
@@ -459,6 +547,17 @@
             "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/dispatcher.mts\"; [ -f \"$h\" ] && exec node \"$h\" check-runner:at-subagent-stop doc-debt-report spend-budget-record review-procedure || exit 0",
             "timeout": 110,
             "statusMessage": "Collecting the finishing agent's verdicts, doc debt and spend"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "async": true,
+            "timeout": 10,
+            "statusMessage": "Recording the activity of the run"
           }
         ]
       }

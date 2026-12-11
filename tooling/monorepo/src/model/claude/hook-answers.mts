@@ -45,6 +45,7 @@ const mergeOf = (answers: readonly HookAnswer[]): HookAnswerMerge =>
       isRefused: merge.isRefused || answer.isRefused,
       permission: permissionAfter(merge.permission, answer.permission),
       systemMessages: withValue(merge.systemMessages, answer.systemMessage),
+      updatedInput: merge.updatedInput ?? answer.updatedInput,
     }),
     {
       blockReasons: [],
@@ -55,10 +56,11 @@ const mergeOf = (answers: readonly HookAnswer[]): HookAnswerMerge =>
       isRefused: false,
       permission: null,
       systemMessages: [],
+      updatedInput: null,
     },
   );
 
-const specificOutputOf = ({ contexts, event, permission }: HookAnswerMerge) => {
+const specificOutputOf = ({ contexts, event, permission, updatedInput }: HookAnswerMerge) => {
   if (event === null) {
     return undefined;
   }
@@ -72,6 +74,7 @@ const specificOutputOf = ({ contexts, event, permission }: HookAnswerMerge) => {
         hookEventName: event,
         permissionDecision: permission.decision,
         permissionDecisionReason: joined(permission.reasons),
+        updatedInput: updatedInput ?? undefined,
       };
     case 'ask':
     case 'deny':

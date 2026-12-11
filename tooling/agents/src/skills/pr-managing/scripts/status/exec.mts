@@ -5,7 +5,9 @@
  *
  * - `<action>`: `record`, `drop` or `show`.
  * - `--session <id>`: the orchestrating session whose status file is used.
- * - `--pull-request <number>`: the pull request recorded or dropped.
+ * - `--pull-request <number>`: the pull request recorded or dropped, or under `implement` the
+ *   issue, which no pull request has yet.
+ * - `--issue <number>`: the issue the work closes, kept from the last record when omitted.
  * - `--title <title>`: the pull request's title, kept from the last record when omitted.
  * - `--operation <operation>`: the operation the pull request is under.
  * - `--step <step>`: the step of that operation the pull request has reached.

@@ -3,11 +3,13 @@ import { OperationKind } from '../../model/github/pull-requests/operations/const
 import { WriterStallMinutes } from '../sessions.mts';
 
 /**
- * Defines the operations an orchestrating session runs on a pull request.
+ * Defines the operations an orchestrating session runs on a pull request, and the one that
+ * implements an issue on the branch its pull request is opened from.
  */
 export const PullRequestOperation = Object.freeze({
   Address: 'address',
   FixCi: 'fix-ci',
+  Implement: 'implement',
   Land: 'land',
   Rebase: 'rebase',
   ReReview: 're-review',
@@ -25,6 +27,7 @@ export type PullRequestOperation = (typeof PullRequestOperation)[keyof typeof Pu
 export const PullRequestOperationKinds = {
   [PullRequestOperation.Address]: OperationKind.Writing,
   [PullRequestOperation.FixCi]: OperationKind.Writing,
+  [PullRequestOperation.Implement]: OperationKind.Writing,
   [PullRequestOperation.Land]: OperationKind.Writing,
   [PullRequestOperation.Rebase]: OperationKind.Writing,
   [PullRequestOperation.ReReview]: OperationKind.Reading,
@@ -39,6 +42,7 @@ export const PullRequestOperationKinds = {
 export const PullRequestOperationStreamScopes = {
   [PullRequestOperation.Address]: StreamScope.Named,
   [PullRequestOperation.FixCi]: StreamScope.Named,
+  [PullRequestOperation.Implement]: StreamScope.Named,
   [PullRequestOperation.Land]: StreamScope.Whole,
   [PullRequestOperation.Rebase]: StreamScope.Whole,
   [PullRequestOperation.ReReview]: StreamScope.Named,
@@ -57,6 +61,7 @@ export const PullRequestOperationPrerequisites = {
     PullRequestOperation.ReReview,
   ],
   [PullRequestOperation.FixCi]: [],
+  [PullRequestOperation.Implement]: [],
   [PullRequestOperation.Land]: [PullRequestOperation.Address, PullRequestOperation.FixCi],
   [PullRequestOperation.Rebase]: [],
   [PullRequestOperation.ReReview]: [],
@@ -90,6 +95,7 @@ export const OperationStallMinutes = {
 export const PullRequestOperationSteps = {
   [PullRequestOperation.Address]: ['queued', 'triaging', 'fixing', 'replying', 'done'],
   [PullRequestOperation.FixCi]: ['queued', 'diagnosing', 'fixing', 'watching', 'done'],
+  [PullRequestOperation.Implement]: ['queued', 'reading', 'writing', 'pushing', 'done'],
   [PullRequestOperation.Land]: ['queued', 'settling', 'watching', 'merging', 'done'],
   [PullRequestOperation.Rebase]: ['queued', 'rebasing', 'resolving', 'pushing', 'done'],
   [PullRequestOperation.ReReview]: ['queued', 'preparing', 'reading', 'posting', 'done'],

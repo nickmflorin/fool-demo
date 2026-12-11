@@ -1,0 +1,12 @@
+{
+  "env": {
+    "DISPATCH_LIMIT_MODE": "warn",
+    "DOCS_ADDITIONS_MODE": "warn",
+    "DRAFT_READY_GATE_MODE": "warn",
+    "GH_API_READ_ONLY_MODE": "warn",
+    "HINDSIGHT_PROPOSAL_MODE": "off"
+  },
+  "enabledPlugins": {
+    "improve@larder": false
+  }
+}

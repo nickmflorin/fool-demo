@@ -19,6 +19,7 @@ import type {
   IPlanGitHub,
   IReviewFileClassificationsGitHub,
   IReviewPreparationGitHub,
+  IRunGitHub,
   OpenPullRequestsOptions,
   PlanIssue,
   PlanIssueMatches,
@@ -29,8 +30,13 @@ import type {
   RepositoryBlobsOptions,
   ReviewPullRequestCoordinates,
   ReviewPullRequestSummary,
+  RunGitHubSnapshot,
 } from '@tooling/monorepo/model';
-import { FeedbackPlacement, ReviewMergeState } from '@tooling/monorepo/model';
+import {
+  FeedbackPlacement,
+  ReviewMergeState,
+  RunGitHubResponseSchema,
+} from '@tooling/monorepo/model';
 import type {
   CommandNotStartedError,
   CommentBodyRead,
@@ -195,6 +201,7 @@ import {
   ViewerReviewCommentsQuery,
   ViewerReviewsQuery,
 } from './review-state-queries.mts';
+import { RunSnapshotQuery } from './run-queries.mts';
 import {
   AddedReviewThreadSchema,
   BlobTextsSchema,
@@ -475,7 +482,12 @@ const PullRequestSummarySchema = z
  * {@link GitHubClient.pacedReviews}.
  */
 export class GitHubClient
-  implements IGitHubClient, IPlanGitHub, IReviewFileClassificationsGitHub, IReviewPreparationGitHub
+  implements
+    IGitHubClient,
+    IPlanGitHub,
+    IReviewFileClassificationsGitHub,
+    IReviewPreparationGitHub,
+    IRunGitHub
 {
   /**
    * The poster of a review one comment thread at a time, sending through this client's writes and
@@ -1270,6 +1282,14 @@ export class GitHubClient
     repo,
   }: RepositoryCoordinates): Result<readonly RepositoryWorkflow[], GraphqlReadError> {
     return this.#read(['api', `repos/${owner}/${repo}/actions/workflows`], WorkflowsSchema);
+  }
+
+  public readRunSnapshot(): Result<RunGitHubSnapshot, GraphqlReadError> {
+    return this.#query({
+      query: RunSnapshotQuery,
+      schema: RunGitHubResponseSchema,
+      variables: PlanRepositoryVariables,
+    });
   }
 
   public searchIssues(text: string): Result<readonly PlanIssue[], GraphqlReadError> {

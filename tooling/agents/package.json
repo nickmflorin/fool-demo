@@ -48,6 +48,8 @@
     "pr-managing:release-writer": "node src/skills/pr-managing/scripts/release-writer/exec.mts",
     "pr-managing:review-plan": "node src/skills/pr-managing/scripts/plan/exec.mts --reviews",
     "pr-managing:state": "node src/skills/pr-managing/scripts/state/exec.mts",
+    "autopilot": "node src/guards/scripts/autopilot/exec.mts",
+    "record": "node src/sessions/scripts/record/exec.mts",
     "pr-managing:status": "node src/skills/pr-managing/scripts/status/exec.mts",
     "pr-managing:streams": "node src/skills/pr-managing/scripts/streams/exec.mts",
     "pr-managing:sync-worktree": "node src/skills/pr-managing/scripts/sync-worktree/exec.mts",

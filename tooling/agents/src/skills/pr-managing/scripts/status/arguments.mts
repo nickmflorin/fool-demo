@@ -37,6 +37,11 @@ const StatusCommand = Command.named('status')
     'the pull request recorded or dropped',
     positiveIntegerArgumentOf,
   )
+  .option(
+    '--issue <number>',
+    'the issue the work closes, kept from the last record when omitted',
+    positiveIntegerArgumentOf,
+  )
   .option('--title <title>', 'the pull request title, kept from the last record when omitted')
   .option('--operation <operation>', 'the operation the pull request is under')
   .option('--step <step>', 'the step of that operation the pull request has reached')
@@ -74,6 +79,7 @@ export const parseStatusArguments = (
       const input = PullRequestStatusEntryInputSchema.safeParse({
         event: data.options.event,
         status: {
+          issue: data.options.issue,
           number: data.options.pullRequest,
           operation: data.options.operation,
           queuePosition: data.options.queue ?? null,
