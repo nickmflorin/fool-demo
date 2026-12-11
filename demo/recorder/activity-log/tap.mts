@@ -8,6 +8,17 @@ import { RecordingMarkerPath } from '../config/run-recording.mts';
 const ActivityLogHookId = 'activity-log';
 
 /**
+ * Defines the variable that marks a demo session, in which the trouble injector may act.
+ */
+const DemoModeVariable = 'LARDER_DEMO';
+
+/**
+ * Defines the hooks whose runs the trouble tap reads: the write gate, the first hook after a
+ * write (which runs before the after-write checks) and the check runner.
+ */
+const TroubleHooks = new Set(['check-runner', 'record-touched-checkout', 'write-scope-reminder']);
+
+/**
  * Checks whether a run is being recorded, as seen from a checkout.
  */
 export const isRecording = (checkoutRoot: string): boolean =>
@@ -34,4 +45,17 @@ export const recordHookRun = async (run: RecordedHookRun): Promise<void> => {
  * Observes one hook's run for the tooling hook runner, which imports this module by the path that
  * `CLAUDE_HOOK_RUN_OBSERVER` names.
  */
-export const observeHookRun = recordHookRun;
+export const observeHookRun = async (run: RecordedHookRun): Promise<void> => {
+  if (TroubleHooks.has(run.hook)) {
+    const recording = isRecording(run.checkoutRoot);
+    if (recording || process.env[DemoModeVariable] === '1') {
+      try {
+        const { recordCodeGeneration } = await import('./recording.mts');
+        await recordCodeGeneration(run, recording);
+      } catch {
+        // The run goes unobserved.
+      }
+    }
+  }
+  await recordHookRun(run);
+};

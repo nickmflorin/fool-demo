@@ -244,6 +244,11 @@ export class RecordedRun {
         this.check(draft, record);
         break;
       }
+      case ActivityRecordType.Code: {
+        const { agentId } = this.actor(draft, record);
+        draft.bodies.push({ ...record.event, agentId: record.event.agentId ?? agentId });
+        break;
+      }
       case ActivityRecordType.Decision: {
         draft.bodies.push(
           {

@@ -23,6 +23,7 @@ export type {
   ActivityRead,
   ActivityRecord,
   AgentTranscriptGain,
+  CodeEventRecordBody,
   DerivedRunEvent,
   IRunGitHub,
   RecordingMarker,
