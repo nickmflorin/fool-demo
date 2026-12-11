@@ -258,6 +258,11 @@ export class FakeEnvironment {
     set('user.name', Presenter);
     set('user.email', `101+${Presenter}@users.noreply.github.com`);
     set('fetch.prune', 'true');
+    // The pre-push hook runs `git lfs pre-push`, which otherwise asks github.com's LFS API about
+    // locks: point LFS at the local remote and skip the lock check.
+    set('lfs.url', `file://${this.#paths.remote}`);
+    set('lfs.locksverify', 'false');
+    set(`lfs.${RealHttpsUrl}/info/lfs.locksverify`, 'false');
   }
 
   /**

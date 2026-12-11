@@ -6,8 +6,7 @@ import type { GhRunner } from './github.mts';
 import { FakeEnvironment } from '../fake-github/environment.mts';
 import { FakeGh } from '../fake-github/gh/cli.mts';
 import { fakeEnvironmentOf, fakePathsOf } from '../fake-github/paths.mts';
-import { RunProfiles } from '../profiles/profile.mts';
-import { resolveRun } from '../profiles/profile.mts';
+import { resolveRun, RunProfiles } from '../profiles/profile.mts';
 
 /**
  * Returns a `gh` runner that serves every call from the fake GitHub in this process, so the
@@ -25,6 +24,10 @@ export interface DemoTarget {
   readonly checkoutRoot: string;
   readonly github: GitHubMode;
   readonly mainCheckoutRoot: string;
+  /**
+   * The resolved profile's CI pace: seconds per simulated step, or `instant`.
+   */
+  readonly pace: number | 'instant';
   readonly runner?: GhRunner;
 }
 
@@ -39,7 +42,7 @@ export const resolveDemoTarget = (
 ): DemoTarget => {
   const resolved = resolveRun(argv, RunProfiles.at(undefined, join(mainCheckoutRoot, 'demo', 'profiles')));
   if (resolved.github === 'real') {
-    return { argv: resolved.argv, checkoutRoot, github: 'real', mainCheckoutRoot };
+    return { argv: resolved.argv, checkoutRoot, github: 'real', mainCheckoutRoot, pace: resolved.profile.pace };
   }
   const paths = fakePathsOf();
   if (!FakeEnvironment.at(paths).isUp) {
@@ -50,5 +53,5 @@ export const resolveDemoTarget = (
     if (!(key in env)) delete process.env[key];
   }
   Object.assign(process.env, env);
-  return { argv: resolved.argv, checkoutRoot: paths.sandbox, github: 'simulated', mainCheckoutRoot: paths.sandbox, runner: fakeGhRunner() };
+  return { argv: resolved.argv, checkoutRoot: paths.sandbox, github: 'simulated', mainCheckoutRoot: paths.sandbox, pace: resolved.profile.pace, runner: fakeGhRunner() };
 };
