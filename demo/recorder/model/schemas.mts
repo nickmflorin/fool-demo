@@ -21,6 +21,84 @@ const NumberSchema = z.number().int().positive();
 const CountSchema = z.number().int().nonnegative();
 const AgentIdSchema = z.string().min(1);
 
+const CodeStageSchema = z.enum(['write-gate', 'after-write', 'stop', 'commit', 'push', 'ci']);
+const FindingToolSchema = z.enum([
+  'prettier',
+  'eslint',
+  'cspell',
+  'typescript',
+  'jsdoc',
+  'tests',
+  'rules',
+  'validators',
+]);
+
+/**
+ * Describes the code-generation events: a write landing or held, a finding a stage raised and the
+ * fix that cleared it, and a check at a stage. `injected` and `defect` say whether the trouble
+ * injector planted the finding, beside the control contract's fields.
+ */
+const CodeEventSchemas = [
+  z
+    .object({
+      agentId: AgentIdSchema,
+      file: z.string(),
+      kind: z.literal(RunEventKind.CodeWritten),
+      lines: CountSchema,
+      stage: z.enum(['held', 'written']),
+      tool: z.enum(['Write', 'Edit']),
+    })
+    .strict(),
+  z
+    .object({
+      agentId: AgentIdSchema.nullable(),
+      defect: z.string().optional(),
+      file: z.string(),
+      id: z.string(),
+      injected: z.boolean(),
+      kind: z.literal(RunEventKind.FindingRaised),
+      line: CountSchema,
+      message: z.string(),
+      rule: z.string(),
+      severity: z.enum(['error', 'warning']),
+      stage: CodeStageSchema,
+      tool: FindingToolSchema,
+    })
+    .strict(),
+  z
+    .object({
+      agentId: AgentIdSchema.nullable(),
+      by: z.enum(['formatter', 'autofix', 'agent']),
+      id: z.string(),
+      injected: z.boolean(),
+      kind: z.literal(RunEventKind.FindingFixed),
+      stage: z.enum(['after-write', 'stop', 'commit', 'push', 'ci']),
+    })
+    .strict(),
+] as const;
+
+/**
+ * Describes one code-generation event as the trouble tap hands it to the activity log, before the
+ * session it belongs to names the lead agent.
+ */
+export const CodeEventRecordBodySchema = z.discriminatedUnion('kind', [
+  CodeEventSchemas[0].extend({ agentId: AgentIdSchema.nullable() }),
+  CodeEventSchemas[1],
+  CodeEventSchemas[2],
+  z
+    .object({
+      agentId: AgentIdSchema.nullable(),
+      check: z.nativeEnum(RunCheckName),
+      detail: z.string().optional(),
+      file: z.string().optional(),
+      kind: z.literal(RunEventKind.CheckRun),
+      pullRequest: NumberSchema.nullable(),
+      stage: CodeStageSchema,
+      state: z.nativeEnum(RecordedCheckState),
+    })
+    .strict(),
+]);
+
 const ActivityBaseSchema = z.object({
   agentId: AgentIdSchema.nullable(),
   agentType: z.string().min(1).nullable(),
@@ -77,6 +155,10 @@ export const ActivityRecordSchema = z.discriminatedUnion('type', [
     question: z.string(),
     reason: z.string(),
     type: z.literal(ActivityRecordType.Parked),
+  }),
+  ActivityBaseSchema.extend({
+    event: CodeEventRecordBodySchema,
+    type: z.literal(ActivityRecordType.Code),
   }),
   z.object({
     at: TimeSchema,
@@ -232,11 +314,14 @@ export const RunEventBodySchema = z.discriminatedUnion('kind', [
       agentId: AgentIdSchema.nullable(),
       check: z.nativeEnum(RunCheckName),
       detail: z.string().optional(),
+      file: z.string().optional(),
       kind: z.literal(RunEventKind.CheckRun),
       pullRequest: NumberSchema.nullable(),
+      stage: CodeStageSchema.optional(),
       state: z.nativeEnum(RecordedCheckState),
     })
     .strict(),
+  ...CodeEventSchemas,
   z
     .object({
       agentId: AgentIdSchema.nullable(),

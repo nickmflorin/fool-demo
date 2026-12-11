@@ -3,6 +3,7 @@ import type { Result } from '@tooling/lib/errors';
 import type { RunEventSource } from './constants.mts';
 import type {
   ActivityRecordSchema,
+  CodeEventRecordBodySchema,
   RecordingMarkerSchema,
   RunEventBodySchema,
   RunEventEnvelopeSchema,
@@ -12,6 +13,8 @@ import type { RunStation } from '../config/run-recording.mts';
 import type { z } from 'zod';
 
 export type ActivityRecord = z.infer<typeof ActivityRecordSchema>;
+
+export type CodeEventRecordBody = z.infer<typeof CodeEventRecordBodySchema>;
 
 export type RecordingMarker = z.infer<typeof RecordingMarkerSchema>;
 
