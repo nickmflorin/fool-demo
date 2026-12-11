@@ -1,6 +1,6 @@
 /**
  * Decides whether a write gets a defect and which one: by the schedule where one is set, otherwise
- * by the rate, and never past the per-agent cap or into a file that already holds an open defect.
+ * by the rate, never past the per-agent cap and never into a file that already holds an open defect.
  */
 import type { Defect, Injection } from './catalogue.mts';
 import type { Ledger } from './ledger.mts';
@@ -82,12 +82,6 @@ export const decide = (
     readonly settings: Pick<TroubleSettings, 'maxPerAgent' | 'rate' | 'schedule'>;
   },
 ): Decision | null => {
-  const open = ledger.injections.some(
-    injection => injection.file === context.file && injection.status !== 'fixed',
-  );
-  if (open) {
-    return null;
-  }
   const planted = ledger.injections.length;
   if (settings.schedule !== null) {
     const entry = scheduledFor(settings.schedule, context);
@@ -101,7 +95,10 @@ export const decide = (
   const byAgent = ledger.injections.filter(
     injection => (injection.agentId ?? 'lead') === context.agentKey,
   ).length;
-  if (byAgent >= settings.maxPerAgent || random() >= settings.rate) {
+  const open = ledger.injections.some(
+    injection => injection.file === context.file && injection.status !== 'fixed',
+  );
+  if (open || byAgent >= settings.maxPerAgent || random() >= settings.rate) {
     return null;
   }
   return chooseDefect(source, context.file, { planted });

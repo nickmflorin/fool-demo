@@ -113,11 +113,16 @@ const isCaughtBy = (injection: LedgerInjection, finding: ParsedFinding): boolean
   (injection.rule === finding.rule ||
     (injection.defect === 'explicit-any' && finding.rule.includes('no-unsafe')));
 
-const fixerOf = (injection: LedgerInjection, rewroteWith: ReadonlySet<string>): FixedBy => {
-  if (rewroteWith.size === 0) {
+/**
+ * Says who removed a planted defect: the agent where its own write removed it, otherwise the fixer
+ * of the check pass it vanished in (the Stop summary names no file it rewrote, so the pass is
+ * credited whole), unless the defect is one only the agent can fix.
+ */
+const fixerOf = (injection: LedgerInjection, inCheckPass: boolean): FixedBy => {
+  if (!inCheckPass || injection.by === 'agent') {
     return 'agent';
   }
-  return injection.tool === 'prettier' ? 'formatter' : injection.by === 'agent' ? 'agent' : 'autofix';
+  return injection.tool === 'prettier' ? 'formatter' : 'autofix';
 };
 
 /**
@@ -128,14 +133,14 @@ const resolveInjections = (
   {
     agentId,
     files,
+    inCheckPass,
     read,
-    rewrote,
     stage,
   }: {
     readonly agentId: null | string;
     readonly files: null | ReadonlySet<string>;
+    readonly inCheckPass: boolean;
     readonly read: ReadFile;
-    readonly rewrote: ReadonlyMap<string, ReadonlySet<string>>;
     readonly stage: Stage;
   },
 ): Derived => {
@@ -149,7 +154,7 @@ const resolveInjections = (
     if (text === null || text.includes(injection.marker)) {
       return injection;
     }
-    const by = fixerOf(injection, rewrote.get(injection.file) ?? new Set());
+    const by = fixerOf(injection, inCheckPass);
     const id = injection.findingId ?? injectedFindingId(injection);
     if (injection.status === 'planted') {
       events.push({
@@ -294,7 +299,7 @@ export const checkPass = (
 
   const resolved = resolveInjections(
     { ...ledger, injections, open },
-    { agentId, files: covered, read, rewrote, stage },
+    { agentId, files: covered, inCheckPass: true, read, stage },
   );
   events.push(...resolved.events);
 
@@ -356,8 +361,8 @@ export const written = (
   const resolved = resolveInjections(ledger, {
     agentId,
     files: new Set([file]),
+    inCheckPass: false,
     read,
-    rewrote: new Map(),
     stage: 'after-write',
   });
   return {
