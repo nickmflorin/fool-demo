@@ -33,7 +33,10 @@ const valueOf = (argv: readonly string[], flag: string): string | undefined => {
  */
 export const main = (argv: readonly string[], { checkoutRoot, environment, writeError, writeOutput }: GitHubCommandEnvironment): 0 | 1 | 2 => {
   const json = argv.includes('--json');
-  const [scope, command] = argv.filter(arg => !arg.startsWith('--'));
+  // --profile and --github are accepted so every demo command takes them; the fake's own lifecycle
+  // does not depend on either.
+  const positionals = argv.filter((arg, index) => !arg.startsWith('--') && !['--profile', '--github', '--source'].includes(argv[index - 1] ?? ''));
+  const [scope, command] = positionals;
   if (scope !== 'fake' || command === undefined) {
     writeError(GitHubUsage);
     return 2;
