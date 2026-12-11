@@ -109,6 +109,7 @@ export interface IScenarioGitHub {
     options: RepositoryNumberOptions,
   ): Result<readonly RepositoryReviewComment[], Error>;
   readReviews(options: RepositoryNumberOptions): Result<readonly RepositoryReview[], Error>;
+  readTokenScopes(): Result<null | readonly string[], Error>;
   readViewer(): Result<Account, Error>;
   readWorkflowRuns(options: RepositoryCoordinates): Result<readonly RepositoryWorkflowRun[], Error>;
   readWorkflows(options: RepositoryCoordinates): Result<readonly RepositoryWorkflow[], Error>;

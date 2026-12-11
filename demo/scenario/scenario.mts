@@ -35,6 +35,7 @@ import {
   ReviewBody,
   ReviewComments,
   ReviewedPullRequest,
+  WriteScopes,
 } from './content.mts';
 import { ScenarioError } from './errors.mts';
 import { clearRunState } from './local-state.mts';
@@ -824,6 +825,20 @@ export class Scenario {
     }
     if (viewer.data.login.toLowerCase() !== PeerLogin.toLowerCase()) {
       return { data: { skipReason: `the teammate's token does not belong to ${PeerLogin}` } };
+    }
+    const scopes = this.#options.peer.github.readTokenScopes();
+    if (scopes.error !== undefined) {
+      return { data: { skipReason: "the teammate's token was not accepted by GitHub" } };
+    }
+    if (scopes.data !== null && !scopes.data.some(scope => WriteScopes.includes(scope))) {
+      return {
+        data: {
+          skipReason: [
+            "the teammate's token has neither the repo nor the public_repo scope,",
+            'so GitHub refuses its writes',
+          ].join(' '),
+        },
+      };
     }
     const collaborators = this.#options.github.readCollaborators(this.#repository);
     if (collaborators.error !== undefined) {

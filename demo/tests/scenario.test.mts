@@ -250,6 +250,31 @@ describe('Scenario', () => {
       );
     });
 
+    it('skips the teammate items where the token has no scope that writes', () => {
+      repository.tags.set('seed-base', BaseSha);
+      repository.collaborators.push(Peer.login);
+      repository.tokenScopes = [];
+
+      expect(scenario(peerAccess()).seed().error).toBeUndefined();
+      expect(repository.issues.every(({ author }) => author === Presenter.login)).toBe(true);
+      expect(stepsOf(lines).find(({ state }) => state === 'skipped')?.detail).toBe(
+        [
+          "the teammate's token has neither the repo nor the public_repo scope,",
+          'so GitHub refuses its writes',
+        ].join(' '),
+      );
+    });
+
+    it('acts as the teammate where the token reports no scopes header', () => {
+      repository.tags.set('seed-base', BaseSha);
+      repository.collaborators.push(Peer.login);
+      repository.tokenScopes = null;
+
+      scenario(peerAccess()).seed();
+
+      expect(repository.issues.filter(({ author }) => author === Peer.login)).toHaveLength(6);
+    });
+
     it('records what was open before it ran, and refuses to run twice', () => {
       repository.tags.set('seed-base', BaseSha);
       repository.branches.set('feat/someone-else', 'sha');

@@ -131,6 +131,7 @@ describe('main', () => {
           github: {
             ...leaking,
             createIssue: () => ({ error: new Error('rejected token-value-1234') }),
+            readTokenScopes: () => leaking.readTokenScopes(),
             readViewer: () => leaking.readViewer(),
           },
           token: 'token-value-1234',
