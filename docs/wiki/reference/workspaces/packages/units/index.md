@@ -56,9 +56,11 @@ public name of the package:
 - **Quantities**: the `Unit`, `Dimension` and `Quantity` types, `quantity`, which refuses an amount
   that is negative or not finite, `convert`, which converts between units of one dimension, and
   `add`, `subtract`, `compare`, `dimensionOf` and `formatQuantity`
-- **Money**: the `Currency`, `Money` and `PricedLine` types, `money`, which refuses a count of minor
-  units that is not an integer, `format`, `lineTotal`, which returns what one priced line costs, and
-  `totalOf`, which returns the total of the priced lines in one currency
+- **Money**: the `Currency`, `Money`, `PricedLine` and `FormattedMoney` types, `money`, which
+  refuses a count of minor units that is not an integer, `format`, which returns a `FormattedMoney`
+  carrying the currency symbol, the unsigned amount and the full text with its sign, `lineTotal`,
+  which returns what one priced line costs, and `totalOf`, which returns the total of the priced
+  lines in one currency
 - **Errors**: `UnitMismatchError`, which `convert` throws for two units of different dimensions, and
   its `UnitMismatchErrorFields`
 
