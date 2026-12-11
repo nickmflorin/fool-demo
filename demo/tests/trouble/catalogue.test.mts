@@ -129,3 +129,12 @@ describe('parseCheckOutput', () => {
     );
   });
 });
+
+describe('misspelling', () => {
+  it('never misspells a module specifier, and only touches the words inside a string', () => {
+    const source = "export { isExpired } from './expiry.mts';\nexport const label = 'expiry';\n";
+    const applied = defectNamed('misspelling')?.apply(source, SourcePath);
+    expect(applied?.source).toContain("from './expiry.mts'");
+    expect(applied?.source).toContain("label = 'expirey'");
+  });
+});

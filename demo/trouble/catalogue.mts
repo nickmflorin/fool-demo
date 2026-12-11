@@ -239,7 +239,8 @@ export const Misspellings: readonly (readonly [string, string])[] = [
   ['which', 'whcih'],
   ['items', 'itmes'],
   ['returns', 'retuns'],
-  ['the', 'teh'],
+  ['opened', 'opend'],
+  ['days', 'dayz'],
 ];
 
 const misspelledLine = (line: string): string | null => {
@@ -261,8 +262,18 @@ const Misspelling: Defect = {
     replaceLine(source, line => isCommentLine(line), misspelledLine) ??
     replaceLine(
       source,
-      line => /'[^']*\b[a-z]{3,}\b[^']*'/.test(line) && !/^\s*import\b/.test(line),
-      misspelledLine,
+      line =>
+        /'[^']*\b[a-z]{3,}\b[^']*'/.test(line) &&
+        !/^\s*import\b|\bfrom\s+'|\b(import|require)\(/.test(line),
+      line => {
+        for (const literal of line.match(/'[^']*'/g) ?? []) {
+          const misspelled = misspelledLine(literal);
+          if (misspelled !== null) {
+            return line.replace(literal, misspelled);
+          }
+        }
+        return null;
+      },
     ),
   by: 'agent',
   id: 'misspelling',
