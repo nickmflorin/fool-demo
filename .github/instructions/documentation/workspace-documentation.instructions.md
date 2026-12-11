@@ -1,5 +1,5 @@
 ---
-applyTo: 'apps/**/README.md,clis/**/README.md,packages/**/README.md,services/**/README.md,tooling/**/README.md,ui/**/README.md,docs/wiki/reference/workspaces/**/*.md,docs/wiki/practices/workspaces/**/*.md,.rule-library/workspaces/**/*.md'
+applyTo: 'apps/**/README.md,clis/**/README.md,demo/**/README.md,packages/**/README.md,services/**/README.md,tooling/**/README.md,ui/**/README.md,docs/wiki/reference/workspaces/**/*.md,docs/wiki/practices/workspaces/**/*.md,.rule-library/workspaces/**/*.md'
 description:
   'A workspace of any kind keeps its reference, practices and rules in modules under its folder
   group, and its root README only points at the reference module'

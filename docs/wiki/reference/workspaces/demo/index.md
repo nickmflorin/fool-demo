@@ -1,19 +1,21 @@
-# @tooling/scenario
+# @larder/demo
 
-`@tooling/scenario` holds the `scenario` command, which creates, inspects and removes the demo's
-GitHub content in the `fool-demo` repository its checkout's origin names: its labels, issues,
-branches, pull requests and review comments. It holds the content itself as well: the table of
-issues and pull requests, and one patch file per seeded branch.
+`@larder/demo` holds everything that exists only for the demo. Its main part is the `scenario`
+command, which creates, inspects and removes the demo's GitHub content in the `fool-demo` repository
+its checkout's origin names: its labels, issues, branches, pull requests and review comments. It
+holds the content itself as well: the table of issues and pull requests, and one patch file per
+seeded branch.
 
 ## Sections
 
-This module has no child pages. The package is documented in this index.
+This module has no child pages. The workspace is documented in this index.
 
 ## Content
 
-`@tooling/scenario` lives at `tooling/scenario` and is a yarn workspace of the `tooling` sub-type,
-so it roots at `src/`, ships its `.mts` modules rather than a build, and is used only while
-preparing and running the demo.
+`@larder/demo` lives at `demo/`, the one root-level workspace, of the `demo` sub-type. It ships its
+`.mts` modules rather than a build, and nothing imports it. Besides the scenario it holds the run
+recorder that feeds Mission Control, the demo-only GitHub and git clients, and the patch fixtures.
+`demo/README.md` lists every file and every demo footprint outside the folder.
 
 ### What Belongs Here
 
@@ -22,11 +24,11 @@ teammate, and what a reset leaves alone.
 
 ### What Does Not
 
-The neighboring subjects the package reads have pages of their own:
+The neighboring subjects the workspace reads have pages of their own:
 
-| Not this                                  | It goes here instead                                     |
-| ----------------------------------------- | -------------------------------------------------------- |
-| The `git` and `gh` calls the command runs | [@tooling/github](../tooling/github/index.md)                    |
+| Not this                                  | It goes here instead                                  |
+| ----------------------------------------- | ----------------------------------------------------- |
+| The repository's own `git` and `gh` calls | [@tooling/github](../tooling/github/index.md)         |
 | The command-line parser it declares with  | [@larder/node-lib](../packages/node-library/index.md) |
 
 ## Commands
@@ -34,12 +36,12 @@ The neighboring subjects the package reads have pages of their own:
 The manifest declares one script, `scenario`, which takes the command as its first argument:
 
 ```bash
-yarn workspace @tooling/scenario scenario status
-yarn workspace @tooling/scenario scenario mark-base
-yarn workspace @tooling/scenario scenario seed
-yarn workspace @tooling/scenario scenario reset          # prints the plan and stops
-yarn workspace @tooling/scenario scenario reset --yes
-yarn workspace @tooling/scenario scenario peer-respond
+yarn workspace @larder/demo scenario status
+yarn workspace @larder/demo scenario mark-base
+yarn workspace @larder/demo scenario seed
+yarn workspace @larder/demo scenario reset          # prints the plan and stops
+yarn workspace @larder/demo scenario reset --yes
+yarn workspace @larder/demo scenario peer-respond
 ```
 
 Each command does one thing:
@@ -56,7 +58,7 @@ Each command does one thing:
   pull request, then pushes the prepared fix as the teammate and replies to each review comment.
   `--timeout-minutes` and `--interval-seconds` set how long it waits and how often it reads.
 
-The package also declares the shared surface every workspace declares, plus `test`, `test:cov` and
+The workspace also declares the shared surface every workspace declares, plus `test`, `test:cov` and
 `typecheck`.
 
 ### The Output
@@ -65,7 +67,7 @@ Without `--json` a command prints text for a person. With `--json` it prints JSO
 else on standard output, and the last line is always a `done` or a `failed` line. The exit status is
 0 where the command succeeded, 1 where it failed and 2 where its arguments were invalid.
 
-A line is one of five kinds, declared as `Line` in `src/types.mts`:
+A line is one of five kinds, declared as `Line` in `scenario/types.mts`:
 
 - **`step`**: one thing the command does, with an `id`, a `label` a viewer can read, a `state` of
   `started`, `done`, `skipped` or `failed`, and an optional `detail`. A step that runs prints a
@@ -79,9 +81,9 @@ A line is one of five kinds, declared as `Line` in `src/types.mts`:
 
 ### The Lock File
 
-`seed` writes `scenario.lock.json` at the root of the main checkout, whichever worktree the command
-runs in, and git ignores it. The scenario is seeded while the file exists, and `reset --yes` deletes
-it. Its `items` member maps each scenario item's key (`issue:<key>` or `pullRequest:<key>`) to the
+`seed` writes `demo/scenario.lock.json` in the main checkout, whichever worktree the command runs
+in, and git ignores it. The scenario is seeded while the file exists, and `reset --yes` deletes it.
+Its `items` member maps each scenario item's key (`issue:<key>` or `pullRequest:<key>`) to the
 number GitHub assigned, its `skipped` member lists the steps the seed skipped, and its `preserved`
 member lists the issues, pull requests and branches that were already open before the seed ran.
 
@@ -105,33 +107,36 @@ A reset closes and deletes everything open apart from three groups:
 
 On the local side it removes only a worktree whose branch it deleted, and never the worktree the
 command runs in or the main checkout. It then empties the run-state folders under the main
-checkout's `.store/.data.local/` that `src/local-state.mts` lists.
+checkout's `.store/.data.local/` that `scenario/local-state.mts` lists.
 
 ## Boundary
 
-The package owns the scenario's content and the order it is created in. Every `git` command and
-every `gh` call it makes is a method of `GitClient` or `GitHubClient` in `@tooling/github`, which it
-reaches through the two interfaces `src/types.mts` declares, so its suite runs against an invented
-repository and reaches neither the network nor git.
+The workspace owns the scenario's content and the order it is created in. Every `git` command and
+every `gh` call it makes is a method of `DemoGitClient` or `DemoGitHubClient` in `clients/`, which
+it reaches through the two interfaces `scenario/types.mts` declares, so its suite runs against an
+invented repository and reaches neither the network nor git.
 
-The `Scenario` class sits in this package and not in the model layer under
+The `Scenario` class sits in this workspace and not in the model layer under
 `tooling/monorepo/src/model/`. It reads nothing about this repository's own data: its subject is the
 content of one demo, which no other tooling workspace asks about.
 
 ## Source Layout
 
 ```text
-tooling/scenario/
-├── patches/       # one patch per seeded branch, and the teammate's prepared fix
-├── src/
-│   └── scripts/   # the command's entry folder: its entry point, arguments and exit status
+demo/
+├── scenario/          # the five commands and the content the seed creates
+│   └── command/       # the command's entry point, arguments and exit status
+├── recorder/          # the run recorder: activity-log hook, record command, model, config
+├── clients/           # the demo-only GitHub and git clients
+├── hooks/             # the entry script the activity-log registrations call
+├── fixtures/patches/  # one patch per seeded branch, and the teammate's prepared fix
 └── tests/
 ```
 
-A reader starts from `src/scenario.mts`, which holds the five commands, and from `src/content.mts`,
-which holds everything the seed creates. Each patch file applies to the head of `main`, apart from
-`api-stock-level.patch`, which applies on top of `extract-stock-level.patch`, and
-`expiry-window-fix.patch`, which applies on top of `expiry-window.patch`.
+A reader starts from `scenario/scenario.mts`, which holds the five commands, and from
+`scenario/content.mts`, which holds everything the seed creates. Each patch file applies to the head
+of `main`, apart from `api-stock-level.patch`, which applies on top of `extract-stock-level.patch`,
+and `expiry-window-fix.patch`, which applies on top of `expiry-window.patch`.
 
 Three of the patches carry defects on purpose, and a change to one of them keeps each defect real:
 
@@ -144,5 +149,5 @@ Three of the patches carry defects on purpose, and a change to one of them keeps
 
 ## Consumers
 
-No workspace imports the package. The demo's control application runs the `scenario` script and
-reads its JSON Lines.
+No workspace imports this one. The demo's control application runs the `scenario` script and reads
+its JSON Lines.

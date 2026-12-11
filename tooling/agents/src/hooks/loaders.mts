@@ -15,7 +15,8 @@ import { ClaudeHookId } from '../../../monorepo/src/config/hooks.mts';
  */
 export type HookLoader = () => Promise<Hook>;
 
-type ScriptHookId = (typeof ClaudeHookId)['SetupWorktree' | 'ValidateSettings'];
+// <--- DEMO ONLY ---> run recorder: activity-log runs by the demo's own path
+type ScriptHookId = (typeof ClaudeHookId)['ActivityLog' | 'SetupWorktree' | 'ValidateSettings'];
 
 /**
  * Defines the loader of every hook the runner runs, keyed by the hook's identifier.

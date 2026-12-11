@@ -6,7 +6,7 @@
 
 <!-- illustrative-names: @larder/lib @larder/scheduling @ui/charts -->
 
-Every workspace is an app or a package, refined by one of seven sub-types, and the sub-type is
+Every workspace is an app or a package, refined by one of eight sub-types, and the sub-type is
 recorded in the workspace's own manifest. A workspace's classification is read from that manifest
 rather than inferred from where the workspace sits, and a new workspace is created at the location
 and under the name its sub-type implies.
@@ -61,22 +61,24 @@ told about it. Code two apps share is a package, never an edge from one app to t
 "Package" is the category throughout this corpus, never the file. Every workspace has a
 `package.json`, and a frontend is an app whose manifest happens to carry that name.
 
-## Seven Sub-Types, Each With a Folder and a Scope
+## Eight Sub-Types, Each With a Folder and a Scope
 
 The category settles what a workspace provides. It leaves open where the workspace lives and what
-its name looks like, and the sub-type settles both:
+its name looks like, and the sub-type settles both: <!-- <--- DEMO ONLY ---> demo: the root-level
+demo workspace sub-type -->
 
 <!-- additions: closed — the members are declared in tooling/monorepo/src/config/monorepo.mts, and a seventh is a decision rather than a row -->
 
-| Sub-type   | Holds                                                      |
-| ---------- | ---------------------------------------------------------- |
-| `frontend` | A deployed application a person sees and uses              |
-| `service`  | A deployed backend: an API, a worker or an agent           |
-| `harness`  | A runner exercising the deployed apps, never deployed      |
-| `cli`      | A command-line tool run on demand, never deployed          |
-| `reusable` | Shared logic with no UI and no development-only role       |
-| `ui`       | A component library or micro-frontend                      |
-| `tooling`  | Configuration and support used while developing, unshipped |
+| Sub-type   | Holds                                                       |
+| ---------- | ----------------------------------------------------------- |
+| `frontend` | A deployed application a person sees and uses               |
+| `service`  | A deployed backend: an API, a worker or an agent            |
+| `harness`  | A runner exercising the deployed apps, never deployed       |
+| `cli`      | A command-line tool run on demand, never deployed           |
+| `demo`     | The demo: its scenario, recorder, demo clients and fixtures |
+| `reusable` | Shared logic with no UI and no development-only role        |
+| `ui`       | A component library or micro-frontend                       |
+| `tooling`  | Configuration and support used while developing, unshipped  |
 
 <!-- /additions -->
 
@@ -89,6 +91,7 @@ along the other axis:
 | Sub-type   | Type    | Folder group | Name form         | Delivery                     | Sources root   | Producing task | `exports`             | Test env |
 | ---------- | ------- | ------------ | ----------------- | ---------------------------- | -------------- | -------------- | --------------------- | -------- |
 | `cli`      | App     | `clis/`      | `<name>`          | -                            | `src`          | -              | -                     | `node`   |
+| `demo`     | App     | `demo/`      | `@larder/<name>`  | -                            | -              | -              | -                     | `node`   |
 | `frontend` | App     | `apps/`      | `<name>`          | -                            | `app` or `src` | `build`        | -                     | `jsdom`  |
 | `harness`  | App     | `apps/`      | `<name>`          | -                            | `tests`        | -              | -                     | -        |
 | `service`  | App     | `services/`  | `<name>`          | -                            | `src`          | `build`        | -                     | `node`   |

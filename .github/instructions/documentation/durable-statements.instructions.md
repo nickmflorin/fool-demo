@@ -1,5 +1,5 @@
 ---
-applyTo: 'docs/wiki/**/*.md,.rule-library/**/*.md,**/*.ts,**/*.tsx,**/*.mts,**/*.cts,**/*.js,**/*.jsx,**/*.mjs,**/*.cjs,**/*.yaml,**/*.yml,**/*.sh,**/*.py,**/*.toml,**/*.sql,**/Dockerfile,apps/**/*.css,apps/**/*.scss,apps/**/*.sass,clis/**/*.css,clis/**/*.scss,clis/**/*.sass,packages/**/*.css,packages/**/*.scss,packages/**/*.sass,services/**/*.css,services/**/*.scss,services/**/*.sass,tooling/**/*.css,tooling/**/*.scss,tooling/**/*.sass,ui/**/*.css,ui/**/*.scss,ui/**/*.sass'
+applyTo: 'docs/wiki/**/*.md,.rule-library/**/*.md,**/*.ts,**/*.tsx,**/*.mts,**/*.cts,**/*.js,**/*.jsx,**/*.mjs,**/*.cjs,**/*.yaml,**/*.yml,**/*.sh,**/*.py,**/*.toml,**/*.sql,**/Dockerfile,apps/**/*.css,apps/**/*.scss,apps/**/*.sass,clis/**/*.css,clis/**/*.scss,clis/**/*.sass,demo/**/*.css,demo/**/*.scss,demo/**/*.sass,packages/**/*.css,packages/**/*.scss,packages/**/*.sass,services/**/*.css,services/**/*.scss,services/**/*.sass,tooling/**/*.css,tooling/**/*.scss,tooling/**/*.sass,ui/**/*.css,ui/**/*.scss,ui/**/*.sass'
 description:
   'A wiki page, a rule, a comment or a JSDoc block states a fact only as specifically as its purpose
   needs; a count, a list or a figure nothing generates or checks is generalized unless it is the

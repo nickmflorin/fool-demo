@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Line, PeerAccess, PlanLine, StatusLine, StepLine } from '../scenario/types.mts';
 
-import { LockFileName, ScenarioLock } from '../scenario/lock.mts';
+import { LockFilePath, ScenarioLock } from '../scenario/lock.mts';
 import { Scenario } from '../scenario/scenario.mts';
 
 import { BaseSha, FakeGit, FakeRepository, Peer, Presenter } from './fakes.mts';
@@ -135,7 +135,7 @@ describe('Scenario', () => {
       const result = scenario().seed();
 
       expect(result.error?.message).toBe('The seed-base tag does not exist. Run mark-base first.');
-      expect(existsSync(join(root, LockFileName))).toBe(false);
+      expect(existsSync(join(root, LockFilePath))).toBe(false);
     });
 
     it('creates only the presenter items and skips each teammate item without a token', () => {
@@ -319,7 +319,7 @@ describe('Scenario', () => {
         } satisfies PlanLine,
       ]);
       expect(repository.issues.every(({ state }) => state === 'open')).toBe(true);
-      expect(existsSync(join(root, LockFileName))).toBe(true);
+      expect(existsSync(join(root, LockFilePath))).toBe(true);
     });
 
     it('keeps the head branch of a pull request labelled keep', () => {
@@ -373,7 +373,7 @@ describe('Scenario', () => {
 
       expect(git.removedWorktrees).toStrictEqual([join(root, '.claude/worktrees/stock')]);
       expect(existsSync(join(root, '.store/.data.local/pr-ledgers'))).toBe(false);
-      expect(existsSync(join(root, LockFileName))).toBe(false);
+      expect(existsSync(join(root, LockFilePath))).toBe(false);
     });
 
     it('lists the commits it would discard and moves main back to the base', () => {

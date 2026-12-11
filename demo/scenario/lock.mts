@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { z } from 'zod';
 
-export const LockFileName = 'scenario.lock.json';
+export const LockFilePath = 'demo/scenario.lock.json';
 
 const LockItemSchema = z.object({
   branch: z.string().optional(),
@@ -38,7 +38,7 @@ export const lockItemOf = (data: LockData, key: string): LockItem | undefined =>
 
 /**
  * Holds the record a seed keeps of what it created and of what was already open before it ran, at
- * the root of the main checkout.
+ * `demo/` in the main checkout.
  */
 export class ScenarioLock {
   public get exists(): boolean {
@@ -52,7 +52,7 @@ export class ScenarioLock {
   }
 
   public static at(mainCheckoutRoot: string): ScenarioLock {
-    return new ScenarioLock(join(mainCheckoutRoot, LockFileName));
+    return new ScenarioLock(join(mainCheckoutRoot, LockFilePath));
   }
 
   public read(): LockData | null {
@@ -68,6 +68,7 @@ export class ScenarioLock {
   }
 
   public write(data: LockData): void {
+    mkdirSync(dirname(this.#path), { recursive: true });
     writeFileSync(this.#path, `${JSON.stringify(data, null, 2)}\n`);
   }
 }

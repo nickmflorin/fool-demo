@@ -10,6 +10,8 @@ excludeAgent: 'code-review'
 
 <!-- Generated from .rule-library/workflow/autopilot.md by `yarn rules:build` — edit the library file, never this one -->
 
+<!-- <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run -->
+
 # Autopilot
 
 Under autopilot, a session's questions are answered by the `autopilot-answers` hook with their
