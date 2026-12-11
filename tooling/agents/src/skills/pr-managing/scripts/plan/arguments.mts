@@ -17,6 +17,7 @@ import {
   OperationUnits,
   ParallelReviewCorpus,
   ParallelReviewPlan,
+  PullRequestOperation,
   ReviewParallelMode,
   StackOrderings,
 } from '@tooling/monorepo/model';
@@ -57,6 +58,22 @@ const collectedUnits = (
       'expected <number>:<operation>, the operation a pull request operation such as review',
     );
   }
+  const { operation } = request;
+  if (operation === PullRequestOperation.Implement) {
+    throw new InvalidArgumentError(
+      "an implement unit is an issue's and no pull request's, so the issues-implementing " +
+        'skill starts it and this plan schedules none',
+    );
+  }
+  operation satisfies
+    | typeof PullRequestOperation.Address
+    | typeof PullRequestOperation.FixCi
+    | typeof PullRequestOperation.Land
+    | typeof PullRequestOperation.Rebase
+    | typeof PullRequestOperation.ReReview
+    | typeof PullRequestOperation.Restack
+    | typeof PullRequestOperation.Review
+    | typeof PullRequestOperation.Verify;
   return [...previous, request];
 };
 

@@ -249,7 +249,7 @@ checkout's gitignored store, under `statusline/pull-requests/` beside the pendin
 
 ```bash
 yarn workspace @tooling/agents pr-managing:status record --session "$CLAUDE_CODE_SESSION_ID" \
-  --pull-request <number> [--title <title>] --operation <operation> --step <step> \
+  --pull-request <number> [--issue <number>] [--title <title>] --operation <operation> --step <step> \
   [--queue <position>] [--writer <name>] --event "<text>"
 ```
 
@@ -267,8 +267,12 @@ The step is one of its operation's steps, in order:
 | ----------- | ---------------------------------------------------- |
 | `address`   | `queued`, `triaging`, `fixing`, `replying`, `done`   |
 | `fix-ci`    | `queued`, `diagnosing`, `fixing`, `watching`, `done` |
+| `implement` | `queued`, `reading`, `writing`, `pushing`, `done`    |
 | `land`      | `queued`, `settling`, `watching`, `merging`, `done`  |
 | `rebase`    | `queued`, `rebasing`, `resolving`, `pushing`, `done` |
 | `re-review` | `queued`, `preparing`, `reading`, `posting`, `done`  |
 | `review`    | `queued`, `preparing`, `reading`, `posting`, `done`  |
 | `verify`    | `queued`, `planning`, `checking`, `fixing`, `done`   |
+
+An `implement` unit is an issue's, and `pr-managing:plan` refuses one: the `issues-implementing`
+skill starts it, keyed on the board by the issue's number until its draft pull request opens.

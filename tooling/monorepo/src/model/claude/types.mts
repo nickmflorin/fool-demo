@@ -124,6 +124,10 @@ export interface HookAnswerMerge {
    * The message of each answer that carries one.
    */
   readonly systemMessages: readonly string[];
+  /**
+   * The tool input the first answer that replaces it gives, or null where no answer replaces it.
+   */
+  readonly updatedInput: null | Readonly<Record<string, unknown>>;
 }
 
 /**

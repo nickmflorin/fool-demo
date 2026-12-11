@@ -1,3 +1,4 @@
+export * from './autopilot/index.mts';
 export * from './base/index.mts';
 export * from './checks/index.mts';
 export * from './claude/index.mts';
@@ -26,6 +27,7 @@ export * from './rebase/index.mts';
 export * from './regeneration/index.mts';
 export * from './repository/index.mts';
 export * from './rules/index.mts';
+export * from './run-recording/index.mts';
 export * from './tech-stack/index.mts';
 export * from './tsconfig/index.mts';
 export * from './vocabulary/index.mts';

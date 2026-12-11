@@ -242,8 +242,8 @@ export class PullRequestStatusBoard {
   }
 
   /**
-   * Records an event for a pull request, replacing its entry and keeping its last title where the
-   * update names none.
+   * Records an event for a pull request, replacing its entry and keeping its last title and its
+   * last issue where the update names none.
    *
    * A board whose file is absent is written afresh, holding the one entry. One whose file cannot be
    * read is left as it is, and the failure is returned, so no other pull request's entry is lost.
@@ -262,13 +262,12 @@ export class PullRequestStatusBoard {
     if (entries.error !== undefined) {
       return entries;
     }
+    const earlier = entries.data.find(other => other.number === status.number);
     const entry: StoredPullRequestStatusEntry = {
       ...status,
+      issue: status.issue ?? earlier?.issue ?? null,
       lastEvent: { at: now.toUTC().toISO(), text: event },
-      title:
-        status.title ??
-        entries.data.find(earlier => earlier.number === status.number)?.title ??
-        null,
+      title: status.title ?? earlier?.title ?? null,
     };
     const written = this.write(this.#file.data, [
       ...entries.data.filter(other => other.number !== status.number),

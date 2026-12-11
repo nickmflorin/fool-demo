@@ -15,6 +15,7 @@ export const AgentId = Object.freeze({
   ConflictResolver: 'conflict-resolver',
   DesignWriter: 'design-writer',
   FeedbackTriager: 'feedback-triager',
+  IssueImplementer: 'issue-implementer',
   JsdocRewriter: 'jsdoc-rewriter',
   LocalVerifier: 'local-verifier',
   PlanAnalyst: 'plan-analyst',
