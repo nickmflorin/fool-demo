@@ -47,6 +47,9 @@ write-gate ─▶ after-write ─▶ (more writes) ─▶ stop ─▶ commit ─
   it rewrote the file, never which rule it fixed.
 - **A lint finding with no fixer** (`no-unused-vars`, `no-explicit-any`, `eqeqeq`): stop holds the
   turn on it, or a mid-turn commit is refused on it; the agent edits it away.
+- **A floating promise** (`no-floating-promises`) and the other typed rules (`no-unsafe-*`,
+  `no-unnecessary-condition`): Stop's type-free ESLint misses them, so the commit's typed ESLint is
+  the first to refuse them.
 - **A misspelling**: CSpell at stop or commit; the agent fixes it.
 - **A JSDoc block with the wrong opener**: the JSDoc check at stop or commit; the agent fixes it.
 - **A type error**: no session stage runs the typecheck (push runs it only for a pull request open

@@ -33,6 +33,7 @@ describe('the catalogue', () => {
     );
     expect(marker('explicit-any')).toContain('(item: any, today: string)');
     expect(marker('misspelling')).toContain('untill');
+    expect(marker('floating-promise')).toBe('  Promise.resolve(item);');
   });
 
   it('plants a failing assertion only in a spec, and a type error only in source', () => {

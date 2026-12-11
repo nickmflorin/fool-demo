@@ -170,6 +170,27 @@ const UnusedVariable: Defect = {
   writeTime: true,
 };
 
+const FloatingPromise: Defect = {
+  apply: source =>
+    insertAfter(
+      source,
+      line =>
+        !isCommentLine(line) &&
+        /(=>|\bfunction\b[^(]*\([^)]*\)[^{]*)\s*\{$/.test(line) &&
+        !/^\s*(if|for|while|switch|describe|it|test)\b/.test(line) &&
+        !/\b(describe|it|test)\(/.test(line),
+      line => `${indentOf(line)}  Promise.resolve(${/\((\w+)[:,)]/.exec(line)?.[1] ?? 'null'});`,
+    ),
+  by: 'agent',
+  id: 'floating-promise',
+  plantable: true,
+  rule: '@typescript-eslint/no-floating-promises',
+  stage: 'commit',
+  title: 'A promise left floating (only the typed lint at a commit sees it)',
+  tool: 'eslint',
+  writeTime: true,
+};
+
 const ExplicitAny: Defect = {
   apply: source =>
     replaceLine(
@@ -374,6 +395,7 @@ export const Catalogue: readonly Defect[] = [
   LooseEquality,
   JsdocOpener,
   ExplicitAny,
+  FloatingPromise,
   TypeError,
   FailingAssertion,
   GateHold,
