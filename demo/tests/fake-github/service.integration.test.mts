@@ -185,6 +185,18 @@ describe('the gh stand-in', () => {
     expect(result.stdout.trim().split('\n')).toEqual(['a', 'b']);
   });
 
+  it('serves a pull request without issue-only fields, and review comments with a hunk and an association', () => {
+    const pull = openPull('feat/one', 'feat: one');
+    fixture.github.createReview(Teammate, pull.number, { body: 'notes', comments: [{ body: 'a', line: 1, path: 'src/feat-one.mts' }], event: 'COMMENT' });
+    const rest = JSON.parse(fixture.gh(Presenter, 'api', `repos/nickmflorin/fool-demo/pulls/${pull.number}`).stdout) as Record<string, unknown>;
+    expect(rest).not.toHaveProperty('pull_request');
+    expect(rest).not.toHaveProperty('repository_url');
+    expect(rest.author_association).toBe('OWNER');
+    const comments = JSON.parse(fixture.gh(Presenter, 'api', `repos/nickmflorin/fool-demo/pulls/${pull.number}/comments`).stdout) as Record<string, unknown>[];
+    expect(comments[0]?.author_association).toBe('COLLABORATOR');
+    expect(comments[0]?.diff_hunk).toBe("@@ -1,1 +1,1 @@\n export const x = 'feat/one';");
+  });
+
   it('logs an unimplemented command as a gap and fails it', () => {
     const result = fixture.gh(Presenter, 'gist', 'list');
     expect(result.status).toBe(1);

@@ -290,6 +290,24 @@ export class FakeEnvironment {
       },
     };
     writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
+    writeFileSync(
+      join(sandbox, 'CLAUDE.local.md'),
+      [
+        '# This Checkout Runs Against a Local Fake GitHub',
+        '',
+        'This checkout is the demo\'s sandbox. Every GitHub action here reaches a local fake, never',
+        'github.com, so pushing, posting a review, replying and merging are all safe and expected.',
+        '',
+        `- \`gh\` is the fake's stand-in (${binDirectory}/gh). \`gh auth status\` says "fake GitHub, no token".`,
+        '- origin still reads `git@github.com:nickmflorin/fool-demo.git` so every tool parses the same',
+        `  repository, but git's ssh is ${binDirectory}/ssh, which serves only the local bare remote at`,
+        `  ${this.#paths.remote}. A push or a fetch never leaves this machine.`,
+        '- The GitHub MCP server is turned off here, so GitHub reads and writes go through `gh`.',
+        '- GitHub Actions does not exist here: the simulated CI posts commit statuses, which',
+        '  `gh pr checks <n>` reads, and a status has no log.',
+        '',
+      ].join('\n'),
+    );
   }
 
   #writeRemoteHook(): void {

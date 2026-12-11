@@ -46,9 +46,29 @@ export const milestoneJson = (context: RequestContext, number: null | number): n
   };
 };
 
+/**
+ * Returns GitHub's `author_association` for a login: the repository's owner, a collaborator, or none.
+ */
+export const associationOf = (context: RequestContext, login: string): string =>
+  login === context.state.repository.owner ? 'OWNER' : context.state.collaborators.includes(login) ? 'COLLABORATOR' : 'NONE';
+
+/**
+ * Returns the diff hunk GitHub attaches to a review comment: the commented file's lines up to the
+ * commented one, at the comment's commit. An approximation of the real hunk, which starts at the
+ * diff's own hunk header.
+ */
+const diffHunkOf = (context: RequestContext, comment: FakeReviewComment): string => {
+  if (comment.line === null) return '';
+  const text = context.github.remote.fileAt(comment.commitId, comment.path);
+  if (text === null) return '';
+  const start = Math.max(1, comment.line - 3);
+  const lines = text.split('\n').slice(start - 1, comment.line);
+  return [`@@ -${start},${lines.length} +${start},${lines.length} @@`, ...lines.map(line => ` ${line}`)].join('\n');
+};
+
 export const issueJson = (context: RequestContext, issue: FakeIssue): Record<string, unknown> => ({
   assignees: issue.assignees.map(login => userOf(context, login)),
-  author_association: 'OWNER',
+  author_association: associationOf(context, issue.author),
   body: issue.body,
   closed_at: issue.closedAt,
   comments: context.state.comments.filter(comment => comment.issueNumber === issue.number).length,
@@ -110,8 +130,10 @@ export const pullJson = (context: RequestContext, issue: FakeIssue): Record<stri
   const pull = issue.pull;
   if (pull === undefined) throw new Error('not a pull request');
   const files = view.baseSha === null ? [] : context.github.remote.changedFiles(view.baseSha, view.headSha);
+  // The pulls endpoint carries none of the issue-only fields.
+  const { pull_request: _pullRequest, repository_url: _repositoryUrl, state_reason: _stateReason, ...shared } = issueJson(context, issue);
   return {
-    ...issueJson(context, issue),
+    ...shared,
     additions: files.reduce((sum, file) => sum + file.additions, 0),
     base: refJson(context, pull.base, view.baseSha),
     changed_files: files.length,
@@ -136,7 +158,7 @@ export const pullJson = (context: RequestContext, issue: FakeIssue): Record<stri
 };
 
 export const commentJson = (context: RequestContext, comment: FakeComment): Record<string, unknown> => ({
-  author_association: 'OWNER',
+  author_association: associationOf(context, comment.author),
   body: comment.body,
   created_at: comment.createdAt,
   html_url: htmlUrlOf(context.state, `/pull/${comment.issueNumber}#issuecomment-${comment.id}`),
@@ -149,7 +171,7 @@ export const commentJson = (context: RequestContext, comment: FakeComment): Reco
 });
 
 export const reviewJson = (context: RequestContext, review: FakeReview): Record<string, unknown> => ({
-  author_association: 'OWNER',
+  author_association: associationOf(context, review.author),
   body: review.body,
   commit_id: review.commitId,
   html_url: htmlUrlOf(context.state, `/pull/${review.pullNumber}#pullrequestreview-${review.id}`),
@@ -162,11 +184,11 @@ export const reviewJson = (context: RequestContext, review: FakeReview): Record<
 });
 
 export const reviewCommentJson = (context: RequestContext, comment: FakeReviewComment): Record<string, unknown> => ({
-  author_association: 'OWNER',
+  author_association: associationOf(context, comment.author),
   body: comment.body,
   commit_id: comment.commitId,
   created_at: comment.createdAt,
-  diff_hunk: '',
+  diff_hunk: diffHunkOf(context, comment),
   html_url: htmlUrlOf(context.state, `/pull/${comment.pullNumber}#discussion_r${comment.id}`),
   id: comment.id,
   ...(comment.inReplyTo === null ? {} : { in_reply_to_id: comment.inReplyTo }),

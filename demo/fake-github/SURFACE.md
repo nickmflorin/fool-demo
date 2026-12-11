@@ -44,6 +44,8 @@ local fake GitHub serves it. Marks:
   counts the server as unavailable and sends every GitHub action to the API. pr-merging and
   issues-implementing name that fallback themselves. Pointing the server at the fake was rejected:
   it is GitHub's hosted HTTPS server, so the fake would have to speak MCP over TLS too.
+- **Telling agents**: the sandbox's `CLAUDE.local.md` says GitHub here is a fake and pushes stay
+  local. Without it, the live session saw a github.com origin beside a fake `gh` and held its push.
 - **Identity**: `GH_TOKEN=fake:<login>` acts as that login, then `FAKE_GITHUB_ACTOR`, else the
   presenter `nickmflorin`. The scenario's teammate acts as `fake:nicksfriend-ai`, with no token.
 
@@ -137,4 +139,6 @@ server gone:
   `BEHIND` is never reported.
 - **Projects, milestones' due dates, sub-issues, reactions' storage, notifications, webhooks,
   forks and cross-repository pull requests.**
+- **Review comments' `diff_hunk`** is the commented file's lines up to the commented one, not the
+  diff's own hunk.
 - **Hosts other than github.com**, and repositories other than `nickmflorin/fool-demo`.
