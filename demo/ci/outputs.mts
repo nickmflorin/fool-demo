@@ -60,7 +60,7 @@ export const testFailuresOf = (reportText: string, root: string): readonly Failu
       const message = stripAnsi(assertion.failureMessages?.[0] ?? '').split('\n')[0] ?? '';
       const expectation = ExpectationPattern.exec(message);
       return {
-        expected: expectation?.[2] ?? null,
+        expected: expectation?.[2]?.replace(/ \/\/ .+$/, '') ?? null,
         file: path,
         kind: 'test' as const,
         message,

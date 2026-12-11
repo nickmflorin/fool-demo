@@ -22,7 +22,11 @@ export const decideRuns = ({
 }): RunDecision => {
   const judged = open.filter(pullRequest => isJudged(pullRequest, workflow));
   const start = judged.filter(
-    ({ headSha, number }) => running.get(number) !== headSha && recorded[String(number)]?.headSha !== headSha,
+    ({ headSha, number }) => {
+      const last = recorded[String(number)];
+      const isDone = last?.headSha === headSha && last.state !== 'error';
+      return running.get(number) !== headSha && !isDone;
+    },
   );
   const judgedHeads = new Map(judged.map(({ headSha, number }) => [number, headSha]));
   const cancel = [...running.entries()]
@@ -78,7 +82,7 @@ export class CiWatcher {
       }
     }
     for (const run of this.active.values()) {
-      run.controller.abort();
+      run.controller.abort('the simulated CI stopped');
     }
     await Promise.allSettled([...this.active.values()].map(({ done }) => done));
   }
@@ -88,9 +92,12 @@ export class CiWatcher {
     const state = this.environment.state.read();
     const running = new Map([...this.active.entries()].map(([number, run]) => [number, run.sha]));
     const decision = decideRuns({ open, recorded: state.runs, running, workflow: this.options.readWorkflow() });
+    const openNumbers = new Set(open.map(({ number }) => number));
     for (const number of decision.cancel) {
       this.options.log(`#${number}: cancelling the run on ${this.active.get(number)?.sha.slice(0, 7) ?? '?'}`);
-      this.active.get(number)?.controller.abort();
+      this.active
+        .get(number)
+        ?.controller.abort(openNumbers.has(number) ? 'a newer push superseded this run' : 'the pull request is no longer one CI judges');
     }
     for (const pullRequest of decision.start) {
       this.start(pullRequest, state.pace);

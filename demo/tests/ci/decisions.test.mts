@@ -51,6 +51,11 @@ describe('decideRuns', () => {
     expect(decision.start.map(({ headSha }) => headSha)).toStrictEqual(['new']);
   });
 
+  it('runs a head again whose last run was cancelled', () => {
+    const decision = decideRuns({ open: [pullRequest(1, 'a')], recorded: { '1': { ...record(1, 'a'), state: 'error' } }, running: new Map(), workflow: Workflow });
+    expect(decision.start.map(({ number }) => number)).toStrictEqual([1]);
+  });
+
   it('leaves a run in flight alone and cancels the run of a closed pull request', () => {
     const decision = decideRuns({ open: [pullRequest(1, 'a')], recorded: {}, running: new Map([[1, 'a'], [9, 'z']]), workflow: Workflow });
     expect(decision.start).toStrictEqual([]);

@@ -165,6 +165,19 @@ describe('SimulatedRun', () => {
     expect(statuses).toStrictEqual([]);
   });
 
+  it('marks both checks cancelled with the reason the run was stopped for', async () => {
+    const { environment, events, state, statuses } = fixture();
+    const controller = new AbortController();
+    controller.abort('a newer push superseded this run');
+    expect(await SimulatedRun.of(environment, { attempt: 1, pace: 'instant', pullRequest: PullRequest, signal: controller.signal }).execute()).toStrictEqual({ kind: 'cancelled' });
+    expect(statuses.map(({ context, description, state: status }) => `${context}:${status}:${description}`)).toStrictEqual([
+      'checks:error:Cancelled: a newer push superseded this run (simulated CI)',
+      'ci-success:error:Cancelled: a newer push superseded this run (simulated CI)',
+    ]);
+    expect(events.at(-1)).toMatchObject({ kind: 'ci.run', state: 'cancelled' });
+    expect(state.lastRun(16)).toMatchObject({ state: 'error' });
+  });
+
   it('records the run in the state file', async () => {
     const { environment, state } = fixture();
     await run(environment);

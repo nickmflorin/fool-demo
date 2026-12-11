@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { CiStateFile } from './state.mts';
@@ -211,14 +211,14 @@ export class SimulatedRun {
       workspaces: [],
     });
     state.recordRun({ ...base, description: 'Running', endedAt: null, headSha: this.sha, startedAt: new Date(startedAt).toISOString(), state: 'pending' });
-    for (const job of workflow.jobs) {
-      emit({ ...base, at: new Date(now()).toISOString(), durationMs: null, job: job.name, kind: 'ci.job', needs: job.needs, state: 'queued' });
-      await this.post(job.name, 'pending', job.needs.length === 0 ? 'Running the checks' : `Waiting for ${job.needs.join(', ')}`);
-    }
     const jobPassed = new Map<string, boolean>();
     const failures: Failure[] = [];
     let stepIndex = 0;
     try {
+      for (const job of workflow.jobs) {
+        emit({ ...base, at: new Date(now()).toISOString(), durationMs: null, job: job.name, kind: 'ci.job', needs: job.needs, state: 'queued' });
+        await this.post(job.name, 'pending', job.needs.length === 0 ? 'Running the checks' : `Waiting for ${job.needs.join(', ')}`);
+      }
       for (const job of workflow.jobs) {
         const jobStart = now();
         emit({ ...base, at: new Date(jobStart).toISOString(), durationMs: null, job: job.name, kind: 'ci.job', needs: job.needs, state: 'started' });
@@ -285,7 +285,8 @@ export class SimulatedRun {
 
   private async cancel(workflow: Workflow, base: { attempt: number; pullRequest: number; runId: string; sha: string }): Promise<RunOutcome> {
     const { emit, now, state } = this.environment;
-    const body = 'Cancelled: a newer push superseded this run';
+    const reason: unknown = this.request.signal.reason;
+    const body = `Cancelled: ${typeof reason === 'string' ? reason : 'the simulated CI stopped'}`;
     for (const job of workflow.jobs) {
       emit({ ...base, at: new Date(now()).toISOString(), durationMs: null, job: job.name, kind: 'ci.job', needs: job.needs, state: 'cancelled' });
       await this.post(job.name, 'error', body);
@@ -421,7 +422,7 @@ export class SimulatedRun {
     if (added.code !== 0) {
       return resultOf([{ kind: 'error', message: tailOf(added.stderr).join(' | ') }], []);
     }
-    this.worktree = directory;
+    this.worktree = realpathSync(directory);
     const diff = await this.exec('git', ['diff', '--name-only', `origin/main...${this.sha}`], this.environment.root);
     this.changedPaths = diff.stdout.split('\n').filter(path => path !== '');
     const all = readProductWorkspaces(directory, parseWorkflow(readFileSync(join(directory, WorkflowPath), 'utf8')).workspaces);
