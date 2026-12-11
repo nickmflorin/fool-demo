@@ -9,6 +9,7 @@ describe('index', () => {
       'ItemNotFoundError',
       'Pantry',
       'consume',
+      'expiresWithin',
       'isExpired',
       'needsReorder',
       'pantryItem',
