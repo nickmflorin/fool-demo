@@ -58,6 +58,9 @@ public name of the package:
   size, a unit price and an optional expiry date, and `pantryItem`, which validates one
 - **Stock changes**: `restock` and `consume`, each of which returns a new item with its stock
   adjusted by a quantity
+- **Stock level**: `stockLevelOf`, which returns an item's stock as text with a status of `out` for
+  an item with no stock, `low` for one that needs reordering and `ok` otherwise, and its
+  `StockLevel` type
 - **Rules**: `needsReorder`, which says whether an item needs reordering (an item at or below its
   threshold does), `reorderQuantityOf`, which returns 0 for an item that does not need reordering,
   and `isExpired`, which compares an item's expiry date with the date it is given
