@@ -70,6 +70,31 @@ import {
 import type { AfterPushPullRequest } from '@tooling/monorepo/model/pr-workflow';
 
 import type {
+  Account,
+  CreatedPullRequest,
+  NewCommentReviewOptions,
+  NewIssueOptions,
+  NewLabelOptions,
+  NewMilestoneOptions,
+  NewPullRequestOptions,
+  RepositoryBranch,
+  RepositoryComparison,
+  RepositoryComparisonOptions,
+  RepositoryCoordinates,
+  RepositoryIssue,
+  RepositoryMilestone,
+  RepositoryNumberOptions,
+  RepositoryPullRequest,
+  RepositoryRef,
+  RepositoryRefOptions,
+  RepositoryRefWriteOptions,
+  RepositoryReview,
+  RepositoryReviewComment,
+  RepositoryWorkflow,
+  RepositoryWorkflowRun,
+  ReviewReplyOptions,
+} from './repository-content.mts';
+import type {
   PendingReviewNode,
   ReviewThreadNode,
   ThreadCommentNode,
@@ -145,6 +170,25 @@ import {
   PlanPullRequestChangesQuery,
   PlanRepositoryVariables,
 } from './plan-queries.mts';
+import {
+  AccountSchema,
+  AnyResponseSchema,
+  BranchSchema,
+  CollaboratorSchema,
+  ComparisonSchema,
+  CreatedIdSchema,
+  CreatedNumberSchema,
+  CreatedPullRequestSchema,
+  IssueSchema,
+  LabelSchema,
+  MilestoneSchema,
+  PullRequestSchema,
+  RefSchema,
+  ReviewCommentSchema,
+  ReviewSchema,
+  WorkflowRunsSchema,
+  WorkflowsSchema,
+} from './repository-content.mts';
 import {
   ReviewRequestsQuery,
   ReviewStateHeaderQuery,
@@ -459,13 +503,22 @@ export class GitHubClient
     });
   }
 
-  public static at({ cooldown, cwd, pause, run, runChecked }: GitHubClientAtOptions): GitHubClient {
+  public static at({
+    cooldown,
+    cwd,
+    pause,
+    run,
+    runChecked,
+    token,
+  }: GitHubClientAtOptions): GitHubClient {
+    const env = token === undefined ? undefined : { GH_TOKEN: token };
     return new GitHubClient({
       cooldown: cooldown ?? null,
       pause: pause ?? sleepSynchronously,
-      run: run ?? (args => ghOrNull(args, { cwd })),
+      run: run ?? (args => ghOrNull(args, { cwd, env })),
       runChecked:
-        runChecked ?? ((args, options) => commandResultOf(() => gh(args, { ...options, cwd }))),
+        runChecked ??
+        ((args, options) => commandResultOf(() => gh(args, { ...options, cwd, env }))),
     });
   }
 
@@ -496,11 +549,133 @@ export class GitHubClient
     }
   }
 
+  public closeIssue({
+    number,
+    owner,
+    repo,
+  }: RepositoryNumberOptions): Result<null, PostedCommentError> {
+    return this.#sendDiscarding({
+      method: WriteMethod.Patch,
+      path: `repos/${owner}/${repo}/issues/${number}`,
+      payload: { state: 'closed' },
+    });
+  }
+
+  public createCommentReview({
+    body,
+    comments,
+    commitId,
+    number,
+    owner,
+    repo,
+  }: NewCommentReviewOptions): Result<number, PostedCommentError> {
+    const created = this.#send({
+      method: WriteMethod.Post,
+      path: `repos/${owner}/${repo}/pulls/${number}/reviews`,
+      payload: {
+        body,
+        comments: comments.map(comment => ({ ...comment, side: 'RIGHT' })),
+        commit_id: commitId,
+        event: 'COMMENT',
+      },
+      schema: CreatedIdSchema,
+    });
+    return created.error === undefined ? { data: created.data.id } : created;
+  }
+
+  public createIssue({
+    body,
+    labels,
+    milestone,
+    owner,
+    repo,
+    title,
+  }: NewIssueOptions): Result<number, PostedCommentError> {
+    const created = this.#send({
+      method: WriteMethod.Post,
+      path: `repos/${owner}/${repo}/issues`,
+      payload: { body, labels, milestone, title },
+      schema: CreatedNumberSchema,
+    });
+    return created.error === undefined ? { data: created.data.number } : created;
+  }
+
+  public createLabel({
+    color,
+    description,
+    name,
+    owner,
+    repo,
+  }: NewLabelOptions): Result<null, PostedCommentError> {
+    return this.#sendDiscarding({
+      method: WriteMethod.Post,
+      path: `repos/${owner}/${repo}/labels`,
+      payload: { color, description, name },
+    });
+  }
+
+  public createMilestone({
+    description,
+    owner,
+    repo,
+    title,
+  }: NewMilestoneOptions): Result<RepositoryMilestone, PostedCommentError> {
+    return this.#send({
+      method: WriteMethod.Post,
+      path: `repos/${owner}/${repo}/milestones`,
+      payload: { description, title },
+      schema: MilestoneSchema,
+    });
+  }
+
+  public createPullRequest({
+    base,
+    body,
+    head,
+    owner,
+    repo,
+    title,
+  }: NewPullRequestOptions): Result<CreatedPullRequest, PostedCommentError> {
+    return this.#send({
+      method: WriteMethod.Post,
+      path: `repos/${owner}/${repo}/pulls`,
+      payload: { base, body, draft: false, head, title },
+      schema: CreatedPullRequestSchema,
+    });
+  }
+
+  public createRef({
+    owner,
+    ref,
+    repo,
+    sha,
+  }: RepositoryRefWriteOptions): Result<null, PostedCommentError> {
+    return this.#sendDiscarding({
+      method: WriteMethod.Post,
+      path: `repos/${owner}/${repo}/git/refs`,
+      payload: { ref: `refs/${ref}`, sha },
+    });
+  }
+
   public createReview(options: CreateReviewOptions): Result<PostedReview, PostedCommentError> {
     if (options.comments.length <= PacedReviewCommentThreshold) {
       return this.#createReviewAtOnce(options);
     }
     return this.pacedReviews.create(options);
+  }
+
+  public createReviewReply({
+    body,
+    commentId,
+    number,
+    owner,
+    repo,
+  }: ReviewReplyOptions): Result<null, PostedCommentError> {
+    return this.#sendDiscarding({
+      method: WriteMethod.Post,
+      path: `repos/${owner}/${repo}/pulls/${number}/comments/${commentId}/replies`,
+      payload: { body },
+    });
   }
 
   public deleteIssueComment(options: DeleteCommentOptions): Result<null, PostedCommentError> {
@@ -511,6 +686,10 @@ export class GitHubClient
     options: DeletePendingReviewOptions,
   ): Result<null, PostedCommentError> {
     return this.#delete(deletedReviewArgsOf(options));
+  }
+
+  public deleteRef({ owner, ref, repo }: RepositoryRefOptions): Result<null, PostedCommentError> {
+    return this.#delete(deletionArgsOf(`repos/${owner}/${repo}/git/refs/${ref}`));
   }
 
   public deleteReviewComment(options: DeleteCommentOptions): Result<null, PostedCommentError> {
@@ -579,6 +758,19 @@ export class GitHubClient
         }),
       ).flat(),
     );
+  }
+
+  public forceRef({
+    owner,
+    ref,
+    repo,
+    sha,
+  }: RepositoryRefWriteOptions): Result<null, PostedCommentError> {
+    return this.#sendDiscarding({
+      method: WriteMethod.Patch,
+      path: `repos/${owner}/${repo}/git/refs/${ref}`,
+      payload: { force: true, sha },
+    });
   }
 
   public getBranchPullRequest({
@@ -895,6 +1087,36 @@ export class GitHubClient
     });
   }
 
+  public readAccount(login: string): Result<Account, GraphqlReadError> {
+    return this.#read(['api', `users/${login}`], AccountSchema);
+  }
+
+  public readBranches({
+    owner,
+    repo,
+  }: RepositoryCoordinates): Result<readonly RepositoryBranch[], GraphqlReadError> {
+    return this.#readList(`repos/${owner}/${repo}/branches?per_page=100`, BranchSchema);
+  }
+
+  public readCollaborators({
+    owner,
+    repo,
+  }: RepositoryCoordinates): Result<readonly string[], GraphqlReadError> {
+    return this.#readList(`repos/${owner}/${repo}/collaborators?per_page=100`, CollaboratorSchema);
+  }
+
+  public readComparison({
+    base,
+    head,
+    owner,
+    repo,
+  }: RepositoryComparisonOptions): Result<RepositoryComparison, GraphqlReadError> {
+    return this.#read(
+      ['api', `repos/${owner}/${repo}/compare/${base}...${head}?per_page=250`],
+      ComparisonSchema,
+    );
+  }
+
   public readIssues(numbers: readonly number[]): Result<readonly PlanIssue[], GraphqlReadError> {
     const issues: PlanIssue[] = [];
     for (let start = 0; start < numbers.length; start += PlanIssuesPerQuery) {
@@ -911,12 +1133,44 @@ export class GitHubClient
     return { data: issues };
   }
 
+  public readIssuesAndPullRequests({
+    owner,
+    repo,
+  }: RepositoryCoordinates): Result<readonly RepositoryIssue[], GraphqlReadError> {
+    return this.#readList(`repos/${owner}/${repo}/issues?state=all&per_page=100`, IssueSchema);
+  }
+
+  public readLabels({
+    owner,
+    repo,
+  }: RepositoryCoordinates): Result<readonly string[], GraphqlReadError> {
+    return this.#readList(`repos/${owner}/${repo}/labels?per_page=100`, LabelSchema);
+  }
+
+  public readMatchingRefs({
+    owner,
+    ref,
+    repo,
+  }: RepositoryRefOptions): Result<readonly RepositoryRef[], GraphqlReadError> {
+    return this.#readList(`repos/${owner}/${repo}/git/matching-refs/${ref}`, RefSchema);
+  }
+
   public readMilestoneIssues(milestone: number): Result<readonly PlanIssue[], GraphqlReadError> {
     return this.#readPages({
       query: PlanMilestoneIssuesQuery,
       schema: PlanMilestoneIssuesPageSchema,
       variables: [...PlanRepositoryVariables, '-F', `milestone=${milestone}`],
     });
+  }
+
+  public readMilestones({
+    owner,
+    repo,
+  }: RepositoryCoordinates): Result<readonly RepositoryMilestone[], GraphqlReadError> {
+    return this.#readList(
+      `repos/${owner}/${repo}/milestones?state=all&per_page=100`,
+      MilestoneSchema,
+    );
   }
 
   public readOpenPullRequests(): Result<readonly PlanPullRequest[], GraphqlReadError> {
@@ -966,6 +1220,56 @@ export class GitHubClient
       return paths;
     }
     return { data: { isMerged: firstPage.data.isMerged, paths: paths.data } };
+  }
+
+  public readPullRequests({
+    owner,
+    repo,
+  }: RepositoryCoordinates): Result<readonly RepositoryPullRequest[], GraphqlReadError> {
+    return this.#readList(`repos/${owner}/${repo}/pulls?state=all&per_page=100`, PullRequestSchema);
+  }
+
+  public readReviewComments({
+    number,
+    owner,
+    repo,
+  }: RepositoryNumberOptions): Result<readonly RepositoryReviewComment[], GraphqlReadError> {
+    return this.#readList(
+      `repos/${owner}/${repo}/pulls/${number}/comments?per_page=100`,
+      ReviewCommentSchema,
+    );
+  }
+
+  public readReviews({
+    number,
+    owner,
+    repo,
+  }: RepositoryNumberOptions): Result<readonly RepositoryReview[], GraphqlReadError> {
+    return this.#readList(
+      `repos/${owner}/${repo}/pulls/${number}/reviews?per_page=100`,
+      ReviewSchema,
+    );
+  }
+
+  public readViewer(): Result<Account, GraphqlReadError> {
+    return this.#read(['api', 'user'], AccountSchema);
+  }
+
+  public readWorkflowRuns({
+    owner,
+    repo,
+  }: RepositoryCoordinates): Result<readonly RepositoryWorkflowRun[], GraphqlReadError> {
+    return this.#read(
+      ['api', `repos/${owner}/${repo}/actions/runs?per_page=50`],
+      WorkflowRunsSchema,
+    );
+  }
+
+  public readWorkflows({
+    owner,
+    repo,
+  }: RepositoryCoordinates): Result<readonly RepositoryWorkflow[], GraphqlReadError> {
+    return this.#read(['api', `repos/${owner}/${repo}/actions/workflows`], WorkflowsSchema);
   }
 
   public searchIssues(text: string): Result<readonly PlanIssue[], GraphqlReadError> {
@@ -1284,6 +1588,14 @@ export class GitHubClient
     return { data: parsed.data };
   }
 
+  #readList<Item>(path: string, schema: SchemaOf<Item>): Result<readonly Item[], GraphqlReadError> {
+    const pages = this.#read(['api', '--paginate', '--slurp', path], z.array(z.array(schema)));
+    if (pages.error !== undefined) {
+      return pages;
+    }
+    return { data: pages.data.flat() };
+  }
+
   #readPages<Node>({
     after,
     query,
@@ -1420,6 +1732,11 @@ export class GitHubClient
       return output;
     }
     return responseOf(schema, output.data);
+  }
+
+  #sendDiscarding(options: Omit<SendOptions<unknown>, 'schema'>): Result<null, PostedCommentError> {
+    const sent = this.#send({ ...options, schema: AnyResponseSchema });
+    return sent.error === undefined ? { data: null } : sent;
   }
 
   #threadOf({ comments, ...thread }: ReviewThreadNode): Result<SweptThread, GraphqlReadError> {

@@ -1,0 +1,120 @@
+diff --git a/clis/larder/src/commands/list.mts b/clis/larder/src/commands/list.mts
+index 3fbc99b..76b1699 100644
+--- a/clis/larder/src/commands/list.mts
++++ b/clis/larder/src/commands/list.mts
+@@ -26,7 +26,7 @@ export const listAction = (
+         item.name,
+         formatQuantity(item.stock),
+         formatQuantity(item.threshold),
+-        formatMoney(item.unitPrice),
++        formatMoney(item.unitPrice).text,
+       ]),
+     ]),
+   );
+diff --git a/docs/wiki/reference/workspaces/packages/units/index.md b/docs/wiki/reference/workspaces/packages/units/index.md
+index 7bcf698..ac01952 100644
+--- a/docs/wiki/reference/workspaces/packages/units/index.md
++++ b/docs/wiki/reference/workspaces/packages/units/index.md
+@@ -56,9 +56,11 @@ public name of the package:
+ - **Quantities**: the `Unit`, `Dimension` and `Quantity` types, `quantity`, which refuses an amount
+   that is negative or not finite, `convert`, which converts between units of one dimension, and
+   `add`, `subtract`, `compare`, `dimensionOf` and `formatQuantity`
+-- **Money**: the `Currency`, `Money` and `PricedLine` types, `money`, which refuses a count of minor
+-  units that is not an integer, `format`, `lineTotal`, which returns what one priced line costs, and
+-  `totalOf`, which returns the total of the priced lines in one currency
++- **Money**: the `Currency`, `Money`, `PricedLine` and `FormattedMoney` types, `money`, which
++  refuses a count of minor units that is not an integer, `format`, which returns a `FormattedMoney`
++  carrying the currency symbol, the unsigned amount and the full text with its sign, `lineTotal`,
++  which returns what one priced line costs, and `totalOf`, which returns the total of the priced
++  lines in one currency
+ - **Errors**: `UnitMismatchError`, which `convert` throws for two units of different dimensions, and
+   its `UnitMismatchErrorFields`
+ 
+diff --git a/packages/units/src/index.mts b/packages/units/src/index.mts
+index d9808e8..ed6fe6f 100644
+--- a/packages/units/src/index.mts
++++ b/packages/units/src/index.mts
+@@ -1,7 +1,7 @@
+ export { UnitMismatchError } from './errors.mts';
+ export type { UnitMismatchErrorFields } from './errors.mts';
+ export { format, lineTotal, money, totalOf } from './money.mts';
+-export type { Currency, Money, PricedLine } from './money.mts';
++export type { Currency, FormattedMoney, Money, PricedLine } from './money.mts';
+ export {
+   add,
+   compare,
+diff --git a/packages/units/src/money.mts b/packages/units/src/money.mts
+index c490209..d33e9c7 100644
+--- a/packages/units/src/money.mts
++++ b/packages/units/src/money.mts
+@@ -10,6 +10,12 @@ export interface PricedLine {
+   readonly unitPrice: Money;
+ }
+ 
++export interface FormattedMoney {
++  readonly amount: string;
++  readonly symbol: string;
++  readonly text: string;
++}
++
+ const CurrencySymbols = {
+   EUR: '€',
+   GBP: '£',
+@@ -23,9 +29,11 @@ export const money = (minor: number, currency: Currency): Money => {
+   return { currency, minor };
+ };
+ 
+-export const format = (value: Money): string => {
++export const format = (value: Money): FormattedMoney => {
+   const sign = value.minor < 0 ? '-' : '';
+-  return `${sign}${CurrencySymbols[value.currency]}${(Math.abs(value.minor) / 100).toFixed(2)}`;
++  const symbol = CurrencySymbols[value.currency];
++  const amount = (Math.abs(value.minor) / 100).toFixed(2);
++  return { amount, symbol, text: `${sign}${symbol}${amount}` };
+ };
+ 
+ export const lineTotal = (line: PricedLine): Money =>
+diff --git a/packages/units/tests/money.test.mts b/packages/units/tests/money.test.mts
+index 987e192..4f40af5 100644
+--- a/packages/units/tests/money.test.mts
++++ b/packages/units/tests/money.test.mts
+@@ -30,7 +30,27 @@ describe('format', () => {
+     [0, 'USD', '$0.00'],
+     [-250, 'USD', '-$2.50'],
+   ])('formats %s %s as %s', (minor, currency, expected) => {
+-    expect(format(money(minor, currency))).toBe(expected);
++    expect(format(money(minor, currency)).text).toBe(expected);
++  });
++
++  it.each<[number, Currency, string, string]>([
++    [1250, 'USD', '$', '12.50'],
++    [300, 'EUR', '€', '3.00'],
++    [99, 'GBP', '£', '0.99'],
++  ])('splits %s %s into the symbol %s and the amount %s', (minor, currency, symbol, amount) => {
++    expect(format(money(minor, currency))).toStrictEqual({
++      amount,
++      symbol,
++      text: `${symbol}${amount}`,
++    });
++  });
++
++  it('keeps the sign out of the amount and in the text', () => {
++    expect(format(money(-250, 'USD'))).toStrictEqual({
++      amount: '2.50',
++      symbol: '$',
++      text: '-$2.50',
++    });
+   });
+ });
+ 
+diff --git a/services/api/src/serialize.mts b/services/api/src/serialize.mts
+index abcae9d..5c01f7b 100644
+--- a/services/api/src/serialize.mts
++++ b/services/api/src/serialize.mts
+@@ -21,5 +21,5 @@ export const serializeItem = (item: PantryItem): SerializedItem => ({
+   needsReorder: needsReorder(item),
+   stock: formatQuantity(item.stock),
+   threshold: formatQuantity(item.threshold),
+-  unitPrice: format(item.unitPrice),
++  unitPrice: format(item.unitPrice).text,
+ });

@@ -1,0 +1,39 @@
+diff --git a/packages/pantry/src/expiry.mts b/packages/pantry/src/expiry.mts
+index ce1302d..8d6061c 100644
+--- a/packages/pantry/src/expiry.mts
++++ b/packages/pantry/src/expiry.mts
+@@ -1,10 +1,9 @@
+ import type { PantryItem } from './item.mts';
+ 
+-const addDays = (iso: string, days: number): string => {
+-  const parts: unknown = iso.split('-').map(Number);
+-  const [year, month, day] = parts as readonly [number, number, number];
+-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+-};
++const MillisecondsPerDay = 86_400_000;
++
++const addDays = (iso: string, days: number): string =>
++  new Date(Date.parse(iso) + days * MillisecondsPerDay).toISOString().slice(0, 10);
+ 
+ export const isExpired = (item: PantryItem, today: string): boolean =>
+   item.expiresOn !== undefined && item.expiresOn < today;
+@@ -13,5 +12,5 @@ export const expiresWithin = (item: PantryItem, today: string, days: number): bo
+   if (item.expiresOn === undefined || isExpired(item, today)) {
+     return false;
+   }
+-  return item.expiresOn < addDays(today, days);
++  return item.expiresOn <= addDays(today, days);
+ };
+diff --git a/packages/pantry/tests/expiry.test.mts b/packages/pantry/tests/expiry.test.mts
+index b568c2c..c77b4d6 100644
+--- a/packages/pantry/tests/expiry.test.mts
++++ b/packages/pantry/tests/expiry.test.mts
+@@ -40,7 +40,7 @@ describe('expiresWithin', () => {
+     expect(expiresWithin({ ...Item, expiresOn: '2027-01-02' }, '2026-12-30', 5)).toBe(true);
+   });
+ 
+-  it.skipIf(true)('includes an item expiring on the last day of the window', () => {
++  it('includes an item expiring on the last day of the window', () => {
+     expect(expiresWithin({ ...Item, expiresOn: '2026-12-17' }, '2026-12-10', 7)).toBe(true);
+   });
+ });

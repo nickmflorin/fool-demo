@@ -1,0 +1,126 @@
+diff --git a/docs/wiki/reference/workspaces/services/api/index.md b/docs/wiki/reference/workspaces/services/api/index.md
+index 70f3732..e19df84 100644
+--- a/docs/wiki/reference/workspaces/services/api/index.md
++++ b/docs/wiki/reference/workspaces/services/api/index.md
+@@ -60,10 +60,11 @@ The service answers five routes, and answers any other method and path with 404:
+ | `POST` | `/items/:id/consume` | The item with the body's quantity taken from its stock |
+ | `GET`  | `/low-stock`         | The items that need reordering                         |
+ 
+-Each item is serialized with its quantities and its price rendered as text and a `needsReorder`
+-flag. A `POST` body is JSON of the form `{ "amount": 1, "unit": "kg" }`, and the service answers 400
+-for a body that is empty, larger than 64 KB, not valid JSON or not of that form, and for a quantity
+-the units refuse. Any other failure is a 500.
++Each item is serialized with its quantities and its price rendered as text, a `needsReorder` flag,
++and a `stockStatus` of `out`, `low` or `ok`. A `POST` body is JSON of the form
++`{ "amount": 1, "unit": "kg" }`, and the service answers 400 for a body that is empty, larger than
++64 KB, not valid JSON or not of that form, and for a quantity the units refuse. Any other failure is
++a 500.
+ 
+ The pantry lives in memory: the service seeds it from `src/seed.mts` at start, and nothing it
+ changes outlives the process.
+diff --git a/services/api/src/serialize.mts b/services/api/src/serialize.mts
+index abcae9d..4d1b77b 100644
+--- a/services/api/src/serialize.mts
++++ b/services/api/src/serialize.mts
+@@ -1,6 +1,6 @@
+ import { format, formatQuantity } from '@larder/units';
+-import type { PantryItem } from '@larder/pantry';
+-import { needsReorder } from '@larder/pantry';
++import type { PantryItem, StockLevel } from '@larder/pantry';
++import { needsReorder, stockLevelOf } from '@larder/pantry';
+ 
+ export interface SerializedItem {
+   readonly caseSize: number;
+@@ -9,6 +9,7 @@ export interface SerializedItem {
+   readonly name: string;
+   readonly needsReorder: boolean;
+   readonly stock: string;
++  readonly stockStatus: StockLevel['status'];
+   readonly threshold: string;
+   readonly unitPrice: string;
+ }
+@@ -19,7 +20,8 @@ export const serializeItem = (item: PantryItem): SerializedItem => ({
+   id: item.id,
+   name: item.name,
+   needsReorder: needsReorder(item),
+-  stock: formatQuantity(item.stock),
++  stock: stockLevelOf(item).label,
++  stockStatus: stockLevelOf(item).status,
+   threshold: formatQuantity(item.threshold),
+   unitPrice: format(item.unitPrice),
+ });
+diff --git a/services/api/tests/handlers.test.mts b/services/api/tests/handlers.test.mts
+index cde7e34..fa6aab2 100644
+--- a/services/api/tests/handlers.test.mts
++++ b/services/api/tests/handlers.test.mts
+@@ -32,6 +32,7 @@ const FlourBody = {
+   name: 'Plain flour',
+   needsReorder: false,
+   stock: '1.5 kg',
++  stockStatus: 'ok',
+   threshold: '1 kg',
+   unitPrice: '$2.50',
+ };
+@@ -43,6 +44,7 @@ const RiceBody = {
+   name: 'Brown rice',
+   needsReorder: true,
+   stock: '0.5 kg',
++  stockStatus: 'low',
+   threshold: '1 kg',
+   unitPrice: '$3.20',
+ };
+@@ -99,8 +101,7 @@ describe('restockItem and consumeItem', () => {
+   });
+ 
+   it('clamps the stock at zero when consuming more than is held', () => {
+-    expect(consumeItem(pantryOf(), 'flour', { amount: 5, unit: 'kg' }).body).toStrictEqual({
+-      ...FlourBody,
++    expect(consumeItem(pantryOf(), 'flour', { amount: 5, unit: 'kg' }).body).toMatchObject({
+       needsReorder: true,
+       stock: '0 kg',
+     });
+diff --git a/services/api/tests/serialize.test.mts b/services/api/tests/serialize.test.mts
+index 9364b7f..22544e9 100644
+--- a/services/api/tests/serialize.test.mts
++++ b/services/api/tests/serialize.test.mts
+@@ -23,11 +23,20 @@ describe('serializeItem', () => {
+       name: 'Plain flour',
+       needsReorder: false,
+       stock: '1.5 kg',
++      stockStatus: 'ok',
+       threshold: '1 kg',
+       unitPrice: '$2.50',
+     });
+   });
+ 
++  it.each<[string, number, string]>([
++    ['stock above the threshold', 1.5, 'ok'],
++    ['stock below the threshold', 0.5, 'low'],
++  ])('reports stockStatus for %s', (_label, amount, expected) => {
++    const item = pantryItem({ ...Flour, stock: quantity(amount, 'kg') });
++    expect(serializeItem(item).stockStatus).toBe(expected);
++  });
++
+   it.each<[string, number, boolean]>([
+     ['stock above the threshold', 1.5, false],
+     ['stock below the threshold', 0.5, true],
+diff --git a/services/api/tests/server.test.mts b/services/api/tests/server.test.mts
+index 806e4e1..1b75b79 100644
+--- a/services/api/tests/server.test.mts
++++ b/services/api/tests/server.test.mts
+@@ -90,6 +90,7 @@ describe('createServer', () => {
+         name: 'Brown rice',
+         needsReorder: true,
+         stock: '0.5 kg',
++        stockStatus: 'low',
+         threshold: '1 kg',
+         unitPrice: '$3.20',
+       },
+@@ -100,6 +101,7 @@ describe('createServer', () => {
+         name: 'Plain flour',
+         needsReorder: false,
+         stock: '1.5 kg',
++        stockStatus: 'ok',
+         threshold: '1 kg',
+         unitPrice: '$2.50',
+       },

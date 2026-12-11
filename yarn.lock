@@ -2011,6 +2011,28 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@tooling/scenario@workspace:tooling/scenario":
+  version: 0.0.0-use.local
+  resolution: "@tooling/scenario@workspace:tooling/scenario"
+  dependencies:
+    "@larder/node-lib": "workspace:*"
+    "@tooling/eslint": "workspace:*"
+    "@tooling/github": "workspace:*"
+    "@tooling/lib": "workspace:*"
+    "@tooling/prettier": "workspace:*"
+    "@tooling/testing": "workspace:*"
+    "@tooling/tsconfig": "workspace:*"
+    "@types/node": "catalog:"
+    "@typescript/native": "catalog:"
+    "@vitest/coverage-istanbul": "catalog:"
+    eslint: "catalog:"
+    prettier: "catalog:"
+    typescript: "catalog:"
+    vitest: "catalog:"
+    zod: "catalog:"
+  languageName: unknown
+  linkType: soft
+
 "@tooling/testing@workspace:*, @tooling/testing@workspace:tooling/testing":
   version: 0.0.0-use.local
   resolution: "@tooling/testing@workspace:tooling/testing"

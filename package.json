@@ -22,7 +22,8 @@
     "tooling/github",
     "tooling/cspell",
     "tooling/docs",
-    "tooling/prettier"
+    "tooling/prettier",
+    "tooling/scenario"
   ],
   "scripts": {
     "dev": "yarn libs:check && yarn workspaces foreach -A --exclude larder-monorepo --parallel run dev",

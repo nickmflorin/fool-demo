@@ -23,6 +23,7 @@ from the manifests, so a package that moves or is added shows up here or fails C
 | `tooling/lib`           | `@tooling/lib`      | yarn workspace | What every tooling module reads and that depends on no workspace but @larder/node-lib: the repository root, the tooling error hierarchy, the JSON and frontmatter readers, the Claude hook payload readers, the validator runner, the filesystem, process and shell helpers, the markdown-table and regular-expression helpers, and the local-file test                          |
 | `tooling/monorepo`      | `@tooling/monorepo` | yarn workspace | The workspace graph the repository's own tooling reads: the taxonomy, the manifest reader, the dependents graph, the structure validators and the Node floor                                                                                                                                                                                                                     |
 | `tooling/prettier`      | `@tooling/prettier` | yarn workspace | The repository's Prettier runners: the whole-directory and changed-files commands every manifest's prettier scripts run, the checkout-aware formatter the hooks and agents write through, and the in-process markdown formatter generated pages are laid out with                                                                                                                |
+| `tooling/scenario`      | `@tooling/scenario` | yarn workspace | The scenario command that seeds, inspects and resets the demo's GitHub content: its labels, issues, branches, pull requests and review comments, built from the patch files it holds                                                                                                                                                                                             |
 | `tooling/testing`       | `@tooling/testing`  | yarn workspace | What every workspace's test runner reads and that depends on no workspace itself: the test worker cap, the unit test timeouts, the coverage scope and hint plugin, the network and process guards a unit suite runs under, the console guard, the git isolation an integration suite runs under, the jsdom environment a routed spec runs in, and a scratch directory for a spec |
 | `tooling/tsconfig`      | `@tooling/tsconfig` | yarn workspace | Shared TypeScript configurations for the larder monorepo                                                                                                                                                                                                                                                                                                                         |
 
@@ -56,6 +57,7 @@ from the manifests, so a package that moves or is added shows up here or fails C
 | `tooling/lib`           | `@tooling/lib`      | package  | tooling  | `tooling/lib`           | `@tooling/lib`      | At target |
 | `tooling/monorepo`      | `@tooling/monorepo` | package  | tooling  | `tooling/monorepo`      | `@tooling/monorepo` | At target |
 | `tooling/prettier`      | `@tooling/prettier` | package  | tooling  | `tooling/prettier`      | `@tooling/prettier` | At target |
+| `tooling/scenario`      | `@tooling/scenario` | package  | tooling  | `tooling/scenario`      | `@tooling/scenario` | At target |
 | `tooling/testing`       | `@tooling/testing`  | package  | tooling  | `tooling/testing`       | `@tooling/testing`  | At target |
 | `tooling/tsconfig`      | `@tooling/tsconfig` | package  | tooling  | `tooling/tsconfig`      | `@tooling/tsconfig` | At target |
 
@@ -81,6 +83,7 @@ scripts produce.
 | `tooling/lib`           | `@tooling/lib`      | just-in-time | -            | `./src/`       |
 | `tooling/monorepo`      | `@tooling/monorepo` | just-in-time | -            | `./src/`       |
 | `tooling/prettier`      | `@tooling/prettier` | just-in-time | -            | `./src/`       |
+| `tooling/scenario`      | `@tooling/scenario` | just-in-time | -            | `./src/`       |
 | `tooling/testing`       | `@tooling/testing`  | just-in-time | -            | `./src/`       |
 | `tooling/tsconfig`      | `@tooling/tsconfig` | just-in-time | -            | `./src/`       |
 

@@ -44,6 +44,7 @@ flowchart TB
   subgraph L5["Layer 5"]
     direction LR
     tooling_docs["@tooling/docs"]
+    tooling_scenario["@tooling/scenario"]
   end
   subgraph L6["Layer 6"]
     direction LR
@@ -58,6 +59,7 @@ flowchart TB
   tooling_testing -.-> tooling_cspell
   tooling_testing -.-> tooling_docs
   tooling_testing -.-> tooling_prettier
+  tooling_testing -.-> tooling_scenario
   tooling_lib --> tooling_eslint
   tooling_lib --> tooling_agents
   tooling_lib --> tooling_monorepo
@@ -65,6 +67,7 @@ flowchart TB
   tooling_lib --> tooling_cspell
   tooling_lib --> tooling_docs
   tooling_lib --> tooling_prettier
+  tooling_lib --> tooling_scenario
   tooling_cspell -.-> tooling_agents
   tooling_monorepo --> tooling_eslint
   tooling_monorepo --> tooling_agents
@@ -75,27 +78,31 @@ flowchart TB
   tooling_github --> tooling_agents
   tooling_github --> tooling_docs
   tooling_github --> tooling_prettier
+  tooling_github --> tooling_scenario
   tooling_eslint --> tooling_agents
   tooling_eslint --> tooling_docs
+  tooling_eslint -.-> tooling_scenario
   tooling_prettier --> tooling_agents
   tooling_prettier --> tooling_docs
+  tooling_prettier -.-> tooling_scenario
   tooling_docs --> tooling_agents
 ```
 
 ## What Each Package Depends On
 
-| Package             | Layer | Depends on                                                                                                                          | May be depended on by                                                                                                                                 |
-| ------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@tooling/testing`  | 0     | Nothing                                                                                                                             | `@tooling/eslint`, `@tooling/agents`, `@tooling/lib`, `@tooling/monorepo`, `@tooling/github`, `@tooling/cspell`, `@tooling/docs`, `@tooling/prettier` |
-| `@tooling/tsconfig` | 0     | Nothing                                                                                                                             | No tooling package                                                                                                                                    |
-| `@tooling/lib`      | 1     | Nothing                                                                                                                             | `@tooling/eslint`, `@tooling/agents`, `@tooling/monorepo`, `@tooling/github`, `@tooling/cspell`, `@tooling/docs`, `@tooling/prettier`                 |
-| `@tooling/cspell`   | 2     | `@tooling/lib`                                                                                                                      | `@tooling/agents`                                                                                                                                     |
-| `@tooling/monorepo` | 2     | `@tooling/lib`, `@tooling/testing`                                                                                                  | `@tooling/eslint`, `@tooling/agents`, `@tooling/github`, `@tooling/docs`, `@tooling/prettier`                                                         |
-| `@tooling/github`   | 3     | `@tooling/lib`, `@tooling/monorepo`, `@tooling/testing`                                                                             | `@tooling/eslint`, `@tooling/agents`, `@tooling/docs`, `@tooling/prettier`                                                                            |
-| `@tooling/eslint`   | 4     | `@tooling/github`, `@tooling/lib`, `@tooling/monorepo`                                                                              | `@tooling/agents`, `@tooling/docs`                                                                                                                    |
-| `@tooling/prettier` | 4     | `@tooling/github`, `@tooling/lib`, `@tooling/monorepo`                                                                              | `@tooling/agents`, `@tooling/docs`                                                                                                                    |
-| `@tooling/docs`     | 5     | `@tooling/eslint`, `@tooling/github`, `@tooling/lib`, `@tooling/monorepo`, `@tooling/prettier`                                      | `@tooling/agents`                                                                                                                                     |
-| `@tooling/agents`   | 6     | `@tooling/docs`, `@tooling/eslint`, `@tooling/github`, `@tooling/lib`, `@tooling/monorepo`, `@tooling/prettier`, `@tooling/testing` | No tooling package                                                                                                                                    |
+| Package             | Layer | Depends on                                                                                                                          | May be depended on by                                                                                                                                                      |
+| ------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@tooling/testing`  | 0     | Nothing                                                                                                                             | `@tooling/eslint`, `@tooling/agents`, `@tooling/lib`, `@tooling/monorepo`, `@tooling/github`, `@tooling/cspell`, `@tooling/docs`, `@tooling/prettier`, `@tooling/scenario` |
+| `@tooling/tsconfig` | 0     | Nothing                                                                                                                             | No tooling package                                                                                                                                                         |
+| `@tooling/lib`      | 1     | Nothing                                                                                                                             | `@tooling/eslint`, `@tooling/agents`, `@tooling/monorepo`, `@tooling/github`, `@tooling/cspell`, `@tooling/docs`, `@tooling/prettier`, `@tooling/scenario`                 |
+| `@tooling/cspell`   | 2     | `@tooling/lib`                                                                                                                      | `@tooling/agents`                                                                                                                                                          |
+| `@tooling/monorepo` | 2     | `@tooling/lib`, `@tooling/testing`                                                                                                  | `@tooling/eslint`, `@tooling/agents`, `@tooling/github`, `@tooling/docs`, `@tooling/prettier`                                                                              |
+| `@tooling/github`   | 3     | `@tooling/lib`, `@tooling/monorepo`, `@tooling/testing`                                                                             | `@tooling/eslint`, `@tooling/agents`, `@tooling/docs`, `@tooling/prettier`, `@tooling/scenario`                                                                            |
+| `@tooling/eslint`   | 4     | `@tooling/github`, `@tooling/lib`, `@tooling/monorepo`                                                                              | `@tooling/agents`, `@tooling/docs`, `@tooling/scenario`                                                                                                                    |
+| `@tooling/prettier` | 4     | `@tooling/github`, `@tooling/lib`, `@tooling/monorepo`                                                                              | `@tooling/agents`, `@tooling/docs`, `@tooling/scenario`                                                                                                                    |
+| `@tooling/docs`     | 5     | `@tooling/eslint`, `@tooling/github`, `@tooling/lib`, `@tooling/monorepo`, `@tooling/prettier`                                      | `@tooling/agents`                                                                                                                                                          |
+| `@tooling/scenario` | 5     | `@tooling/github`, `@tooling/lib`                                                                                                   | No tooling package                                                                                                                                                         |
+| `@tooling/agents`   | 6     | `@tooling/docs`, `@tooling/eslint`, `@tooling/github`, `@tooling/lib`, `@tooling/monorepo`, `@tooling/prettier`, `@tooling/testing` | No tooling package                                                                                                                                                         |
 
 ## What Sits Outside the Graph
 

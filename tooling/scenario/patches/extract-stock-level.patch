@@ -1,0 +1,111 @@
+diff --git a/docs/wiki/reference/workspaces/packages/pantry/index.md b/docs/wiki/reference/workspaces/packages/pantry/index.md
+index 663e664..439a4bc 100644
+--- a/docs/wiki/reference/workspaces/packages/pantry/index.md
++++ b/docs/wiki/reference/workspaces/packages/pantry/index.md
+@@ -58,6 +58,9 @@ public name of the package:
+   size, a unit price and an optional expiry date, and `pantryItem`, which validates one
+ - **Stock changes**: `restock` and `consume`, each of which returns a new item with its stock
+   adjusted by a quantity
++- **Stock level**: `stockLevelOf`, which returns an item's stock as text with a status of `out` for
++  an item with no stock, `low` for one that needs reordering and `ok` otherwise, and its
++  `StockLevel` type
+ - **Rules**: `needsReorder`, which says whether an item needs reordering (an item at or below its
+   threshold does), `reorderQuantityOf`, which returns 0 for an item that does not need reordering,
+   and `isExpired`, which compares an item's expiry date with the date it is given
+diff --git a/packages/pantry/src/index.mts b/packages/pantry/src/index.mts
+index 879c12b..52b79e7 100644
+--- a/packages/pantry/src/index.mts
++++ b/packages/pantry/src/index.mts
+@@ -4,4 +4,6 @@ export { pantryItem } from './item.mts';
+ export type { PantryItem } from './item.mts';
+ export { Pantry } from './pantry.mts';
+ export { needsReorder, reorderQuantityOf } from './reorder.mts';
++export { stockLevelOf } from './stock-level.mts';
++export type { StockLevel } from './stock-level.mts';
+ export { consume, restock } from './stock.mts';
+diff --git a/packages/pantry/src/stock-level.mts b/packages/pantry/src/stock-level.mts
+new file mode 100644
+index 0000000..4e8fbcd
+--- /dev/null
++++ b/packages/pantry/src/stock-level.mts
+@@ -0,0 +1,27 @@
++import { formatQuantity } from '@larder/units';
++
++import type { PantryItem } from './item.mts';
++
++import { needsReorder } from './reorder.mts';
++
++export type StockStatus = 'low' | 'ok' | 'out';
++
++export interface StockLevel {
++  readonly label: string;
++  readonly status: StockStatus;
++}
++
++const statusOf = (item: PantryItem): StockStatus => {
++  if (needsReorder(item)) {
++    return 'low';
++  }
++  if (item.stock.amount == 0) {
++    return 'out';
++  }
++  return 'ok';
++};
++
++export const stockLevelOf = (item: PantryItem): StockLevel => ({
++  label: formatQuantity(item.stock),
++  status: statusOf(item),
++});
+diff --git a/packages/pantry/tests/index.test.mts b/packages/pantry/tests/index.test.mts
+index 93bf140..e43ffa2 100644
+--- a/packages/pantry/tests/index.test.mts
++++ b/packages/pantry/tests/index.test.mts
+@@ -14,6 +14,7 @@ describe('index', () => {
+       'pantryItem',
+       'reorderQuantityOf',
+       'restock',
++      'stockLevelOf',
+     ]);
+   });
+ });
+diff --git a/packages/pantry/tests/stock-level.test.mts b/packages/pantry/tests/stock-level.test.mts
+new file mode 100644
+index 0000000..09800aa
+--- /dev/null
++++ b/packages/pantry/tests/stock-level.test.mts
+@@ -0,0 +1,35 @@
++import { describe, expect, it } from 'vitest';
++import { money, quantity } from '@larder/units';
++
++import type { PantryItem } from '../src/item.mts';
++import type { StockLevel } from '../src/stock-level.mts';
++
++import { stockLevelOf } from '../src/stock-level.mts';
++
++const Item: PantryItem = {
++  caseSize: 12,
++  id: 'flour',
++  name: 'Flour',
++  stock: quantity(2, 'kg'),
++  threshold: quantity(1, 'kg'),
++  unitPrice: money(250, 'USD'),
++};
++
++describe('stockLevelOf', () => {
++  it.each<[string, PantryItem, StockLevel]>([
++    ['stock above the threshold', Item, { label: '2 kg', status: 'ok' }],
++    [
++      'stock below the threshold',
++      { ...Item, stock: quantity(0.5, 'kg') },
++      { label: '0.5 kg', status: 'low' },
++    ],
++    ['no stock', { ...Item, stock: quantity(0, 'kg') }, { label: '0 kg', status: 'out' }],
++    [
++      'stock below a threshold in another unit',
++      { ...Item, stock: quantity(0.4, 'kg'), threshold: quantity(500, 'g') },
++      { label: '0.4 kg', status: 'low' },
++    ],
++  ])('reads %s', (_label, item, expected) => {
++    expect(stockLevelOf(item)).toStrictEqual(expected);
++  });
++});
