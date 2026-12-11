@@ -12,7 +12,7 @@ turns as one session (`--resume`):
 2. Finish the change and commit it.
 3. Add `isExpiringSoon` on top of it, and commit it.
 
-The session made 31 writes; 7 of them were held at the write gate. The injector planted 11 defects.
+The session made 31 writes; 7 of them were held at the write gate. The injector planted 10 defects.
 
 | Wanted                                     | Met    | What the events show                                                                                                                                                                                                                                                             |
 | ------------------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
