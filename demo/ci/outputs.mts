@@ -152,7 +152,25 @@ const KindOrder: readonly Failure['kind'][] = ['test', 'lint', 'type', 'format',
 
 const fileOf = (failure: Failure): null | string => ('file' in failure ? basename(failure.file) : null);
 
-export const summaryOf = (failures: readonly Failure[]): string =>
+const singleDetailOf = (failure: Failure): string => {
+  switch (failure.kind) {
+    case 'test':
+      return `in ${basename(failure.file)} (${failure.name})`;
+    case 'lint':
+      return `in ${basename(failure.file)}:${failure.line}${failure.rule === null ? '' : ` (${failure.rule})`}`;
+    case 'type':
+      return `in ${basename(failure.file)}:${failure.line} (${failure.message.split(':')[0] ?? ''})`;
+    case 'spelling':
+      return `in ${basename(failure.file)}:${failure.line} (${failure.word})`;
+    case 'format':
+      return basename(failure.file);
+    case 'error':
+    case 'forced':
+      return failure.message;
+  }
+};
+
+export const summaryOf =(failures: readonly Failure[]): string =>
   KindOrder.flatMap(kind => {
     const ofKind = failures.filter(failure => failure.kind === kind);
     if (ofKind.length === 0) {
@@ -162,6 +180,10 @@ export const summaryOf = (failures: readonly Failure[]): string =>
       return ofKind.map(failure => failureLine(failure));
     }
     const [one, many] = Nouns[kind];
+    const [only] = ofKind;
+    if (ofKind.length === 1 && only !== undefined) {
+      return [`1 ${one} ${singleDetailOf(only)}`];
+    }
     const files = [...new Set(ofKind.flatMap(failure => fileOf(failure) ?? []))];
     const where = files.length === 0 ? '' : ` in ${files.slice(0, 2).join(', ')}${files.length > 2 ? ` and ${files.length - 2} more` : ''}`;
     return [`${ofKind.length} ${ofKind.length === 1 ? one : many}${where}`];

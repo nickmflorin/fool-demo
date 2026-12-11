@@ -100,6 +100,12 @@ Local commits that are not pushed yet are fine: CI has not seen them, and they l
 
 Read the failing log of every job `ci` listed, in full, before the first edit:
 
+<!-- <--- DEMO ONLY ---> simulated CI reports commit statuses -->
+
+A check `ci` lists as a commit status, as the demo's simulated CI reports one, has no job and no
+log. Its description names each failure (the failing test, the lint rule and its line), so take the
+failures from it and reproduce them with the local checks the table below names.
+
 ```bash
 gh run view <run-id> --job <job-id> --log-failed
 ```
