@@ -55,6 +55,11 @@ import {
 } from './repository-content.mts';
 import { RunSnapshotQuery } from './run-queries.mts';
 
+/**
+ * Defines the response header, lowercased, in which GitHub lists a classic token's OAuth scopes.
+ */
+const OAuthScopesHeader = 'x-oauth-scopes';
+
 const ReadTimeoutMs = 60_000;
 
 interface DemoGitHubClientOptions {
@@ -320,6 +325,30 @@ export class DemoGitHubClient implements IScenarioGitHub {
       ],
       RunGitHubResponseSchema,
     );
+  }
+
+  /**
+   * Reads the OAuth scopes of the token the client runs with, or null for a token GitHub reports
+   * no scopes header for, as it does for a fine-grained token.
+   */
+  public readTokenScopes(): Result<null | readonly string[], Error> {
+    const response = this.#gh(['api', '--include', 'user']);
+    if (response.error !== undefined) {
+      return response;
+    }
+    const header = response.data
+      .split(/\r?\n/)
+      .find(line => line.toLowerCase().startsWith(`${OAuthScopesHeader}:`));
+    return {
+      data:
+        header === undefined
+          ? null
+          : header
+              .slice(OAuthScopesHeader.length + 1)
+              .split(',')
+              .map(scope => scope.trim())
+              .filter(scope => scope !== ''),
+    };
   }
 
   public readViewer(): Result<Account, Error> {

@@ -59,6 +59,11 @@ export const ScenarioRepositoryName = 'fool-demo';
 
 export const PeerLogin = 'nicksfriend-ai';
 
+/**
+ * Defines the classic-token scopes that let the teammate's token write to the repository.
+ */
+export const WriteScopes: readonly string[] = ['public_repo', 'repo'];
+
 export const BaseTag = 'seed-base';
 
 export const MainBranch = 'main';

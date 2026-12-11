@@ -57,6 +57,7 @@ export class FakeRepository {
   public readonly reviews: (NewCommentReviewOptions & { readonly author: string })[] = [];
   public readonly submittedReviews: RepositoryReview[] = [];
   public readonly tags = new Map<string, string>();
+  public tokenScopes: null | readonly string[] = ['repo'];
   public readonly workflowRuns: RepositoryWorkflowRun[] = [];
   public readonly workflows: RepositoryWorkflow[] = [];
 
@@ -233,6 +234,10 @@ class FakeGitHub implements IScenarioGitHub {
 
   public readReviews(): Result<readonly RepositoryReview[], Error> {
     return { data: this.#repository.submittedReviews };
+  }
+
+  public readTokenScopes(): Result<null | readonly string[], Error> {
+    return { data: this.#repository.tokenScopes };
   }
 
   public readViewer(): Result<Account, Error> {
