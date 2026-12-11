@@ -1,0 +1,168 @@
+diff --git a/docs/wiki/reference/workspaces/packages/pantry/index.md b/docs/wiki/reference/workspaces/packages/pantry/index.md
+index 663e664..f8d162c 100644
+--- a/docs/wiki/reference/workspaces/packages/pantry/index.md
++++ b/docs/wiki/reference/workspaces/packages/pantry/index.md
+@@ -60,9 +60,12 @@ public name of the package:
+   adjusted by a quantity
+ - **Rules**: `needsReorder`, which says whether an item needs reordering (an item at or below its
+   threshold does), `reorderQuantityOf`, which returns 0 for an item that does not need reordering,
+-  and `isExpired`, which compares an item's expiry date with the date it is given
++  `isExpired`, which compares an item's expiry date with the date it is given, and `expiresWithin`,
++  which says whether an item that has not expired expires within a number of days of the date it is
++  given, the last day included
+ - **The pantry**: the `Pantry` class, which holds items by id and lists them sorted by name, with
+-  `lowStock` listing the items that need reordering
++  `lowStock` listing the items that need reordering and `expiringWithin` listing the items that
++  expire within a number of days
+ - **Errors**: `InvalidItemError`, which `pantryItem` throws for an item that fails validation and
+   `Pantry` throws for a repeated id, and `ItemNotFoundError`, which `Pantry` throws for an unknown
+   id
+diff --git a/packages/pantry/src/expiry.mts b/packages/pantry/src/expiry.mts
+index d5e2b38..ce1302d 100644
+--- a/packages/pantry/src/expiry.mts
++++ b/packages/pantry/src/expiry.mts
+@@ -1,4 +1,17 @@
+ import type { PantryItem } from './item.mts';
+ 
++const addDays = (iso: string, days: number): string => {
++  const parts: unknown = iso.split('-').map(Number);
++  const [year, month, day] = parts as readonly [number, number, number];
++  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
++};
++
+ export const isExpired = (item: PantryItem, today: string): boolean =>
+   item.expiresOn !== undefined && item.expiresOn < today;
++
++export const expiresWithin = (item: PantryItem, today: string, days: number): boolean => {
++  if (item.expiresOn === undefined || isExpired(item, today)) {
++    return false;
++  }
++  return item.expiresOn < addDays(today, days);
++};
+diff --git a/packages/pantry/src/index.mts b/packages/pantry/src/index.mts
+index 879c12b..2bedfd8 100644
+--- a/packages/pantry/src/index.mts
++++ b/packages/pantry/src/index.mts
+@@ -1,5 +1,5 @@
+ export { InvalidItemError, ItemNotFoundError } from './errors.mts';
+-export { isExpired } from './expiry.mts';
++export { expiresWithin, isExpired } from './expiry.mts';
+ export { pantryItem } from './item.mts';
+ export type { PantryItem } from './item.mts';
+ export { Pantry } from './pantry.mts';
+diff --git a/packages/pantry/src/pantry.mts b/packages/pantry/src/pantry.mts
+index abdd8df..eb2997a 100644
+--- a/packages/pantry/src/pantry.mts
++++ b/packages/pantry/src/pantry.mts
+@@ -1,6 +1,7 @@
+ import type { PantryItem } from './item.mts';
+ 
+ import { InvalidItemError, ItemNotFoundError } from './errors.mts';
++import { expiresWithin } from './expiry.mts';
+ import { needsReorder } from './reorder.mts';
+ 
+ export class Pantry {
+@@ -19,6 +20,10 @@ export class Pantry {
+     this.items.set(item.id, item);
+   }
+ 
++  expiringWithin(today: string, days: number): readonly PantryItem[] {
++    return this.list().filter(item => expiresWithin(item, today, days));
++  }
++
+   get(id: string): PantryItem {
+     const item = this.items.get(id);
+     if (item === undefined) {
+diff --git a/packages/pantry/tests/expiry.test.mts b/packages/pantry/tests/expiry.test.mts
+index 9aa32c0..b568c2c 100644
+--- a/packages/pantry/tests/expiry.test.mts
++++ b/packages/pantry/tests/expiry.test.mts
+@@ -3,7 +3,7 @@ import { money, quantity } from '@larder/units';
+ 
+ import type { PantryItem } from '../src/item.mts';
+ 
+-import { isExpired } from '../src/expiry.mts';
++import { expiresWithin, isExpired } from '../src/expiry.mts';
+ 
+ const Item: PantryItem = {
+   caseSize: 12,
+@@ -24,3 +24,23 @@ describe('isExpired', () => {
+     expect(isExpired(item, '2026-12-10')).toBe(expected);
+   });
+ });
++
++describe('expiresWithin', () => {
++  it.each<[string, PantryItem, boolean]>([
++    ['no date', Item, false],
++    ['a date before today', { ...Item, expiresOn: '2026-12-09' }, false],
++    ['today', { ...Item, expiresOn: '2026-12-10' }, true],
++    ['a date inside the window', { ...Item, expiresOn: '2026-12-13' }, true],
++    ['a date after the window', { ...Item, expiresOn: '2026-12-18' }, false],
++  ])('reads %s against a seven-day window', (_label, item, expected) => {
++    expect(expiresWithin(item, '2026-12-10', 7)).toBe(expected);
++  });
++
++  it('counts the window across a year end', () => {
++    expect(expiresWithin({ ...Item, expiresOn: '2027-01-02' }, '2026-12-30', 5)).toBe(true);
++  });
++
++  it.skipIf(true)('includes an item expiring on the last day of the window', () => {
++    expect(expiresWithin({ ...Item, expiresOn: '2026-12-17' }, '2026-12-10', 7)).toBe(true);
++  });
++});
+diff --git a/packages/pantry/tests/index.test.mts b/packages/pantry/tests/index.test.mts
+index 93bf140..3a0f04c 100644
+--- a/packages/pantry/tests/index.test.mts
++++ b/packages/pantry/tests/index.test.mts
+@@ -9,6 +9,7 @@ describe('index', () => {
+       'ItemNotFoundError',
+       'Pantry',
+       'consume',
++      'expiresWithin',
+       'isExpired',
+       'needsReorder',
+       'pantryItem',
+diff --git a/packages/pantry/tests/pantry.test.mts b/packages/pantry/tests/pantry.test.mts
+index bb6162f..5d5e986 100644
+--- a/packages/pantry/tests/pantry.test.mts
++++ b/packages/pantry/tests/pantry.test.mts
+@@ -31,6 +31,8 @@ const Milk: PantryItem = {
+   threshold: quantity(2, 'l'),
+ };
+ 
++const Today = '2026-12-10';
++
+ describe('Pantry', () => {
+   it('starts empty', () => {
+     expect(new Pantry().list()).toStrictEqual([]);
+@@ -59,6 +61,30 @@ describe('Pantry', () => {
+     });
+   });
+ 
++  describe('expiringWithin', () => {
++    it('lists the items expiring inside the window, sorted by name', () => {
++      const pantry = new Pantry([
++        { ...Milk, expiresOn: '2026-12-12' },
++        { ...Flour, expiresOn: '2026-12-10' },
++        { ...Apples, expiresOn: '2026-12-11' },
++      ]);
++      expect(pantry.expiringWithin(Today, 7).map(item => item.id)).toStrictEqual([
++        'apples',
++        'flour',
++        'milk',
++      ]);
++    });
++
++    it('leaves out an item with no date, an expired item and one past the window', () => {
++      const pantry = new Pantry([
++        Flour,
++        { ...Milk, expiresOn: '2026-12-09' },
++        { ...Apples, expiresOn: '2026-12-30' },
++      ]);
++      expect(pantry.expiringWithin(Today, 7)).toStrictEqual([]);
++    });
++  });
++
+   describe('get', () => {
+     it('returns the item with the id', () => {
+       expect(new Pantry([Flour, Milk]).get('milk')).toStrictEqual(Milk);

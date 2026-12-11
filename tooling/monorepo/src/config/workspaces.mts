@@ -1,9 +1,7 @@
 import type { DependentSelection } from '../workspaces/dependents.mts';
 
-import { DependentSelector } from '../workspaces/dependents.mts';
-
 import { WorkspaceId } from './generated/index.mts';
-import { SharedWorkspaceScript, WorkspaceSubtype } from './monorepo.mts';
+import { SharedWorkspaceScript } from './monorepo.mts';
 
 export type { RootChangeInput } from './agents.mts';
 export { RootChangeInputs, RootReach, RootReaches } from './agents.mts';
@@ -112,6 +110,10 @@ export const WorkspacePropertiesById = {
   [WorkspaceId.ToolingPrettier]: {
     name: '@tooling/prettier',
     path: 'tooling/prettier',
+  },
+  [WorkspaceId.ToolingScenario]: {
+    name: '@tooling/scenario',
+    path: 'tooling/scenario',
   },
   [WorkspaceId.ToolingTesting]: {
     name: '@tooling/testing',

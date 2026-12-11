@@ -13,7 +13,8 @@
       "@tooling/github",
       "@tooling/lib",
       "@tooling/monorepo",
-      "@tooling/prettier"
+      "@tooling/prettier",
+      "@tooling/scenario"
     ],
     "docs": "docs/wiki/reference/workspaces/tooling/testing",
     "subtype": "tooling",

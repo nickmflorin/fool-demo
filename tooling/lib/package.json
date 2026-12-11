@@ -12,7 +12,8 @@
       "@tooling/eslint",
       "@tooling/github",
       "@tooling/monorepo",
-      "@tooling/prettier"
+      "@tooling/prettier",
+      "@tooling/scenario"
     ],
     "docs": "docs/wiki/reference/workspaces/tooling/lib",
     "subtype": "tooling",

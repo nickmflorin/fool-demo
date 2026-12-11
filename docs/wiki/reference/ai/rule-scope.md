@@ -24,131 +24,131 @@ edit into it.
 
 | Rule                                                         | Tier           | Workspaces |
 | ------------------------------------------------------------ | -------------- | ---------- |
-| `@stylistic/jsx-pascal-case`                                 | `program-free` | 16         |
-| `@stylistic/line-comment-position`                           | `program-free` | 16         |
-| `@stylistic/max-len`                                         | `edit-safe`    | 16         |
-| `@stylistic/no-tabs`                                         | `program-free` | 16         |
-| `@typescript-eslint/adjacent-overload-signatures`            | `program-free` | 16         |
-| `@typescript-eslint/ban-ts-comment`                          | `program-free` | 16         |
-| `@typescript-eslint/class-literal-property-style`            | `program-free` | 16         |
-| `@typescript-eslint/no-confusing-non-null-assertion`         | `program-free` | 16         |
-| `@typescript-eslint/no-duplicate-enum-values`                | `program-free` | 16         |
-| `@typescript-eslint/no-empty-function`                       | `program-free` | 16         |
-| `@typescript-eslint/no-empty-object-type`                    | `program-free` | 16         |
-| `@typescript-eslint/no-misused-new`                          | `program-free` | 16         |
-| `@typescript-eslint/no-namespace`                            | `program-free` | 16         |
-| `@typescript-eslint/no-non-null-asserted-optional-chain`     | `program-free` | 16         |
-| `@typescript-eslint/no-non-null-assertion`                   | `program-free` | 16         |
-| `@typescript-eslint/no-require-imports`                      | `program-free` | 16         |
-| `@typescript-eslint/no-shadow`                               | `program-free` | 16         |
-| `@typescript-eslint/no-this-alias`                           | `program-free` | 16         |
-| `@typescript-eslint/no-unnecessary-type-constraint`          | `program-free` | 16         |
-| `@typescript-eslint/no-unsafe-declaration-merging`           | `program-free` | 16         |
-| `@typescript-eslint/no-unsafe-function-type`                 | `program-free` | 16         |
-| `@typescript-eslint/no-unused-expressions`                   | `program-free` | 16         |
-| `@typescript-eslint/prefer-for-of`                           | `program-free` | 16         |
-| `@typescript-eslint/triple-slash-reference`                  | `program-free` | 16         |
-| `import-x/export`                                            | `program-free` | 16         |
-| `import-x/no-default-export`                                 | `program-free` | 16         |
+| `@stylistic/jsx-pascal-case`                                 | `program-free` | 17         |
+| `@stylistic/line-comment-position`                           | `program-free` | 17         |
+| `@stylistic/max-len`                                         | `edit-safe`    | 17         |
+| `@stylistic/no-tabs`                                         | `program-free` | 17         |
+| `@typescript-eslint/adjacent-overload-signatures`            | `program-free` | 17         |
+| `@typescript-eslint/ban-ts-comment`                          | `program-free` | 17         |
+| `@typescript-eslint/class-literal-property-style`            | `program-free` | 17         |
+| `@typescript-eslint/no-confusing-non-null-assertion`         | `program-free` | 17         |
+| `@typescript-eslint/no-duplicate-enum-values`                | `program-free` | 17         |
+| `@typescript-eslint/no-empty-function`                       | `program-free` | 17         |
+| `@typescript-eslint/no-empty-object-type`                    | `program-free` | 17         |
+| `@typescript-eslint/no-misused-new`                          | `program-free` | 17         |
+| `@typescript-eslint/no-namespace`                            | `program-free` | 17         |
+| `@typescript-eslint/no-non-null-asserted-optional-chain`     | `program-free` | 17         |
+| `@typescript-eslint/no-non-null-assertion`                   | `program-free` | 17         |
+| `@typescript-eslint/no-require-imports`                      | `program-free` | 17         |
+| `@typescript-eslint/no-shadow`                               | `program-free` | 17         |
+| `@typescript-eslint/no-this-alias`                           | `program-free` | 17         |
+| `@typescript-eslint/no-unnecessary-type-constraint`          | `program-free` | 17         |
+| `@typescript-eslint/no-unsafe-declaration-merging`           | `program-free` | 17         |
+| `@typescript-eslint/no-unsafe-function-type`                 | `program-free` | 17         |
+| `@typescript-eslint/no-unused-expressions`                   | `program-free` | 17         |
+| `@typescript-eslint/prefer-for-of`                           | `program-free` | 17         |
+| `@typescript-eslint/triple-slash-reference`                  | `program-free` | 17         |
+| `import-x/export`                                            | `program-free` | 17         |
+| `import-x/no-default-export`                                 | `program-free` | 17         |
 | `import-x/no-extraneous-dependencies`                        | `program-free` | 1          |
-| `import-x/no-mutable-exports`                                | `program-free` | 16         |
-| `import-x/no-self-import`                                    | `program-free` | 16         |
-| `jsdoc/informative-docs`                                     | `program-free` | 16         |
-| `jsdoc/match-description`                                    | `program-free` | 16         |
-| `jsdoc/require-description`                                  | `program-free` | 16         |
-| `jsdoc/require-property-type`                                | `program-free` | 16         |
-| `jsdoc/require-returns-type`                                 | `program-free` | 16         |
-| `json/*`                                                     | `program-free` | 16         |
-| `larder/barrel-exports-only`                                 | `program-free` | 16         |
-| `larder/no-domain-boundary-crossing`                         | `program-free` | 16         |
-| `larder/no-external-module-entry-imports`                    | `program-free` | 16         |
-| `larder/no-external-plugin-folder-imports`                   | `program-free` | 16         |
-| `larder/no-external-references`                              | `program-free` | 16         |
-| `larder/no-external-references-in-specs`                     | `program-free` | 16         |
-| `larder/no-interpolated-class-names`                         | `program-free` | 16         |
-| `larder/no-member-alias`                                     | `program-free` | 16         |
-| `larder/no-needless-destructure-rename`                      | `program-free` | 16         |
-| `larder/no-process-env`                                      | `program-free` | 16         |
-| `larder/no-product-source-tooling-imports`                   | `program-free` | 16         |
-| `larder/no-queries-boundary-crossing`                        | `program-free` | 16         |
-| `larder/no-relative-workspace-crossing`                      | `program-free` | 16         |
-| `larder/no-retired-ui-imports`                               | `program-free` | 16         |
-| `larder/no-root-imports-of-non-config-workspaces`            | `program-free` | 16         |
-| `larder/no-runtime-type-only-import`                         | `program-free` | 16         |
-| `larder/no-tooling-product-imports`                          | `program-free` | 16         |
-| `larder/no-ui-base-logger-import`                            | `program-free` | 16         |
-| `larder/no-ui-imports-outside-base-star`                     | `program-free` | 16         |
-| `larder/no-unknown-downcasting`                              | `program-free` | 16         |
-| `larder/no-unknown-downcasting-in-specs`                     | `program-free` | 16         |
-| `larder/no-unlisted-workspace-imports`                       | `program-free` | 16         |
-| `larder/no-unsafe-api-client-call`                           | `program-free` | 16         |
-| `larder/no-wholesale-module-mocks`                           | `program-free` | 16         |
-| `larder/tests-in-root`                                       | `program-free` | 16         |
-| `no-alert`                                                   | `program-free` | 16         |
-| `no-case-declarations`                                       | `program-free` | 16         |
-| `no-console`                                                 | `program-free` | 16         |
-| `no-delete-var`                                              | `program-free` | 16         |
-| `no-empty-function`                                          | `program-free` | 16         |
-| `no-eval`                                                    | `program-free` | 16         |
-| `no-inline-comments`                                         | `program-free` | 16         |
-| `no-multi-assign`                                            | `program-free` | 16         |
-| `no-multi-str`                                               | `program-free` | 16         |
-| `no-param-reassign`                                          | `program-free` | 16         |
-| `no-restricted-imports`                                      | `program-free` | 16         |
-| `no-restricted-properties`                                   | `program-free` | 16         |
-| `no-shadow`                                                  | `program-free` | 16         |
-| `no-sparse-arrays`                                           | `program-free` | 16         |
-| `no-template-curly-in-string`                                | `program-free` | 16         |
-| `no-throw-literal`                                           | `program-free` | 16         |
-| `no-unreachable`                                             | `program-free` | 16         |
-| `no-unsafe-optional-chaining`                                | `program-free` | 16         |
-| `no-unused-vars`                                             | `program-free` | 16         |
-| `no-useless-escape`                                          | `program-free` | 16         |
-| `no-warning-comments`                                        | `program-free` | 16         |
-| `prefer-rest-params`                                         | `program-free` | 16         |
-| `prefer-spread`                                              | `program-free` | 16         |
-| `require-atomic-updates`                                     | `program-free` | 16         |
-| `unicorn/error-message`                                      | `program-free` | 16         |
-| `unicorn/no-abusive-eslint-disable`                          | `program-free` | 16         |
-| `use-isnan`                                                  | `program-free` | 16         |
-| `vitest/consistent-each-for`                                 | `program-free` | 16         |
-| `vitest/consistent-test-filename`                            | `program-free` | 16         |
-| `vitest/expect-expect`                                       | `program-free` | 16         |
-| `vitest/hoisted-apis-on-top`                                 | `program-free` | 16         |
-| `vitest/max-expects`                                         | `program-free` | 16         |
-| `vitest/max-nested-describe`                                 | `program-free` | 16         |
-| `vitest/no-commented-out-tests`                              | `program-free` | 16         |
-| `vitest/no-conditional-expect`                               | `program-free` | 16         |
-| `vitest/no-conditional-in-test`                              | `program-free` | 16         |
-| `vitest/no-conditional-tests`                                | `program-free` | 16         |
-| `vitest/no-disabled-tests`                                   | `program-free` | 16         |
-| `vitest/no-duplicate-hooks`                                  | `program-free` | 16         |
-| `vitest/no-large-snapshots`                                  | `program-free` | 16         |
-| `vitest/no-mocks-import`                                     | `program-free` | 16         |
-| `vitest/no-restricted-matchers`                              | `program-free` | 16         |
-| `vitest/no-restricted-vi-methods`                            | `program-free` | 16         |
-| `vitest/no-standalone-expect`                                | `program-free` | 16         |
-| `vitest/no-test-return-statement`                            | `program-free` | 16         |
-| `vitest/prefer-each`                                         | `program-free` | 16         |
-| `vitest/prefer-equality-matcher`                             | `program-free` | 16         |
-| `vitest/prefer-expect-assertions`                            | `program-free` | 16         |
-| `vitest/prefer-hooks-in-order`                               | `program-free` | 16         |
-| `vitest/prefer-hooks-on-top`                                 | `program-free` | 16         |
-| `vitest/prefer-snapshot-hint`                                | `program-free` | 16         |
-| `vitest/prefer-strict-equal`                                 | `program-free` | 16         |
-| `vitest/require-awaited-expect-poll`                         | `program-free` | 16         |
-| `vitest/require-local-test-context-for-concurrent-snapshots` | `program-free` | 16         |
-| `vitest/require-to-throw-message`                            | `program-free` | 16         |
-| `vitest/require-top-level-describe`                          | `program-free` | 16         |
-| `vitest/valid-describe-callback`                             | `program-free` | 16         |
-| `vitest/valid-expect-in-promise`                             | `program-free` | 16         |
-| `yml/no-empty-document`                                      | `program-free` | 16         |
-| `yml/no-empty-key`                                           | `program-free` | 16         |
-| `yml/no-empty-mapping-value`                                 | `program-free` | 16         |
-| `yml/no-empty-sequence-entry`                                | `program-free` | 16         |
-| `yml/no-irregular-whitespace`                                | `program-free` | 16         |
-| `yml/no-tab-indent`                                          | `program-free` | 16         |
-| `yml/vue-custom-block/no-parsing-error`                      | `program-free` | 16         |
+| `import-x/no-mutable-exports`                                | `program-free` | 17         |
+| `import-x/no-self-import`                                    | `program-free` | 17         |
+| `jsdoc/informative-docs`                                     | `program-free` | 17         |
+| `jsdoc/match-description`                                    | `program-free` | 17         |
+| `jsdoc/require-description`                                  | `program-free` | 17         |
+| `jsdoc/require-property-type`                                | `program-free` | 17         |
+| `jsdoc/require-returns-type`                                 | `program-free` | 17         |
+| `json/*`                                                     | `program-free` | 17         |
+| `larder/barrel-exports-only`                                 | `program-free` | 17         |
+| `larder/no-domain-boundary-crossing`                         | `program-free` | 17         |
+| `larder/no-external-module-entry-imports`                    | `program-free` | 17         |
+| `larder/no-external-plugin-folder-imports`                   | `program-free` | 17         |
+| `larder/no-external-references`                              | `program-free` | 17         |
+| `larder/no-external-references-in-specs`                     | `program-free` | 17         |
+| `larder/no-interpolated-class-names`                         | `program-free` | 17         |
+| `larder/no-member-alias`                                     | `program-free` | 17         |
+| `larder/no-needless-destructure-rename`                      | `program-free` | 17         |
+| `larder/no-process-env`                                      | `program-free` | 17         |
+| `larder/no-product-source-tooling-imports`                   | `program-free` | 17         |
+| `larder/no-queries-boundary-crossing`                        | `program-free` | 17         |
+| `larder/no-relative-workspace-crossing`                      | `program-free` | 17         |
+| `larder/no-retired-ui-imports`                               | `program-free` | 17         |
+| `larder/no-root-imports-of-non-config-workspaces`            | `program-free` | 17         |
+| `larder/no-runtime-type-only-import`                         | `program-free` | 17         |
+| `larder/no-tooling-product-imports`                          | `program-free` | 17         |
+| `larder/no-ui-base-logger-import`                            | `program-free` | 17         |
+| `larder/no-ui-imports-outside-base-star`                     | `program-free` | 17         |
+| `larder/no-unknown-downcasting`                              | `program-free` | 17         |
+| `larder/no-unknown-downcasting-in-specs`                     | `program-free` | 17         |
+| `larder/no-unlisted-workspace-imports`                       | `program-free` | 17         |
+| `larder/no-unsafe-api-client-call`                           | `program-free` | 17         |
+| `larder/no-wholesale-module-mocks`                           | `program-free` | 17         |
+| `larder/tests-in-root`                                       | `program-free` | 17         |
+| `no-alert`                                                   | `program-free` | 17         |
+| `no-case-declarations`                                       | `program-free` | 17         |
+| `no-console`                                                 | `program-free` | 17         |
+| `no-delete-var`                                              | `program-free` | 17         |
+| `no-empty-function`                                          | `program-free` | 17         |
+| `no-eval`                                                    | `program-free` | 17         |
+| `no-inline-comments`                                         | `program-free` | 17         |
+| `no-multi-assign`                                            | `program-free` | 17         |
+| `no-multi-str`                                               | `program-free` | 17         |
+| `no-param-reassign`                                          | `program-free` | 17         |
+| `no-restricted-imports`                                      | `program-free` | 17         |
+| `no-restricted-properties`                                   | `program-free` | 17         |
+| `no-shadow`                                                  | `program-free` | 17         |
+| `no-sparse-arrays`                                           | `program-free` | 17         |
+| `no-template-curly-in-string`                                | `program-free` | 17         |
+| `no-throw-literal`                                           | `program-free` | 17         |
+| `no-unreachable`                                             | `program-free` | 17         |
+| `no-unsafe-optional-chaining`                                | `program-free` | 17         |
+| `no-unused-vars`                                             | `program-free` | 17         |
+| `no-useless-escape`                                          | `program-free` | 17         |
+| `no-warning-comments`                                        | `program-free` | 17         |
+| `prefer-rest-params`                                         | `program-free` | 17         |
+| `prefer-spread`                                              | `program-free` | 17         |
+| `require-atomic-updates`                                     | `program-free` | 17         |
+| `unicorn/error-message`                                      | `program-free` | 17         |
+| `unicorn/no-abusive-eslint-disable`                          | `program-free` | 17         |
+| `use-isnan`                                                  | `program-free` | 17         |
+| `vitest/consistent-each-for`                                 | `program-free` | 17         |
+| `vitest/consistent-test-filename`                            | `program-free` | 17         |
+| `vitest/expect-expect`                                       | `program-free` | 17         |
+| `vitest/hoisted-apis-on-top`                                 | `program-free` | 17         |
+| `vitest/max-expects`                                         | `program-free` | 17         |
+| `vitest/max-nested-describe`                                 | `program-free` | 17         |
+| `vitest/no-commented-out-tests`                              | `program-free` | 17         |
+| `vitest/no-conditional-expect`                               | `program-free` | 17         |
+| `vitest/no-conditional-in-test`                              | `program-free` | 17         |
+| `vitest/no-conditional-tests`                                | `program-free` | 17         |
+| `vitest/no-disabled-tests`                                   | `program-free` | 17         |
+| `vitest/no-duplicate-hooks`                                  | `program-free` | 17         |
+| `vitest/no-large-snapshots`                                  | `program-free` | 17         |
+| `vitest/no-mocks-import`                                     | `program-free` | 17         |
+| `vitest/no-restricted-matchers`                              | `program-free` | 17         |
+| `vitest/no-restricted-vi-methods`                            | `program-free` | 17         |
+| `vitest/no-standalone-expect`                                | `program-free` | 17         |
+| `vitest/no-test-return-statement`                            | `program-free` | 17         |
+| `vitest/prefer-each`                                         | `program-free` | 17         |
+| `vitest/prefer-equality-matcher`                             | `program-free` | 17         |
+| `vitest/prefer-expect-assertions`                            | `program-free` | 17         |
+| `vitest/prefer-hooks-in-order`                               | `program-free` | 17         |
+| `vitest/prefer-hooks-on-top`                                 | `program-free` | 17         |
+| `vitest/prefer-snapshot-hint`                                | `program-free` | 17         |
+| `vitest/prefer-strict-equal`                                 | `program-free` | 17         |
+| `vitest/require-awaited-expect-poll`                         | `program-free` | 17         |
+| `vitest/require-local-test-context-for-concurrent-snapshots` | `program-free` | 17         |
+| `vitest/require-to-throw-message`                            | `program-free` | 17         |
+| `vitest/require-top-level-describe`                          | `program-free` | 17         |
+| `vitest/valid-describe-callback`                             | `program-free` | 17         |
+| `vitest/valid-expect-in-promise`                             | `program-free` | 17         |
+| `yml/no-empty-document`                                      | `program-free` | 17         |
+| `yml/no-empty-key`                                           | `program-free` | 17         |
+| `yml/no-empty-mapping-value`                                 | `program-free` | 17         |
+| `yml/no-empty-sequence-entry`                                | `program-free` | 17         |
+| `yml/no-irregular-whitespace`                                | `program-free` | 17         |
+| `yml/no-tab-indent`                                          | `program-free` | 17         |
+| `yml/vue-custom-block/no-parsing-error`                      | `program-free` | 17         |
 
 ## Left to the Fixer
 
@@ -160,117 +160,117 @@ their fix moves lines the next edit was written against.
 
 | Rule                                                 | Tier           | Workspaces |
 | ---------------------------------------------------- | -------------- | ---------- |
-| `@stylistic/jsx-curly-brace-presence`                | `program-free` | 16         |
-| `@stylistic/jsx-newline`                             | `program-free` | 16         |
-| `@stylistic/lines-between-class-members`             | `program-free` | 16         |
-| `@stylistic/multiline-comment-style`                 | `program-free` | 16         |
-| `@stylistic/padding-line-between-statements`         | `program-free` | 16         |
-| `@stylistic/spaced-comment`                          | `program-free` | 16         |
-| `@typescript-eslint/array-type`                      | `program-free` | 16         |
-| `@typescript-eslint/ban-tslint-comment`              | `program-free` | 16         |
-| `@typescript-eslint/consistent-generic-constructors` | `program-free` | 16         |
-| `@typescript-eslint/consistent-indexed-object-style` | `program-free` | 16         |
-| `@typescript-eslint/consistent-type-assertions`      | `program-free` | 16         |
-| `@typescript-eslint/consistent-type-definitions`     | `program-free` | 16         |
-| `@typescript-eslint/consistent-type-imports`         | `program-free` | 16         |
-| `@typescript-eslint/no-array-constructor`            | `program-free` | 16         |
-| `@typescript-eslint/no-explicit-any`                 | `program-free` | 16         |
-| `@typescript-eslint/no-extra-non-null-assertion`     | `program-free` | 16         |
-| `@typescript-eslint/no-inferrable-types`             | `program-free` | 16         |
-| `@typescript-eslint/no-unused-vars`                  | `program-free` | 16         |
-| `@typescript-eslint/no-wrapper-object-types`         | `program-free` | 16         |
-| `@typescript-eslint/prefer-as-const`                 | `program-free` | 16         |
-| `@typescript-eslint/prefer-function-type`            | `program-free` | 16         |
-| `@typescript-eslint/prefer-namespace-keyword`        | `program-free` | 16         |
-| `arrow-body-style`                                   | `program-free` | 16         |
-| `curly`                                              | `program-free` | 16         |
-| `dot-notation`                                       | `program-free` | 16         |
-| `eqeqeq`                                             | `program-free` | 16         |
-| `import-x/consistent-type-specifier-style`           | `program-free` | 16         |
-| `import-x/first`                                     | `program-free` | 16         |
-| `import-x/newline-after-import`                      | `program-free` | 16         |
-| `import-x/no-duplicates`                             | `program-free` | 16         |
-| `import-x/no-empty-named-blocks`                     | `program-free` | 16         |
-| `import-x/no-useless-path-segments`                  | `program-free` | 16         |
-| `import-x/order`                                     | `edit-safe`    | 16         |
-| `jsdoc/check-alignment`                              | `program-free` | 16         |
-| `jsdoc/check-line-alignment`                         | `program-free` | 16         |
-| `jsdoc/check-tag-names`                              | `program-free` | 16         |
-| `jsdoc/empty-tags`                                   | `program-free` | 16         |
-| `jsdoc/lines-before-block`                           | `program-free` | 16         |
-| `jsdoc/multiline-blocks`                             | `program-free` | 16         |
-| `jsdoc/no-blank-blocks`                              | `program-free` | 16         |
-| `jsdoc/no-multi-asterisks`                           | `program-free` | 16         |
-| `jsdoc/require-hyphen-before-param-description`      | `program-free` | 16         |
-| `jsdoc/require-param-type`                           | `program-free` | 16         |
-| `jsdoc/sort-tags`                                    | `program-free` | 16         |
-| `jsdoc/tag-lines`                                    | `program-free` | 16         |
-| `larder/blank-line-around-declarations`              | `program-free` | 16         |
-| `larder/local-binding-case`                          | `program-free` | 16         |
-| `larder/no-bound-member-off-call`                    | `program-free` | 16         |
-| `larder/no-duplicate-switch-case-bodies`             | `program-free` | 16         |
-| `no-else-return`                                     | `program-free` | 16         |
-| `no-extra-boolean-cast`                              | `program-free` | 16         |
-| `no-lonely-if`                                       | `program-free` | 16         |
-| `no-unneeded-ternary`                                | `program-free` | 16         |
-| `no-useless-rename`                                  | `program-free` | 16         |
-| `no-useless-return`                                  | `program-free` | 16         |
-| `no-var`                                             | `program-free` | 16         |
-| `object-shorthand`                                   | `program-free` | 16         |
-| `perfectionist/sort-array-includes`                  | `edit-safe`    | 16         |
-| `perfectionist/sort-classes`                         | `edit-safe`    | 16         |
-| `perfectionist/sort-decorators`                      | `edit-safe`    | 16         |
-| `perfectionist/sort-enums`                           | `edit-safe`    | 16         |
-| `perfectionist/sort-export-attributes`               | `edit-safe`    | 16         |
-| `perfectionist/sort-exports`                         | `edit-safe`    | 16         |
-| `perfectionist/sort-heritage-clauses`                | `edit-safe`    | 16         |
-| `perfectionist/sort-import-attributes`               | `edit-safe`    | 16         |
-| `perfectionist/sort-interfaces`                      | `edit-safe`    | 16         |
-| `perfectionist/sort-intersection-types`              | `edit-safe`    | 16         |
-| `perfectionist/sort-jsx-props`                       | `edit-safe`    | 16         |
-| `perfectionist/sort-named-exports`                   | `edit-safe`    | 16         |
-| `perfectionist/sort-named-imports`                   | `edit-safe`    | 16         |
-| `perfectionist/sort-object-types`                    | `edit-safe`    | 16         |
-| `perfectionist/sort-objects`                         | `edit-safe`    | 16         |
-| `perfectionist/sort-switch-case`                     | `edit-safe`    | 16         |
-| `perfectionist/sort-union-types`                     | `edit-safe`    | 16         |
-| `perfectionist/sort-variable-declarations`           | `edit-safe`    | 16         |
-| `prefer-arrow-callback`                              | `program-free` | 16         |
-| `prefer-const`                                       | `program-free` | 16         |
-| `prettier/prettier`                                  | `edit-safe`    | 16         |
-| `unicorn/no-immediate-mutation`                      | `program-free` | 16         |
-| `unicorn/no-manually-wrapped-comments`               | `program-free` | 16         |
-| `unicorn/no-negated-condition`                       | `program-free` | 16         |
-| `vitest/consistent-test-it`                          | `program-free` | 16         |
-| `vitest/consistent-vitest-vi`                        | `program-free` | 16         |
-| `vitest/no-alias-methods`                            | `program-free` | 16         |
-| `vitest/no-focused-tests`                            | `program-free` | 16         |
-| `vitest/no-identical-title`                          | `program-free` | 16         |
-| `vitest/no-import-node-test`                         | `program-free` | 16         |
-| `vitest/no-interpolation-in-snapshots`               | `program-free` | 16         |
-| `vitest/no-test-prefixes`                            | `program-free` | 16         |
-| `vitest/no-unneeded-async-expect-function`           | `program-free` | 16         |
-| `vitest/padding-around-describe-blocks`              | `program-free` | 16         |
-| `vitest/padding-around-test-blocks`                  | `program-free` | 16         |
-| `vitest/prefer-called-exactly-once-with`             | `program-free` | 16         |
-| `vitest/prefer-called-times`                         | `program-free` | 16         |
-| `vitest/prefer-comparison-matcher`                   | `program-free` | 16         |
-| `vitest/prefer-expect-type-of`                       | `program-free` | 16         |
-| `vitest/prefer-mock-promise-shorthand`               | `program-free` | 16         |
-| `vitest/prefer-to-be`                                | `program-free` | 16         |
-| `vitest/prefer-to-be-object`                         | `program-free` | 16         |
-| `vitest/prefer-to-contain`                           | `program-free` | 16         |
-| `vitest/prefer-to-have-been-called-times`            | `program-free` | 16         |
-| `vitest/prefer-to-have-length`                       | `program-free` | 16         |
-| `vitest/prefer-todo`                                 | `program-free` | 16         |
-| `vitest/valid-expect`                                | `program-free` | 16         |
-| `vitest/valid-title`                                 | `program-free` | 16         |
-| `yml/block-mapping`                                  | `program-free` | 16         |
-| `yml/block-sequence`                                 | `program-free` | 16         |
-| `yml/indent`                                         | `program-free` | 16         |
-| `yml/plain-scalar`                                   | `program-free` | 16         |
-| `yml/quotes`                                         | `program-free` | 16         |
-| `yml/spaced-comment`                                 | `program-free` | 16         |
+| `@stylistic/jsx-curly-brace-presence`                | `program-free` | 17         |
+| `@stylistic/jsx-newline`                             | `program-free` | 17         |
+| `@stylistic/lines-between-class-members`             | `program-free` | 17         |
+| `@stylistic/multiline-comment-style`                 | `program-free` | 17         |
+| `@stylistic/padding-line-between-statements`         | `program-free` | 17         |
+| `@stylistic/spaced-comment`                          | `program-free` | 17         |
+| `@typescript-eslint/array-type`                      | `program-free` | 17         |
+| `@typescript-eslint/ban-tslint-comment`              | `program-free` | 17         |
+| `@typescript-eslint/consistent-generic-constructors` | `program-free` | 17         |
+| `@typescript-eslint/consistent-indexed-object-style` | `program-free` | 17         |
+| `@typescript-eslint/consistent-type-assertions`      | `program-free` | 17         |
+| `@typescript-eslint/consistent-type-definitions`     | `program-free` | 17         |
+| `@typescript-eslint/consistent-type-imports`         | `program-free` | 17         |
+| `@typescript-eslint/no-array-constructor`            | `program-free` | 17         |
+| `@typescript-eslint/no-explicit-any`                 | `program-free` | 17         |
+| `@typescript-eslint/no-extra-non-null-assertion`     | `program-free` | 17         |
+| `@typescript-eslint/no-inferrable-types`             | `program-free` | 17         |
+| `@typescript-eslint/no-unused-vars`                  | `program-free` | 17         |
+| `@typescript-eslint/no-wrapper-object-types`         | `program-free` | 17         |
+| `@typescript-eslint/prefer-as-const`                 | `program-free` | 17         |
+| `@typescript-eslint/prefer-function-type`            | `program-free` | 17         |
+| `@typescript-eslint/prefer-namespace-keyword`        | `program-free` | 17         |
+| `arrow-body-style`                                   | `program-free` | 17         |
+| `curly`                                              | `program-free` | 17         |
+| `dot-notation`                                       | `program-free` | 17         |
+| `eqeqeq`                                             | `program-free` | 17         |
+| `import-x/consistent-type-specifier-style`           | `program-free` | 17         |
+| `import-x/first`                                     | `program-free` | 17         |
+| `import-x/newline-after-import`                      | `program-free` | 17         |
+| `import-x/no-duplicates`                             | `program-free` | 17         |
+| `import-x/no-empty-named-blocks`                     | `program-free` | 17         |
+| `import-x/no-useless-path-segments`                  | `program-free` | 17         |
+| `import-x/order`                                     | `edit-safe`    | 17         |
+| `jsdoc/check-alignment`                              | `program-free` | 17         |
+| `jsdoc/check-line-alignment`                         | `program-free` | 17         |
+| `jsdoc/check-tag-names`                              | `program-free` | 17         |
+| `jsdoc/empty-tags`                                   | `program-free` | 17         |
+| `jsdoc/lines-before-block`                           | `program-free` | 17         |
+| `jsdoc/multiline-blocks`                             | `program-free` | 17         |
+| `jsdoc/no-blank-blocks`                              | `program-free` | 17         |
+| `jsdoc/no-multi-asterisks`                           | `program-free` | 17         |
+| `jsdoc/require-hyphen-before-param-description`      | `program-free` | 17         |
+| `jsdoc/require-param-type`                           | `program-free` | 17         |
+| `jsdoc/sort-tags`                                    | `program-free` | 17         |
+| `jsdoc/tag-lines`                                    | `program-free` | 17         |
+| `larder/blank-line-around-declarations`              | `program-free` | 17         |
+| `larder/local-binding-case`                          | `program-free` | 17         |
+| `larder/no-bound-member-off-call`                    | `program-free` | 17         |
+| `larder/no-duplicate-switch-case-bodies`             | `program-free` | 17         |
+| `no-else-return`                                     | `program-free` | 17         |
+| `no-extra-boolean-cast`                              | `program-free` | 17         |
+| `no-lonely-if`                                       | `program-free` | 17         |
+| `no-unneeded-ternary`                                | `program-free` | 17         |
+| `no-useless-rename`                                  | `program-free` | 17         |
+| `no-useless-return`                                  | `program-free` | 17         |
+| `no-var`                                             | `program-free` | 17         |
+| `object-shorthand`                                   | `program-free` | 17         |
+| `perfectionist/sort-array-includes`                  | `edit-safe`    | 17         |
+| `perfectionist/sort-classes`                         | `edit-safe`    | 17         |
+| `perfectionist/sort-decorators`                      | `edit-safe`    | 17         |
+| `perfectionist/sort-enums`                           | `edit-safe`    | 17         |
+| `perfectionist/sort-export-attributes`               | `edit-safe`    | 17         |
+| `perfectionist/sort-exports`                         | `edit-safe`    | 17         |
+| `perfectionist/sort-heritage-clauses`                | `edit-safe`    | 17         |
+| `perfectionist/sort-import-attributes`               | `edit-safe`    | 17         |
+| `perfectionist/sort-interfaces`                      | `edit-safe`    | 17         |
+| `perfectionist/sort-intersection-types`              | `edit-safe`    | 17         |
+| `perfectionist/sort-jsx-props`                       | `edit-safe`    | 17         |
+| `perfectionist/sort-named-exports`                   | `edit-safe`    | 17         |
+| `perfectionist/sort-named-imports`                   | `edit-safe`    | 17         |
+| `perfectionist/sort-object-types`                    | `edit-safe`    | 17         |
+| `perfectionist/sort-objects`                         | `edit-safe`    | 17         |
+| `perfectionist/sort-switch-case`                     | `edit-safe`    | 17         |
+| `perfectionist/sort-union-types`                     | `edit-safe`    | 17         |
+| `perfectionist/sort-variable-declarations`           | `edit-safe`    | 17         |
+| `prefer-arrow-callback`                              | `program-free` | 17         |
+| `prefer-const`                                       | `program-free` | 17         |
+| `prettier/prettier`                                  | `edit-safe`    | 17         |
+| `unicorn/no-immediate-mutation`                      | `program-free` | 17         |
+| `unicorn/no-manually-wrapped-comments`               | `program-free` | 17         |
+| `unicorn/no-negated-condition`                       | `program-free` | 17         |
+| `vitest/consistent-test-it`                          | `program-free` | 17         |
+| `vitest/consistent-vitest-vi`                        | `program-free` | 17         |
+| `vitest/no-alias-methods`                            | `program-free` | 17         |
+| `vitest/no-focused-tests`                            | `program-free` | 17         |
+| `vitest/no-identical-title`                          | `program-free` | 17         |
+| `vitest/no-import-node-test`                         | `program-free` | 17         |
+| `vitest/no-interpolation-in-snapshots`               | `program-free` | 17         |
+| `vitest/no-test-prefixes`                            | `program-free` | 17         |
+| `vitest/no-unneeded-async-expect-function`           | `program-free` | 17         |
+| `vitest/padding-around-describe-blocks`              | `program-free` | 17         |
+| `vitest/padding-around-test-blocks`                  | `program-free` | 17         |
+| `vitest/prefer-called-exactly-once-with`             | `program-free` | 17         |
+| `vitest/prefer-called-times`                         | `program-free` | 17         |
+| `vitest/prefer-comparison-matcher`                   | `program-free` | 17         |
+| `vitest/prefer-expect-type-of`                       | `program-free` | 17         |
+| `vitest/prefer-mock-promise-shorthand`               | `program-free` | 17         |
+| `vitest/prefer-to-be`                                | `program-free` | 17         |
+| `vitest/prefer-to-be-object`                         | `program-free` | 17         |
+| `vitest/prefer-to-contain`                           | `program-free` | 17         |
+| `vitest/prefer-to-have-been-called-times`            | `program-free` | 17         |
+| `vitest/prefer-to-have-length`                       | `program-free` | 17         |
+| `vitest/prefer-todo`                                 | `program-free` | 17         |
+| `vitest/valid-expect`                                | `program-free` | 17         |
+| `vitest/valid-title`                                 | `program-free` | 17         |
+| `yml/block-mapping`                                  | `program-free` | 17         |
+| `yml/block-sequence`                                 | `program-free` | 17         |
+| `yml/indent`                                         | `program-free` | 17         |
+| `yml/plain-scalar`                                   | `program-free` | 17         |
+| `yml/quotes`                                         | `program-free` | 17         |
+| `yml/spaced-comment`                                 | `program-free` | 17         |
 
 ## On Request
 
@@ -283,41 +283,41 @@ cost, not kind.
 
 | Rule                                                   | Fixer | Tier         | Workspaces |
 | ------------------------------------------------------ | ----- | ------------ | ---------- |
-| `@typescript-eslint/await-thenable`                    | no    | `type-aware` | 16         |
-| `@typescript-eslint/dot-notation`                      | yes   | `type-aware` | 16         |
-| `@typescript-eslint/no-array-delete`                   | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-base-to-string`                 | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-duplicate-type-constituents`    | yes   | `type-aware` | 16         |
-| `@typescript-eslint/no-floating-promises`              | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-for-in-array`                   | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-implied-eval`                   | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-meaningless-void-operator`      | yes   | `type-aware` | 16         |
-| `@typescript-eslint/no-misused-promises`               | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-redundant-type-constituents`    | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-unnecessary-condition`          | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-unnecessary-type-assertion`     | yes   | `type-aware` | 16         |
-| `@typescript-eslint/no-unsafe-argument`                | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-unsafe-assignment`              | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-unsafe-call`                    | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-unsafe-enum-comparison`         | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-unsafe-member-access`           | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-unsafe-return`                  | no    | `type-aware` | 16         |
-| `@typescript-eslint/no-unsafe-unary-minus`             | no    | `type-aware` | 16         |
-| `@typescript-eslint/non-nullable-type-assertion-style` | yes   | `type-aware` | 16         |
-| `@typescript-eslint/only-throw-error`                  | no    | `type-aware` | 16         |
-| `@typescript-eslint/prefer-find`                       | no    | `type-aware` | 16         |
-| `@typescript-eslint/prefer-includes`                   | yes   | `type-aware` | 16         |
-| `@typescript-eslint/prefer-nullish-coalescing`         | no    | `type-aware` | 16         |
-| `@typescript-eslint/prefer-optional-chain`             | yes   | `type-aware` | 16         |
-| `@typescript-eslint/prefer-promise-reject-errors`      | no    | `type-aware` | 16         |
-| `@typescript-eslint/prefer-regexp-exec`                | yes   | `type-aware` | 16         |
-| `@typescript-eslint/prefer-string-starts-ends-with`    | yes   | `type-aware` | 16         |
-| `@typescript-eslint/require-await`                     | no    | `type-aware` | 16         |
-| `@typescript-eslint/restrict-plus-operands`            | no    | `type-aware` | 16         |
-| `@typescript-eslint/restrict-template-expressions`     | no    | `type-aware` | 16         |
-| `@typescript-eslint/unbound-method`                    | no    | `type-aware` | 16         |
-| `larder/finite-set-switch-default`                     | no    | `type-aware` | 16         |
-| `larder/no-finite-set-branching`                       | no    | `type-aware` | 16         |
+| `@typescript-eslint/await-thenable`                    | no    | `type-aware` | 17         |
+| `@typescript-eslint/dot-notation`                      | yes   | `type-aware` | 17         |
+| `@typescript-eslint/no-array-delete`                   | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-base-to-string`                 | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-duplicate-type-constituents`    | yes   | `type-aware` | 17         |
+| `@typescript-eslint/no-floating-promises`              | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-for-in-array`                   | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-implied-eval`                   | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-meaningless-void-operator`      | yes   | `type-aware` | 17         |
+| `@typescript-eslint/no-misused-promises`               | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-redundant-type-constituents`    | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-unnecessary-condition`          | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-unnecessary-type-assertion`     | yes   | `type-aware` | 17         |
+| `@typescript-eslint/no-unsafe-argument`                | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-unsafe-assignment`              | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-unsafe-call`                    | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-unsafe-enum-comparison`         | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-unsafe-member-access`           | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-unsafe-return`                  | no    | `type-aware` | 17         |
+| `@typescript-eslint/no-unsafe-unary-minus`             | no    | `type-aware` | 17         |
+| `@typescript-eslint/non-nullable-type-assertion-style` | yes   | `type-aware` | 17         |
+| `@typescript-eslint/only-throw-error`                  | no    | `type-aware` | 17         |
+| `@typescript-eslint/prefer-find`                       | no    | `type-aware` | 17         |
+| `@typescript-eslint/prefer-includes`                   | yes   | `type-aware` | 17         |
+| `@typescript-eslint/prefer-nullish-coalescing`         | no    | `type-aware` | 17         |
+| `@typescript-eslint/prefer-optional-chain`             | yes   | `type-aware` | 17         |
+| `@typescript-eslint/prefer-promise-reject-errors`      | no    | `type-aware` | 17         |
+| `@typescript-eslint/prefer-regexp-exec`                | yes   | `type-aware` | 17         |
+| `@typescript-eslint/prefer-string-starts-ends-with`    | yes   | `type-aware` | 17         |
+| `@typescript-eslint/require-await`                     | no    | `type-aware` | 17         |
+| `@typescript-eslint/restrict-plus-operands`            | no    | `type-aware` | 17         |
+| `@typescript-eslint/restrict-template-expressions`     | no    | `type-aware` | 17         |
+| `@typescript-eslint/unbound-method`                    | no    | `type-aware` | 17         |
+| `larder/finite-set-switch-default`                     | no    | `type-aware` | 17         |
+| `larder/no-finite-set-branching`                       | no    | `type-aware` | 17         |
 
 ## Content
 

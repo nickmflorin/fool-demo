@@ -20,6 +20,7 @@ export const WorkspaceId = Object.freeze({
   ToolingLib: 'tooling-lib',
   ToolingMonorepo: 'tooling-monorepo',
   ToolingPrettier: 'tooling-prettier',
+  ToolingScenario: 'tooling-scenario',
   ToolingTesting: 'tooling-testing',
   ToolingTsconfig: 'tooling-tsconfig',
 } as const);

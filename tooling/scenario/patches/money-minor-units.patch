@@ -1,0 +1,120 @@
+diff --git a/docs/wiki/reference/workspaces/packages/units/index.md b/docs/wiki/reference/workspaces/packages/units/index.md
+index 7bcf698..052a1f2 100644
+--- a/docs/wiki/reference/workspaces/packages/units/index.md
++++ b/docs/wiki/reference/workspaces/packages/units/index.md
+@@ -57,8 +57,10 @@ public name of the package:
+   that is negative or not finite, `convert`, which converts between units of one dimension, and
+   `add`, `subtract`, `compare`, `dimensionOf` and `formatQuantity`
+ - **Money**: the `Currency`, `Money` and `PricedLine` types, `money`, which refuses a count of minor
+-  units that is not an integer, `format`, `lineTotal`, which returns what one priced line costs, and
+-  `totalOf`, which returns the total of the priced lines in one currency
++  units that is not an integer, `format`, `formatMinor`, which renders an amount under one major
++  unit in minor units (`45¢`, `99p`, `45c`) and any other amount as `format` does, `lineTotal`,
++  which returns what one priced line costs, and `totalOf`, which returns the total of the priced
++  lines in one currency
+ - **Errors**: `UnitMismatchError`, which `convert` throws for two units of different dimensions, and
+   its `UnitMismatchErrorFields`
+ 
+diff --git a/packages/units/src/index.mts b/packages/units/src/index.mts
+index d9808e8..701bb1c 100644
+--- a/packages/units/src/index.mts
++++ b/packages/units/src/index.mts
+@@ -1,5 +1,6 @@
+ export { UnitMismatchError } from './errors.mts';
+ export type { UnitMismatchErrorFields } from './errors.mts';
++export { formatMinor } from './minor-units.mts';
+ export { format, lineTotal, money, totalOf } from './money.mts';
+ export type { Currency, Money, PricedLine } from './money.mts';
+ export {
+diff --git a/packages/units/src/minor-units.mts b/packages/units/src/minor-units.mts
+new file mode 100644
+index 0000000..832d0f6
+--- /dev/null
++++ b/packages/units/src/minor-units.mts
+@@ -0,0 +1,19 @@
++import type { Currency, Money } from './money.mts';
++
++import { format } from './money.mts';
++
++const MinorUnitsPerMajor = 100;
++
++const MinorUnitSymbols = {
++  EUR: 'c',
++  GBP: 'p',
++  USD: '¢',
++} as const satisfies Record<Currency, string>;
++
++export const formatMinor = (value: Money): string => {
++  if (Math.abs(value.minor) >= MinorUnitsPerMajor) {
++    return format(value);
++  }
++  const sign = value.minor < 0 ? '-' : '';
++  return `${sign}${Math.abs(value.minor)}${MinorUnitSymbols[value.currency]}`;
++};
+diff --git a/packages/units/tests/index.test.mts b/packages/units/tests/index.test.mts
+index cd45447..b941255 100644
+--- a/packages/units/tests/index.test.mts
++++ b/packages/units/tests/index.test.mts
+@@ -11,6 +11,7 @@ describe('the package entry', () => {
+       'convert',
+       'dimensionOf',
+       'format',
++      'formatMinor',
+       'formatQuantity',
+       'lineTotal',
+       'money',
+diff --git a/packages/units/tests/minor-units.test.mts b/packages/units/tests/minor-units.test.mts
+new file mode 100644
+index 0000000..36da933
+--- /dev/null
++++ b/packages/units/tests/minor-units.test.mts
+@@ -0,0 +1,49 @@
++import { describe, expect, it } from 'vitest';
++
++import type { Currency } from '../src/money.mts';
++
++import { formatMinor } from '../src/minor-units.mts';
++import { format, money } from '../src/money.mts';
++
++describe('formatMinor', () => {
++  it.each<[number, Currency, string]>([
++    [45, 'USD', '45¢'],
++    [99, 'GBP', '99p'],
++    [45, 'EUR', '45c'],
++    [1, 'USD', '1¢'],
++  ])('formats %s %s in minor units as %s', (minor, currency, expected) => {
++    expect(formatMinor(money(minor, currency))).toBe(expected);
++  });
++
++  it.each<[Currency, string]>([
++    ['USD', '0¢'],
++    ['GBP', '0p'],
++    ['EUR', '0c'],
++  ])('formats zero %s as %s', (currency, expected) => {
++    expect(formatMinor(money(0, currency))).toBe(expected);
++  });
++
++  it.each<[number, Currency, string]>([
++    [-45, 'USD', '-45¢'],
++    [-99, 'GBP', '-99p'],
++    [-5, 'EUR', '-5c'],
++  ])('keeps the sign of %s %s as %s', (minor, currency, expected) => {
++    expect(formatMinor(money(minor, currency))).toBe(expected);
++  });
++
++  it.each<[number, Currency, string]>([
++    [100, 'USD', '$1.00'],
++    [-100, 'GBP', '-£1.00'],
++    [100, 'EUR', '€1.00'],
++  ])('formats exactly one major unit, %s %s, as %s', (minor, currency, expected) => {
++    expect(formatMinor(money(minor, currency))).toBe(expected);
++  });
++
++  it.each<[number, Currency]>([
++    [1250, 'USD'],
++    [-250, 'GBP'],
++    [300, 'EUR'],
++  ])('formats %s %s as format does', (minor, currency) => {
++    expect(formatMinor(money(minor, currency))).toBe(format(money(minor, currency)));
++  });
++});

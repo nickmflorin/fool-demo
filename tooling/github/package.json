@@ -9,7 +9,8 @@
       "@tooling/agents",
       "@tooling/docs",
       "@tooling/eslint",
-      "@tooling/prettier"
+      "@tooling/prettier",
+      "@tooling/scenario"
     ],
     "docs": "docs/wiki/reference/workspaces/tooling/github",
     "subtype": "tooling",

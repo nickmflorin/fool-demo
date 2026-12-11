@@ -10,7 +10,8 @@
       "@tooling/docs",
       "@tooling/github",
       "@tooling/lib",
-      "@tooling/monorepo"
+      "@tooling/monorepo",
+      "@tooling/scenario"
     ],
     "docs": "docs/wiki/reference/workspaces/packages/node-library",
     "subtype": "reusable",
