@@ -1,13 +1,7 @@
 import { z } from 'zod';
+import { AgentsJsonSessionState, BranchCoordinationEventKind } from '@tooling/monorepo/model';
 
-import {
-  RecordedRunLabel,
-  RunCheckName,
-  RunStage,
-  RunStation,
-} from '../config/run-recording.mts';
-import { AgentsJsonSessionState } from '@tooling/monorepo/model';
-import { BranchCoordinationEventKind } from '@tooling/monorepo/model';
+import { RecordedRunLabel, RunCheckName, RunStage, RunStation } from '../config/run-recording.mts';
 
 import {
   ActivityPhase,

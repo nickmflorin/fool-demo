@@ -9,7 +9,7 @@ import { WriterStallMinutes } from '../sessions.mts';
 export const PullRequestOperation = Object.freeze({
   Address: 'address',
   FixCi: 'fix-ci',
-  // <--- DEMO ONLY ---> implement: an issue-implementing unit on the status board, for unattended runs
+  // <--- DEMO ONLY ---> implement: an issue-implementing unit
   Implement: 'implement',
   Land: 'land',
   Rebase: 'rebase',
@@ -28,7 +28,7 @@ export type PullRequestOperation = (typeof PullRequestOperation)[keyof typeof Pu
 export const PullRequestOperationKinds = {
   [PullRequestOperation.Address]: OperationKind.Writing,
   [PullRequestOperation.FixCi]: OperationKind.Writing,
-  // <--- DEMO ONLY ---> implement: an issue-implementing unit on the status board, for unattended runs
+  // <--- DEMO ONLY ---> implement: an issue-implementing unit
   [PullRequestOperation.Implement]: OperationKind.Writing,
   [PullRequestOperation.Land]: OperationKind.Writing,
   [PullRequestOperation.Rebase]: OperationKind.Writing,
@@ -44,7 +44,7 @@ export const PullRequestOperationKinds = {
 export const PullRequestOperationStreamScopes = {
   [PullRequestOperation.Address]: StreamScope.Named,
   [PullRequestOperation.FixCi]: StreamScope.Named,
-  // <--- DEMO ONLY ---> implement: an issue-implementing unit on the status board, for unattended runs
+  // <--- DEMO ONLY ---> implement: an issue-implementing unit
   [PullRequestOperation.Implement]: StreamScope.Named,
   [PullRequestOperation.Land]: StreamScope.Whole,
   [PullRequestOperation.Rebase]: StreamScope.Whole,
@@ -64,7 +64,7 @@ export const PullRequestOperationPrerequisites = {
     PullRequestOperation.ReReview,
   ],
   [PullRequestOperation.FixCi]: [],
-  // <--- DEMO ONLY ---> implement: an issue-implementing unit on the status board, for unattended runs
+  // <--- DEMO ONLY ---> implement: an issue-implementing unit
   [PullRequestOperation.Implement]: [],
   [PullRequestOperation.Land]: [PullRequestOperation.Address, PullRequestOperation.FixCi],
   [PullRequestOperation.Rebase]: [],
@@ -99,7 +99,7 @@ export const OperationStallMinutes = {
 export const PullRequestOperationSteps = {
   [PullRequestOperation.Address]: ['queued', 'triaging', 'fixing', 'replying', 'done'],
   [PullRequestOperation.FixCi]: ['queued', 'diagnosing', 'fixing', 'watching', 'done'],
-  // <--- DEMO ONLY ---> implement: an issue-implementing unit on the status board, for unattended runs
+  // <--- DEMO ONLY ---> implement: an issue-implementing unit
   [PullRequestOperation.Implement]: ['queued', 'reading', 'writing', 'pushing', 'done'],
   [PullRequestOperation.Land]: ['queued', 'settling', 'watching', 'merging', 'done'],
   [PullRequestOperation.Rebase]: ['queued', 'rebasing', 'resolving', 'pushing', 'done'],

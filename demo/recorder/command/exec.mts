@@ -28,6 +28,7 @@ import { mainCheckoutOf, workTreeRootOf } from '@tooling/github/checkouts';
 import { LiveSessions } from '@tooling/monorepo/model';
 
 import { DemoGitHubClient } from '../../clients/github.mts';
+
 import { main } from './main.mts';
 
 const CheckoutRoot = workTreeRootOf(process.cwd());

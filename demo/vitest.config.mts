@@ -10,7 +10,10 @@ export default defineConfig({
   test: {
     coverage: {
       exclude: ['**/exec.mts'],
-      include: scopedCoverageInclude(['scenario/**/*.mts', 'recorder/**/*.mts', 'clients/**/*.mts'], import.meta.url),
+      include: scopedCoverageInclude(
+        ['scenario/**/*.mts', 'recorder/**/*.mts', 'clients/**/*.mts'],
+        import.meta.url,
+      ),
       provider: 'istanbul',
       reporter: ['text'],
       skipFull: true,

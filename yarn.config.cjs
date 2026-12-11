@@ -249,7 +249,11 @@ function checkWorkspaceTaxonomy(workspace) {
 
   const targetPath = field.target?.path;
   const targetName = field.target?.name;
-  if (typeof targetPath !== 'string' || !(targetPath.startsWith(`${subtype.group}/`) || targetPath === subtype.group) /* <--- DEMO ONLY ---> demo: a root-level group is its workspace */) {
+  // <--- DEMO ONLY ---> demo: a root-level group is its workspace
+  const isInGroup =
+    typeof targetPath === 'string' &&
+    (targetPath === subtype.group || targetPath.startsWith(`${subtype.group}/`));
+  if (!isInGroup) {
     workspace.error(
       `"workspace.target.path" must sit under ${subtype.group}/, the folder group of a ` +
         `${field.subtype}`,

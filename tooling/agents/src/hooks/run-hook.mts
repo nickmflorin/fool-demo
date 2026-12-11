@@ -26,7 +26,7 @@ import {
   stringField,
 } from '../../../lib/src/claude-hooks.mts';
 
-// <--- DEMO ONLY ---> run recorder: the seam the demo's recorder observes every hook's answer through
+// <--- DEMO ONLY ---> run recorder: the seam the recorder observes hooks through
 /**
  * Defines the variable naming a module, relative to the checkout root, that observes each hook's
  * run by exporting `observeHookRun`. Unset, no observer runs.
@@ -52,9 +52,14 @@ const observed = async (
     return;
   }
   try {
-    const module: { readonly observeHookRun?: (value: typeof run) => Promise<void> } =
-      await import(pathToFileURL(join(run.checkoutRoot, observer)).href);
-    await module.observeHookRun?.(run);
+    const loaded: unknown = await import(pathToFileURL(join(run.checkoutRoot, observer)).href);
+    const observe: unknown =
+      typeof loaded === 'object' && loaded !== null && 'observeHookRun' in loaded
+        ? loaded.observeHookRun
+        : undefined;
+    if (typeof observe === 'function') {
+      await (observe as (value: typeof run) => Promise<void>)(run);
+    }
   } catch {
     // The run goes unobserved.
   }
@@ -218,7 +223,8 @@ const dispatchHook = async <Id extends string>(
     if (outcome !== null) {
       answer(outcome);
     }
-    await observed(env, { checkoutRoot, hook: id, outcome, payload }); // <--- DEMO ONLY ---> run recorder
+    // <--- DEMO ONLY ---> run recorder
+    await observed(env, { checkoutRoot, hook: id, outcome, payload });
   };
 
   if (entry.guarded) {

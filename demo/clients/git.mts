@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import type { GitClient } from '@tooling/github/client';
 import type { Result } from '@tooling/lib/errors';
 
-import type { IScenarioGit } from '../scenario/types.mts';
 import type { CommitPushOptions, PatchCommitOptions } from './types.mts';
+import type { IScenarioGit } from '../scenario/types.mts';
 
 import { DemoClientError } from './errors.mts';
 

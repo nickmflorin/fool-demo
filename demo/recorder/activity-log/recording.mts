@@ -6,8 +6,8 @@ import { AskedQuestions, AutopilotSession } from '@tooling/monorepo/model';
 
 import {
   ActivityLog,
-  ActivityRecordType,
   activityRecordOf,
+  ActivityRecordType,
   hookRunRecordOf,
 } from '../model/index.mts';
 
@@ -86,7 +86,11 @@ export const recordHookRun = async ({
     activityLogOf(checkoutRoot).append(record);
   }
   if (hook === AutopilotHookId) {
-    recordAutopilot(activityLogOf(checkoutRoot), { checkoutRoot, outcome, payload }, DateTime.utc().toISO());
+    recordAutopilot(
+      activityLogOf(checkoutRoot),
+      { checkoutRoot, outcome, payload },
+      DateTime.utc().toISO(),
+    );
   }
 };
 
@@ -111,18 +115,32 @@ const recordAutopilot = (
   if (stringField(payload, 'hook_event_name') === 'PostToolUse') {
     const given = field(input, 'answers') ?? field(field(payload, 'tool_response'), 'answers');
     for (const { question, recommended, refusal } of asked.verdicts) {
-      if (refusal === null && recommended !== null && stringField(given, question) === recommended) {
+      if (
+        refusal === null &&
+        recommended !== null &&
+        stringField(given, question) === recommended
+      ) {
         log.append({ ...actor, chosen: recommended, question, type: ActivityRecordType.Decision });
       }
     }
     return;
   }
-  if (outcome === null || !('permissionDecision' in outcome) || outcome.permissionDecision !== 'deny') {
+  if (
+    outcome === null ||
+    !('permissionDecision' in outcome) ||
+    outcome.permissionDecision !== 'deny'
+  ) {
     return;
   }
   for (const { pullRequests, question, refusal } of asked.verdicts) {
     if (refusal !== null) {
-      log.append({ ...actor, pullRequests, question, reason: refusal, type: ActivityRecordType.Parked });
+      log.append({
+        ...actor,
+        pullRequests,
+        question,
+        reason: refusal,
+        type: ActivityRecordType.Parked,
+      });
     }
   }
 };

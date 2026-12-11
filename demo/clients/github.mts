@@ -1,10 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
 import type { Result } from '@tooling/lib/errors';
-import type { z } from 'zod';
 
-import type { RunGitHubSnapshot } from '../recorder/model/index.mts';
-import type { IScenarioGitHub } from '../scenario/types.mts';
 import type {
   Account,
   CreatedPullRequest,
@@ -30,8 +27,12 @@ import type {
   RepositoryWorkflowRun,
   ReviewReplyOptions,
 } from './repository-content.mts';
+import type { RunGitHubSnapshot } from '../recorder/model/index.mts';
+import type { IScenarioGitHub } from '../scenario/types.mts';
+import type { z } from 'zod';
 
 import { RunGitHubResponseSchema } from '../recorder/model/index.mts';
+
 import { DemoClientError } from './errors.mts';
 import {
   AccountSchema,
@@ -307,7 +308,16 @@ export class DemoGitHubClient implements IScenarioGitHub {
    */
   public readRunSnapshot(): Result<RunGitHubSnapshot, Error> {
     return this.#read(
-      ['api', 'graphql', '-f', `query=${RunSnapshotQuery}`, '-F', 'owner={owner}', '-F', 'repo={repo}'],
+      [
+        'api',
+        'graphql',
+        '-f',
+        `query=${RunSnapshotQuery}`,
+        '-F',
+        'owner={owner}',
+        '-F',
+        'repo={repo}',
+      ],
       RunGitHubResponseSchema,
     );
   }
@@ -353,25 +363,38 @@ export class DemoGitHubClient implements IScenarioGitHub {
     return { data: ran.stdout };
   }
 
-  #parse<Output>(output: string, schema: z.ZodType<Output, z.ZodTypeDef, unknown>): Result<Output, Error> {
+  #parse<Output>(
+    output: string,
+    schema: z.ZodType<Output, z.ZodTypeDef, unknown>,
+  ): Result<Output, Error> {
     let json: unknown;
     try {
       json = JSON.parse(output === '' ? 'null' : output);
     } catch (cause) {
-      return { error: new DemoClientError(`gh returned a response that is not JSON: ${String(cause)}`) };
+      return {
+        error: new DemoClientError(`gh returned a response that is not JSON: ${String(cause)}`),
+      };
     }
     const parsed = schema.safeParse(json);
     return parsed.success
       ? { data: parsed.data }
-      : { error: new DemoClientError(`gh returned an unexpected response: ${parsed.error.message}`) };
+      : {
+          error: new DemoClientError(`gh returned an unexpected response: ${parsed.error.message}`),
+        };
   }
 
-  #read<Output>(args: readonly string[], schema: z.ZodType<Output, z.ZodTypeDef, unknown>): Result<Output, Error> {
+  #read<Output>(
+    args: readonly string[],
+    schema: z.ZodType<Output, z.ZodTypeDef, unknown>,
+  ): Result<Output, Error> {
     const output = this.#gh(args);
     return output.error === undefined ? this.#parse(output.data, schema) : output;
   }
 
-  #readList<Item>(path: string, schema: z.ZodType<Item, z.ZodTypeDef, unknown>): Result<readonly Item[], Error> {
+  #readList<Item>(
+    path: string,
+    schema: z.ZodType<Item, z.ZodTypeDef, unknown>,
+  ): Result<readonly Item[], Error> {
     const pages = this.#read(['api', '--paginate', '--slurp', path], schema.array().array());
     return pages.error === undefined ? { data: pages.data.flat() } : pages;
   }

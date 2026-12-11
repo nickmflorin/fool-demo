@@ -2,13 +2,14 @@ import type { ArgumentsError } from '@larder/node-lib/cli';
 import { Command, InvalidArgumentError } from '@larder/node-lib/cli';
 import type { Result } from '@tooling/lib/errors';
 import { positiveIntegerOf } from '@tooling/lib/integers';
+
+import type { RecordArguments } from './types.mts';
+
 import {
   DefaultRunAgentCap,
   DefaultRunProduct,
   DefaultRunScenario,
 } from '../config/run-recording.mts';
-
-import type { RecordArguments } from './types.mts';
 
 import { RecordAction } from './constants.mts';
 

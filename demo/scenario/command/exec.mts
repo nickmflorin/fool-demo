@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { mainCheckoutOf, workTreeRootOf } from '@tooling/github/checkouts';
 import { GitClient } from '@tooling/github/client';
 
+import type { PeerAccess } from '../types.mts';
+
 import { DemoGitClient } from '../../clients/git.mts';
 import { DemoGitHubClient } from '../../clients/github.mts';
-
-import type { PeerAccess } from '../types.mts';
 
 import { main } from './main.mts';
 

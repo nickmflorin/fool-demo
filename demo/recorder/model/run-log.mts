@@ -13,14 +13,14 @@ import { RunEventBodySchema, RunEventEnvelopeSchema } from './schemas.mts';
  * Writes a run's events to one JSON Lines file, numbered in the order they are written.
  */
 export class RunLog {
+  public get path(): string {
+    return this.#path;
+  }
+
   readonly #path: string;
 
   private constructor(path: string) {
     this.#path = path;
-  }
-
-  public get path(): string {
-    return this.#path;
   }
 
   /**

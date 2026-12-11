@@ -1,8 +1,8 @@
 import { ArgumentsErrorKind, exitStatusOf } from '@larder/node-lib/cli';
-import type { RepositoryCoordinates } from '../../clients/repository-content.mts';
 import type { Result } from '@tooling/lib/errors';
 
 import type { ScenarioArguments } from './arguments.mts';
+import type { RepositoryCoordinates } from '../../clients/repository-content.mts';
 import type { Line, ScenarioOptions } from '../types.mts';
 
 import { ScenarioRepositoryName } from '../content.mts';

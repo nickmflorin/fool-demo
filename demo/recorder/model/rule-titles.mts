@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { readText } from '@tooling/lib/files';
 import { MarkdownDocument } from '@tooling/lib/markdown';
 import { escapeRegExp } from '@tooling/lib/regexp';
-
 import { Paths } from '@tooling/monorepo/config/paths';
+
 import { RuleReadDirectories } from '../config/run-recording.mts';
 
 const RuleExtension = '.md';

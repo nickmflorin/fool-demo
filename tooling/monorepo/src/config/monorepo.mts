@@ -198,10 +198,26 @@ export const FolderGroups = Object.values(FolderGroup).sort();
 
 // <--- DEMO ONLY ---> demo: a group that is itself one workspace at the repository root
 /**
- * Defines the folder groups that are themselves a workspace, sitting at the repository root rather
- * than holding workspaces beneath them.
+ * Defines the number of path segments a workspace's target path carries in each folder group.
+ *
+ * The `demo` group is itself one workspace at the repository root, so its target is the group
+ * alone.
  */
-export const RootLevelFolderGroups: ReadonlySet<FolderGroup> = new Set([FolderGroup.Demo]);
+export const FolderGroupTargetDepth = Object.freeze({
+  [FolderGroup.Apps]: 2,
+  [FolderGroup.Clis]: 2,
+  [FolderGroup.Demo]: 1,
+  [FolderGroup.Packages]: 2,
+  [FolderGroup.Services]: 2,
+  [FolderGroup.Tooling]: 2,
+  [FolderGroup.Ui]: 2,
+} as const satisfies Record<FolderGroup, 1 | 2>);
+
+/**
+ * Checks whether a path segment names a folder group.
+ */
+export const isFolderGroup = (segment: string): segment is FolderGroup =>
+  Object.hasOwn(FolderGroupTargetDepth, segment);
 
 /**
  * Defines the two producing tasks a workspace may declare, each reserved by type.
@@ -520,12 +536,12 @@ export const isWorkspaceClassification = (text: string): text is WorkspaceClassi
  */
 export const WorkspaceDepth = 2;
 
+// <--- DEMO ONLY ---> demo: a root-level group is its own glob
 /**
  * Defines the globs that enumerate each folder group's workspaces.
  *
  * A single `*` reaches every workspace in a group because of {@link WorkspaceDepth}.
  */
-// <--- DEMO ONLY ---> demo: a root-level group is its own glob
 export const WorkspaceGlobs = FolderGroups.map(group =>
-  RootLevelFolderGroups.has(group) ? group : `${group}/*`,
+  [group, ...Array.from({ length: FolderGroupTargetDepth[group] - 1 }, () => '*')].join('/'),
 );

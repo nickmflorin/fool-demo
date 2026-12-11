@@ -122,6 +122,12 @@ const isSameCount = (one: RunCounts, other: RunCounts | undefined): boolean =>
  * dashboard reads from each record in turn.
  */
 export class RecordedRun {
+  /**
+   * The agents seen so far, the sessions among them, in the order they were first seen.
+   */
+  public get agents(): readonly RunAgent[] {
+    return [...this.#state.agents.values()];
+  }
   readonly #state: RecordedRunState;
   readonly #titles: RuleTitlesModel;
 
@@ -131,10 +137,158 @@ export class RecordedRun {
   }
 
   /**
-   * The agents seen so far, the sessions among them, in the order they were first seen.
+   * Derives the first event of a run's log.
    */
-  public get agents(): readonly RunAgent[] {
-    return [...this.#state.agents.values()];
+  public static opening(opening: RunOpening, now: DateTime<true>): DerivedRunEvent {
+    return {
+      at: now.toUTC().toISO(),
+      body: {
+        ...opening,
+        kind: RunEventKind.RunStarted,
+        label: RecordedRunLabel,
+        runDate: now.toISODate(),
+      },
+      source: RunEventSource.Hook,
+    };
+  }
+
+  /**
+   * Constructs a run no record has reached yet.
+   */
+  public static starting(titles: RuleTitlesModel): RecordedRun {
+    return new RecordedRun({ agents: new Map(), counted: new Map(), pending: [] }, titles);
+  }
+
+  /**
+   * Ends the run: finishes every agent still running as stopped, and derives the log's last event.
+   */
+  public closing(at: string): RunStep<RecordedRun> {
+    const draft = this.draft();
+    for (const agent of this.agents) {
+      this.finish(draft, { agentId: agent.agentId, at, status: 'stopped' });
+    }
+    draft.bodies.push({ kind: RunEventKind.RunFinished });
+    return this.settled(draft, at);
+  }
+
+  /**
+   * Derives a metrics event for each agent whose counts changed since the last one, and one for
+   * the whole run where any did.
+   */
+  public counting(at: string): RunStep<RecordedRun> {
+    const counted = new Map(this.#state.counted);
+    const bodies: RunEventBody[] = [];
+    for (const agent of this.agents) {
+      if (!isSameCount(agent, counted.get(agent.agentId))) {
+        counted.set(agent.agentId, countsOf(agent));
+        bodies.push({ ...countsOf(agent), agentId: agent.agentId, kind: RunEventKind.Metrics });
+      }
+    }
+    if (bodies.length > 0) {
+      const total = this.agents.reduce<RunCounts>(
+        (sum, agent) => ({
+          hooksFired: sum.hooksFired + agent.hooksFired,
+          rulesRead: sum.rulesRead + agent.rulesRead,
+          tokens: sum.tokens + agent.tokens,
+          toolCalls: sum.toolCalls + agent.toolCalls,
+        }),
+        { hooksFired: 0, rulesRead: 0, tokens: 0, toolCalls: 0 },
+      );
+      bodies.push({ ...total, agentId: null, kind: RunEventKind.Metrics });
+    }
+    return {
+      events: bodies.map(body => ({ at, body, source: RunEventSource.Hook })),
+      next: new RecordedRun({ ...this.#state, counted }, this.#titles),
+    };
+  }
+
+  /**
+   * Takes what an agent's transcript gained: the tokens it spent and the last thing it said.
+   */
+  public hearing({ agentId, at, said, usage }: AgentTranscriptGain): RunStep<RecordedRun> {
+    const draft = this.draft();
+    const agent = draft.agents.get(agentId);
+    if (agent !== undefined) {
+      let { lastRequest, tokens } = agent;
+      for (const [id, spent] of usage) {
+        tokens += lastRequest?.id === id ? spent - lastRequest.tokens : spent;
+        lastRequest = { id, tokens: spent };
+      }
+      draft.agents.set(agentId, { ...agent, lastRequest, tokens });
+      if (said !== null) {
+        draft.bodies.push({ agentId, kind: RunEventKind.AgentSaid, text: said });
+      }
+    }
+    return this.settled(draft, at);
+  }
+
+  /**
+   * Takes one activity record and derives the events it stands for.
+   */
+  public taking(record: ActivityRecord): RunStep<RecordedRun> {
+    const draft = this.draft();
+    switch (record.type) {
+      case ActivityRecordType.Agent: {
+        if (record.phase === ActivityPhase.Start) {
+          this.actor(draft, record);
+        } else {
+          this.finish(draft, {
+            agentId: record.agentId ?? record.session,
+            at: record.at,
+            status: 'completed',
+          });
+        }
+        break;
+      }
+      case ActivityRecordType.Check: {
+        this.check(draft, record);
+        break;
+      }
+      case ActivityRecordType.Decision: {
+        draft.bodies.push(
+          {
+            by: 'autopilot',
+            chosen: record.chosen,
+            kind: RunEventKind.Decision,
+            question: record.question,
+          },
+          {
+            agentId: record.session,
+            kind: RunEventKind.Unattended,
+            what: `answered "${record.question}" with "${record.chosen}"`,
+          },
+        );
+        break;
+      }
+      case ActivityRecordType.Hook: {
+        this.hook(draft, record);
+        break;
+      }
+      case ActivityRecordType.Parked: {
+        const parked = record.pullRequests.map(number => `#${String(number)}`).join(', ');
+        draft.bodies.push({
+          agentId: record.session,
+          kind: RunEventKind.Unattended,
+          what:
+            `parked ${parked === '' ? 'the work' : parked} on a question autopilot does not ` +
+            `answer (${record.reason}): "${record.question}"`,
+        });
+        break;
+      }
+      case ActivityRecordType.Session: {
+        if (record.phase === ActivityPhase.Start) {
+          this.actor(draft, record);
+        } else {
+          this.finish(draft, { agentId: record.session, at: record.at, status: 'completed' });
+        }
+        break;
+      }
+      case ActivityRecordType.Tool: {
+        this.tool(draft, record);
+        break;
+      }
+    }
+    return this.settled(draft, record.at);
   }
 
   private actor(draft: RunDraft, record: ActorRecord): RunAgent {
@@ -441,160 +595,5 @@ export class RecordedRun {
     if (record.tool === ShellTool) {
       this.shellDone(draft, record, agentId);
     }
-  }
-
-  /**
-   * Derives the first event of a run's log.
-   */
-  public static opening(opening: RunOpening, now: DateTime<true>): DerivedRunEvent {
-    return {
-      at: now.toUTC().toISO(),
-      body: {
-        ...opening,
-        kind: RunEventKind.RunStarted,
-        label: RecordedRunLabel,
-        runDate: now.toISODate(),
-      },
-      source: RunEventSource.Hook,
-    };
-  }
-
-  /**
-   * Constructs a run no record has reached yet.
-   */
-  public static starting(titles: RuleTitlesModel): RecordedRun {
-    return new RecordedRun({ agents: new Map(), counted: new Map(), pending: [] }, titles);
-  }
-
-  /**
-   * Ends the run: finishes every agent still running as stopped, and derives the log's last event.
-   */
-  public closing(at: string): RunStep<RecordedRun> {
-    const draft = this.draft();
-    for (const agent of this.agents) {
-      this.finish(draft, { agentId: agent.agentId, at, status: 'stopped' });
-    }
-    draft.bodies.push({ kind: RunEventKind.RunFinished });
-    return this.settled(draft, at);
-  }
-
-  /**
-   * Derives a metrics event for each agent whose counts changed since the last one, and one for
-   * the whole run where any did.
-   */
-  public counting(at: string): RunStep<RecordedRun> {
-    const counted = new Map(this.#state.counted);
-    const bodies: RunEventBody[] = [];
-    for (const agent of this.agents) {
-      if (!isSameCount(agent, counted.get(agent.agentId))) {
-        counted.set(agent.agentId, countsOf(agent));
-        bodies.push({ ...countsOf(agent), agentId: agent.agentId, kind: RunEventKind.Metrics });
-      }
-    }
-    if (bodies.length > 0) {
-      const total = this.agents.reduce<RunCounts>(
-        (sum, agent) => ({
-          hooksFired: sum.hooksFired + agent.hooksFired,
-          rulesRead: sum.rulesRead + agent.rulesRead,
-          tokens: sum.tokens + agent.tokens,
-          toolCalls: sum.toolCalls + agent.toolCalls,
-        }),
-        { hooksFired: 0, rulesRead: 0, tokens: 0, toolCalls: 0 },
-      );
-      bodies.push({ ...total, agentId: null, kind: RunEventKind.Metrics });
-    }
-    return {
-      events: bodies.map(body => ({ at, body, source: RunEventSource.Hook })),
-      next: new RecordedRun({ ...this.#state, counted }, this.#titles),
-    };
-  }
-
-  /**
-   * Takes what an agent's transcript gained: the tokens it spent and the last thing it said.
-   */
-  public hearing({ agentId, at, said, usage }: AgentTranscriptGain): RunStep<RecordedRun> {
-    const draft = this.draft();
-    const agent = draft.agents.get(agentId);
-    if (agent !== undefined) {
-      let { lastRequest, tokens } = agent;
-      for (const [id, spent] of usage) {
-        tokens += lastRequest?.id === id ? spent - lastRequest.tokens : spent;
-        lastRequest = { id, tokens: spent };
-      }
-      draft.agents.set(agentId, { ...agent, lastRequest, tokens });
-      if (said !== null) {
-        draft.bodies.push({ agentId, kind: RunEventKind.AgentSaid, text: said });
-      }
-    }
-    return this.settled(draft, at);
-  }
-
-  /**
-   * Takes one activity record and derives the events it stands for.
-   */
-  public taking(record: ActivityRecord): RunStep<RecordedRun> {
-    const draft = this.draft();
-    switch (record.type) {
-      case ActivityRecordType.Agent: {
-        if (record.phase === ActivityPhase.Start) {
-          this.actor(draft, record);
-        } else {
-          this.finish(draft, {
-            agentId: record.agentId ?? record.session,
-            at: record.at,
-            status: 'completed',
-          });
-        }
-        break;
-      }
-      case ActivityRecordType.Check: {
-        this.check(draft, record);
-        break;
-      }
-      case ActivityRecordType.Decision: {
-        draft.bodies.push(
-          {
-            by: 'autopilot',
-            chosen: record.chosen,
-            kind: RunEventKind.Decision,
-            question: record.question,
-          },
-          {
-            agentId: record.session,
-            kind: RunEventKind.Unattended,
-            what: `answered "${record.question}" with "${record.chosen}"`,
-          },
-        );
-        break;
-      }
-      case ActivityRecordType.Hook: {
-        this.hook(draft, record);
-        break;
-      }
-      case ActivityRecordType.Parked: {
-        const parked = record.pullRequests.map(number => `#${String(number)}`).join(', ');
-        draft.bodies.push({
-          agentId: record.session,
-          kind: RunEventKind.Unattended,
-          what:
-            `parked ${parked === '' ? 'the work' : parked} on a question autopilot does not ` +
-            `answer (${record.reason}): "${record.question}"`,
-        });
-        break;
-      }
-      case ActivityRecordType.Session: {
-        if (record.phase === ActivityPhase.Start) {
-          this.actor(draft, record);
-        } else {
-          this.finish(draft, { agentId: record.session, at: record.at, status: 'completed' });
-        }
-        break;
-      }
-      case ActivityRecordType.Tool: {
-        this.tool(draft, record);
-        break;
-      }
-    }
-    return this.settled(draft, record.at);
   }
 }

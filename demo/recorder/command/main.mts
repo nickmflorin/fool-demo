@@ -4,12 +4,22 @@ import { join } from 'node:path';
 import { exitStatusOf } from '@larder/node-lib/cli';
 import { stdout } from '@larder/node-lib/output/stdout';
 import { Paths } from '@tooling/monorepo/config/paths';
-import { RecorderIntervalsMs } from '../config/run-recording.mts';
-import type { ActivityRecord, DerivedRunEvent, RunStep } from '../model/index.mts';
 import { BranchCoordination, PullRequestStatusBoard } from '@tooling/monorepo/model';
-import { ActivityLog, ActivityPhase, ActivityRecordType, RecordedRun, RuleTitles, RunLog, RunSurroundings, TranscriptTail } from '../model/index.mts';
 
 import type { RecordArguments, RecordEnvironment } from './types.mts';
+import type { ActivityRecord, DerivedRunEvent, RunStep } from '../model/index.mts';
+
+import { RecorderIntervalsMs } from '../config/run-recording.mts';
+import {
+  ActivityLog,
+  ActivityPhase,
+  ActivityRecordType,
+  RecordedRun,
+  RuleTitles,
+  RunLog,
+  RunSurroundings,
+  TranscriptTail,
+} from '../model/index.mts';
 
 import { parseRecordArguments } from './arguments.mts';
 import { RecordAction, RunLogStampFormat } from './constants.mts';

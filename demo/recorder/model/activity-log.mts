@@ -3,8 +3,6 @@ import { join } from 'node:path';
 
 import type { Result } from '@tooling/lib/errors';
 import { readText, writeAtomically } from '@tooling/lib/files';
-
-import { readLinesFrom } from '../read-lines-from.mts';
 import { parseJson } from '@tooling/lib/parse-json';
 
 import type {
@@ -20,6 +18,7 @@ import {
   RunLogsDirectoryName,
   RunRecordingDirectory,
 } from '../config/run-recording.mts';
+import { readLinesFrom } from '../read-lines-from.mts';
 
 import { RunRecordingFailureReason } from './constants.mts';
 import { RunRecordingError } from './errors.mts';
@@ -29,12 +28,6 @@ import { ActivityRecordSchema, RecordingMarkerSchema } from './schemas.mts';
  * Holds the records the hooks append while a run is recorded, and the marker that says one is.
  */
 export class ActivityLog {
-  readonly #primaryCheckoutRoot: string;
-
-  private constructor(primaryCheckoutRoot: string) {
-    this.#primaryCheckoutRoot = primaryCheckoutRoot;
-  }
-
   /**
    * Whether a run is being recorded, which is the only time a hook appends a record.
    */
@@ -61,6 +54,8 @@ export class ActivityLog {
     return join(this.#primaryCheckoutRoot, RunRecordingDirectory, RunLogsDirectoryName);
   }
 
+  readonly #primaryCheckoutRoot: string;
+
   private get file(): string {
     return join(this.#primaryCheckoutRoot, RunRecordingDirectory, ActivityLogFileName);
   }
@@ -69,8 +64,8 @@ export class ActivityLog {
     return join(this.#primaryCheckoutRoot, RecordingMarkerPath);
   }
 
-  private failure(path: string, cause: unknown): RunRecordingError {
-    return new RunRecordingError({ cause, path, reason: RunRecordingFailureReason.Unwritable });
+  private constructor(primaryCheckoutRoot: string) {
+    this.#primaryCheckoutRoot = primaryCheckoutRoot;
   }
 
   public static at({ primaryCheckoutRoot }: RunRecordingLocation): ActivityLog {
@@ -125,5 +120,9 @@ export class ActivityLog {
         return parsed.success ? [parsed.data] : [];
       }),
     };
+  }
+
+  private failure(path: string, cause: unknown): RunRecordingError {
+    return new RunRecordingError({ cause, path, reason: RunRecordingFailureReason.Unwritable });
   }
 }

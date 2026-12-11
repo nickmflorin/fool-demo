@@ -132,7 +132,7 @@ export class ReviewSchedule extends Model<ReviewScheduleInputs> implements IRevi
     switch (entry.unit.operation) {
       case PullRequestOperation.Address:
       case PullRequestOperation.FixCi:
-      // <--- DEMO ONLY ---> implement: an issue-implementing unit on the status board, for unattended runs
+      // <--- DEMO ONLY ---> implement: an issue-implementing unit
       case PullRequestOperation.Implement:
       case PullRequestOperation.Land:
       case PullRequestOperation.Rebase:

@@ -1,9 +1,9 @@
-import { readLinesFrom } from '../read-lines-from.mts';
 import { parseJson } from '@tooling/lib/parse-json';
 
 import type { TranscriptGain } from './types.mts';
 
 import { SaidTextLimit } from '../config/run-recording.mts';
+import { readLinesFrom } from '../read-lines-from.mts';
 
 import { TranscriptAssistantLineSchema } from './schemas.mts';
 

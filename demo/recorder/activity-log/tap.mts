@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { RecordingMarkerPath } from '../config/run-recording.mts';
-
 import type { RecordedHookRun } from './recording.mts';
+
+import { RecordingMarkerPath } from '../config/run-recording.mts';
 
 const ActivityLogHookId = 'activity-log';
 

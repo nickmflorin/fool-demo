@@ -48,10 +48,10 @@ export type PreToolUseOutput =
       readonly hookEventName: 'PreToolUse';
       readonly permissionDecision: 'allow' | 'ask' | 'deny';
       readonly permissionDecisionReason: string;
+      // <--- DEMO ONLY ---> autopilot: the tool input an allowing hook answer replaces
       /**
        * The tool input the call runs with in place of its own, which an allowing answer may give.
        */
-      // <--- DEMO ONLY ---> autopilot: the tool input an allowing hook answer replaces
       readonly updatedInput?: Readonly<Record<string, unknown>>;
     };
 

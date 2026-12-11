@@ -1,10 +1,13 @@
+import { PullRequestOperationSteps } from '@tooling/monorepo/config/pull-requests/orchestration';
+import type {
+  BranchCoordinationEvent,
+  LiveSession,
+  PullRequestStatusEntry,
+} from '@tooling/monorepo/model';
+
 import type { DerivedRunEvent, RunEventBody, RunGitHubSnapshot, RunStep } from './types.mts';
-import type { BranchCoordinationEvent } from '@tooling/monorepo/model';
-import type { LiveSession } from '@tooling/monorepo/model';
-import type { PullRequestStatusEntry } from '@tooling/monorepo/model';
 import type { DateTime } from 'luxon';
 
-import { PullRequestOperationSteps } from '@tooling/monorepo/config/pull-requests/orchestration';
 import { OperationRunStages } from '../config/run-recording-sources.mts';
 import { RunCheckName } from '../config/run-recording.mts';
 
@@ -86,6 +89,21 @@ export class RunSurroundings {
     this.#state = state;
   }
 
+  /**
+   * Constructs the surroundings of a run nothing has been read for yet.
+   *
+   * What predates the recording is written as no event until it changes: a board entry or a ledger
+   * event older than it, an issue or a pull request already closed when first read, and a session
+   * already live at the first read.
+   */
+  public static starting(since: DateTime<true>): RunSurroundings {
+    return new RunSurroundings({
+      hasReadSessions: false,
+      seen: new Map(),
+      since: since.toMillis(),
+    });
+  }
+
   private static pullRequestStateOf(
     node: PullRequestNode,
     { pullRequests, viewer }: RunGitHubSnapshot,
@@ -117,44 +135,6 @@ export class RunSurroundings {
       title: node.title,
       unresolvedThreads: node.reviewThreads.nodes.filter(thread => !thread.isResolved).length,
     };
-  }
-
-  private changed(
-    source: RunEventSource,
-    candidates: readonly ChangeCandidate[],
-  ): RunStep<RunSurroundings> {
-    const seen = new Map(this.#state.seen);
-    const events: DerivedRunEvent[] = [];
-    for (const { at, body, isSettled, key } of candidates) {
-      const text = JSON.stringify(body);
-      const earlier = seen.get(key);
-      if (earlier !== text) {
-        seen.set(key, text);
-        if (earlier !== undefined || isSettled !== true) {
-          events.push({ at, body, source });
-        }
-      }
-    }
-    return { events, next: new RunSurroundings({ ...this.#state, seen }) };
-  }
-
-  private isWithin(at: string): boolean {
-    return Date.parse(at) >= this.#state.since;
-  }
-
-  /**
-   * Constructs the surroundings of a run nothing has been read for yet.
-   *
-   * What predates the recording is written as no event until it changes: a board entry or a ledger
-   * event older than it, an issue or a pull request already closed when first read, and a session
-   * already live at the first read.
-   */
-  public static starting(since: DateTime<true>): RunSurroundings {
-    return new RunSurroundings({
-      hasReadSessions: false,
-      seen: new Map(),
-      since: since.toMillis(),
-    });
   }
 
   /**
@@ -294,5 +274,28 @@ export class RunSurroundings {
       ),
     );
     return { events, next: new RunSurroundings({ ...next.#state, hasReadSessions: true }) };
+  }
+
+  private changed(
+    source: RunEventSource,
+    candidates: readonly ChangeCandidate[],
+  ): RunStep<RunSurroundings> {
+    const seen = new Map(this.#state.seen);
+    const events: DerivedRunEvent[] = [];
+    for (const { at, body, isSettled, key } of candidates) {
+      const text = JSON.stringify(body);
+      const earlier = seen.get(key);
+      if (earlier !== text) {
+        seen.set(key, text);
+        if (earlier !== undefined || isSettled !== true) {
+          events.push({ at, body, source });
+        }
+      }
+    }
+    return { events, next: new RunSurroundings({ ...this.#state, seen }) };
+  }
+
+  private isWithin(at: string): boolean {
+    return Date.parse(at) >= this.#state.since;
   }
 }

@@ -84,11 +84,11 @@ export class HookAnswer extends Model<HookAnswerSource> {
     return stringField(this.raw.output, 'systemMessage') ?? null;
   }
 
+  // <--- DEMO ONLY ---> autopilot: the tool input an allowing hook answer replaces
   /**
    * The tool input a `PreToolUse` answer replaces the call's own with, or null where it replaces
    * nothing.
    */
-  // <--- DEMO ONLY ---> autopilot: the tool input an allowing hook answer replaces
   public get updatedInput(): null | Readonly<Record<string, unknown>> {
     const input = field(this.specificOutput, 'updatedInput');
     return typeof input === 'object' && input !== null && !Array.isArray(input)

@@ -1,8 +1,7 @@
 import type { LiveSession } from '@tooling/monorepo/model';
 
-import type { IRunGitHub } from '../model/index.mts';
-
 import type { RecordAction } from './constants.mts';
+import type { IRunGitHub } from '../model/index.mts';
 import type { DateTime } from 'luxon';
 
 /**

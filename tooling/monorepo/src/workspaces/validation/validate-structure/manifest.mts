@@ -3,10 +3,11 @@ import type { IRepository, IWorkspace } from '../../../model/index.mts';
 import {
   CombinedCompileTask,
   CompileTasks,
+  FolderGroupTargetDepth,
+  isFolderGroup,
   SharedWorkspaceScript,
   SharedWorkspaceScriptCommands,
   SharedWorkspaceScripts,
-  RootLevelFolderGroups,
   WorkspaceDepth,
 } from '../../../config/monorepo.mts';
 import { InternalScopes } from '../../../config/scopes.mts';
@@ -246,7 +247,8 @@ export const checkTargetDepth = (workspace: Pick<IWorkspace, 'name' | 'target'>)
   }
   const segments = workspace.target.path.split('/');
   // <--- DEMO ONLY ---> demo: a root-level group's workspace is one segment deep
-  const depth = RootLevelFolderGroups.has(segments[0] as never) ? 1 : WorkspaceDepth;
+  const [group = ''] = segments;
+  const depth = isFolderGroup(group) ? FolderGroupTargetDepth[group] : WorkspaceDepth;
   return segments.length === depth
     ? []
     : [

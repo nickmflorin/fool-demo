@@ -19,7 +19,7 @@ const stageSchemaOf = <Operation extends PullRequestOperation>(operation: Operat
 export const PullRequestOperationStageSchema = z.discriminatedUnion('operation', [
   stageSchemaOf(PullRequestOperation.Address),
   stageSchemaOf(PullRequestOperation.FixCi),
-  // <--- DEMO ONLY ---> implement: an issue-implementing unit on the status board, for unattended runs
+  // <--- DEMO ONLY ---> implement: an issue-implementing unit
   stageSchemaOf(PullRequestOperation.Implement),
   stageSchemaOf(PullRequestOperation.Land),
   stageSchemaOf(PullRequestOperation.Rebase),

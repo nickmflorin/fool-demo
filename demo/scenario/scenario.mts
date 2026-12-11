@@ -1,6 +1,5 @@
 import { join, resolve } from 'node:path';
 
-import type { Account, RepositoryBranch, RepositoryCoordinates, RepositoryPullRequest } from '../clients/repository-content.mts';
 import type { Result } from '@tooling/lib/errors';
 
 import type { Author } from './content.mts';
@@ -12,6 +11,12 @@ import type {
   ScenarioOptions,
   StatusLine,
 } from './types.mts';
+import type {
+  Account,
+  RepositoryBranch,
+  RepositoryCoordinates,
+  RepositoryPullRequest,
+} from '../clients/repository-content.mts';
 
 import {
   BaseTag,
