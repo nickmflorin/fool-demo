@@ -9,6 +9,8 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
   push:
     branches: [main]
+  # A run started by hand, which checks any branch without a pull request.
+  workflow_dispatch: {}
 
 # A newer push to the same pull request supersedes the run in flight.
 concurrency:
