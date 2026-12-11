@@ -73,7 +73,7 @@ yarn workspace @larder/demo ci status [--json]
   workflow lists that the pull request changed, plus the ones that depend on them: Prettier and
   CSpell over the changed files, and ESLint, the typecheck and vitest over each workspace. A planted
   failure therefore fails for real, and the description names it, such as
-  "1 failing test in stock-level.test.mts; 1 lint error in stock-level.mts (simulated CI)".
+  "1 failing test in stock-level.test.mts (stockLevelOf reads no stock); 1 lint error in stock-level.mts:18 (eqeqeq) (simulated CI)".
 - **One deliberate difference**: every step runs even after one fails, so a single run reports
   every failure. GitHub Actions would skip the steps after the first failure and the agents would
   need a second round to find the next one.

@@ -88,7 +88,16 @@ describe('the text parsers', () => {
 describe('summaryOf', () => {
   it('counts the failures of each kind and names their files', () => {
     const failures = [...testFailuresOf(VitestReport, Root).slice(0, 1), ...lintFailuresOf(JSON.stringify([{ filePath: '/tmp/run/packages/pantry/src/stock-level.mts', messages: [{ line: 18, message: 'm', ruleId: 'eqeqeq', severity: 2 }] }]), Root)];
-    expect(summaryOf(failures)).toBe('1 failing test in stock-level.test.mts; 1 lint error in stock-level.mts');
+    expect(summaryOf(failures)).toBe('1 failing test in stock-level.test.mts (stockLevelOf reads no stock); 1 lint error in stock-level.mts:18 (eqeqeq)');
+  });
+});
+
+describe('summaryOf with several failures of a kind', () => {
+  it('counts them and names their files instead of each one', () => {
+    const failure = (file: string, name: string) => ({ expected: null, file, kind: 'test' as const, message: 'm', name, received: null });
+    expect(summaryOf([failure('a/x.test.mts', 'one'), failure('a/y.test.mts', 'two'), failure('a/x.test.mts', 'three')])).toBe(
+      '3 failing tests in x.test.mts, y.test.mts',
+    );
   });
 });
 

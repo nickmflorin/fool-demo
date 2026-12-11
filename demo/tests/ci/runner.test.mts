@@ -108,7 +108,7 @@ describe('SimulatedRun', () => {
   it('reports pending, then a failure that names the failing test and the lint error', async () => {
     const { commands, environment, events, statuses } = fixture();
     const outcome = await run(environment);
-    const expected = '1 failing test in stock-level.test.mts; 1 lint error in stock-level.mts (simulated CI)';
+    const expected = '1 failing test in stock-level.test.mts (stockLevelOf reads no stock); 1 lint error in stock-level.mts:18 (eqeqeq) (simulated CI)';
     expect(outcome).toStrictEqual({ description: expected, kind: 'finished', passed: false });
     expect(statuses.map(({ context, state }) => `${context}:${state}`)).toStrictEqual([
       'checks:pending',
@@ -119,7 +119,7 @@ describe('SimulatedRun', () => {
     expect(statuses.at(-1)).toMatchObject({ description: expected, sha: Sha, targetUrl: 'https://github.com/o/r/pull/16' });
     expect(events.filter(event => event.kind === 'check.run')).toStrictEqual([
       { agentId: null, check: 'ci', detail: 'Running CI on aaaaaaa', kind: 'check.run', pullRequest: 16, state: 'started' },
-      { agentId: null, check: 'ci', detail: '1 failing test in stock-level.test.mts; 1 lint error in stock-level.mts', kind: 'check.run', pullRequest: 16, state: 'failed' },
+      { agentId: null, check: 'ci', detail: '1 failing test in stock-level.test.mts (stockLevelOf reads no stock); 1 lint error in stock-level.mts:18 (eqeqeq)', kind: 'check.run', pullRequest: 16, state: 'failed' },
     ]);
     const failedSteps = events.flatMap(event => (event.kind === 'ci.step' && event.state === 'failed' ? [event.step] : []));
     expect(failedSteps).toStrictEqual(['ESLint', 'Tests', 'Require every needed job to have passed']);
