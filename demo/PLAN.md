@@ -48,6 +48,9 @@ left alone, and merges landing in stack order.
 - [x] Simulated CI (`demo/ci`, `yarn workspace @larder/demo ci`) that reports `checks` and
       `ci-success` as commit statuses on pull requests into `main`, runs the real checks, and takes
       a pace and per-pull-request overrides
+- [x] Local fake GitHub (`demo/fake-github`, `yarn workspace @larder/demo github fake up`): a bare
+      remote, a sandbox clone and a store that `gh`, git and the skills use with nothing reaching
+      github.com, chosen per run by a run profile (`yarn workspace @larder/demo profile use <name>`)
 - [ ] Teammate account accepts its collaborator invitation, and its token is saved
 
 ### Mission Control

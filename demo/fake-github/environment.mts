@@ -286,7 +286,7 @@ export class FakeEnvironment {
         GITHUB_PAT: '',
         GITHUB_TOKEN: '',
         IMPROVE_ISSUE_SEARCH: 'off',
-        PATH: `${binDirectory}:${(process.env.PATH ?? '').split(':').filter(entry => entry !== binDirectory).join(':')}`,
+        PATH: `${binDirectory}:${(process.env.PATH ?? '').split(':').filter(entry => entry !== binDirectory && !/\/xfs-[0-9a-f]+$/.test(entry)).filter((entry, index, all) => all.indexOf(entry) === index).join(':')}`,
       },
     };
     writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
