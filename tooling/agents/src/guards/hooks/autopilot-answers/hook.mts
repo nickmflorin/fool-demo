@@ -3,17 +3,13 @@ import { mainCheckoutOf } from '@tooling/github/checkouts';
 import type { Hook } from '@tooling/lib/claude-hooks';
 import { denial, field, stringField } from '@tooling/lib/claude-hooks';
 import { AutopilotAnsweredTool } from '@tooling/monorepo/config/autopilot';
-import {
-  ActivityLog,
-  ActivityRecordType,
-  AskedQuestions,
-  AutopilotSession,
-} from '@tooling/monorepo/model';
+import { AskedQuestions, AutopilotSession } from '@tooling/monorepo/model';
 
 const AnsweredReason =
   'Autopilot answered this call with the recommended option of each question. Act on each ' +
   'answer as chosen by autopilot, never as decided by the developer.';
 
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 /**
  * Answers an `AskUserQuestion` call of a session that runs under autopilot with the recommended
  * option of each question, or denies the call where it leaves a question unanswered.
@@ -34,8 +30,6 @@ export const hook: Hook = (payload, { checkoutRoot, session }) => {
     return null;
   }
   const at = DateTime.utc().toISO();
-  const activity = ActivityLog.at({ primaryCheckoutRoot });
-  const actor = { agentId: null, agentType: null, at, session };
   if (stringField(payload, 'hook_event_name') === 'PostToolUse') {
     const given = field(input, 'answers') ?? field(field(payload, 'tool_response'), 'answers');
     const decisions = asked.verdicts.flatMap(({ question, recommended, refusal }) =>
@@ -44,9 +38,6 @@ export const hook: Hook = (payload, { checkoutRoot, session }) => {
         : [],
     );
     autopilot.record(decisions);
-    for (const { chosen, question } of decisions) {
-      activity.append({ ...actor, chosen, question, type: ActivityRecordType.Decision });
-    }
     return null;
   }
   if (asked.isAnswered) {
@@ -57,13 +48,10 @@ export const hook: Hook = (payload, { checkoutRoot, session }) => {
       updatedInput: { ...(input as Readonly<Record<string, unknown>>), answers: asked.answers },
     };
   }
-  const parked = autopilot.park(
+  autopilot.park(
     asked.verdicts.flatMap(({ pullRequests, question, recommended, refusal }) =>
       refusal === null ? [] : [{ at, pullRequests, question, reason: refusal, recommended }],
     ),
   );
-  for (const { pullRequests, question, reason } of parked.data ?? []) {
-    activity.append({ ...actor, pullRequests, question, reason, type: ActivityRecordType.Parked });
-  }
   return denial(asked.refusal);
 };

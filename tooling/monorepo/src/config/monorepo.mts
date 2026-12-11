@@ -181,6 +181,8 @@ export const DeliveryModels = Object.values(DeliveryModel);
 export const FolderGroup = Object.freeze({
   Apps: 'apps',
   Clis: 'clis',
+  // <--- DEMO ONLY ---> demo: the root-level folder group of the demo workspace
+  Demo: 'demo',
   Packages: 'packages',
   Services: 'services',
   Tooling: 'tooling',
@@ -193,6 +195,29 @@ export type FolderGroup = (typeof FolderGroup)[keyof typeof FolderGroup];
  * Defines every folder group, in alphabetical order.
  */
 export const FolderGroups = Object.values(FolderGroup).sort();
+
+// <--- DEMO ONLY ---> demo: a group that is itself one workspace at the repository root
+/**
+ * Defines the number of path segments a workspace's target path carries in each folder group.
+ *
+ * The `demo` group is itself one workspace at the repository root, so its target is the group
+ * alone.
+ */
+export const FolderGroupTargetDepth = Object.freeze({
+  [FolderGroup.Apps]: 2,
+  [FolderGroup.Clis]: 2,
+  [FolderGroup.Demo]: 1,
+  [FolderGroup.Packages]: 2,
+  [FolderGroup.Services]: 2,
+  [FolderGroup.Tooling]: 2,
+  [FolderGroup.Ui]: 2,
+} as const satisfies Record<FolderGroup, 1 | 2>);
+
+/**
+ * Checks whether a path segment names a folder group.
+ */
+export const isFolderGroup = (segment: string): segment is FolderGroup =>
+  Object.hasOwn(FolderGroupTargetDepth, segment);
 
 /**
  * Defines the two producing tasks a workspace may declare, each reserved by type.
@@ -366,6 +391,8 @@ export const WorkspaceTypes = Object.values(WorkspaceType);
  */
 export const WorkspaceSubtype = Object.freeze({
   Cli: 'cli',
+  // <--- DEMO ONLY ---> demo: the sub-type of the root-level demo workspace
+  Demo: 'demo',
   Frontend: 'frontend',
   Harness: 'harness',
   Reusable: 'reusable',
@@ -387,6 +414,17 @@ export const WorkspaceTaxonomy = {
       producingTasks: [],
       scope: null,
       sourceRoots: [SourceRoot.Src],
+      testEnvironment: TestEnvironment.Node,
+    },
+    // <--- DEMO ONLY ---> demo: the demo workspace, which nothing depends on
+    [WorkspaceSubtype.Demo]: {
+      deliveryModels: [],
+      dependents: DependentsRequirement.Never,
+      exportsRoots: [],
+      group: FolderGroup.Demo,
+      producingTasks: [],
+      scope: WorkspaceScope.Larder,
+      sourceRoots: [],
       testEnvironment: TestEnvironment.Node,
     },
     [WorkspaceSubtype.Frontend]: {
@@ -498,9 +536,12 @@ export const isWorkspaceClassification = (text: string): text is WorkspaceClassi
  */
 export const WorkspaceDepth = 2;
 
+// <--- DEMO ONLY ---> demo: a root-level group is its own glob
 /**
  * Defines the globs that enumerate each folder group's workspaces.
  *
  * A single `*` reaches every workspace in a group because of {@link WorkspaceDepth}.
  */
-export const WorkspaceGlobs = FolderGroups.map(group => `${group}/*`);
+export const WorkspaceGlobs = FolderGroups.map(group =>
+  [group, ...Array.from({ length: FolderGroupTargetDepth[group] - 1 }, () => '*')].join('/'),
+);

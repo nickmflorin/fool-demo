@@ -135,6 +135,7 @@ export class OperationUnits implements IOperationUnits {
     switch (request.operation) {
       case PullRequestOperation.Address:
       case PullRequestOperation.FixCi:
+      // <--- DEMO ONLY ---> implement: an issue-implementing unit
       case PullRequestOperation.Implement:
       case PullRequestOperation.Land:
       case PullRequestOperation.Rebase:
@@ -172,6 +173,7 @@ export class OperationUnits implements IOperationUnits {
       case PullRequestOperation.Address:
         return this.#withRebase(request);
       case PullRequestOperation.FixCi:
+      // <--- DEMO ONLY ---> implement: an issue-implementing unit
       case PullRequestOperation.Implement:
       case PullRequestOperation.Land:
       case PullRequestOperation.Rebase:
@@ -243,6 +245,7 @@ export class OperationUnits implements IOperationUnits {
       case PullRequestOperation.Address:
         return this.#addressPrerequisiteOperationsOf(unit.pullRequest);
       case PullRequestOperation.FixCi:
+      // <--- DEMO ONLY ---> implement: an issue-implementing unit
       case PullRequestOperation.Implement:
       case PullRequestOperation.Land:
       case PullRequestOperation.ReReview:
@@ -276,6 +279,7 @@ export class OperationUnits implements IOperationUnits {
             ) ?? [],
         );
       case PullRequestOperation.FixCi:
+      // <--- DEMO ONLY ---> implement: an issue-implementing unit
       case PullRequestOperation.Implement:
       case PullRequestOperation.Land:
       case PullRequestOperation.Rebase:
@@ -389,6 +393,7 @@ export class OperationUnits implements IOperationUnits {
         switch (operation) {
           case PullRequestOperation.Address:
           case PullRequestOperation.FixCi:
+          // <--- DEMO ONLY ---> implement: an issue-implementing unit
           case PullRequestOperation.Implement:
           case PullRequestOperation.Land:
           case PullRequestOperation.Rebase:

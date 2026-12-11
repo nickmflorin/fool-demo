@@ -45,6 +45,7 @@ const mergeOf = (answers: readonly HookAnswer[]): HookAnswerMerge =>
       isRefused: merge.isRefused || answer.isRefused,
       permission: permissionAfter(merge.permission, answer.permission),
       systemMessages: withValue(merge.systemMessages, answer.systemMessage),
+      // <--- DEMO ONLY ---> autopilot: the tool input an allowing hook answer replaces
       updatedInput: merge.updatedInput ?? answer.updatedInput,
     }),
     {
@@ -56,10 +57,12 @@ const mergeOf = (answers: readonly HookAnswer[]): HookAnswerMerge =>
       isRefused: false,
       permission: null,
       systemMessages: [],
+      // <--- DEMO ONLY ---> autopilot: the tool input an allowing hook answer replaces
       updatedInput: null,
     },
   );
 
+// <--- DEMO ONLY ---> autopilot: the tool input an allowing hook answer replaces
 const specificOutputOf = ({ contexts, event, permission, updatedInput }: HookAnswerMerge) => {
   if (event === null) {
     return undefined;
@@ -74,6 +77,7 @@ const specificOutputOf = ({ contexts, event, permission, updatedInput }: HookAns
         hookEventName: event,
         permissionDecision: permission.decision,
         permissionDecisionReason: joined(permission.reasons),
+        // <--- DEMO ONLY ---> autopilot: the tool input an allowing hook answer replaces
         updatedInput: updatedInput ?? undefined,
       };
     case 'ask':

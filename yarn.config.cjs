@@ -249,7 +249,11 @@ function checkWorkspaceTaxonomy(workspace) {
 
   const targetPath = field.target?.path;
   const targetName = field.target?.name;
-  if (typeof targetPath !== 'string' || !targetPath.startsWith(`${subtype.group}/`)) {
+  // <--- DEMO ONLY ---> demo: a root-level group is its workspace
+  const isInGroup =
+    typeof targetPath === 'string' &&
+    (targetPath === subtype.group || targetPath.startsWith(`${subtype.group}/`));
+  if (!isInGroup) {
     workspace.error(
       `"workspace.target.path" must sit under ${subtype.group}/, the folder group of a ` +
         `${field.subtype}`,
@@ -363,6 +367,10 @@ function boundaryErrorOf(type, declarer, target, members) {
       `${declarer.ident} may not depend on ${target.ident}, a product workspace: nothing in ` +
       `tooling depends on the product but ${ToolingProductPackages.join(', ')} — see ${LayersPage}`
     );
+  }
+  // <--- DEMO ONLY ---> demo: the demo workspace runs on the tooling, so it may depend on any of it
+  if (declarer.manifest.workspace?.subtype === 'demo' && isTooling(target)) {
+    return null;
   }
   if (!isTooling(declarer) && isTooling(target)) {
     return type === 'devDependencies' && ProductToolingDependencies.has(target.ident)

@@ -15,7 +15,8 @@ import { ClaudeHookId } from '../../../monorepo/src/config/hooks.mts';
  */
 export type HookLoader = () => Promise<Hook>;
 
-type ScriptHookId = (typeof ClaudeHookId)['SetupWorktree' | 'ValidateSettings'];
+// <--- DEMO ONLY ---> run recorder: activity-log runs by the demo's own path
+type ScriptHookId = (typeof ClaudeHookId)['ActivityLog' | 'SetupWorktree' | 'ValidateSettings'];
 
 /**
  * Defines the loader of every hook the runner runs, keyed by the hook's identifier.
@@ -29,12 +30,11 @@ type ScriptHookId = (typeof ClaudeHookId)['SetupWorktree' | 'ValidateSettings'];
  * resolve there.
  */
 export const HookLoaders = {
-  [ClaudeHookId.ActivityLog]: () =>
-    import('../sessions/hooks/activity-log/hook.mts').then(({ hook }) => hook),
   [ClaudeHookId.AfterPush]: () =>
     import('../pr-workflow/hooks/after-push/hook.mts').then(({ hook }) => hook),
   [ClaudeHookId.AgentTier]: () =>
     import('../subagents/hooks/agent-tier/hook.mts').then(({ hook }) => hook),
+  // <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
   [ClaudeHookId.AutopilotAnswers]: () =>
     import('../guards/hooks/autopilot-answers/hook.mts').then(({ hook }) => hook),
   [ClaudeHookId.BulkEditArming]: () =>

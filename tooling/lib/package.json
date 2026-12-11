@@ -6,14 +6,14 @@
   "workspace": {
     "delivery": "just-in-time",
     "dependents": [
+      "@larder/demo",
       "@tooling/agents",
       "@tooling/cspell",
       "@tooling/docs",
       "@tooling/eslint",
       "@tooling/github",
       "@tooling/monorepo",
-      "@tooling/prettier",
-      "@tooling/scenario"
+      "@tooling/prettier"
     ],
     "docs": "docs/wiki/reference/workspaces/tooling/lib",
     "subtype": "tooling",

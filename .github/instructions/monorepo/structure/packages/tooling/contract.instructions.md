@@ -1,5 +1,5 @@
 ---
-applyTo: 'tooling/agents/**,tooling/cspell/**,tooling/docs/**,tooling/eslint/**,tooling/github/**,tooling/lib/**,tooling/monorepo/**,tooling/prettier/**,tooling/scenario/**,tooling/testing/**,tooling/tsconfig/**'
+applyTo: 'tooling/agents/**,tooling/cspell/**,tooling/docs/**,tooling/eslint/**,tooling/github/**,tooling/lib/**,tooling/monorepo/**,tooling/prettier/**,tooling/testing/**,tooling/tsconfig/**'
 description:
   'A tooling package roots at src/ like every package, is never compiled, exports from ./src/ under
   keys that never name it, keeps each command in an entry folder behind a bin or a workspace script,

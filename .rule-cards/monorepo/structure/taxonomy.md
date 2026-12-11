@@ -1,4 +1,4 @@
-<!-- Generated from .rule-library/monorepo/structure/taxonomy.md by `yarn rules:build` — edit the library file, never this one. Rule body: d77ff4ea4e63 -->
+<!-- Generated from .rule-library/monorepo/structure/taxonomy.md by `yarn rules:build` — edit the library file, never this one. Rule body: b8a5a7674229 -->
 
 # Workspace Taxonomy
 
@@ -14,7 +14,7 @@ recorded in the workspace's own manifest.
 - **"Package" always means the category, never the manifest file.**
 - **A workspace of the `reusable` sub-type is a reusable package, and one of the `frontend` sub-type is a frontend,** since "package" and "app" alone always name the category.
 
-## The Seven Sub-Types
+## The Eight Sub-Types
 - **Place and configure a workspace by the second table: its sub-type settles its type, folder group, name form, delivery, sources root, producing task, `exports` and test environment.**
 - **A frontend declaring `@react-router/dev` roots at `app/`.**
 - **A package admitting both delivery models declares which it is as `workspace.delivery`.**

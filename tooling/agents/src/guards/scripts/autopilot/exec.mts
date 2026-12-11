@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 /**
  * Starts, shows or stops autopilot for a session: the state the `autopilot-answers` hook reads
  * before it answers a question with its recommended option.

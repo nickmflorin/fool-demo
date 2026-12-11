@@ -32,7 +32,8 @@ const productVerdict = (importer, target, kind) => {
  * @returns {boolean} True where a product workspace imports a tooling package.
  */
 export const isProductToolingImport = (importer, target) =>
-  !isTooling(importer) && isTooling(target);
+  // <--- DEMO ONLY ---> demo workspace: the demo may build on the tooling
+  importer.subtype !== 'demo' && !isTooling(importer) && isTooling(target);
 
 export const NoProductSourceToolingImportsRule = importBoundaryRule({
   description:

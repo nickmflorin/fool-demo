@@ -1,5 +1,7 @@
 <!-- Rule-sync: fa21de5a3da5 -->
 
+<!-- <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run -->
+
 # Autopilot
 
 Under autopilot, a session's questions are answered by the `autopilot-answers` hook with their

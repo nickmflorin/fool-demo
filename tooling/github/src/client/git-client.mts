@@ -54,11 +54,9 @@ import {
 import type { PatchIdsRead } from '@tooling/monorepo/model/github/client';
 
 import type {
-  CommitPushOptions,
   CommitsBehindOptions,
   GitClientAtOptions,
   IGitClient,
-  PatchCommitOptions,
   RunGit,
   RunGitBytes,
   RunGitChecked,
@@ -134,18 +132,6 @@ const RemoteRefLine = /^(?<sha>[0-9a-f]+)\t(?<ref>\S+)$/;
 const RescueIndexDirectoryPrefix = 'rescue-index-';
 
 const RescueIndexFileName = 'index';
-
-const PatchIndexDirectoryPrefix = 'patch-index-';
-
-const basicCredentialOf = (token: string): string =>
-  Buffer.from(`x-access-token:${token}`).toString('base64');
-
-const tokenPushEnvOf = (token: string) => ({
-  GIT_CONFIG_COUNT: '1',
-  GIT_CONFIG_KEY_0: 'http.extraHeader',
-  GIT_CONFIG_VALUE_0: `Authorization: Basic ${basicCredentialOf(token)}`,
-  GIT_TERMINAL_PROMPT: '0',
-});
 
 /**
  * Defines the diff flags a unified diff is read with, so that the diff matches the one GitHub shows
@@ -322,49 +308,6 @@ export class GitClient
       return added;
     }
     return { data: true };
-  }
-
-  public commitPatch({
-    author,
-    message,
-    parent,
-    patchPath,
-  }: PatchCommitOptions): Result<string, CommandError> {
-    const indexDirectory = mkdtempSync(join(tmpdir(), PatchIndexDirectoryPrefix));
-    const env = { ...HookRepositoryEnv, GIT_INDEX_FILE: join(indexDirectory, RescueIndexFileName) };
-    try {
-      const seeded = this.#runChecked(['read-tree', parent], { env });
-      if (seeded.error !== undefined) {
-        return seeded;
-      }
-      const applied = this.#runChecked(['apply', '--cached', '--whitespace=nowarn', patchPath], {
-        env,
-      });
-      if (applied.error !== undefined) {
-        return applied;
-      }
-      const tree = this.#runChecked(['write-tree'], { env });
-      if (tree.error !== undefined) {
-        return tree;
-      }
-      const committed = this.#runChecked(
-        ['commit-tree', tree.data.trim(), '-p', parent, '-m', message],
-        {
-          env: {
-            GIT_AUTHOR_EMAIL: author.email,
-            GIT_AUTHOR_NAME: author.name,
-            GIT_COMMITTER_EMAIL: author.email,
-            GIT_COMMITTER_NAME: author.name,
-          },
-        },
-      );
-      if (committed.error !== undefined) {
-        return committed;
-      }
-      return { data: committed.data.trim() };
-    } finally {
-      rmSync(indexDirectory, { force: true, recursive: true });
-    }
   }
 
   public commitTree({ parent, tree }: ScratchCommitOptions): Result<string, CommandError> {
@@ -893,32 +836,6 @@ export class GitClient
 
   public mergeFileUnion({ ancestor, base, replayed }: MergeFileBlobs): string {
     return this.#output(['merge-file', '--union', '-p', '--object-id', base, ancestor, replayed]);
-  }
-
-  public pushCommitTo({
-    branch,
-    commit,
-    force,
-    remote,
-    token,
-  }: CommitPushOptions): Result<true, CommandError> {
-    const pushed = this.#runChecked(
-      [
-        '-c',
-        'core.hooksPath=/dev/null',
-        '-c',
-        'credential.helper=',
-        'push',
-        ...(force === true ? ['--force'] : []),
-        remote,
-        `${commit}:refs/heads/${branch}`,
-      ],
-      { env: token === undefined ? {} : tokenPushEnvOf(token) },
-    );
-    if (pushed.error !== undefined) {
-      return pushed;
-    }
-    return { data: true };
   }
 
   public pushRef({

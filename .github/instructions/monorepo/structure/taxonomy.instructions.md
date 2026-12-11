@@ -38,19 +38,22 @@ ways:
 - **A workspace of the `reusable` sub-type is a reusable package, and one of the `frontend` sub-type
   is a frontend,** since "package" and "app" alone always name the category.
 
-## The Seven Sub-Types
+## The Eight Sub-Types
+
+<!-- <--- DEMO ONLY ---> demo: the root-level demo workspace sub-type -->
 
 The first table states what each sub-type is for:
 
-| Sub-type   | Holds                                                      |
-| ---------- | ---------------------------------------------------------- |
-| `frontend` | A deployed application a person sees and uses              |
-| `service`  | A deployed backend: an API, a worker or an agent           |
-| `harness`  | A runner exercising the deployed apps, never deployed      |
-| `cli`      | A command-line tool run on demand, never deployed          |
-| `reusable` | Shared logic with no UI and no development-only role       |
-| `ui`       | A component library or micro-frontend                      |
-| `tooling`  | Configuration and support used while developing, unshipped |
+| Sub-type   | Holds                                                       |
+| ---------- | ----------------------------------------------------------- |
+| `frontend` | A deployed application a person sees and uses               |
+| `service`  | A deployed backend: an API, a worker or an agent            |
+| `harness`  | A runner exercising the deployed apps, never deployed       |
+| `cli`      | A command-line tool run on demand, never deployed           |
+| `demo`     | The demo: its scenario, recorder, demo clients and fixtures |
+| `reusable` | Shared logic with no UI and no development-only role        |
+| `ui`       | A component library or micro-frontend                       |
+| `tooling`  | Configuration and support used while developing, unshipped  |
 
 The second table states what each sub-type settles, and it is the table to reach for when placing or
 configuring a workspace:
@@ -58,6 +61,7 @@ configuring a workspace:
 | Sub-type   | Type    | Folder group | Name form         | Delivery                     | Sources root   | Producing task | `exports`             | Test env |
 | ---------- | ------- | ------------ | ----------------- | ---------------------------- | -------------- | -------------- | --------------------- | -------- |
 | `cli`      | App     | `clis/`      | `<name>`          | -                            | `src`          | -              | -                     | `node`   |
+| `demo`     | App     | `demo/`      | `@larder/<name>`  | -                            | -              | -              | -                     | `node`   |
 | `frontend` | App     | `apps/`      | `<name>`          | -                            | `app` or `src` | `build`        | -                     | `jsdom`  |
 | `harness`  | App     | `apps/`      | `<name>`          | -                            | `tests`        | -              | -                     | -        |
 | `service`  | App     | `services/`  | `<name>`          | -                            | `src`          | `build`        | -                     | `node`   |

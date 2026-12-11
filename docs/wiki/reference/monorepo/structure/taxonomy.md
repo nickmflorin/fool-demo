@@ -94,12 +94,15 @@ is the finer grain inside a category, and it decides two things the category lea
 **folder group** at the repository root the workspace lives under, and the **scope** its name
 carries. Each sub-type settles both:
 
+<!-- <--- DEMO ONLY ---> demo: the root-level demo workspace sub-type -->
+
 | Sub-type | Category | Folder group | Name form          | Holds                                                                  |
 | -------- | -------- | ------------ | ------------------ | ---------------------------------------------------------------------- |
 | frontend | App      | `apps/`      | `<name>`, unscoped | A deployed application a person sees and uses                          |
 | service  | App      | `services/`  | `<name>`, unscoped | A deployed backend: an API, a worker or an agent                       |
 | harness  | App      | `apps/`      | `<name>`, unscoped | A runner that exercises the deployed apps and is never deployed itself |
 | cli      | App      | `clis/`      | `<name>`, unscoped | A command-line tool run on demand, neither deployed nor a test runner  |
+| demo     | App      | `demo/`      | `@larder/<name>`   | The demo: its scenario, recorder, demo clients and fixtures            |
 | reusable | Package  | `packages/`  | `@larder/<name>`   | Shared logic with no UI and no development-only role                   |
 | ui       | Package  | `ui/`        | `@ui/<name>`       | A component library or micro-frontend                                  |
 | tooling  | Package  | `tooling/`   | `@tooling/<name>`  | Configuration and support consumed while developing, and never shipped |

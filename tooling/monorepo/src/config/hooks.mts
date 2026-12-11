@@ -72,9 +72,11 @@ export type LocalVerifyingGatePosture =
  * Defines the identifier of every hook, each the name its registration and its logic go by.
  */
 export const ClaudeHookId = Object.freeze({
+  // <--- DEMO ONLY ---> run recorder: the demo's activity-log hook, which runs by its own path
   ActivityLog: 'activity-log',
   AfterPush: 'after-push',
   AgentTier: 'agent-tier',
+  // <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
   AutopilotAnswers: 'autopilot-answers',
   BulkEditArming: 'bulk-edit-arming',
   ChangeScope: 'change-scope',
@@ -215,29 +217,32 @@ export type ClaudeHookEntry = AgentHook | SettingsHook;
  * that sets its mode.
  */
 export const ClaudeHooks = defineRegistry(ClaudeHookId, [
+  // <--- DEMO ONLY ---> run recorder: described here, run by demo/hooks/activity-log/exec.mts
   {
     descriptions: {
       PostToolUse:
-        'A finished tool call, appended to the activity log of the run being recorded; it runs ' +
-        'asynchronously, answers nothing and writes nothing while no run is recorded',
+        'A finished tool call, appended to the activity log of the demo run being recorded; it ' +
+        'runs asynchronously, answers nothing and writes nothing while no run is recorded',
       PostToolUseFailure:
-        'A failed tool call, appended to the activity log of the run being recorded',
+        'A failed tool call, appended to the activity log of the demo run being recorded',
       PreToolUse:
-        'A tool call about to run, appended to the activity log of the run being recorded with ' +
-        'the brief of an agent it launches',
-      SessionEnd: 'An ending session, appended to the activity log of the run being recorded',
+        'A tool call about to run, appended to the activity log of the demo run being recorded ' +
+        'with the brief of an agent it launches',
+      SessionEnd: 'An ending session, appended to the activity log of the demo run being recorded',
       SessionStart:
-        'A starting session, appended to the activity log of the run being recorded with its ' +
-        'model and its transcript',
+        'A starting session, appended to the activity log of the demo run being recorded with ' +
+        'its model and its transcript',
       SubagentStart:
-        'A starting subagent, appended to the activity log of the run being recorded with its ' +
-        'transcript',
-      SubagentStop: 'A finished subagent, appended to the activity log of the run being recorded',
+        'A starting subagent, appended to the activity log of the demo run being recorded with ' +
+        'its transcript',
+      SubagentStop:
+        'A finished subagent, appended to the activity log of the demo run being recorded',
     },
     guarded: false,
     id: ClaudeHookId.ActivityLog,
     registeredIn: HookRegistration.Settings,
   },
+  // <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
   {
     descriptions: {
       PostToolUse:

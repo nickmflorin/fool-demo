@@ -5,7 +5,9 @@
   "description": "The agent-facing surface the hooks and the repository's own scripts read: the check schedule, the hook override registry, the change classifier, and the session and local-verifying-mark ledgers",
   "workspace": {
     "delivery": "just-in-time",
-    "dependents": [],
+    "dependents": [
+      "@larder/demo"
+    ],
     "docs": "docs/wiki/reference/workspaces/tooling/agents",
     "subtype": "tooling",
     "target": {
@@ -16,7 +18,8 @@
   },
   "exports": {
     "./public-surface-types/check-schedule": "./src/checks/public-types.mts",
-    "./public-surface-types/pr-workflow": "./src/pr-workflow-types.mts"
+    "./public-surface-types/pr-workflow": "./src/pr-workflow-types.mts",
+    "./rules/denial-reader": "./src/rules/hooks/write-scope-reminder/denial-reader.mts"
   },
   "scripts": {
     "agents:check": "node src/subagents/validation/agents-check/exec.mts",
@@ -49,7 +52,6 @@
     "pr-managing:review-plan": "node src/skills/pr-managing/scripts/plan/exec.mts --reviews",
     "pr-managing:state": "node src/skills/pr-managing/scripts/state/exec.mts",
     "autopilot": "node src/guards/scripts/autopilot/exec.mts",
-    "record": "node src/sessions/scripts/record/exec.mts",
     "pr-managing:status": "node src/skills/pr-managing/scripts/status/exec.mts",
     "pr-managing:streams": "node src/skills/pr-managing/scripts/streams/exec.mts",
     "pr-managing:sync-worktree": "node src/skills/pr-managing/scripts/sync-worktree/exec.mts",

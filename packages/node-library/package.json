@@ -4,14 +4,14 @@
   "workspace": {
     "delivery": "just-in-time",
     "dependents": [
-      "larder",
+      "@larder/demo",
       "@tooling/agents",
       "@tooling/cspell",
       "@tooling/docs",
       "@tooling/github",
       "@tooling/lib",
       "@tooling/monorepo",
-      "@tooling/scenario"
+      "larder"
     ],
     "docs": "docs/wiki/reference/workspaces/packages/node-library",
     "subtype": "reusable",

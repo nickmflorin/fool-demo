@@ -11,6 +11,7 @@ far it ranges, and how it handles knowledge and change.
    open, and the work in progress never stops for them
 2. [Agent Behavior](./agent-behavior.md): Verify rather than recall, answer definitively, make only
    the change asked for, take the cheapest route that stays correct, and track multi-step work
+<!-- <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run -->
 3. [Autopilot](./autopilot.md): Under autopilot a hook takes each question's recommended option,
    never one with no recommendation or one that deletes data, merges or writes to a branch no
    takeover names; a refused question parks its pull request, and every choice is recorded as chosen

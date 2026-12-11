@@ -263,6 +263,8 @@ yarn workspace @tooling/agents pr-managing:status record --session "$CLAUDE_CODE
 
 The step is one of its operation's steps, in order:
 
+<!-- <--- DEMO ONLY ---> implement: an issue-implementing unit (the `implement` row), for unattended runs -->
+
 | Operation   | Steps                                                |
 | ----------- | ---------------------------------------------------- |
 | `address`   | `queued`, `triaging`, `fixing`, `replying`, `done`   |
@@ -274,5 +276,6 @@ The step is one of its operation's steps, in order:
 | `review`    | `queued`, `preparing`, `reading`, `posting`, `done`  |
 | `verify`    | `queued`, `planning`, `checking`, `fixing`, `done`   |
 
+<!-- <--- DEMO ONLY ---> implement: an issue-implementing unit, for unattended runs -->
 An `implement` unit is an issue's, and `pr-managing:plan` refuses one: the `issues-implementing`
 skill starts it, keyed on the board by the issue's number until its draft pull request opens.

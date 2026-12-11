@@ -17,6 +17,8 @@ models:
   opus: [low, medium]
 ---
 
+<!-- <--- DEMO ONLY ---> issue-implementer: implements one issue for an unattended run -->
+
 You implement one issue from the worktree Claude Code isolated you in. Your brief carries the
 issue's number, title, body and acceptance criteria, the base branch to start from and the branch
 name to push to. You never enter, read or write another checkout.

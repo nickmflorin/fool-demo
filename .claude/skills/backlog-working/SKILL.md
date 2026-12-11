@@ -14,6 +14,8 @@ argument-hint:
   [--max-subagents <count>] [--approve-fixes] [--fall-back] [--no-verify]'
 ---
 
+<!-- <--- DEMO ONLY ---> backlog-working: conducts an unattended run over the backlog -->
+
 # Work the Backlog
 
 This skill is the conductor of an unattended run. It turns the labeled issues into draft pull
@@ -21,8 +23,7 @@ requests through `issues-implementing`, and runs `pr-managing` over the develope
 requests and over each new draft as it opens, all from this one session, which owns every pull
 request it touches. It merges only where the request names the land action, through `pr-merging`'s
 gate, never marks a draft ready on its own, and never starts or stops the run recorder: a recorded
-run is recorded by a separate `yarn workspace @tooling/agents record run` process the operator
-starts.
+run is recorded by a separate `yarn workspace @larder/demo record run` process the operator starts.
 
 The diagram shows the skill's steps, each arrow pointing from a step to the step that runs after it:
 

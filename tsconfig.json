@@ -18,6 +18,7 @@
     "pr-workflow.config.mts",
     "checks.config.local.mts",
     "pr-workflow.config.local.mts",
+    ".claude/unattended/pr-workflow.config.mts",
     "tooling/eslint/src/plugins/larder/rule-docs.d.cts"
   ]
 }

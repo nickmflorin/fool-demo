@@ -5,6 +5,7 @@
     "pr": ""
   },
   "env": {
+    "CLAUDE_HOOK_RUN_OBSERVER": "demo/recorder/activity-log/tap.mts",
     "CHANGE_SCOPE_MODE": "warn",
     "CHECKOUT_SELECTION_MODE": "deny",
     "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "8",
@@ -129,7 +130,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/demo/hooks/activity-log/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" || exit 0",
             "async": true,
             "timeout": 10,
             "statusMessage": "Recording the activity of the run"
@@ -152,7 +153,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/demo/hooks/activity-log/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" || exit 0",
             "async": true,
             "timeout": 10,
             "statusMessage": "Recording the activity of the run"
@@ -361,7 +362,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/demo/hooks/activity-log/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" || exit 0",
             "async": true,
             "timeout": 10,
             "statusMessage": "Recording the activity of the run"
@@ -473,7 +474,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/demo/hooks/activity-log/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" || exit 0",
             "async": true,
             "timeout": 10,
             "statusMessage": "Recording the activity of the run"
@@ -508,7 +509,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/demo/hooks/activity-log/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" || exit 0",
             "async": true,
             "timeout": 10,
             "statusMessage": "Recording the activity of the run"
@@ -531,7 +532,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/demo/hooks/activity-log/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" || exit 0",
             "async": true,
             "timeout": 10,
             "statusMessage": "Recording the activity of the run"
@@ -554,7 +555,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/tooling/agents/src/hooks/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" activity-log || exit 0",
+            "command": "r=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; h=\"$r/demo/hooks/activity-log/exec.mts\"; [ -f \"$h\" ] && exec node \"$h\" || exit 0",
             "async": true,
             "timeout": 10,
             "statusMessage": "Recording the activity of the run"

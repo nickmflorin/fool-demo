@@ -58,6 +58,7 @@ const collectedUnits = (
       'expected <number>:<operation>, the operation a pull request operation such as review',
     );
   }
+  // <--- DEMO ONLY ---> implement: an issue-implementing unit
   const { operation } = request;
   if (operation === PullRequestOperation.Implement) {
     throw new InvalidArgumentError(

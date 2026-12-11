@@ -19,6 +19,7 @@ const stageSchemaOf = <Operation extends PullRequestOperation>(operation: Operat
 export const PullRequestOperationStageSchema = z.discriminatedUnion('operation', [
   stageSchemaOf(PullRequestOperation.Address),
   stageSchemaOf(PullRequestOperation.FixCi),
+  // <--- DEMO ONLY ---> implement: an issue-implementing unit
   stageSchemaOf(PullRequestOperation.Implement),
   stageSchemaOf(PullRequestOperation.Land),
   stageSchemaOf(PullRequestOperation.Rebase),
@@ -29,6 +30,7 @@ export const PullRequestOperationStageSchema = z.discriminatedUnion('operation',
 
 const PullRequestNumberSchema = z.number().int().positive();
 
+// <--- DEMO ONLY ---> implement: the issue an entry's work closes
 const IssueNumberSchema = z.number().int().positive();
 
 const QueuePositionSchema = z.number().int().positive().nullable();
@@ -40,6 +42,7 @@ const WriterSchema = z.string().min(1).nullable();
  */
 export const StoredPullRequestStatusEntrySchema = PullRequestOperationStageSchema.and(
   z.object({
+    // <--- DEMO ONLY ---> implement: the issue an entry's work closes
     issue: IssueNumberSchema.nullable().default(null),
     lastEvent: z.object({
       at: z.string().datetime({ precision: 3 }),
@@ -65,6 +68,7 @@ export const StoredPullRequestStatusBoardSchema = z.object({
  */
 export const PullRequestStatusUpdateSchema = PullRequestOperationStageSchema.and(
   z.object({
+    // <--- DEMO ONLY ---> implement: the issue an entry's work closes
     issue: IssueNumberSchema.optional(),
     number: PullRequestNumberSchema,
     queuePosition: QueuePositionSchema,

@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 

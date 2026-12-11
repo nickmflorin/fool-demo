@@ -56,6 +56,7 @@ export class PullRequestStatusEntry extends Model<StoredPullRequestStatusEntry> 
     return this.#indicator.value;
   }
 
+  // <--- DEMO ONLY ---> implement: the issue an entry's work closes
   /**
    * The issue the entry's work closes, or null where none is recorded.
    */

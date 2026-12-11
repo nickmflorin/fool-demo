@@ -1,5 +1,5 @@
 ---
-applyTo: 'AGENTS.md,CONTRIBUTING.md,README.md,.claude/agents/**/*.md,.claude/skills/**/*.md,.rule-library/**/*.md,apps/**/*.md,clis/**/*.md,packages/**/*.md,services/**/*.md,tooling/**/*.md,ui/**/*.md,docs/**/*.md,deploy/**/*.md,docker/**/*.md'
+applyTo: 'AGENTS.md,CONTRIBUTING.md,README.md,.claude/agents/**/*.md,.claude/skills/**/*.md,.rule-library/**/*.md,apps/**/*.md,clis/**/*.md,demo/**/*.md,packages/**/*.md,services/**/*.md,tooling/**/*.md,ui/**/*.md,docs/**/*.md,deploy/**/*.md,docker/**/*.md'
 description:
   'A section body is one line of thought with no scattered paragraphs, a paragraph holds at most
   five sentences and a run at most three paragraphs, parallel items are a list and a comparison a

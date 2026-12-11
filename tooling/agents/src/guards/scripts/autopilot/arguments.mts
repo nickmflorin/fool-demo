@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 import type { ArgumentsError } from '@larder/node-lib/cli';
 import { Command, InvalidArgumentError } from '@larder/node-lib/cli';
 import type { Result } from '@tooling/lib/errors';

@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 import type { AskedQuestion, AutopilotVerdict } from './types.mts';
 import type { AutopilotRefusal as Refusal } from '../../config/autopilot.mts';
 

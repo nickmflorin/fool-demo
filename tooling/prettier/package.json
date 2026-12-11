@@ -6,9 +6,9 @@
   "workspace": {
     "delivery": "just-in-time",
     "dependents": [
+      "@larder/demo",
       "@tooling/agents",
-      "@tooling/docs",
-      "@tooling/scenario"
+      "@tooling/docs"
     ],
     "docs": "docs/wiki/reference/workspaces/tooling/prettier",
     "subtype": "tooling",

@@ -124,6 +124,7 @@ export interface HookAnswerMerge {
    * The message of each answer that carries one.
    */
   readonly systemMessages: readonly string[];
+  // <--- DEMO ONLY ---> autopilot: the tool input an allowing hook answer replaces
   /**
    * The tool input the first answer that replaces it gives, or null where no answer replaces it.
    */

@@ -38,6 +38,7 @@ const StatusCommand = Command.named('status')
     positiveIntegerArgumentOf,
   )
   .option(
+    // <--- DEMO ONLY ---> implement: the issue a status entry closes
     '--issue <number>',
     'the issue the work closes, kept from the last record when omitted',
     positiveIntegerArgumentOf,
@@ -79,6 +80,7 @@ export const parseStatusArguments = (
       const input = PullRequestStatusEntryInputSchema.safeParse({
         event: data.options.event,
         status: {
+          // <--- DEMO ONLY ---> implement: the issue a status entry closes
           issue: data.options.issue,
           number: data.options.pullRequest,
           operation: data.options.operation,

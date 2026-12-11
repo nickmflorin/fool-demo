@@ -1,13 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import type { Result } from '@tooling/lib/errors';
@@ -138,22 +130,6 @@ export class BranchCoordination {
 
   public static at(options: BranchCoordinationAtOptions): BranchCoordination {
     return new BranchCoordination(options);
-  }
-
-  /**
-   * Lists the branches that have coordination files under a primary checkout.
-   */
-  public static branchesAt(primaryCheckoutRoot: string): readonly string[] {
-    const directory = join(
-      primaryCheckoutRoot,
-      Paths.store.data.path,
-      BranchCoordinationDirectoryName,
-    );
-    return existsSync(directory)
-      ? readdirSync(directory, { withFileTypes: true })
-          .filter(entry => entry.isDirectory())
-          .map(entry => decodeURIComponent(entry.name))
-      : [];
   }
 
   /**
