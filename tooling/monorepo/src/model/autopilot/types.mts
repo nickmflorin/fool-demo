@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 import type { AskedQuestionSchema, AutopilotStateSchema } from './schemas.mts';
 import type { AutopilotRefusal } from '../../config/autopilot.mts';
 import type { z } from 'zod';

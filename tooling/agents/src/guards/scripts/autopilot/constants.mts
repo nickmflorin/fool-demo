@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 /**
  * Defines the actions the autopilot command takes on a session's state.
  */

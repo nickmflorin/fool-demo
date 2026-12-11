@@ -9,6 +9,7 @@
 export const WorkspaceId = Object.freeze({
   Api: 'api',
   Larder: 'larder',
+  LarderDemo: 'larder-demo',
   LarderNodeLib: 'larder-node-lib',
   LarderPantry: 'larder-pantry',
   LarderUnits: 'larder-units',
@@ -20,7 +21,7 @@ export const WorkspaceId = Object.freeze({
   ToolingLib: 'tooling-lib',
   ToolingMonorepo: 'tooling-monorepo',
   ToolingPrettier: 'tooling-prettier',
-  ToolingScenario: 'tooling-scenario',
+
   ToolingTesting: 'tooling-testing',
   ToolingTsconfig: 'tooling-tsconfig',
 } as const);

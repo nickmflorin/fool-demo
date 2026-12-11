@@ -67,6 +67,11 @@ export const WorkspacePropertiesById = {
     name: 'larder',
     path: 'clis/larder',
   },
+  // <--- DEMO ONLY ---> demo: the root-level demo workspace
+  [WorkspaceId.LarderDemo]: {
+    name: '@larder/demo',
+    path: 'demo',
+  },
   [WorkspaceId.LarderNodeLib]: {
     name: '@larder/node-lib',
     path: 'packages/node-library',
@@ -110,10 +115,6 @@ export const WorkspacePropertiesById = {
   [WorkspaceId.ToolingPrettier]: {
     name: '@tooling/prettier',
     path: 'tooling/prettier',
-  },
-  [WorkspaceId.ToolingScenario]: {
-    name: '@tooling/scenario',
-    path: 'tooling/scenario',
   },
   [WorkspaceId.ToolingTesting]: {
     name: '@tooling/testing',

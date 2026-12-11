@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 import type { AutopilotAction } from './constants.mts';
 import type { DateTime } from 'luxon';
 

@@ -262,6 +262,7 @@ export class PullRequestStatusBoard {
     if (entries.error !== undefined) {
       return entries;
     }
+    // <--- DEMO ONLY ---> implement: the issue an entry keeps across updates
     const earlier = entries.data.find(other => other.number === status.number);
     const entry: StoredPullRequestStatusEntry = {
       ...status,

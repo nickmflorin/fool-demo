@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 import type { ToolingErrorConfig } from '@tooling/lib/errors';
 import { ToolingError } from '@tooling/lib/errors';
 

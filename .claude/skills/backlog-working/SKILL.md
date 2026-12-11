@@ -14,6 +14,8 @@ argument-hint:
   [--max-subagents <count>] [--approve-fixes] [--fall-back] [--no-verify]'
 ---
 
+<!-- <--- DEMO ONLY ---> backlog-working: conducts an unattended run over the backlog -->
+
 # Work the Backlog
 
 This skill is the conductor of an unattended run. It turns the labeled issues into draft pull

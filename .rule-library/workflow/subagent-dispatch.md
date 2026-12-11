@@ -43,6 +43,7 @@ Work that breaks any of these is split before it is dispatched.
   workspace that fixes a finding writes the spec that pins it, taking the testing rules at its first
   spec write, while the workspace's fixes and specs together stay within the five-file limit above.
   Past that limit the specs go to the `test-writer` agent.
+<!-- <--- DEMO ONLY ---> issues-implementing: who writes an implemented issue's specs -->
 - **Under `issues-implementing`, the `issue-implementer` writes the specs of the issue it
   implements**, taking the testing rules at its first spec write.
 - **Prose passes and spec passes are batched: one `prose-writer` pass and one `test-writer` pass per

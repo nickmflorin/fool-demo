@@ -4,6 +4,9 @@
  * The runner reads this file before the guard has decided whether the hook may run, so everything
  * it imports at load is a relative path to a file that imports only Node's built-ins.
  */
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 import type { ClaudeHookMode } from '@tooling/monorepo/config/hooks';
 
 import type { HookLoader } from './loaders.mts';
@@ -23,23 +26,37 @@ import {
   stringField,
 } from '../../../lib/src/claude-hooks.mts';
 
+// <--- DEMO ONLY ---> run recorder: the seam the demo's recorder observes every hook's answer through
 /**
- * Hands one hook's run to the recorder of a run, which writes it only while a run is recorded.
- *
- * The recorder is imported when a hook has answered, never at load, because it resolves a package
- * by name, and a recorder that cannot load leaves the hook's answer as it is.
+ * Defines the variable naming a module, relative to the checkout root, that observes each hook's
+ * run by exporting `observeHookRun`. Unset, no observer runs.
  */
-const recorded = async (run: {
-  readonly checkoutRoot: string;
-  readonly hook: string;
-  readonly outcome: HookOutcome;
-  readonly payload: unknown;
-}): Promise<void> => {
+const HookRunObserverVariable = 'CLAUDE_HOOK_RUN_OBSERVER';
+
+/**
+ * Hands one hook's run to the observer the environment names, after the hook has answered.
+ *
+ * An observer that cannot load or fails leaves the hook's answer as it is.
+ */
+const observed = async (
+  env: Readonly<Partial<Record<string, string>>>,
+  run: {
+    readonly checkoutRoot: string;
+    readonly hook: string;
+    readonly outcome: HookOutcome;
+    readonly payload: unknown;
+  },
+): Promise<void> => {
+  const observer = env[HookRunObserverVariable];
+  if (observer === undefined || observer === '') {
+    return;
+  }
   try {
-    const { recordHookRun } = await import('../sessions/hooks/activity-log/tap.mts');
-    await recordHookRun(run);
+    const module: { readonly observeHookRun?: (value: typeof run) => Promise<void> } =
+      await import(pathToFileURL(join(run.checkoutRoot, observer)).href);
+    await module.observeHookRun?.(run);
   } catch {
-    // The run goes unrecorded.
+    // The run goes unobserved.
   }
 };
 
@@ -201,7 +218,7 @@ const dispatchHook = async <Id extends string>(
     if (outcome !== null) {
       answer(outcome);
     }
-    await recorded({ checkoutRoot, hook: id, outcome, payload });
+    await observed(env, { checkoutRoot, hook: id, outcome, payload }); // <--- DEMO ONLY ---> run recorder
   };
 
   if (entry.guarded) {

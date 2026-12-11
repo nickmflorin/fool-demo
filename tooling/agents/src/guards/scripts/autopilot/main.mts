@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 import { exitStatusOf } from '@larder/node-lib/cli';
 import { stdout } from '@larder/node-lib/output/stdout';
 import { AutopilotSession } from '@tooling/monorepo/model';

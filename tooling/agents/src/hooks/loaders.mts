@@ -29,12 +29,11 @@ type ScriptHookId = (typeof ClaudeHookId)['SetupWorktree' | 'ValidateSettings'];
  * resolve there.
  */
 export const HookLoaders = {
-  [ClaudeHookId.ActivityLog]: () =>
-    import('../sessions/hooks/activity-log/hook.mts').then(({ hook }) => hook),
   [ClaudeHookId.AfterPush]: () =>
     import('../pr-workflow/hooks/after-push/hook.mts').then(({ hook }) => hook),
   [ClaudeHookId.AgentTier]: () =>
     import('../subagents/hooks/agent-tier/hook.mts').then(({ hook }) => hook),
+  // <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
   [ClaudeHookId.AutopilotAnswers]: () =>
     import('../guards/hooks/autopilot-answers/hook.mts').then(({ hook }) => hook),
   [ClaudeHookId.BulkEditArming]: () =>

@@ -1373,6 +1373,32 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@larder/demo@workspace:demo":
+  version: 0.0.0-use.local
+  resolution: "@larder/demo@workspace:demo"
+  dependencies:
+    "@larder/node-lib": "workspace:*"
+    "@tooling/agents": "workspace:*"
+    "@tooling/eslint": "workspace:*"
+    "@tooling/github": "workspace:*"
+    "@tooling/lib": "workspace:*"
+    "@tooling/monorepo": "workspace:*"
+    "@tooling/prettier": "workspace:*"
+    "@tooling/testing": "workspace:*"
+    "@tooling/tsconfig": "workspace:*"
+    "@types/luxon": "catalog:"
+    "@types/node": "catalog:"
+    "@typescript/native": "catalog:"
+    "@vitest/coverage-istanbul": "catalog:"
+    eslint: "catalog:"
+    luxon: "catalog:"
+    prettier: "catalog:"
+    typescript: "catalog:"
+    vitest: "catalog:"
+    zod: "catalog:"
+  languageName: unknown
+  linkType: soft
+
 "@larder/node-lib@workspace:*, @larder/node-lib@workspace:packages/node-library":
   version: 0.0.0-use.local
   resolution: "@larder/node-lib@workspace:packages/node-library"
@@ -1781,7 +1807,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tooling/agents@workspace:tooling/agents":
+"@tooling/agents@workspace:*, @tooling/agents@workspace:tooling/agents":
   version: 0.0.0-use.local
   resolution: "@tooling/agents@workspace:tooling/agents"
   dependencies:
@@ -2008,28 +2034,6 @@ __metadata:
     prettier-all: ./src/scripts/prettier-all.mts
     prettier-changed: ./src/scripts/prettier-changed.mts
     prettier-write: ./src/scripts/prettier-write.mts
-  languageName: unknown
-  linkType: soft
-
-"@tooling/scenario@workspace:tooling/scenario":
-  version: 0.0.0-use.local
-  resolution: "@tooling/scenario@workspace:tooling/scenario"
-  dependencies:
-    "@larder/node-lib": "workspace:*"
-    "@tooling/eslint": "workspace:*"
-    "@tooling/github": "workspace:*"
-    "@tooling/lib": "workspace:*"
-    "@tooling/prettier": "workspace:*"
-    "@tooling/testing": "workspace:*"
-    "@tooling/tsconfig": "workspace:*"
-    "@types/node": "catalog:"
-    "@typescript/native": "catalog:"
-    "@vitest/coverage-istanbul": "catalog:"
-    eslint: "catalog:"
-    prettier: "catalog:"
-    typescript: "catalog:"
-    vitest: "catalog:"
-    zod: "catalog:"
   languageName: unknown
   linkType: soft
 

@@ -24,7 +24,7 @@ product code.
    made of the taxonomy, the manifest reader, the dependents graph and the structure validators
 8. [@tooling/prettier](./prettier/index.md): the Prettier checks and the checkout-aware writer,
    published as the `prettier-all`, `prettier-changed` and `prettier-write` bins
-9. [@tooling/scenario](./scenario/index.md): the command that seeds, inspects and resets the demo's
+9. [@tooling/scenario](../demo/index.md): the command that seeds, inspects and resets the demo's
    GitHub content, with the patch files its branches are built from
 10. [@tooling/testing](./testing/index.md): what every test runner config reads, which is the worker
     cap, the coverage scope and hint plugin, the git isolation a suite runs under, and a scratch

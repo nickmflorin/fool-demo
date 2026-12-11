@@ -11,6 +11,8 @@ description: >-
 argument-hint: '[numbers] [--label <label>] [--max-subagents <count>] [--autopilot]'
 ---
 
+<!-- <--- DEMO ONLY ---> issues-implementing: implements labeled issues for an unattended run -->
+
 # Implement Issues as Draft Pull Requests
 
 This skill takes open issues and opens one draft pull request per issue. Each issue is implemented

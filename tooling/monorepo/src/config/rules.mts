@@ -1141,7 +1141,6 @@ export const PathTokenExpansions = {
     'tooling/lib',
     'tooling/monorepo',
     'tooling/prettier',
-    'tooling/scenario',
     'tooling/testing',
     'tooling/tsconfig',
   ],

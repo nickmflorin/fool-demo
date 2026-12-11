@@ -12,6 +12,8 @@ enforcement:
     classifications: ['process.session']
 ---
 
+<!-- <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run -->
+
 <!-- Parity: keep in sync with docs/wiki/practices/workflow/autopilot.md -->
 
 # Autopilot

@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 /**
  * Defines the directory under the store's data directory that holds each session's autopilot state.
  */

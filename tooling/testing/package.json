@@ -6,6 +6,7 @@
   "workspace": {
     "delivery": "just-in-time",
     "dependents": [
+      "@larder/demo",
       "@tooling/agents",
       "@tooling/cspell",
       "@tooling/docs",
@@ -13,8 +14,7 @@
       "@tooling/github",
       "@tooling/lib",
       "@tooling/monorepo",
-      "@tooling/prettier",
-      "@tooling/scenario"
+      "@tooling/prettier"
     ],
     "docs": "docs/wiki/reference/workspaces/tooling/testing",
     "subtype": "tooling",

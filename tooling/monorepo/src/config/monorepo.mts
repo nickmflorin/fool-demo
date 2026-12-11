@@ -181,6 +181,8 @@ export const DeliveryModels = Object.values(DeliveryModel);
 export const FolderGroup = Object.freeze({
   Apps: 'apps',
   Clis: 'clis',
+  // <--- DEMO ONLY ---> demo: the root-level folder group of the demo workspace
+  Demo: 'demo',
   Packages: 'packages',
   Services: 'services',
   Tooling: 'tooling',
@@ -193,6 +195,13 @@ export type FolderGroup = (typeof FolderGroup)[keyof typeof FolderGroup];
  * Defines every folder group, in alphabetical order.
  */
 export const FolderGroups = Object.values(FolderGroup).sort();
+
+// <--- DEMO ONLY ---> demo: a group that is itself one workspace at the repository root
+/**
+ * Defines the folder groups that are themselves a workspace, sitting at the repository root rather
+ * than holding workspaces beneath them.
+ */
+export const RootLevelFolderGroups: ReadonlySet<FolderGroup> = new Set([FolderGroup.Demo]);
 
 /**
  * Defines the two producing tasks a workspace may declare, each reserved by type.
@@ -366,6 +375,8 @@ export const WorkspaceTypes = Object.values(WorkspaceType);
  */
 export const WorkspaceSubtype = Object.freeze({
   Cli: 'cli',
+  // <--- DEMO ONLY ---> demo: the sub-type of the root-level demo workspace
+  Demo: 'demo',
   Frontend: 'frontend',
   Harness: 'harness',
   Reusable: 'reusable',
@@ -387,6 +398,17 @@ export const WorkspaceTaxonomy = {
       producingTasks: [],
       scope: null,
       sourceRoots: [SourceRoot.Src],
+      testEnvironment: TestEnvironment.Node,
+    },
+    // <--- DEMO ONLY ---> demo: the demo workspace, which nothing depends on
+    [WorkspaceSubtype.Demo]: {
+      deliveryModels: [],
+      dependents: DependentsRequirement.Never,
+      exportsRoots: [],
+      group: FolderGroup.Demo,
+      producingTasks: [],
+      scope: WorkspaceScope.Larder,
+      sourceRoots: [],
       testEnvironment: TestEnvironment.Node,
     },
     [WorkspaceSubtype.Frontend]: {
@@ -503,4 +525,7 @@ export const WorkspaceDepth = 2;
  *
  * A single `*` reaches every workspace in a group because of {@link WorkspaceDepth}.
  */
-export const WorkspaceGlobs = FolderGroups.map(group => `${group}/*`);
+// <--- DEMO ONLY ---> demo: a root-level group is its own glob
+export const WorkspaceGlobs = FolderGroups.map(group =>
+  RootLevelFolderGroups.has(group) ? group : `${group}/*`,
+);

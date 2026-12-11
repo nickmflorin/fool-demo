@@ -1,3 +1,4 @@
+// <--- DEMO ONLY ---> autopilot: answers AskUserQuestion during an unattended run
 import { z } from 'zod';
 
 const TimeSchema = z.string().datetime({ precision: 3 });

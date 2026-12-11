@@ -4,7 +4,9 @@
   "description": "Shared TypeScript configurations for the larder monorepo",
   "workspace": {
     "delivery": "just-in-time",
-    "dependents": [],
+    "dependents": [
+      "@larder/demo"
+    ],
     "docs": "docs/wiki/reference/workspaces/tooling/tsconfig",
     "subtype": "tooling",
     "target": {
