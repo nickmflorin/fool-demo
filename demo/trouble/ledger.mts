@@ -2,14 +2,18 @@
  * One session's record of what the trouble injector planted and what the checks raised, kept in
  * the main checkout so every hook process of the session reads the same history.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { FindingTool, FixedBy, Stage } from './catalogue.mts';
 
 import { troubleDirectoryOf, writeJsonAtomically } from './settings.mts';
 
-export type InjectionStatus = 'fixed' | 'planted' | 'raised';
+/**
+ * Where a planted defect stands: `withdrawn` where the agent's own edit removed it before any check
+ * reported it, so the dashboard shows nothing for it.
+ */
+export type InjectionStatus = 'fixed' | 'planted' | 'raised' | 'withdrawn';
 
 export interface LedgerInjection {
   readonly agentId: null | string;

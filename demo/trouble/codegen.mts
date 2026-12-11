@@ -20,6 +20,14 @@ export type CheckName = 'format' | 'lint' | 'rules' | 'spelling' | 'tests' | 'ty
 export type CodeEvent =
   | {
       readonly agentId: null | string;
+      readonly by: FixedBy;
+      readonly id: string;
+      readonly injected: boolean;
+      readonly kind: 'finding.fixed';
+      readonly stage: Exclude<Stage, 'write-gate'>;
+    }
+  | {
+      readonly agentId: null | string;
       readonly check: CheckName;
       readonly detail?: string;
       readonly file?: string;
@@ -27,14 +35,6 @@ export type CodeEvent =
       readonly pullRequest: null;
       readonly stage: Stage;
       readonly state: 'failed' | 'passed' | 'started';
-    }
-  | {
-      readonly agentId: null | string;
-      readonly by: FixedBy;
-      readonly id: string;
-      readonly injected: boolean;
-      readonly kind: 'finding.fixed';
-      readonly stage: Exclude<Stage, 'write-gate'>;
     }
   | {
       readonly agentId: null | string;
@@ -77,6 +77,7 @@ const CheckOfTool: Readonly<Record<FindingTool, CheckName>> = {
   rules: 'rules',
   tests: 'tests',
   typescript: 'types',
+  validators: 'rules',
 };
 
 const NounOfTool: Readonly<Record<FindingTool, string>> = {
@@ -87,6 +88,7 @@ const NounOfTool: Readonly<Record<FindingTool, string>> = {
   rules: 'rule',
   tests: 'test',
   typescript: 'type',
+  validators: 'repository',
 };
 
 /**
@@ -96,7 +98,7 @@ const NounOfTool: Readonly<Record<FindingTool, string>> = {
 export const ToolsAtStage: Readonly<Record<Stage, readonly FindingTool[]>> = {
   'after-write': ['prettier'],
   ci: ['prettier', 'cspell', 'eslint', 'typescript', 'tests'],
-  commit: ['prettier', 'eslint', 'cspell', 'jsdoc', 'rules'],
+  commit: ['prettier', 'eslint', 'cspell', 'jsdoc', 'rules', 'validators'],
   push: ['typescript'],
   stop: ['prettier', 'eslint', 'cspell', 'jsdoc', 'rules'],
   'write-gate': [],
@@ -108,7 +110,7 @@ const fixStageOf = (stage: Stage): Exclude<Stage, 'write-gate'> =>
 const injectedFindingId = (injection: LedgerInjection): string => `trouble-${injection.id}`;
 
 const isCaughtBy = (injection: LedgerInjection, finding: ParsedFinding): boolean =>
-  injection.status !== 'fixed' &&
+  (injection.status === 'planted' || injection.status === 'raised') &&
   injection.file === finding.file &&
   (injection.rule === finding.rule ||
     (injection.defect === 'explicit-any' && finding.rule.includes('no-unsafe')));
@@ -147,7 +149,11 @@ const resolveInjections = (
   const events: CodeEvent[] = [];
   let open = [...ledger.open];
   const injections = ledger.injections.map(injection => {
-    if (injection.status === 'fixed' || (files !== null && !files.has(injection.file))) {
+    if (
+      injection.status === 'fixed' ||
+      injection.status === 'withdrawn' ||
+      (files !== null && !files.has(injection.file))
+    ) {
       return injection;
     }
     const text = read(injection.file);
@@ -155,6 +161,9 @@ const resolveInjections = (
       return injection;
     }
     const by = fixerOf(injection, inCheckPass);
+    if (injection.status === 'planted' && by === 'agent') {
+      return { ...injection, fixedBy: by, status: 'withdrawn' as const };
+    }
     const id = injection.findingId ?? injectedFindingId(injection);
     if (injection.status === 'planted') {
       events.push({
@@ -168,7 +177,7 @@ const resolveInjections = (
         message: defectNamed(injection.defect)?.title ?? injection.defect,
         rule: injection.rule,
         severity: injection.by === 'agent' ? 'error' : 'warning',
-        stage: by === 'agent' ? injection.stage : stage,
+        stage,
         tool: injection.tool,
       });
     }
@@ -179,7 +188,7 @@ const resolveInjections = (
       id,
       injected: true,
       kind: 'finding.fixed',
-      stage: fixStageOf(by === 'agent' ? (raisedAt ?? injection.stage) : stage),
+      stage: fixStageOf(by === 'agent' ? (raisedAt ?? stage) : stage),
     });
     open = open.filter(finding => finding.id !== id);
     return { ...injection, fixedBy: by, status: 'fixed' as const };

@@ -72,7 +72,8 @@ const writtenLinesOf = (input: unknown): number => {
   return lineCount(textOf(input, 'new_string'));
 };
 
-const toolOf = (name: string | undefined): 'Edit' | 'Write' => (name === 'Write' ? 'Write' : 'Edit');
+const toolOf = (name: string | undefined): 'Edit' | 'Write' =>
+  name === 'Write' ? 'Write' : 'Edit';
 
 const relativeFileOf = (checkoutRoot: string, payload: unknown): null | string => {
   const path = textOf(fieldOf(payload, 'tool_input'), 'file_path');
@@ -101,6 +102,34 @@ const outcomeTextOf = (outcome: unknown): string =>
   textOf(outcome, 'systemMessage') ??
   textOf(outcome, 'permissionDecisionReason') ??
   '';
+
+/**
+ * Finds the lines of the written file that an Edit or MultiEdit produced, by locating each
+ * replacement text in the file; a Write produced the whole file, so it gives null.
+ */
+export const editedLinesOf = (payload: unknown, source: string): null | ReadonlySet<number> => {
+  const input = fieldOf(payload, 'tool_input');
+  const edits = fieldOf(input, 'edits');
+  const replacements = [
+    textOf(input, 'new_string'),
+    ...(Array.isArray(edits) ? edits.map(edit => textOf(edit, 'new_string')) : []),
+  ].filter((text): text is string => text !== undefined && text.trim() !== '');
+  if (textOf(input, 'content') !== undefined && replacements.length === 0) {
+    return null;
+  }
+  const lines = new Set<number>();
+  for (const replacement of replacements) {
+    const at = source.indexOf(replacement);
+    if (at < 0) {
+      continue;
+    }
+    const first = source.slice(0, at).split('\n').length;
+    for (let offset = 0; offset < replacement.split('\n').length; offset += 1) {
+      lines.add(first + offset);
+    }
+  }
+  return lines;
+};
 
 const isDemoSession = (env: TapOptions['env']): boolean => env[DemoModeVariable] === '1';
 
@@ -141,7 +170,13 @@ export const injectAfterWrite = (
   }
   const decision = decide(
     source,
-    { agentKey, agentType: textOf(run.payload, 'agent_type') ?? 'lead', file: run.file, write },
+    {
+      agentKey,
+      agentType: textOf(run.payload, 'agent_type') ?? 'lead',
+      file: run.file,
+      lines: editedLinesOf(run.payload, source),
+      write,
+    },
     { ledger: counted, random, settings },
   );
   if (decision === null) {
@@ -262,7 +297,10 @@ export const observeHookRun = (run: ObservedRun, options: TapOptions): readonly 
 };
 
 const derived0 = (ledger: Ledger): number =>
-  ledger.open.length + ledger.injections.filter(injection => injection.status !== 'fixed').length;
+  ledger.open.length +
+  ledger.injections.filter(
+    injection => injection.status === 'planted' || injection.status === 'raised',
+  ).length;
 
 const CommitCommand = /(^|[;&|(]\s*|\s)git\s+(?:-[Cc]\s+\S+\s+)*commit\b/;
 const PushCommand = /(^|[;&|(]\s*|\s)git\s+(?:-[Cc]\s+\S+\s+)*push\b/;
@@ -280,7 +318,10 @@ const committedFilesOf = (cwd: string): null | string[] => {
  */
 export const observeShell = (
   payload: unknown,
-  { checkoutRoot, mainCheckoutRoot }: { readonly checkoutRoot: string; readonly mainCheckoutRoot: string },
+  {
+    checkoutRoot,
+    mainCheckoutRoot,
+  }: { readonly checkoutRoot: string; readonly mainCheckoutRoot: string },
 ): readonly CodeEvent[] => {
   const event = textOf(payload, 'hook_event_name');
   const session = textOf(payload, 'session_id');

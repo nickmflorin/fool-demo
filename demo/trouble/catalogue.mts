@@ -13,7 +13,8 @@ export type FindingTool =
   | 'prettier'
   | 'rules'
   | 'tests'
-  | 'typescript';
+  | 'typescript'
+  | 'validators';
 
 export type FixedBy = 'agent' | 'autofix' | 'formatter';
 
@@ -61,15 +62,40 @@ const isCommentLine = (line: string): boolean => /^\s*(\/\/|\/\*|\*)/.test(line)
 /**
  * Replaces the first line a predicate picks with the lines a transform returns.
  */
+/**
+ * The 1-based lines a defect may land on while `applyDefect` runs, or null for any line.
+ */
+let scope: null | ReadonlySet<number> = null;
+
+const inScope = (index: number): boolean => scope === null || scope.has(index + 1);
+
+/**
+ * Applies a defect to a source, landing it only on the given lines (1-based) where they are given,
+ * so a plant in an Edit sits on a line that edit wrote rather than on code the agent never touched.
+ */
+export const applyDefect = (
+  defect: Defect,
+  source: string,
+  path: string,
+  within: null | ReadonlySet<number> = null,
+): Injection | null => {
+  scope = within;
+  try {
+    return defect.apply(source, path);
+  } finally {
+    scope = null;
+  }
+};
+
 const replaceLine = (
   source: string,
   pick: (line: string, index: number, lines: readonly string[]) => boolean,
-  transform: (line: string) => string | null,
+  transform: (line: string) => null | string,
   markerOf: (replaced: string) => string = replaced => replaced,
 ): Injection | null => {
   const lines = source.split('\n');
   for (const [index, line] of lines.entries()) {
-    if (!pick(line, index, lines)) {
+    if (!inScope(index) || !pick(line, index, lines)) {
       continue;
     }
     const replaced = transform(line);
@@ -92,7 +118,7 @@ const insertAfter = (
   inserted: (line: string) => string,
 ): Injection | null => {
   const lines = source.split('\n');
-  const index = lines.findIndex((line, at) => pick(line, at, lines));
+  const index = lines.findIndex((line, at) => inScope(at) && pick(line, at, lines));
   if (index < 0) {
     return null;
   }
@@ -243,7 +269,7 @@ export const Misspellings: readonly (readonly [string, string])[] = [
   ['days', 'dayz'],
 ];
 
-const misspelledLine = (line: string): string | null => {
+const misspelledLine = (line: string): null | string => {
   for (const [word, wrong] of Misspellings) {
     const pattern = new RegExp(`\\b${word}\\b`, 'i');
     const match = pattern.exec(line);

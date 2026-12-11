@@ -14,22 +14,37 @@ turns as one session (`--resume`):
 
 The session made 31 writes; 7 of them were held at the write gate. The injector planted 10 defects.
 
-| Wanted                                     | Met    | What the events show                                                                                                                                                                                                                                                             |
-| ------------------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A gate hold                                | yes    | 7 `code.written` `held` writes, each with a `check.run` `write-gate` `rules` `failed` ("write held until N rule(s) are read")                                                                                                                                                    |
-| A Prettier reformat after a write          | yes    | `format-slip` in `expiry.mts`: `finding.raised` `after-write` `prettier`, then `finding.fixed` `formatter`                                                                                                                                                                       |
-| An ESLint finding at Stop fixed by autofix | partly | At Stop, ESLint really did rewrite `expiry.test.mts` (`check.run` "eslint rewrote"), but the rewrite does not say which finding it fixed. The planted `let` was removed by the agent's own next edit before Stop could autofix it. The offline run shows the attributed autofix. |
-| An ESLint finding fixed by the agent       | yes    | `eqeqeq` (twice), `no-unused-vars` (twice): `finding.raised` `stop` `eslint`, then `finding.fixed` `agent`                                                                                                                                                                       |
-| A CSpell word                              | yes    | 3 `finding.raised` `stop` `cspell`, each fixed by the agent                                                                                                                                                                                                                      |
-| A refused commit followed by a passing one | yes    | `floating-promise` in a spec: the commit's typed ESLint refused it (`check.run` `commit` `failed`, `finding.raised` `commit` `no-floating-promises`), the agent fixed it, and the next commit passed                                                                             |
+Each row below counts only findings that a failing `check.run` covers. The recorder used for this
+run also emitted `finding.raised` for planted defects that the agent removed before any check
+reported them: `teh` in turn 1, and in turn 3 the `let`, the misspelling, the unused variable and
+the floating promise. Those events are not evidence, and the recorder no longer emits them (the
+defect is `withdrawn` instead).
 
-Besides the planted defects, the checks raised one finding the injector did not plant: a `rules`
-finding (`code-quality/variable-economy`), recorded with `injected: false`.
+| Wanted                                     | Met                     | What the events show                                                                                                                                                                                                                                          |
+| ------------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A gate hold                                | yes                     | 7 `code.written` `held` writes, each with a `check.run` `write-gate` `rules` `failed` ("write held until N rule(s) are read")                                                                                                                                 |
+| A Prettier reformat after a write          | yes                     | `format-slip` in `expiry.mts`: `check.run` `after-write` "prettier rewrote expiry.mts", `finding.raised` `prettier`, `finding.fixed` `formatter`                                                                                                              |
+| An ESLint finding at Stop fixed by autofix | not met live            | At Stop, ESLint really did rewrite `expiry.test.mts`, but the rewrite does not say which finding it fixed. The planted `let` was removed by the agent's own next edit before Stop. The offline run below shows the attributed autofix.                        |
+| An ESLint finding fixed by the agent       | yes                     | Turn 1's Stop held on `eqeqeq` in `expiry.mts` and `no-unused-vars` in `expiry.test.mts`; the agent fixed both                                                                                                                                                |
+| A CSpell word                              | yes                     | Turn 1's Stop held on `expirey` in `index.mts`; the agent fixed it                                                                                                                                                                                            |
+| A refused commit followed by a passing one | yes, but not by a plant | Turn 3's first commit was refused by `docs:structure:check` on this branch's own `demo/README.md` (a real finding, not a planted one). The agent restructured the section, and the next commit passed. The planted floating promise never reached the commit. |
 
-The run exposed two bugs in the `misspelling` defect, both fixed on this branch:
+Besides the planted defects, the checks raised two findings the injector did not plant:
 
-- It misspelled an import specifier, which broke the import.
-- It used `teh`, which CSpell accepts, so one misspelling reached a commit.
+- a `rules` finding (`code-quality/variable-economy`), recorded with `injected: false`;
+- the validator that refused the commit.
+
+The run exposed these bugs, all fixed on this branch:
+
+- The recorder emitted raises that no tool produced (see above).
+- The commit's validator section was not parsed, so the refusal was recorded as a bare "commit
+  refused".
+- A plant in an Edit landed on lines the agent had not written, so the agent noticed the plants and
+  said so. A plant now lands only on the lines the Edit wrote.
+- The `misspelling` defect misspelled an import specifier, which broke the import.
+- The `misspelling` defect used `teh`, which CSpell accepts, so one misspelling reached a commit.
+
+The fixes are covered by unit tests; no second live run was made with them.
 
 ## `offline-run.jsonl`: the real hooks, driven by synthetic payloads
 

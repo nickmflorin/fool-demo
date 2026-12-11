@@ -6,12 +6,16 @@ import type { Defect, Injection } from './catalogue.mts';
 import type { Ledger } from './ledger.mts';
 import type { Schedule, TroubleSettings } from './settings.mts';
 
-import { Catalogue, defectNamed } from './catalogue.mts';
+import { applyDefect, Catalogue, defectNamed } from './catalogue.mts';
 
 export interface WriteContext {
   readonly agentKey: string;
   readonly agentType: string;
   readonly file: string;
+  /**
+   * The lines (1-based) the write itself produced, or null where it produced the whole file.
+   */
+  readonly lines?: null | ReadonlySet<number>;
   /**
    * The agent's write this is, counted from 1.
    */
@@ -45,18 +49,26 @@ export const scheduledFor = (
 export const chooseDefect = (
   source: string,
   file: string,
-  { named, planted }: { readonly named?: string; readonly planted: number },
+  {
+    lines = null,
+    named,
+    planted,
+  }: {
+    readonly lines?: null | ReadonlySet<number>;
+    readonly named?: string;
+    readonly planted: number;
+  },
 ): Decision | null => {
   const wanted = named === undefined ? undefined : defectNamed(named);
   if (wanted !== undefined) {
-    const injection = wanted.apply(source, file);
+    const injection = applyDefect(wanted, source, file, lines);
     if (injection !== null) {
       return { defect: wanted, injection };
     }
   }
   for (let offset = 0; offset < WriteTimeDefects.length; offset += 1) {
     const defect = WriteTimeDefects[(planted + offset) % WriteTimeDefects.length];
-    const injection = defect?.apply(source, file) ?? null;
+    const injection = defect === undefined ? null : applyDefect(defect, source, file, lines);
     if (defect !== undefined && injection !== null) {
       return { defect, injection };
     }
@@ -88,6 +100,7 @@ export const decide = (
     return entry === undefined
       ? null
       : chooseDefect(source, context.file, {
+          lines: context.lines ?? null,
           planted,
           ...(entry.defect === undefined ? {} : { named: entry.defect }),
         });
@@ -96,10 +109,12 @@ export const decide = (
     injection => (injection.agentId ?? 'lead') === context.agentKey,
   ).length;
   const open = ledger.injections.some(
-    injection => injection.file === context.file && injection.status !== 'fixed',
+    injection =>
+      injection.file === context.file &&
+      (injection.status === 'planted' || injection.status === 'raised'),
   );
   if (open || byAgent >= settings.maxPerAgent || random() >= settings.rate) {
     return null;
   }
-  return chooseDefect(source, context.file, { planted });
+  return chooseDefect(source, context.file, { lines: context.lines ?? null, planted });
 };

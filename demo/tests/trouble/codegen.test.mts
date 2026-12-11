@@ -84,7 +84,26 @@ describe('the code-generation events', () => {
         text: `check-runner rewrote 1 file(s):\neslint: ${File}`,
       },
     );
-    expect(kinds(events)).toEqual(['check:lint:passed@stop', 'raised:eslint*@stop', 'fixed:autofix@stop']);
+    expect(kinds(events)).toEqual([
+      'check:lint:passed@stop',
+      'raised:eslint*@stop',
+      'fixed:autofix@stop',
+    ]);
+  });
+
+  it('records nothing for a planted defect the agent removed before any check reported it', () => {
+    const { events, ledger } = written(
+      { ...emptyLedger('s'), injections: [planted({ by: 'agent', defect: 'unused-variable' })] },
+      {
+        agentId: null,
+        file: File,
+        lines: 1,
+        read: reader({ [File]: 'const MillisecondsPerDay = 86_400_000;\n' }),
+        tool: 'Edit',
+      },
+    );
+    expect(events.filter(event => event.kind !== 'code.written')).toEqual([]);
+    expect(ledger.injections[0]?.status).toBe('withdrawn');
   });
 
   it('raises a held finding at Stop, marks the planted one, and records the agent fixing it', () => {
@@ -109,7 +128,11 @@ describe('the code-generation events', () => {
         `${File}:6:9 'draftTotal' is assigned a value but never used. (@typescript-eslint/no-unused-vars)\n` +
         'services/api/src/router.mts:3:1 Unexpected any. Specify a different type. (@typescript-eslint/no-explicit-any)',
     });
-    expect(kinds(stop.events)).toEqual(['check:lint:failed@stop', 'raised:eslint*@stop', 'raised:eslint@stop']);
+    expect(kinds(stop.events)).toEqual([
+      'check:lint:failed@stop',
+      'raised:eslint*@stop',
+      'raised:eslint@stop',
+    ]);
     expect(stop.ledger.injections[0]?.status).toBe('raised');
     expect(stop.ledger.open).toHaveLength(2);
 

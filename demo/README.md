@@ -73,41 +73,41 @@ yarn workspace @larder/demo ci status [--json]
   install step runs the repository's worktree setup. The checks cover the product workspaces the
   workflow lists that the pull request changed, plus the ones that depend on them: Prettier and
   CSpell over the changed files, and ESLint, the typecheck and vitest over each workspace. A planted
-  failure therefore fails for real, and the description names it, such as
-  "1 failing test in stock-level.test.mts (stockLevelOf reads no stock); 1 lint error in stock-level.mts:18 (eqeqeq) (simulated CI)".
-- **One deliberate difference**: every step runs even after one fails, so a single run reports
-  every failure. GitHub Actions would skip the steps after the first failure and the agents would
-  need a second round to find the next one.
+  failure therefore fails for real, and the description names it, such as "1 failing test in
+  stock-level.test.mts (stockLevelOf reads no stock); 1 lint error in stock-level.mts:18 (eqeqeq)
+  (simulated CI)".
+- **One deliberate difference**: every step runs even after one fails, so a single run reports every
+  failure. GitHub Actions would skip the steps after the first failure and the agents would need a
+  second round to find the next one.
 - **Never on `main`**: before every status it posts, the run checks that the commit is not already
   on `origin/main`, and posts nothing if it is.
 
 ### Control for the presenter
 
 - **Pace**: `instant` reports as soon as the checks finish (about 15 to 20 seconds, most of it
-  creating and installing the worktree). A number of seconds holds each step until its share of
-  that time has passed, so a run takes at least that long and its steps advance evenly.
-- **Overrides**: `ci fail <n> --reason <text>` makes the next run of that pull request fail with
-  the reason as its description, and `ci pass <n>` makes it pass. The checks still run; the
-  override replaces their outcome and is used up by that run. The next run is the next push, or
-  `ci run <n>`.
+  creating and installing the worktree). A number of seconds holds each step until its share of that
+  time has passed, so a run takes at least that long and its steps advance evenly.
+- **Overrides**: `ci fail <n> --reason <text>` makes the next run of that pull request fail with the
+  reason as its description, and `ci pass <n>` makes it pass. The checks still run; the override
+  replaces their outcome and is used up by that run. The next run is the next push, or `ci run <n>`.
 - **State**: the pace, the overrides and each pull request's last run live in `demo/.ci/` in the
   main checkout, gitignored, so `ci fail` from another terminal reaches a running `watch`.
 
 ### What the dashboard reads
 
 `--json` prints JSON Lines on standard output: one `check.run` line per state change in the shape
-Mission Control's event log uses, and `ci.run`, `ci.job` and `ci.step` lines with each job's
-needs, each step's start, end, status and duration, the attempt number and, for a failed step, its
-failures (a test's name with its expected and received values, a lint error's file, line and rule).
-The shapes are in the Simulated CI section of the demo plan's `control-contract.md`.
+Mission Control's event log uses, and `ci.run`, `ci.job` and `ci.step` lines with each job's needs,
+each step's start, end, status and duration, the attempt number and, for a failed step, its failures
+(a test's name with its expected and received values, a lint error's file, line and rule). The
+shapes are in the Simulated CI section of the demo plan's `control-contract.md`.
 
 ### How the skills read it
 
 The skills read pull request CI through GitHub's `statusCheckRollup`, which already counts a commit
 status as a check, and `ci-success` is the check the merge gate requires. Two readers were adjusted,
 each marked `<--- DEMO ONLY --->`: `local-verifying ci` (the first step of `pr-fixing-ci`) prints a
-status's description instead of an Actions log, and `pr-managing:base-ci` stops waiting for a run
-on `main` when GitHub Actions has never run there.
+status's description instead of an Actions log, and `pr-managing:base-ci` stops waiting for a run on
+`main` when GitHub Actions has never run there.
 
 ## The Trouble Injector
 
@@ -149,8 +149,8 @@ yarn workspace @larder/demo trouble reset
   `record-touched-checkout`, the first hook of the PostToolUse write dispatch, the tap calls
   `trouble/hook-tap.mts`, which may rewrite the file just written. `check-runner:after-edit` runs
   next in the same dispatch, so Prettier, and at Stop or a commit the rest of the checks, meet the
-  defect for real, and the agent really fixes what they hand back. No hook registration and no seam
-  under `tooling/` was added.
+  defect for real, and the agent really fixes what they hand back.
+- **Footprint**: the injector adds no hook registration and no seam under `tooling/`.
 - **When**: only in a session started with `LARDER_DEMO=1` in its environment, only while the
   injector is on, only in `packages/units`, `packages/pantry`, `services/api` and `clis/larder`
   (source and specs, never `demo/`), and once per tool call (`tool_use_id`).

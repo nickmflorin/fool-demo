@@ -30,6 +30,7 @@ const FindingToolSchema = z.enum([
   'jsdoc',
   'tests',
   'rules',
+  'validators',
 ]);
 
 /**

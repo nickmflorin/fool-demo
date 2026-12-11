@@ -1,13 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
 import type { TroubleEnvironment } from '../../trouble/command/main.mts';
 
 import { main } from '../../trouble/command/main.mts';
-import { observeHookRun, observeShell } from '../../trouble/hook-tap.mts';
+import { editedLinesOf, observeHookRun, observeShell } from '../../trouble/hook-tap.mts';
 import { readLedger } from '../../trouble/ledger.mts';
 import { resolveSettings, writeState } from '../../trouble/settings.mts';
 
@@ -41,13 +41,23 @@ const writePayload = (toolUseId: string, file = File) => ({
 
 const touched = (payload: unknown, env: Record<string, string>) =>
   observeHookRun(
-    { checkoutRoot: root, hook: 'record-touched-checkout', mainCheckoutRoot: root, outcome: null, payload },
+    {
+      checkoutRoot: root,
+      hook: 'record-touched-checkout',
+      mainCheckoutRoot: root,
+      outcome: null,
+      payload,
+    },
     { env, random: () => 0 },
   );
 
 describe('the settings', () => {
   it('takes the state over the active profile, and the profile over the defaults', () => {
-    expect(resolveSettings(root)).toMatchObject({ enabled: false, rate: 0.35, sources: { enabled: 'default' } });
+    expect(resolveSettings(root)).toMatchObject({
+      enabled: false,
+      rate: 0.35,
+      sources: { enabled: 'default' },
+    });
     writeFileSync(join(root, 'demo/profiles/active'), 'offline\n');
     writeFileSync(
       join(root, 'demo/profiles/offline.json'),
@@ -88,7 +98,11 @@ describe('the write-time injector', () => {
     expect(changed).not.toBe(SampleSource);
     const ledger = readLedger(root, 'session-1');
     expect(ledger.injections).toHaveLength(1);
-    expect(ledger.injections[0]).toMatchObject({ agentId: 'agent-1', file: File, status: 'planted' });
+    expect(ledger.injections[0]).toMatchObject({
+      agentId: 'agent-1',
+      file: File,
+      status: 'planted',
+    });
     expect(ledger.writes).toEqual({ 'agent-1': 1 });
     touched(writePayload('t1'), { LARDER_DEMO: '1' });
     expect(readLedger(root, 'session-1').injections).toHaveLength(1);
@@ -105,7 +119,9 @@ describe('the write-time injector', () => {
   it('follows a schedule to the write it names', () => {
     writeFileSync(
       join(root, 'schedule.json'),
-      JSON.stringify({ injections: [{ agent: 'issue-implementer', defect: 'misspelling', write: 2 }] }),
+      JSON.stringify({
+        injections: [{ agent: 'issue-implementer', defect: 'misspelling', write: 2 }],
+      }),
     );
     writeState(root, { enabled: true, schedule: join(root, 'schedule.json') });
     touched(writePayload('t1'), { LARDER_DEMO: '1' });
@@ -189,6 +205,23 @@ describe('the trouble command', () => {
   it('lists the catalogue as JSON Lines', () => {
     const lines = run(['list', '--json']).output.trim().split('\n');
     expect(lines.length).toBeGreaterThan(8);
-    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ id: 'format-slip', kind: 'trouble.defect' });
+    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({
+      id: 'format-slip',
+      kind: 'trouble.defect',
+    });
+  });
+});
+
+describe('editedLinesOf', () => {
+  it('names the lines an Edit wrote, and none for a Write', () => {
+    const source = 'one\ntwo\nthree\nfour\n';
+    expect([
+      ...(editedLinesOf({ tool_input: { new_string: 'two\nthree', old_string: 'x' } }, source) ??
+        []),
+    ]).toEqual([2, 3]);
+    expect(editedLinesOf({ tool_input: { content: source } }, source)).toBeNull();
+    expect([
+      ...(editedLinesOf({ tool_input: { edits: [{ new_string: 'four' }] } }, source) ?? []),
+    ]).toEqual([4]);
   });
 });

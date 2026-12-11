@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { Catalogue, defectNamed, isProductFile } from '../../trouble/catalogue.mts';
+import { applyDefect, Catalogue, defectNamed, isProductFile } from '../../trouble/catalogue.mts';
 import { findingIdOf, parseCheckOutput } from '../../trouble/findings.mts';
 
 import { CommitRefusal, SampleSource, SampleSpec } from './fixtures.mts';
@@ -14,7 +14,7 @@ describe('the catalogue', () => {
     (_id, defect) => {
       const injection = defect.apply(SampleSource, SourcePath);
       expect(injection).not.toBeNull();
-      expect(SampleSource.includes(injection?.marker ?? '')).toBe(false);
+      expect(SampleSource).not.toContain(injection?.marker ?? '');
       expect(injection?.source.includes(injection.marker)).toBe(true);
       expect(injection?.source.split('\n')[(injection?.line ?? 0) - 1]).toContain(
         injection?.marker.trim().split('\n')[0],
@@ -23,7 +23,8 @@ describe('the catalogue', () => {
   );
 
   it('makes each named change', () => {
-    const marker = (id: string): string => defectNamed(id)?.apply(SampleSource, SourcePath)?.marker ?? '';
+    const marker = (id: string): string =>
+      defectNamed(id)?.apply(SampleSource, SourcePath)?.marker ?? '';
     expect(marker('format-slip')).toBe('const MillisecondsPerDay   =   86_400_000;');
     expect(marker('let-const')).toBe('let MillisecondsPerDay = 86_400_000;');
     expect(marker('unused-variable')).toBe('  const draftTotal = 0;');
@@ -55,8 +56,13 @@ describe('the catalogue', () => {
   });
 
   it('names a fresh variable where the usual name is taken', () => {
-    const taken = SampleSource.replace('MillisecondsPerDay = ', 'draftTotal = 0;\nconst MillisecondsPerDay = ');
-    expect(defectNamed('unused-variable')?.apply(taken, SourcePath)?.marker).toContain('draftTotal2');
+    const taken = SampleSource.replace(
+      'MillisecondsPerDay = ',
+      'draftTotal = 0;\nconst MillisecondsPerDay = ',
+    );
+    expect(defectNamed('unused-variable')?.apply(taken, SourcePath)?.marker).toContain(
+      'draftTotal2',
+    );
   });
 
   it('confines the injector to the dummy product', () => {
@@ -113,6 +119,22 @@ describe('parseCheckOutput', () => {
     expect(parsed.rewrote).toEqual([{ file: 'packages/units/src/money.mts', label: 'prettier' }]);
   });
 
+  it('reads a validator that refused a commit', () => {
+    const parsed = parseCheckOutput(
+      [
+        'validators: 1 finding(s).',
+        'validators: `yarn workspace @tooling/agents validators docs:structure:check` exited 1',
+        'docs:structure:check exited 1:',
+        '❌ demo/README.md: The Trouble Injector > At write time: item-sentences is 4, above 3',
+        '',
+        'check-runner (at-commit) refuses the commit on 1 finding(s).',
+      ].join('\n'),
+    );
+    expect(parsed.refused).toBe(true);
+    expect(parsed.sections[0]?.tool).toBe('validators');
+    expect(parsed.sections[0]?.findings.map(finding => finding.file)).toEqual(['demo/README.md']);
+  });
+
   it('keeps a finding id across a moved line', () => {
     const at = (line: number) =>
       parseCheckOutput(
@@ -142,8 +164,20 @@ describe('misspelling', () => {
 describe('floating-promise', () => {
   it('lands inside a spec callback, never a describe block', () => {
     const source = "describe('x', () => {\n  it('y', () => {\n    expect(1).toBe(1);\n  });\n});\n";
-    const applied = defectNamed('floating-promise')?.apply(source, 'packages/pantry/tests/x.test.mts');
+    const applied = defectNamed('floating-promise')?.apply(
+      source,
+      'packages/pantry/tests/x.test.mts',
+    );
     expect(applied?.line).toBe(3);
     expect(applied?.marker).toBe('    Promise.resolve(null);');
+  });
+});
+
+describe('applyDefect', () => {
+  it('lands only on the lines it is given', () => {
+    const source = 'let first = 1;\nconst second = 2;\n';
+    const letConst = defectNamed('let-const');
+    expect(letConst && applyDefect(letConst, source, SourcePath, new Set([1]))).toBeNull();
+    expect(letConst && applyDefect(letConst, source, SourcePath, new Set([2]))?.line).toBe(2);
   });
 });

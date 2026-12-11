@@ -45,6 +45,7 @@ const Labels: Readonly<Record<string, ReportedTool>> = {
   'rule-diff': 'rules',
   test: 'tests',
   typecheck: 'typescript',
+  validators: 'validators',
 };
 
 export const toolOfLabel = (label: string): ReportedTool | undefined => Labels[label];
@@ -55,6 +56,7 @@ const RewroteLine = /^([\w-]+): (\S+)$/;
 const LineFinding = /^(\S+?\.[\w]+):(\d+)(?::\d+)? (.+)$/;
 const RuleDiffFinding = /^(\S+?\.[\w]+): ([\w./-]+): (.+)$/;
 const EslintRule = /\(([@\w/-]+)\)$/;
+const ValidatorFinding = /^(?:❌ )?(\S+?\.[\w]+): (.+)$/;
 const UnknownWord = /Unknown word \(([^)]+)\)/;
 
 export const findingIdOf = (parts: {
@@ -68,7 +70,20 @@ export const findingIdOf = (parts: {
     .digest('hex')
     .slice(0, 12);
 
-const findingOf = (label: string, tool: ReportedTool, text: string): ParsedFinding | null => {
+const findingOf = (label: string, tool: ReportedTool, text: string): null | ParsedFinding => {
+  const validated = tool === 'validators' ? ValidatorFinding.exec(text.trim()) : null;
+  if (validated !== null) {
+    const [, file = '', message = ''] = validated;
+    return {
+      file,
+      id: findingIdOf({ file, message, rule: label, tool }),
+      label,
+      line: 1,
+      message,
+      rule: label,
+      tool,
+    };
+  }
   const ruled = tool === 'rules' ? RuleDiffFinding.exec(text) : null;
   if (ruled !== null) {
     const [, file = '', rule = '', message = ''] = ruled;
@@ -116,8 +131,12 @@ const findingOf = (label: string, tool: ReportedTool, text: string): ParsedFindi
 export const parseCheckOutput = (text: string): ParsedCheckOutput => {
   const sections: ParsedSection[] = [];
   const rewrote: { file: string; label: string }[] = [];
-  let current: null | { count: number; findings: ParsedFinding[]; label: string; tool: ReportedTool } =
-    null;
+  let current: null | {
+    count: number;
+    findings: ParsedFinding[];
+    label: string;
+    tool: ReportedTool;
+  } = null;
   let inRewrote = false;
   for (const raw of text.split('\n')) {
     const line = raw.trimEnd();
@@ -137,7 +156,12 @@ export const parseCheckOutput = (text: string): ParsedCheckOutput => {
     const header = SectionHeader.exec(line);
     const headerTool = header === null ? undefined : toolOfLabel(header[1] ?? '');
     if (header !== null && headerTool !== undefined) {
-      current = { count: Number(header[2]), findings: [], label: header[1] ?? '', tool: headerTool };
+      current = {
+        count: Number(header[2]),
+        findings: [],
+        label: header[1] ?? '',
+        tool: headerTool,
+      };
       sections.push(current);
       continue;
     }
