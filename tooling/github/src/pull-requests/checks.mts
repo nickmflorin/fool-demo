@@ -9,6 +9,8 @@ import { CommandError, gh } from '../git/index.mts';
  */
 export const PullRequestCheckSchema = z.object({
   bucket: z.string(),
+  // <--- DEMO ONLY ---> simulated CI reports commit statuses, whose description is the failure.
+  description: z.string().optional(),
   link: z.string().optional(),
   name: z.string(),
 });
