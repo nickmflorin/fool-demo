@@ -195,9 +195,11 @@ not; `injected: true` and `defect` mark the planted ones. Sources:
   runner's observer;
 - the output of `git commit` and `git push`, through the activity-log hook.
 
-A Prettier or ESLint rewrite never names what it fixed, so `finding.fixed` by `formatter` or
-`autofix` appears only for planted defects. `rules` is an extra `tool` value, for rule-diff's
-findings (the model that judges a diff against the rules at Stop and at a commit).
+A planted defect the agent removes before any check reports it records no event: the ledger marks it
+`withdrawn`, since no tool ever raised it. A Prettier or ESLint rewrite never names what it fixed,
+so `finding.fixed` by `formatter` or `autofix` appears only for planted defects. `rules` is an extra
+`tool` value, for rule-diff's findings (the model that judges a diff against the rules at Stop and
+at a commit), and `validators` another, for the repository validators a commit runs.
 
 ## How the Demo Reaches the Harness
 
