@@ -11,7 +11,7 @@ export default defineConfig({
     coverage: {
       exclude: ['**/exec.mts'],
       include: scopedCoverageInclude(
-        ['scenario/**/*.mts', 'recorder/**/*.mts', 'clients/**/*.mts', 'profiles/**/*.mts'],
+        ['scenario/**/*.mts', 'recorder/**/*.mts', 'clients/**/*.mts', 'profiles/**/*.mts', 'trouble/**/*.mts'],
         import.meta.url,
       ),
       provider: 'istanbul',

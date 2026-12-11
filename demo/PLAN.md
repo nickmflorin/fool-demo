@@ -51,6 +51,8 @@ left alone, and merges landing in stack order.
 - [x] Local fake GitHub (`demo/fake-github`, `yarn workspace @larder/demo github fake up`): a bare
       remote, a sandbox clone and a store that `gh`, git and the skills use with nothing reaching
       github.com, chosen per run by a run profile (`yarn workspace @larder/demo profile use <name>`)
+- [x] Trouble injector for the code-writing stages (`demo/trouble`, `yarn workspace @larder/demo trouble`)
+      that plants defects into agent writes or a branch and records each check's findings
 - [ ] Teammate account accepts its collaborator invitation, and its token is saved
 
 ### Mission Control

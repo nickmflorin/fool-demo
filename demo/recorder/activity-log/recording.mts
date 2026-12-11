@@ -1,3 +1,6 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { DateTime } from 'luxon';
 import { mainCheckoutOf } from '@tooling/github/checkouts';
 import type { HookOutcome } from '@tooling/lib/claude-hooks';
@@ -10,6 +13,7 @@ import {
   ActivityRecordType,
   hookRunRecordOf,
 } from '../model/index.mts';
+import type { CodeEventRecordBody } from '../model/index.mts';
 
 const AutopilotHookId = 'autopilot-answers';
 
@@ -142,5 +146,82 @@ const recordAutopilot = (
         type: ActivityRecordType.Parked,
       });
     }
+  }
+};
+
+const troubleErrorLogOf = (primaryCheckoutRoot: string): string =>
+  join(primaryCheckoutRoot, 'demo', '.trouble', 'errors.log');
+
+/**
+ * Notes a failure of the trouble tap, which the hook runner would otherwise swallow.
+ */
+const noteTroubleFailure = (primaryCheckoutRoot: string, error: unknown): void => {
+  try {
+    mkdirSync(join(primaryCheckoutRoot, 'demo', '.trouble'), { recursive: true });
+    appendFileSync(
+      troubleErrorLogOf(primaryCheckoutRoot),
+      `${DateTime.utc().toISO()} ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`,
+    );
+  } catch {
+    // Nowhere left to note it.
+  }
+};
+
+const appendCodeEvents = (
+  log: ActivityLog,
+  payload: unknown,
+  events: readonly CodeEventRecordBody[],
+): void => {
+  const session = stringField(payload, 'session_id') ?? '';
+  const at = DateTime.utc().toISO();
+  for (const event of events) {
+    log.append({
+      agentId: event.agentId,
+      agentType: stringField(payload, 'agent_type') ?? null,
+      at,
+      event,
+      session,
+      type: ActivityRecordType.Code,
+    });
+  }
+};
+
+/**
+ * Hands one hook's run to the trouble tap, which plants a defect after a write where the injector
+ * is on, and appends the code-generation events it derives while a run is recorded.
+ */
+export const recordCodeGeneration = async (
+  { checkoutRoot, hook, outcome, payload }: RecordedHookRun,
+  recording: boolean,
+): Promise<void> => {
+  const primaryCheckoutRoot = mainCheckoutOf(checkoutRoot) ?? checkoutRoot;
+  try {
+    const { observeHookRun } = await import('../../trouble/hook-tap.mts');
+    const events = observeHookRun(
+      { checkoutRoot, hook, mainCheckoutRoot: primaryCheckoutRoot, outcome, payload },
+      { env: process.env },
+    );
+    if (recording) {
+      appendCodeEvents(activityLogOf(checkoutRoot), payload, events);
+    }
+  } catch (error) {
+    noteTroubleFailure(primaryCheckoutRoot, error);
+  }
+};
+
+/**
+ * Appends the code-generation events of a `git commit` or a `git push` while a run is recorded.
+ */
+export const recordShellCodeGeneration = async (
+  payload: unknown,
+  checkoutRoot: string,
+): Promise<void> => {
+  const primaryCheckoutRoot = mainCheckoutOf(checkoutRoot) ?? checkoutRoot;
+  try {
+    const { observeShell } = await import('../../trouble/hook-tap.mts');
+    const events = observeShell(payload, { checkoutRoot, mainCheckoutRoot: primaryCheckoutRoot });
+    appendCodeEvents(activityLogOf(checkoutRoot), payload, events);
+  } catch (error) {
+    noteTroubleFailure(primaryCheckoutRoot, error);
   }
 };

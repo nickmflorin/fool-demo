@@ -41,7 +41,8 @@
     "ci": "node ci/command/exec.mts",
     "github": "node fake-github/command/exec.mts",
     "profile": "node profiles/command/exec.mts",
-    "test:integration": "vitest run --config vitest.integration.config.mts"
+    "test:integration": "vitest run --config vitest.integration.config.mts",
+    "trouble": "node trouble/command/exec.mts"
   },
   "dependencies": {
     "@larder/node-lib": "workspace:*",

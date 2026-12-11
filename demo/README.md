@@ -45,6 +45,7 @@ yarn workspace @larder/demo record stop
 yarn workspace @larder/demo ci watch --pace 20 --json
 yarn workspace @larder/demo profile list|show [<name>]|use <name> [--json]
 yarn workspace @larder/demo github fake up|reset|down|state [--json]
+yarn workspace @larder/demo trouble on|off|rate <0..1>|schedule <file>|list|status|plant|reset
 yarn workspace @larder/demo typecheck
 yarn workspace @larder/demo test
 ```
@@ -131,41 +132,133 @@ yarn workspace @larder/demo ci status [--json]
   install step runs the repository's worktree setup. The checks cover the product workspaces the
   workflow lists that the pull request changed, plus the ones that depend on them: Prettier and
   CSpell over the changed files, and ESLint, the typecheck and vitest over each workspace. A planted
-  failure therefore fails for real, and the description names it, such as
-  "1 failing test in stock-level.test.mts (stockLevelOf reads no stock); 1 lint error in stock-level.mts:18 (eqeqeq) (simulated CI)".
-- **One deliberate difference**: every step runs even after one fails, so a single run reports
-  every failure. GitHub Actions would skip the steps after the first failure and the agents would
-  need a second round to find the next one.
+  failure therefore fails for real, and the description names it, such as "1 failing test in
+  stock-level.test.mts (stockLevelOf reads no stock); 1 lint error in stock-level.mts:18 (eqeqeq)
+  (simulated CI)".
+- **One deliberate difference**: every step runs even after one fails, so a single run reports every
+  failure. GitHub Actions would skip the steps after the first failure and the agents would need a
+  second round to find the next one.
 - **Never on `main`**: before every status it posts, the run checks that the commit is not already
   on `origin/main`, and posts nothing if it is.
 
 ### Control for the presenter
 
 - **Pace**: `instant` reports as soon as the checks finish (about 15 to 20 seconds, most of it
-  creating and installing the worktree). A number of seconds holds each step until its share of
-  that time has passed, so a run takes at least that long and its steps advance evenly.
-- **Overrides**: `ci fail <n> --reason <text>` makes the next run of that pull request fail with
-  the reason as its description, and `ci pass <n>` makes it pass. The checks still run; the
-  override replaces their outcome and is used up by that run. The next run is the next push, or
-  `ci run <n>`.
+  creating and installing the worktree). A number of seconds holds each step until its share of that
+  time has passed, so a run takes at least that long and its steps advance evenly.
+- **Overrides**: `ci fail <n> --reason <text>` makes the next run of that pull request fail with the
+  reason as its description, and `ci pass <n>` makes it pass. The checks still run; the override
+  replaces their outcome and is used up by that run. The next run is the next push, or `ci run <n>`.
 - **State**: the pace, the overrides and each pull request's last run live in `demo/.ci/` in the
   main checkout, gitignored, so `ci fail` from another terminal reaches a running `watch`.
 
 ### What the dashboard reads
 
 `--json` prints JSON Lines on standard output: one `check.run` line per state change in the shape
-Mission Control's event log uses, and `ci.run`, `ci.job` and `ci.step` lines with each job's
-needs, each step's start, end, status and duration, the attempt number and, for a failed step, its
-failures (a test's name with its expected and received values, a lint error's file, line and rule).
-The shapes are in the Simulated CI section of the demo plan's `control-contract.md`.
+Mission Control's event log uses, and `ci.run`, `ci.job` and `ci.step` lines with each job's needs,
+each step's start, end, status and duration, the attempt number and, for a failed step, its failures
+(a test's name with its expected and received values, a lint error's file, line and rule). The
+shapes are in the Simulated CI section of the demo plan's `control-contract.md`.
 
 ### How the skills read it
 
 The skills read pull request CI through GitHub's `statusCheckRollup`, which already counts a commit
 status as a check, and `ci-success` is the check the merge gate requires. Two readers were adjusted,
 each marked `<--- DEMO ONLY --->`: `local-verifying ci` (the first step of `pr-fixing-ci`) prints a
-status's description instead of an Actions log, and `pr-managing:base-ci` stops waiting for a run
-on `main` when GitHub Actions has never run there.
+status's description instead of an Actions log, and `pr-managing:base-ci` stops waiting for a run on
+`main` when GitHub Actions has never run there.
+
+## The Trouble Injector
+
+An agent writing careful code trips few of the checks around a write, so a real run would show
+little of the machinery. `demo/trouble/` makes a real run trip them on purpose, at chosen moments,
+and records each one for Mission Control. [MACHINERY.md](./trouble/MACHINERY.md) maps the stages:
+`write-gate`, `after-write`, `stop`, `commit`, `push` and `ci`, what runs at each, what it fixes,
+what it reports and what it refuses.
+
+```bash
+yarn workspace @larder/demo trouble list [--json]          # the catalogue
+yarn workspace @larder/demo trouble on|off
+yarn workspace @larder/demo trouble rate 0.35
+yarn workspace @larder/demo trouble schedule <file>|clear
+yarn workspace @larder/demo trouble status [--json]        # the switches, and what each session met
+yarn workspace @larder/demo trouble plant <branch> --defects type-error,failing-assertion [--file <path>] [--no-push]
+yarn workspace @larder/demo trouble reset
+```
+
+### The catalogue
+
+| Defect              | Caught at   | Tool and rule                                          | Fixed by              | Write              | Plant |
+| ------------------- | ----------- | ------------------------------------------------------ | --------------------- | ------------------ | ----- |
+| `format-slip`       | after-write | Prettier                                               | formatter             | yes                | no    |
+| `let-const`         | stop        | ESLint `prefer-const`                                  | autofix               | yes                | yes   |
+| `misspelling`       | stop        | CSpell                                                 | agent                 | yes                | yes   |
+| `unused-variable`   | stop        | ESLint `no-unused-vars`                                | agent                 | yes                | yes   |
+| `loose-equality`    | stop        | ESLint `eqeqeq`                                        | agent                 | yes                | yes   |
+| `jsdoc-opener`      | stop        | the JSDoc shape check                                  | agent                 | yes                | yes   |
+| `explicit-any`      | stop        | ESLint `no-explicit-any` (and `no-unsafe-*` at commit) | agent                 | yes                | yes   |
+| `floating-promise`  | commit      | typed ESLint `no-floating-promises`                    | agent                 | yes                | yes   |
+| `type-error`        | ci          | TypeScript                                             | agent                 | no                 | yes   |
+| `failing-assertion` | ci          | vitest                                                 | agent                 | no                 | yes   |
+| `gate-hold`         | write-gate  | the write gate                                         | agent reads the rules | happens on its own | no    |
+
+### At write time
+
+- **Where**: the hook runner hands every hook's answer to `recorder/activity-log/tap.mts`. After
+  `record-touched-checkout`, the first hook of the PostToolUse write dispatch, the tap calls
+  `trouble/hook-tap.mts`, which may rewrite the file just written. `check-runner:after-edit` runs
+  next in the same dispatch, so Prettier, and at Stop or a commit the rest of the checks, meet the
+  defect for real, and the agent really fixes what they hand back.
+- **Footprint**: the injector adds no hook registration and no seam under `tooling/`.
+- **When**: only in a session started with `LARDER_DEMO=1` in its environment, only while the
+  injector is on, only in `packages/units`, `packages/pantry`, `services/api` and `clis/larder`
+  (source and specs, never `demo/`), and once per tool call (`tool_use_id`).
+- **How often**: by rate (default 0.35 of product writes, at most 3 per agent, never into a file
+  that already holds an open defect), or by a schedule that names the write:
+
+  ```json
+  {
+    "injections": [
+      { "write": 1, "defect": "format-slip" },
+      { "agent": "issue-implementer", "write": 2, "defect": "let-const" },
+      { "write": 4 }
+    ]
+  }
+  ```
+
+  `write` counts each agent's landed writes to product files (`lead` is the main session); an entry
+  with no `defect` takes the next defect in rotation that fits the file.
+
+- **Precedence**: `trouble on|off|rate|schedule` state, then the active run profile's `trouble`
+  field (`demo/profiles/active` names it; `--profile <name>` picks another), then the defaults.
+- **State**: `demo/.trouble/` in the main checkout, gitignored: `state.json` for the switches,
+  `sessions/<id>.json` for each session's planted defects and open findings, `errors.log` for a tap
+  that failed (the hook runner swallows observer errors).
+
+### Into seeded code
+
+`trouble plant <branch> --defects <ids>` reads the branch's tip, plants each defect in the first
+product file that has a place for it (the branch's own changed files first), and commits the result
+on top through a private index, without a checkout. It pushes to `origin` (hooks off) unless
+`--no-push`.
+
+### What it records
+
+While a run is recorded, the tap appends `code` records to the activity log, and the recorder turns
+them into the events of the "Code generation" section of the control contract: `code.written`
+(`held` or `written`), `finding.raised`, `finding.fixed` (`formatter`, `autofix` or `agent`), and
+`check.run` with `stage` and `file`. Every finding the real tools report is recorded, injected or
+not; `injected: true` and `defect` mark the planted ones. Sources:
+
+- the write gate's denial, and the check runner's answer after a write and at Stop, through the hook
+  runner's observer;
+- the output of `git commit` and `git push`, through the activity-log hook.
+
+A planted defect the agent removes before any check reports it records no event: the ledger marks it
+`withdrawn`, since no tool ever raised it. A Prettier or ESLint rewrite never names what it fixed,
+so `finding.fixed` by `formatter` or `autofix` appears only for planted defects. `rules` is an extra
+`tool` value, for rule-diff's findings (the model that judges a diff against the rules at Stop and
+at a commit), and `validators` another, for the repository validators a commit runs.
 
 ## How the Demo Reaches the Harness
 
@@ -191,6 +284,9 @@ this command lists them all:
 ```bash
 git grep -n "<--- DEMO ONLY --->" -- ':!demo'
 ```
+
+The trouble injector adds nothing here: it rides the `CLAUDE_HOOK_RUN_OBSERVER` tap the recorder
+already registers, and only acts in a session whose environment sets `LARDER_DEMO=1`.
 
 Some files cannot hold a comment, so their demo entries are listed here instead:
 

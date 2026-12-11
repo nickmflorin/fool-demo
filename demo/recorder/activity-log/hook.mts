@@ -11,8 +11,9 @@ import { isRecording } from './tap.mts';
 export const hook: Hook = async (payload, { checkoutRoot }) => {
   if (isRecording(checkoutRoot)) {
     try {
-      const { recordActivity } = await import('./recording.mts');
+      const { recordActivity, recordShellCodeGeneration } = await import('./recording.mts');
       recordActivity(payload, checkoutRoot);
+      await recordShellCodeGeneration(payload, checkoutRoot);
     } catch {
       // The event goes unrecorded.
     }

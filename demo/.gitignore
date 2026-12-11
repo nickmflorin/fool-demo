@@ -5,3 +5,4 @@ scenario.lock.json
 # The simulated CI's overrides, pace and last run of each pull request, kept in the main checkout.
 .ci/
 profiles/active
+.trouble/

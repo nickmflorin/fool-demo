@@ -20,6 +20,8 @@ try {
   if (isRecording(CheckoutRoot)) {
     const { recordActivity } = await import('../../recorder/activity-log/recording.mts');
     recordActivity(payload, CheckoutRoot);
+    const { recordShellCodeGeneration } = await import('../../recorder/activity-log/recording.mts');
+    await recordShellCodeGeneration(payload, CheckoutRoot);
   }
 } catch {
   // The event goes unrecorded.
