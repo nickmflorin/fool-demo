@@ -15,6 +15,8 @@ demo/
 │   ├── command/       the `record` command (run, stop, status)
 │   ├── config/        the recorder's intervals, limits and sources
 │   └── model/         the activity log, the run log and the recorded run
+├── ci/                the simulated CI that stands in for GitHub Actions
+│   └── command/       the `ci` command (watch, run, fail, pass, clear, pace, status)
 ├── clients/           demo-only GitHub and git clients (REST content, run snapshot, patch commits)
 ├── hooks/activity-log/exec.mts  the entry script `.claude/settings.json` calls for the demo's hook
 ├── fixtures/patches/  the patch files each seeded branch is built from
@@ -36,9 +38,75 @@ yarn workspace @larder/demo scenario mark-base
 yarn workspace @larder/demo scenario peer-respond
 yarn workspace @larder/demo record run --scenario <name> --session <id>
 yarn workspace @larder/demo record stop
+yarn workspace @larder/demo ci watch --pace 20 --json
 yarn workspace @larder/demo typecheck
 yarn workspace @larder/demo test
 ```
+
+## The Simulated CI
+
+GitHub Actions does not run on this repository (issue #5), and a real run would be too slow for a
+60-second demo anyway. `demo/ci/` stands in for it. It reports the same checks the real workflow
+would, `checks` and `ci-success`, as **commit statuses** on each pull request's head commit. Every
+status description ends with "(simulated CI)", so nobody mistakes it for GitHub Actions, and the
+statuses carry a link to the pull request rather than to a job log.
+
+```bash
+yarn workspace @larder/demo ci watch [--interval 5] [--pace 20|instant] [--json]
+yarn workspace @larder/demo ci run <pull request> [--pace 20|instant] [--json]
+yarn workspace @larder/demo ci fail <pull request> --reason "Flaky network in the payments spec"
+yarn workspace @larder/demo ci pass <pull request>
+yarn workspace @larder/demo ci clear <pull request>
+yarn workspace @larder/demo ci pace 20            # or instant
+yarn workspace @larder/demo ci status [--json]
+```
+
+### What a run does
+
+- **Which pull requests**: open ones whose base is `main` and that are not drafts, as the real
+  workflow's `pull_request: branches: [main]` and `if: draft != true` decide. A stacked pull request
+  gets no CI, as on GitHub. `watch` polls `gh pr list` every few seconds and runs each new head
+  commit once; a newer push cancels the run in flight, as the workflow's concurrency group does.
+- **What it runs**: the jobs and steps of `.github/workflows/ci.yml` at the head commit, for real,
+  in a throwaway worktree of that commit under the system temp folder, removed after the run. The
+  install step runs the repository's worktree setup. The checks cover the product workspaces the
+  workflow lists that the pull request changed, plus the ones that depend on them: Prettier and
+  CSpell over the changed files, and ESLint, the typecheck and vitest over each workspace. A planted
+  failure therefore fails for real, and the description names it, such as
+  "1 failing test in stock-level.test.mts; 1 lint error in stock-level.mts (simulated CI)".
+- **One deliberate difference**: every step runs even after one fails, so a single run reports
+  every failure. GitHub Actions would skip the steps after the first failure and the agents would
+  need a second round to find the next one.
+- **Never on `main`**: before every status it posts, the run checks that the commit is not already
+  on `origin/main`, and posts nothing if it is.
+
+### Control for the presenter
+
+- **Pace**: `instant` reports as soon as the checks finish (about 15 to 20 seconds, most of it
+  creating and installing the worktree). A number of seconds holds each step until its share of
+  that time has passed, so a run takes at least that long and its steps advance evenly.
+- **Overrides**: `ci fail <n> --reason <text>` makes the next run of that pull request fail with
+  the reason as its description, and `ci pass <n>` makes it pass. The checks still run; the
+  override replaces their outcome and is used up by that run. The next run is the next push, or
+  `ci run <n>`.
+- **State**: the pace, the overrides and each pull request's last run live in `demo/.ci/` in the
+  main checkout, gitignored, so `ci fail` from another terminal reaches a running `watch`.
+
+### What the dashboard reads
+
+`--json` prints JSON Lines on standard output: one `check.run` line per state change in the shape
+Mission Control's event log uses, and `ci.run`, `ci.job` and `ci.step` lines with each job's
+needs, each step's start, end, status and duration, the attempt number and, for a failed step, its
+failures (a test's name with its expected and received values, a lint error's file, line and rule).
+The shapes are in the Simulated CI section of the demo plan's `control-contract.md`.
+
+### How the skills read it
+
+The skills read pull request CI through GitHub's `statusCheckRollup`, which already counts a commit
+status as a check, and `ci-success` is the check the merge gate requires. Two readers were adjusted,
+each marked `<--- DEMO ONLY --->`: `local-verifying ci` (the first step of `pr-fixing-ci`) prints a
+status's description instead of an Actions log, and `pr-managing:base-ci` stops waiting for a run
+on `main` when GitHub Actions has never run there.
 
 ## How the Demo Reaches the Harness
 

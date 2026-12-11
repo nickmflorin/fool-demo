@@ -1,3 +1,6 @@
 # The record the scenario seed writes of the issue and pull request numbers GitHub assigned, which
 # the reset deletes.
 scenario.lock.json
+
+# The simulated CI's overrides, pace and last run of each pull request, kept in the main checkout.
+.ci/

@@ -34,7 +34,7 @@ export const ciStatus = (root: string): number => {
   const { ahead, behind } = aheadBehind(remoteRef, { cwd: root });
   const checks = z.array(PullRequestCheckSchema).parse(
     JSON.parse(
-      runGh(['pr', 'checks', String(pullRequest.number), '--json', 'bucket,link,name'], {
+      runGh(['pr', 'checks', String(pullRequest.number), '--json', 'bucket,description,link,name'], {
         cwd: root,
       }).stdout || '[]',
     ),
@@ -56,8 +56,13 @@ export const ciStatus = (root: string): number => {
       `failing (${failing.length}):`,
       ...failing.flatMap(check => {
         const job = ActionsJobLink.exec(check.link ?? '');
+        // <--- DEMO ONLY ---> simulated CI reports commit statuses, which carry no job or log: the
+        // description names the failures, and the workspace's own checks reproduce them.
         if (job === null) {
-          return [`  ${check.name} — not a GitHub Actions job: ${check.link}`];
+          return [
+            `  ${check.name} — commit status: ${check.description ?? 'no description'}`,
+            `    reproduce: yarn workspace <ws> test | typecheck | eslint in each workspace the change touches`,
+          ];
         }
         const failedSteps = failedStepsOf(job[2], { cwd: root }).join('; ') || 'unknown';
         return [

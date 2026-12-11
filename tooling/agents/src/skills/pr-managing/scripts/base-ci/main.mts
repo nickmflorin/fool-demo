@@ -25,6 +25,15 @@ const awaitRun = async (
       output.error(`base CI read failed: ${read.error.message}`);
       return ReadFailedStatus;
     }
+    // <--- DEMO ONLY ---> simulated CI reports commit statuses on pull requests and never on main,
+    // so a repository where GitHub Actions has no run on main has no base CI to wait on.
+    if (read.data.length === 0) {
+      const mainRuns = github.getCiRuns({ branch: 'main' });
+      if (mainRuns.error === undefined && mainRuns.data.length === 0) {
+        output.log('no GitHub Actions run on main: the simulated CI judges pull requests only');
+        return 0;
+      }
+    }
     const run = CiRun.latestCompleted(read.data);
     if (run !== null) {
       output.log(run.line);

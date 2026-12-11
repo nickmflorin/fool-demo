@@ -24,6 +24,7 @@ recorded real run, or a live run.
 | Teammate | A second GitHub account authors the teammate's pull requests, through a token kept outside the repository |
 | Demo isolation | Demo-only code lives in `demo/`; nothing outside `demo/` imports it; demo footprints elsewhere carry `<--- DEMO ONLY --->` |
 | General additions | Pieces useful without the demo (starting from an issue, the autopilot for unattended runs, the Implement stage) stay in the main tooling, marked |
+| CI | Simulated: `demo/ci` reports the real check names as commit statuses, from real checks run on each head, every description marked "(simulated CI)" |
 | Reset | `reset` returns `main` to the `seed-base` tag, so the tag moves to `main` after every merge of build work |
 
 ## The Trouble the Run Shows
@@ -44,6 +45,9 @@ left alone, and merges landing in stack order.
 - [x] Relocate demo-only code into `demo/` and mark demo footprints elsewhere
 - [x] Root README that presents the repository as a demo, with the commands to run it
 - [ ] Find why GitHub runs no CI on this repository, and fix it
+- [x] Simulated CI (`demo/ci`, `yarn workspace @larder/demo ci`) that reports `checks` and
+      `ci-success` as commit statuses on pull requests into `main`, runs the real checks, and takes
+      a pace and per-pull-request overrides
 - [ ] Teammate account accepts its collaborator invitation, and its token is saved
 
 ### Mission Control
