@@ -138,3 +138,12 @@ describe('misspelling', () => {
     expect(applied?.source).toContain("label = 'expirey'");
   });
 });
+
+describe('floating-promise', () => {
+  it('lands inside a spec callback, never a describe block', () => {
+    const source = "describe('x', () => {\n  it('y', () => {\n    expect(1).toBe(1);\n  });\n});\n";
+    const applied = defectNamed('floating-promise')?.apply(source, 'packages/pantry/tests/x.test.mts');
+    expect(applied?.line).toBe(3);
+    expect(applied?.marker).toBe('    Promise.resolve(null);');
+  });
+});

@@ -177,8 +177,8 @@ const FloatingPromise: Defect = {
       line =>
         !isCommentLine(line) &&
         /(=>|\bfunction\b[^(]*\([^)]*\)[^{]*)\s*\{$/.test(line) &&
-        !/^\s*(if|for|while|switch|describe|it|test)\b/.test(line) &&
-        !/\b(describe|it|test)\(/.test(line),
+        !/^\s*(if|for|while|switch|describe)\b/.test(line) &&
+        !/\bdescribe\(/.test(line),
       line => `${indentOf(line)}  Promise.resolve(${/\((\w+)[:,)]/.exec(line)?.[1] ?? 'null'});`,
     ),
   by: 'agent',
