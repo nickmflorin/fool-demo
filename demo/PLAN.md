@@ -1,0 +1,68 @@
+# Demo Plan and Tasks
+
+The plan for the agentic development workflow demo, and the checklist of what is left. Sessions
+working on the demo tick an item in the same pull request that lands it.
+
+## The Demo
+
+A 60-second run in a terminal. One developer's fleet of AI agents works a seeded backlog unattended:
+it implements issues, opens draft pull requests, reviews its own and a teammate's pull requests,
+answers feedback, fixes failing CI, rebases a stack through a merge conflict and lands everything.
+Mission Control, the terminal dashboard in `demo/mission-control`, shows the run: agents moving
+through the flow, the system's own machinery (rule reads before writes, checks, self-repair,
+guardrails) in plain language, and live counters.
+
+The header always says what kind of run is playing: a scripted simulation, a time-lapse of a
+recorded real run, or a live run.
+
+## Decisions
+
+| Decision | Choice |
+| --- | --- |
+| Length | About 60 seconds, played live in a terminal; a recorded video only if a live run cannot be made short enough |
+| GitHub | Real GitHub to start with, on this private repository; a full simulator stays an option |
+| Teammate | A second GitHub account authors the teammate's pull requests, through a token kept outside the repository |
+| Demo isolation | Demo-only code lives in `demo/`; nothing outside `demo/` imports it; demo footprints elsewhere carry `<--- DEMO ONLY --->` |
+| General additions | Pieces useful without the demo (starting from an issue, the autopilot for unattended runs, the Implement stage) stay in the main tooling, marked |
+| Reset | `reset` returns `main` to the `seed-base` tag, so the tag moves to `main` after every merge of build work |
+
+## The Trouble the Run Shows
+
+Failing CI fixed by an agent, a stacked pull request rebased after its parent changes, two pull
+requests colliding in one function and the conflict resolved, a self-review that finds bugs, a
+teammate's pull request with real defects, a wrong review comment declined with reasons, a design
+disagreement left for a person, a guardrail refusing an unsafe push, an issue not marked ready and
+left alone, and merges landing in stack order.
+
+## Tasks
+
+### Repository
+
+- [x] Extract the workflow system into this repository with the product replaced by Larder
+- [x] Seed and reset scripts (`scenario status`, `seed`, `reset`, `mark-base`, `peer-respond`)
+- [x] Issue-to-pull-request agent and skills, the Implement stage, the autopilot, the run recorder
+- [x] Relocate demo-only code into `demo/` and mark demo footprints elsewhere
+- [x] Root README that presents the repository as a demo, with the commands to run it
+- [ ] Find why GitHub runs no CI on this repository, and fix it
+- [ ] Teammate account accepts its collaborator invitation, and its token is saved
+
+### Mission Control
+
+- [x] Control room, flow map, system-at-work panel, agent stream, counters, captions, team panel, summary
+- [ ] A full watch-through with every dead or confusing moment fixed
+- [ ] Pull request board view with lanes, stacks, conflicts and the merge train
+- [ ] Progress bars, per-agent timing, token and rules-read sparklines
+- [ ] Live mode that follows a run's log as it is written
+- [ ] Move into `demo/mission-control`, wire Seed, Reset and status to the real scenario commands
+
+### The Real Run
+
+- [ ] Seed the repository for real and confirm reset restores it
+- [ ] Exercise the issue-to-pull-request agent and the autopilot on one real issue
+- [ ] Run the full scenario unattended with the recorder on
+- [ ] Play the recording as a time-lapse that fits in 60 seconds
+
+### Presentation
+
+- [ ] Rehearse the run end to end on the presenting machine
+- [ ] Fallback video of the run, if the live run is not reliable
