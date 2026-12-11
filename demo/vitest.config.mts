@@ -11,7 +11,7 @@ export default defineConfig({
     coverage: {
       exclude: ['**/exec.mts'],
       include: scopedCoverageInclude(
-        ['scenario/**/*.mts', 'recorder/**/*.mts', 'clients/**/*.mts'],
+        ['scenario/**/*.mts', 'recorder/**/*.mts', 'clients/**/*.mts', 'profiles/**/*.mts'],
         import.meta.url,
       ),
       provider: 'istanbul',
@@ -19,7 +19,7 @@ export default defineConfig({
       skipFull: true,
     },
     environment: 'node',
-    exclude: [...configDefaults.exclude],
+    exclude: [...configDefaults.exclude, 'tests/**/*.integration.test.mts'],
     globals: true,
     hookTimeout: UnitHookTimeoutMs,
     include: ['tests/**/*.test.mts'],

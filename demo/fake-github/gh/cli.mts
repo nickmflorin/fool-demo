@@ -294,7 +294,12 @@ export class FakeGh {
         variables.endCursor = pageInfo.endCursor;
         context.state = context.refresh();
       }
-      const errors = (lastResponse.body as { errors?: { message: string }[] }).errors;
+      const errors = (lastResponse.body as { errors?: { message: string; path?: unknown; type?: string }[] }).errors;
+      for (const error of errors ?? []) {
+        if (error.type !== 'NOT_FOUND' && error.type !== 'FORBIDDEN' && error.type !== 'UNPROCESSABLE') {
+          this.#gap({ graphql: error.message, path: error.path, type: error.type });
+        }
+      }
       this.#printApi(pages, { include: has(flags, 'include'), jq, silent: has(flags, 'silent'), slurp, status: 200 });
       if (errors !== undefined && errors.length > 0) {
         this.#output.err(`gh: ${errors.map(error => error.message).join('\n')}`);
@@ -334,6 +339,7 @@ export class FakeGh {
     });
     if (lastResponse.status >= 400) {
       const message = (lastResponse.body as { message?: string } | null)?.message ?? 'error';
+      if (message.startsWith('Not Found: the fake GitHub does not serve')) this.#gap({ rest: `${method} ${pathOnly}` });
       this.#output.err(`gh: ${message} (HTTP ${lastResponse.status})`);
       return 1;
     }
@@ -1096,13 +1102,16 @@ export class FakeGh {
     return 1;
   }
 
-  #unsupported(args: readonly string[]): number {
-    const root = fakeRootOf(this.#invocation.env);
+  #gap(detail: Readonly<Record<string, unknown>>): void {
     try {
-      appendFileSync(join(root, 'gaps.log'), `${JSON.stringify({ args, at: new Date().toISOString() })}\n`);
+      appendFileSync(join(fakeRootOf(this.#invocation.env), 'gaps.log'), `${JSON.stringify({ ...detail, at: new Date().toISOString() })}\n`);
     } catch {
       // As above.
     }
+  }
+
+  #unsupported(args: readonly string[]): number {
+    this.#gap({ args });
     this.#output.err(`fake gh: \`gh ${args.join(' ')}\` is not implemented by the fake GitHub (see demo/fake-github/SURFACE.md). Nothing reached github.com.`);
     return 1;
   }

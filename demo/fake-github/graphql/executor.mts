@@ -95,7 +95,12 @@ class Execution {
         this.errors.push({
           message: error instanceof Error ? error.message : String(error),
           path: fieldPath,
-          type: error instanceof GraphQLFieldError ? error.type : 'INTERNAL',
+          type:
+            error instanceof GraphQLFieldError
+              ? error.type
+              : error instanceof Error && 'status' in error
+                ? 'UNPROCESSABLE'
+                : 'INTERNAL',
         });
       }
     }

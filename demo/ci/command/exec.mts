@@ -25,9 +25,9 @@ const target = resolveDemoTarget(process.argv.slice(2), {
 
 const { checkoutRoot, mainCheckoutRoot } = target;
 
-// The profile's pace applies to run and watch unless --pace is given.
+// A profile named with --profile sets the pace of run and watch unless --pace is given.
 const argv = [...target.argv];
-if ((argv[0] === 'run' || argv[0] === 'watch') && !argv.some(arg => arg === '--pace' || arg.startsWith('--pace='))) {
+if (target.pace !== null && (argv[0] === 'run' || argv[0] === 'watch') && !argv.some(arg => arg === '--pace' || arg.startsWith('--pace='))) {
   argv.push('--pace', String(target.pace));
 }
 

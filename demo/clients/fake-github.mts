@@ -25,9 +25,10 @@ export interface DemoTarget {
   readonly github: GitHubMode;
   readonly mainCheckoutRoot: string;
   /**
-   * The resolved profile's CI pace: seconds per simulated step, or `instant`.
+   * The CI pace of a profile named with `--profile`, or null where the `active` pointer chose it,
+   * so the CI's own stored pace stays in charge.
    */
-  readonly pace: number | 'instant';
+  readonly pace: null | number | 'instant';
   readonly runner?: GhRunner;
 }
 
@@ -42,7 +43,7 @@ export const resolveDemoTarget = (
 ): DemoTarget => {
   const resolved = resolveRun(argv, RunProfiles.at(undefined, join(mainCheckoutRoot, 'demo', 'profiles')));
   if (resolved.github === 'real') {
-    return { argv: resolved.argv, checkoutRoot, github: 'real', mainCheckoutRoot, pace: resolved.profile.pace };
+    return { argv: resolved.argv, checkoutRoot, github: 'real', mainCheckoutRoot, pace: resolved.explicit ? resolved.profile.pace : null };
   }
   const paths = fakePathsOf();
   if (!FakeEnvironment.at(paths).isUp) {
@@ -53,5 +54,5 @@ export const resolveDemoTarget = (
     if (!(key in env)) delete process.env[key];
   }
   Object.assign(process.env, env);
-  return { argv: resolved.argv, checkoutRoot: paths.sandbox, github: 'simulated', mainCheckoutRoot: paths.sandbox, pace: resolved.profile.pace, runner: fakeGhRunner() };
+  return { argv: resolved.argv, checkoutRoot: paths.sandbox, github: 'simulated', mainCheckoutRoot: paths.sandbox, pace: resolved.explicit ? resolved.profile.pace : null, runner: fakeGhRunner() };
 };

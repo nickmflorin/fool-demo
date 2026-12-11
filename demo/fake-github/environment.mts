@@ -281,6 +281,8 @@ export class FakeEnvironment {
         GH_CONFIG_DIR: ghConfigDirectory,
         GH_PROMPT_DISABLED: '1',
         GH_TOKEN: '',
+        GIT_SSH: '',
+        GIT_SSH_COMMAND: join(binDirectory, 'ssh'),
         GITHUB_PAT: '',
         GITHUB_TOKEN: '',
         IMPROVE_ISSUE_SEARCH: 'off',

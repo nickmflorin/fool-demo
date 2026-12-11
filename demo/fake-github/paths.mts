@@ -78,11 +78,14 @@ export const fakeEnvironmentOf = (
     FAKE_GITHUB_ROOT: paths.root,
     GH_CONFIG_DIR: paths.ghConfigDirectory,
     GH_PROMPT_DISABLED: '1',
+    // Overrides any GIT_SSH_COMMAND the caller carries, which would outrank core.sshCommand.
+    GIT_SSH_COMMAND: join(paths.binDirectory, 'ssh'),
     PATH: `${paths.binDirectory}:${(env.PATH ?? '').split(':').filter(entry => entry !== paths.binDirectory).join(':')}`,
   };
   delete next.GH_TOKEN;
   delete next.GITHUB_TOKEN;
   delete next.GITHUB_PAT;
   delete next.GH_ENTERPRISE_TOKEN;
+  delete next.GIT_SSH;
   return next;
 };

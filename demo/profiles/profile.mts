@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -95,6 +95,7 @@ export class RunProfiles {
 
   public use(name: string): RunProfile {
     const profile = this.read(name);
+    mkdirSync(this.#activeDirectory, { recursive: true });
     writeFileSync(join(this.#activeDirectory, ActiveFileName), `${name}\n`);
     return profile;
   }
@@ -106,6 +107,10 @@ export class RunProfiles {
  */
 export interface ResolvedRun {
   readonly argv: readonly string[];
+  /**
+   * Whether `--profile` named the profile, rather than the `active` pointer choosing it.
+   */
+  readonly explicit: boolean;
   readonly github: GitHubMode;
   readonly profile: RunProfile;
 }
@@ -137,5 +142,5 @@ export const resolveRun = (argv: readonly string[], profiles: RunProfiles): Reso
   if (github !== undefined && GitHubAliases[github] === undefined) {
     throw new ProfileError(`--github takes fake, simulated or real, not "${github}".`);
   }
-  return { argv: rest, github: github === undefined ? profile.github : (GitHubAliases[github] ?? 'real'), profile };
+  return { argv: rest, explicit: profileName !== undefined, github: github === undefined ? profile.github : (GitHubAliases[github] ?? 'real'), profile };
 };
