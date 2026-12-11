@@ -48,6 +48,8 @@ left alone, and merges landing in stack order.
 - [x] Simulated CI (`demo/ci`, `yarn workspace @larder/demo ci`) that reports `checks` and
       `ci-success` as commit statuses on pull requests into `main`, runs the real checks, and takes
       a pace and per-pull-request overrides
+- [x] Trouble injector for the code-writing stages (`demo/trouble`, `yarn workspace @larder/demo trouble`)
+      that plants defects into agent writes or a branch and records each check's findings
 - [ ] Teammate account accepts its collaborator invitation, and its token is saved
 
 ### Mission Control
