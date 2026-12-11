@@ -38,7 +38,9 @@
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "ci": "node ci/command/exec.mts"
+    "ci": "node ci/command/exec.mts",
+    "github": "node fake-github/command/exec.mts",
+    "profile": "node profiles/command/exec.mts"
   },
   "dependencies": {
     "@larder/node-lib": "workspace:*",

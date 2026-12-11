@@ -1,0 +1,10 @@
+{
+  "name": "offline",
+  "description": "Live agents on the local fake GitHub and simulated CI; nothing touches github.com",
+  "github": "simulated",
+  "ci": "simulated",
+  "trouble": { "enabled": true, "rate": 0.3 },
+  "teammate": true,
+  "pace": 20,
+  "agents": "live"
+}
