@@ -6,15 +6,30 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { mainCheckoutOf, workTreeRootOf } from '@tooling/github/checkouts';
 import { GitClient } from '@tooling/github/client';
 
+import { resolveDemoTarget } from '../../clients/fake-github.mts';
 import { GhCiGitHub, ProcessShell } from '../process.mts';
 import { CiStateFile, StateFileName } from '../state.mts';
 import { readWorkflow } from '../workflow.mts';
 
 import { main } from './main.mts';
 
-const checkoutRoot = workTreeRootOf(process.cwd());
+const ownCheckout = workTreeRootOf(process.cwd());
 
-const mainCheckoutRoot = mainCheckoutOf(checkoutRoot) ?? checkoutRoot;
+// --github fake|simulated|real and --profile <name> choose real GitHub or the local fake. In fake
+// mode the CI runs against the fake's sandbox, whose origin is the fake's bare remote, and every gh
+// call reaches the gh stand-in through the environment the target sets.
+const target = resolveDemoTarget(process.argv.slice(2), {
+  checkoutRoot: ownCheckout,
+  mainCheckoutRoot: mainCheckoutOf(ownCheckout) ?? ownCheckout,
+});
+
+const { checkoutRoot, mainCheckoutRoot } = target;
+
+// A profile named with --profile sets the pace of run and watch unless --pace is given.
+const argv = [...target.argv];
+if (target.pace !== null && (argv[0] === 'run' || argv[0] === 'watch') && !argv.some(arg => arg === '--pace' || arg.startsWith('--pace='))) {
+  argv.push('--pace', String(target.pace));
+}
 
 const origin = GitClient.at({ cwd: checkoutRoot }).getOriginGitHubRepository();
 
@@ -41,7 +56,7 @@ process.on('SIGTERM', () => {
   controller.abort();
 });
 
-process.exitCode = await main(process.argv.slice(2), {
+process.exitCode = await main(argv, {
   buildRunEnvironment: emit => ({
     emit,
     github: GhCiGitHub.of(ProcessShell, checkoutRoot, repository),

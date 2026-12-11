@@ -1,0 +1,10 @@
+{
+  "name": "full-real",
+  "description": "Live agents on real GitHub with GitHub Actions; nothing simulated",
+  "github": "real",
+  "ci": "actions",
+  "trouble": { "enabled": false, "rate": 0 },
+  "teammate": true,
+  "pace": "instant",
+  "agents": "live"
+}

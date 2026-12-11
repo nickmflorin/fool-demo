@@ -1,0 +1,11 @@
+{
+  "name": "scripted",
+  "description": "Everything simulated: plays the scripted log, no network",
+  "github": "simulated",
+  "ci": "simulated",
+  "trouble": { "enabled": true, "rate": 0.3 },
+  "teammate": true,
+  "pace": "instant",
+  "agents": "scripted",
+  "recording": "scripted"
+}

@@ -17,7 +17,11 @@ demo/
 │   └── model/         the activity log, the run log and the recorded run
 ├── ci/                the simulated CI that stands in for GitHub Actions
 │   └── command/       the `ci` command (watch, run, fail, pass, clear, pace, status)
-├── clients/           demo-only GitHub and git clients (REST content, run snapshot, patch commits)
+├── fake-github/       the local fake GitHub: the store, the gh stand-in, GraphQL and REST, SURFACE.md
+│   └── command/       the `github fake` command (up, reset, down, state)
+├── profiles/          the run profiles (scripted, offline, real-github, full-real) and their loader
+│   └── command/       the `profile` command (list, show, use)
+├── clients/           demo-only GitHub and git clients, and the switch into fake mode
 ├── hooks/activity-log/exec.mts  the entry script `.claude/settings.json` calls for the demo's hook
 ├── fixtures/patches/  the patch files each seeded branch is built from
 ├── tests/             the scenario specs and the fake GitHub and git they run against
@@ -39,10 +43,65 @@ yarn workspace @larder/demo scenario peer-respond
 yarn workspace @larder/demo record run --scenario <name> --session <id>
 yarn workspace @larder/demo record stop
 yarn workspace @larder/demo ci watch --pace 20 --json
+yarn workspace @larder/demo profile list|show [<name>]|use <name> [--json]
+yarn workspace @larder/demo github fake up|reset|down|state [--json]
 yarn workspace @larder/demo trouble on|off|rate <0..1>|schedule <file>|list|status|plant|reset
 yarn workspace @larder/demo typecheck
 yarn workspace @larder/demo test
 ```
+
+## Run Profiles and the Fake GitHub
+
+A **run profile** says what a demo run touches: real GitHub or a local fake one, simulated CI or
+GitHub Actions, live or scripted agents, the teammate, the pace and the trouble. The four shipped
+profiles are JSON files in `profiles/`:
+
+| Profile       | GitHub    | CI        | Agents   | What it is for                                         |
+| ------------- | --------- | --------- | -------- | ------------------------------------------------------ |
+| `scripted`    | simulated | simulated | scripted | Plays the scripted log; no network                     |
+| `offline`     | simulated | simulated | live     | Live agents on the fake; nothing touches github.com    |
+| `real-github` | real      | simulated | live     | Live agents on real GitHub with the simulated CI       |
+| `full-real`   | real      | actions   | live     | Real GitHub and GitHub Actions                         |
+
+`profile use <name>` writes the main checkout's `profiles/active` (gitignored). Every demo command
+(`scenario`, `ci`, `record`) reads it when given no flag, takes `--profile <name>` for one run, and
+takes `--github simulated|real` (`fake` is an alias) to override the profile's GitHub. With no active
+profile the default is `real-github`, so a checkout that never picked one behaves as before. The
+simulated CI takes a pace from a profile only when `--profile` names it; otherwise its stored pace
+(`ci pace`) applies.
+
+### The fake GitHub
+
+```bash
+yarn workspace @larder/demo github fake up        # once: bare remote, sandbox clone, store, yarn install
+yarn workspace @larder/demo profile use offline   # or pass --github fake to each command
+yarn workspace @larder/demo scenario seed --yes   # about 3 seconds
+yarn workspace @larder/demo ci run 14 --pace instant
+cd ~/.local/share/fool-demo/fake-github/sandbox/fool-demo && claude
+yarn workspace @larder/demo scenario reset --yes  # or: github fake reset, to the seed base
+yarn workspace @larder/demo github fake state --json
+yarn workspace @larder/demo github fake down
+```
+
+Everything lives in `$FAKE_GITHUB_ROOT`, by default `~/.local/share/fool-demo/fake-github`:
+
+- `remote/fool-demo.git`: the bare remote, seeded with `origin/main` and the `seed-base` tag. It
+  keeps `refs/pull/<n>/head` like GitHub.
+- `sandbox/fool-demo`: a clone whose origin is still `git@github.com:nickmflorin/fool-demo.git`, so
+  every origin parser reads the same repository. Its git config sends ssh to `bin/ssh`, which
+  serves only the bare remote, and its `.claude/settings.local.json` puts `bin/gh` first on PATH,
+  clears every GitHub token and turns the GitHub MCP server off. A Claude Code session started there
+  runs the skills unchanged.
+- `store/state.json`: issues, labels, milestones, pull requests, reviews, threads, comments,
+  statuses, users and an event log. `merge`, `close`, `reopen`, thread resolution, review requests,
+  `mergeStateStatus`, `reviewDecision` and `statusCheckRollup` follow GitHub's rules for the cases
+  the skills use.
+- `calls.log` and `gaps.log`: every `gh` call, and every command, REST path or GraphQL field the
+  fake does not serve. A gap fails the call; it never falls through to github.com.
+
+The teammate acts by name (`GH_TOKEN=fake:nicksfriend-ai`) with no token. `SURFACE.md` in
+`fake-github/` lists every way the code reaches GitHub and what the fake covers. Real mode is
+unchanged.
 
 ## The Simulated CI
 

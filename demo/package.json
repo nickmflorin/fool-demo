@@ -35,10 +35,13 @@
     "eslint:format": "eslint-all --fix",
     "eslint:format:changed": "eslint-changed --fix",
     "eslint:format:fast": "ESLINT_PROGRESS_LABEL=formatting eslint-progress -c eslint.config.format.mjs --fix --cache --cache-strategy content --cache-location .eslintcache.format --no-error-on-unmatched-pattern",
-    "test": "vitest run",
+    "test": "vitest run && vitest run --config vitest.integration.config.mts",
     "test:cov": "vitest run --coverage",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "ci": "node ci/command/exec.mts",
+    "github": "node fake-github/command/exec.mts",
+    "profile": "node profiles/command/exec.mts",
+    "test:integration": "vitest run --config vitest.integration.config.mts",
     "trouble": "node trouble/command/exec.mts"
   },
   "dependencies": {

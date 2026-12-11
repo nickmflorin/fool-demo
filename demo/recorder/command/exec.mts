@@ -27,11 +27,19 @@ import { DateTime } from 'luxon';
 import { mainCheckoutOf, workTreeRootOf } from '@tooling/github/checkouts';
 import { LiveSessions } from '@tooling/monorepo/model';
 
+import { resolveDemoTarget } from '../../clients/fake-github.mts';
 import { DemoGitHubClient } from '../../clients/github.mts';
 
 import { main } from './main.mts';
 
-const CheckoutRoot = workTreeRootOf(process.cwd());
+const OwnCheckout = workTreeRootOf(process.cwd());
+
+// --github fake|simulated|real and --profile <name>: in fake mode the recording reads the fake
+// GitHub, and the store of the sessions working in the fake's sandbox.
+const Target = resolveDemoTarget(process.argv.slice(2), {
+  checkoutRoot: OwnCheckout,
+  mainCheckoutRoot: mainCheckoutOf(OwnCheckout) ?? OwnCheckout,
+});
 const Interrupted = new AbortController();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -40,8 +48,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   });
 }
 
-process.exitCode = await main(process.argv.slice(2), {
-  github: DemoGitHubClient.at({ cwd: CheckoutRoot }),
+process.exitCode = await main(Target.argv, {
+  github: DemoGitHubClient.at({ cwd: Target.checkoutRoot, runner: Target.runner }),
   isAlive: pid => {
     try {
       return process.kill(pid, 0);
@@ -51,7 +59,7 @@ process.exitCode = await main(process.argv.slice(2), {
   },
   now: () => DateTime.utc(),
   pid: process.pid,
-  primaryCheckoutRoot: mainCheckoutOf(CheckoutRoot) ?? CheckoutRoot,
+  primaryCheckoutRoot: Target.mainCheckoutRoot,
   readSessions: () =>
     LiveSessions.readFromCli({ home: homedir(), includeCompleted: true }).data?.all ?? [],
   signal: Interrupted.signal,

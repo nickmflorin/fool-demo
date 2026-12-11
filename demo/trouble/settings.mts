@@ -9,6 +9,8 @@ import { dirname, isAbsolute, join } from 'node:path';
 
 import { z } from 'zod';
 
+import { ActiveFileName, ProfileError, RunProfiles } from '../profiles/profile.mts';
+
 /**
  * Defines the variable a session must carry for the write-time injector to act in it, beside the
  * injector being switched on.
@@ -128,19 +130,20 @@ export const readProfileTrouble = (
   named?: string,
 ): null | { readonly name: string; readonly trouble: z.infer<typeof ProfileTroubleSchema> } => {
   const directory = join(mainCheckoutRoot, 'demo', 'profiles');
-  const activePath = join(directory, 'active');
-  const name =
-    named ?? (existsSync(activePath) ? readFileSync(activePath, 'utf8').trim() : undefined);
-  if (name === undefined || name === '') {
+  const profiles = RunProfiles.at(directory);
+  // No pointer and no name leaves the injector on its defaults, rather than the loader's real-github.
+  if (named === undefined && !existsSync(join(directory, ActiveFileName))) {
     return null;
   }
-  const profile = readJson(join(directory, `${name}.json`));
-  const trouble = ProfileTroubleSchema.safeParse(
-    typeof profile === 'object' && profile !== null && 'trouble' in profile
-      ? profile.trouble
-      : undefined,
-  );
-  return trouble.success ? { name, trouble: trouble.data } : null;
+  try {
+    const profile = named === undefined ? profiles.active() : profiles.read(named);
+    return { name: profile.name, trouble: ProfileTroubleSchema.parse(profile.trouble) };
+  } catch (error) {
+    if (error instanceof ProfileError || error instanceof z.ZodError) {
+      return null;
+    }
+    throw error;
+  }
 };
 
 export const readSchedule = (path: string): Schedule => ScheduleSchema.parse(readJson(path));

@@ -62,8 +62,21 @@ const OAuthScopesHeader = 'x-oauth-scopes';
 
 const ReadTimeoutMs = 60_000;
 
+/**
+ * Runs one `gh` command and returns what it printed, in place of spawning `gh`: how fake mode
+ * serves the scenario's calls from the fake GitHub in the same process.
+ */
+export type GhRunner = (
+  args: readonly string[],
+  options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly input?: string },
+) => { readonly status: number; readonly stderr: string; readonly stdout: string };
+
 interface DemoGitHubClientOptions {
   readonly cwd: string;
+  /**
+   * The runner that stands in for the `gh` binary, or undefined to spawn `gh`.
+   */
+  readonly runner?: GhRunner;
   /**
    * The token `gh` acts with, handed over as `GH_TOKEN`, or undefined to act as the account `gh`
    * is signed in to.
@@ -373,11 +386,20 @@ export class DemoGitHubClient implements IScenarioGitHub {
   }
 
   #gh(args: readonly string[], input?: string): Result<string, Error> {
-    const { token } = this.#options;
+    const { runner, token } = this.#options;
+    const env = token === undefined ? process.env : { ...process.env, GH_TOKEN: token };
+    if (runner !== undefined) {
+      const served = runner(args, { cwd: this.#options.cwd, env, input });
+      if (served.status !== 0) {
+        const detail = (served.stderr || served.stdout).trim();
+        return { error: new DemoClientError(`gh ${args.slice(0, 4).join(' ')}: ${detail}`) };
+      }
+      return { data: served.stdout };
+    }
     const ran = spawnSync('gh', args, {
       cwd: this.#options.cwd,
       encoding: 'utf8',
-      env: token === undefined ? process.env : { ...process.env, GH_TOKEN: token },
+      env,
       input,
       maxBuffer: 64 * 1024 * 1024,
       timeout: ReadTimeoutMs,

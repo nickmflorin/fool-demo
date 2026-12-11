@@ -61,7 +61,16 @@ describe('the settings', () => {
     writeFileSync(join(root, 'demo/profiles/active'), 'offline\n');
     writeFileSync(
       join(root, 'demo/profiles/offline.json'),
-      JSON.stringify({ name: 'offline', trouble: { enabled: true, rate: 0.6 } }),
+      JSON.stringify({
+        agents: 'live',
+        ci: 'simulated',
+        description: 'Live agents on the local fake GitHub',
+        github: 'simulated',
+        name: 'offline',
+        pace: 20,
+        teammate: true,
+        trouble: { enabled: true, rate: 0.6 },
+      }),
     );
     expect(resolveSettings(root)).toMatchObject({
       enabled: true,
