@@ -60,7 +60,7 @@ const boardErrorOf = (lines: readonly Line[], message: string, fix?: string): Bo
       fix ??
       (isBoardChanged
         ? 'Run it again: it finishes what is left.'
-        : 'Check the network and `gh auth status`, then run it again.'),
+        : 'Fix what the message names, then run it again.'),
     isBoardChanged,
   });
 };

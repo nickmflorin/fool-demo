@@ -39,6 +39,15 @@ describe('preparedBoardOf', () => {
       { fix: 'Stop it.', isBoardChanged: false, message: 'A run is being recorded.' },
     ],
     [
+      'a failure that names its own cause, without guessing at another',
+      [{ error: 'The fake is not up. Run: github fake up', kind: 'failed' }],
+      {
+        fix: 'Fix what the message names, then run it again.',
+        isBoardChanged: false,
+        message: 'The fake is not up. Run: github fake up',
+      },
+    ],
+    [
       'a step that failed partway',
       [step('close-issue:2', 'started'), { error: 'HTTP 502', kind: 'failed' }],
       {
