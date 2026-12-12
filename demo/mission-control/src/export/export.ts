@@ -5,13 +5,14 @@ import { join } from 'node:path';
 
 import type { World, WorldOptions } from '../../../sim/index.mts';
 import type { EngineHost } from '../host.ts';
+import type { RunProfile } from '../profiles.ts';
 import type { ProfileBadge } from '../render/context.ts';
 import type { Grid } from '../render/grid.ts';
 import type { KeyCue, SpeedSpan } from './timeline.ts';
 import type { Key } from 'ink';
 import type { Writable } from 'node:stream';
 
-import { drawEngine, engineRepo, startEngine, stepEngine, syncing, withSpeed } from '../engine.ts';
+import { drawEngine, engineRepo, startProfileRun, stepEngine, syncing, withSpeed } from '../engine.ts';
 import { engineKey, tickView } from '../host.ts';
 import { initialForm } from '../render/action.ts';
 import { initialDesk } from '../render/context.ts';
@@ -29,9 +30,9 @@ export interface ExportOptions {
    */
   make?: (options: WorldOptions) => World;
   /**
-   * Whether the run writes to GitHub as it goes.
+   * Whether the run writes to GitHub as it goes, where the command says; otherwise the profile decides.
    */
-  mirror: boolean;
+  mirror?: boolean;
   mode: 'autonomous' | 'manual';
   /**
    * A command run at each pause point, blocking until it exits, with the pull request and reason in its environment.
@@ -44,8 +45,12 @@ export interface ExportOptions {
   pauseHold: number;
   profile: ProfileBadge;
   rows: number;
-  scenario: 'single' | 'team';
-  seed: number;
+  /**
+   * The profile the run plays under, whose engine block gives the defaults the command leaves out.
+   */
+  runProfile: Pick<RunProfile, 'engine' | 'name'>;
+  scenario?: 'single' | 'team';
+  seed?: number;
   speeds: readonly SpeedSpan[];
   /**
    * Where to stop, in video seconds, if before the run's end.
@@ -152,10 +157,17 @@ export const exportRun = async (options: ExportOptions): Promise<{ cues: Cue[]; 
     formOpen: false,
     halt: null,
     paused: false,
-    run: startEngine(options.scenario, options.mode, options.seed, speedAt(options.speeds, 0, 20), options.make, {
-      mirror: options.mirror,
-      profile: options.profile.name,
-    }),
+    run: startProfileRun(
+      options.runProfile,
+      {
+        mirror: options.mirror,
+        mode: options.mode,
+        scenario: options.scenario,
+        seed: options.seed,
+        speed: speedAt(options.speeds, 0, 20),
+      },
+      options.make,
+    ),
     seenPause: -1,
     selected: null,
   };
@@ -208,7 +220,8 @@ export const exportRun = async (options: ExportOptions): Promise<{ cues: Cue[]; 
     const before = host.seenPause;
     tickView(host, host.run.state, host.run.clock);
     if (host.seenPause !== before && host.halt !== null) {
-      cues.push({ at, detail: `${host.halt.reason}${host.halt.pr === null ? '' : ` (#${host.halt.pr})`}`, kind: 'pause' });
+      const { pr, reason } = host.halt;
+      cues.push({ at, detail: pr === null || reason.includes(`#${pr}`) ? reason : `${reason} (#${pr})`, kind: 'pause' });
       holdUntil = at + options.pauseHold;
       if (options.onPause !== null) {
         const repo = engineRepo(host.run);
@@ -248,6 +261,11 @@ export const exportRun = async (options: ExportOptions): Promise<{ cues: Cue[]; 
     frame += 1;
     // Let the engine's own work, such as a GitHub write, run between frames.
     await new Promise(resolve => setImmediate(resolve));
+  }
+  // A cue the run never reached is named, so a key meant for the film is not lost without a word.
+  for (const cue of options.keys.slice(keyIndex)) {
+    cues.push({ at: cue.at, detail: `${cue.key} not pressed: the film ended first`, kind: 'key' });
+    process.stderr.write(`key ${cue.key} at ${clock(cue.at)} was not pressed: the film ended first\n`);
   }
   const output = await sink.close();
   const sheet = cues.map(cue => `${clock(cue.at)}  ${cue.kind.padEnd(10)}  ${cue.detail}`).join('\n');

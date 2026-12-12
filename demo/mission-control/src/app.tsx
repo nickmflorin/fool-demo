@@ -32,7 +32,7 @@ import { spawn } from 'node:child_process';
 
 import { engineKey as hostEngineKey, tickView } from './host.ts';
 import type { EngineHost, Halting } from './host.ts';
-import { drawEngine, engineRepo, startEngine, stepEngine } from './engine.ts';
+import { drawEngine, engineRepo, startProfileRun, stepEngine } from './engine.ts';
 import { initialForm } from './render/action.ts';
 import type { EngineRun } from './engine.ts';
 import { deskHelp, deskKey } from './render/nav.ts';
@@ -240,11 +240,6 @@ const SeekSeconds = 5;
 const SeekChipMs = 1200;
 
 const Speeds = [0.5, 1, 2, 3, 5, 8];
-
-/**
- * The seed every engine run starts from, so a retake plays the same run.
- */
-const EngineSeed = 7;
 
 const Line = ({ segments }: { segments: Segment[] }) => (
   <Text wrap='truncate'>
@@ -510,7 +505,11 @@ export const App = ({
           halt: null,
           seenPause: -1,
           paused: false,
-          run: startEngine(scenario.engine.scenario, scenario.engine.mode, EngineSeed),
+          run: startProfileRun(model.profile, {
+            mode: scenario.engine.mode,
+            scenario: scenario.engine.scenario,
+            speed: 1,
+          }),
           selected: null,
         };
         model.playing = scenario;

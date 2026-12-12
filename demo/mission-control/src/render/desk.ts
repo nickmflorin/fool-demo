@@ -527,6 +527,17 @@ const VerdictStyle: Record<ReviewCard['verdict'], { color: string; text: string 
 const SeverityColor: Record<string, string> = { high: Palette.red, low: Palette.faint, medium: Palette.amber };
 
 /**
+ * Defines how many lines a review's summary may take on the card before it is cut.
+ */
+const SummaryLines = 4;
+
+/**
+ * A line that fits the width, ending in … where it had to lose words.
+ */
+const cutEnd = (text: string, w: number): string =>
+  text.length <= w ? text : `${text.slice(0, Math.max(0, w - 2)).trimEnd()} …`;
+
+/**
  * The review's body: what it says on GitHub, or, for an older log, what its comments add up to.
  */
 const reviewSummary = (card: ReviewCard): string => {
@@ -573,11 +584,18 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
     w,
   );
   y += 1;
-  for (const text of wrap(reviewSummary(card), w).slice(0, 2)) {
+  // The summary shows whole up to a few lines, leaving room for the threads; a longer one ends its last line with …,
+  // so a cut never reads as the end of what the reviewer wrote.
+  const summary = wrap(reviewSummary(card), w);
+  const shown = summary.slice(0, SummaryLines);
+  if (summary.length > SummaryLines) {
+    shown[SummaryLines - 1] = cutEnd(`${shown[SummaryLines - 1]!} …`, w);
+  }
+  for (const [index, text] of shown.entries()) {
     if (y > last) {
       return;
     }
-    grid.put(x, y, text, { fg: Palette.text });
+    grid.put(x, y, y === last && index < shown.length - 1 ? cutEnd(`${text} …`, w) : text, { fg: Palette.text });
     y += 1;
   }
   for (const thread of card.threads) {

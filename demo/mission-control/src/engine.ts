@@ -1,5 +1,6 @@
 import type { RunEvent } from './events.ts';
 import type { TimedEvent } from './player.ts';
+import type { RunProfile } from './profiles.ts';
 import type { BoardState } from './state.ts';
 import type { World, WorldOptions } from '../../sim/index.mts';
 
@@ -71,6 +72,31 @@ export const startEngine = (
   state: initialState(),
   world: make({ ...extra, mode, scenario, seed } as WorldOptions),
 });
+
+/**
+ * Starts an engine run under a profile, the same way in the app and in the exporter: the profile's engine block gives
+ * the seed and whether the run mirrors to GitHub, and the world reads its pause points and repository from the profile
+ * itself. What the caller picks (a scenario, a seed, mirroring) wins over the profile.
+ */
+export const startProfileRun = (
+  profile: Pick<RunProfile, 'engine' | 'name'>,
+  pick: { mirror?: boolean; mode: EngineMode; scenario?: EngineScenario; seed?: number; speed: number },
+  make: (options: WorldOptions) => World = createWorld,
+): EngineRun =>
+  startEngine(
+    pick.scenario ?? profile.engine?.scenario ?? 'team',
+    pick.mode,
+    pick.seed ?? profile.engine?.seed ?? DefaultSeed,
+    pick.speed,
+    make,
+    { mirror: pick.mirror ?? profile.engine?.mirror ?? false, profile: profile.name },
+  );
+
+/**
+ * Defines the seed a run starts from where neither the presenter nor the profile names one, so a retake plays the same
+ * run.
+ */
+export const DefaultSeed = 7;
 
 /**
  * Whether the world is waiting on a write to GitHub, where the engine says so.

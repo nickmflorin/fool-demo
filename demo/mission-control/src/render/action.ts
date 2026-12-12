@@ -105,12 +105,15 @@ export const initialForm = (): ActionForm => ({
 });
 
 /**
- * What the "On" row offers for an action: issues or pull requests, each with its number and title.
+ * What the "On" row offers for an action: issues nobody has taken, or pull requests, each with its number and title.
  */
 const targetsOf = (kind: ActionKind, available: Available): { label: string; number: number }[] => {
   switch (kind) {
     case 'workOnIssues':
-      return available.issues.map(issue => ({ label: issue.title, number: issue.number }));
+      // Only an issue nobody has taken can be worked on: open, with no owner and no pull request yet.
+      return available.issues
+        .filter(issue => issue.state === 'open' && issue.owner === null && issue.pr === null)
+        .map(issue => ({ label: issue.title, number: issue.number }));
     case 'addressFeedback':
     case 'fixCi':
     case 'merge':

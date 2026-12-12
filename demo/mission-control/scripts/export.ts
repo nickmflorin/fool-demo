@@ -8,14 +8,14 @@ import { BuiltInProfiles } from '../src/profiles.ts';
 const Usage = `Films Mission Control to video frames, 30 a second.
 
   mission-control:export --profile <name> --out <dir> [options]
-    --scenario single|team     the engine's scenario (team)
+    --scenario single|team     the engine's scenario (the profile's, else team)
     --mode autonomous|manual   who submits the actions (autonomous)
-    --seed <n>                 the engine's seed (7)
+    --seed <n>                 the engine's seed (the profile's, else 7)
     --speeds <timeline>        video time at each speed, as 0:20s@x20,0:14s@x60 (the last holds)
     --keys <cues>              keys pressed at video times, as 0:41s:tab,0:43s:x,0:44s:enter
     --pause-hold <time>        how long each pause point stays on screen (4s)
     --on-pause <command>       runs at each pause, blocking; PAUSE_PR, PAUSE_REASON and PAUSE_URL are set
-    --mirror                   lets the run write to GitHub (off)
+    --mirror, --no-mirror      whether the run writes to GitHub (the profile's engine block, else off)
     --log <file.jsonl>         films a recording instead of the engine
     --until <time>             stops at this video time
     --size 1080|2160           the frame height (1080)
@@ -69,15 +69,16 @@ if (flag('title-card')) {
     height,
     keys: parseKeys(value('keys') ?? ''),
     make: log === undefined ? undefined : replayWorld(resolve(log)),
-    mirror: flag('mirror'),
+    mirror: flag('mirror') ? true : flag('no-mirror') ? false : undefined,
     mode: value('mode') === 'manual' ? 'manual' : 'autonomous',
     onPause: value('on-pause') ?? null,
     out: resolve(out),
     pauseHold: parseTime(value('pause-hold') ?? '4'),
     profile: { agents: profile.agents, ci: profile.ci, github: profile.github, name: profile.name },
     rows: 64,
-    scenario: value('scenario') === 'single' ? 'single' : 'team',
-    seed: Number(value('seed') ?? 7),
+    runProfile: profile,
+    scenario: value('scenario') === 'single' ? 'single' : value('scenario') === 'team' ? 'team' : undefined,
+    seed: value('seed') === undefined ? undefined : Number(value('seed')),
     speeds: parseSpeeds(value('speeds') ?? '0s@x20'),
     until: until === undefined ? null : parseTime(until),
     width,
