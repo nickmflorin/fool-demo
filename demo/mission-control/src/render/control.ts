@@ -61,7 +61,7 @@ const standInBadge = (control: { name: string; standIn: boolean }): Segment[] =>
 
 const Titles = {
   open: {
-    blurb: 'Getting the board ready, then opening the conversations',
+    blurb: 'A conversation opens for each developer when every step is done',
     title: 'OPENING LIVE',
   },
   reset: { blurb: 'Taking away everything the demo made', title: 'RESET THE DEMO' },
