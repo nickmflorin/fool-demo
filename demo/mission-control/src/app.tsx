@@ -1,0 +1,957 @@
+import React, { useEffect, useRef, useState } from 'react';
+
+import { Box, Text, useApp, useInput } from 'ink';
+
+import type { Command, ScenarioControl, StatusLine } from './control/contract.ts';
+import type { ControlRun } from './control/state.ts';
+import type { LiveRun } from './live.ts';
+import type { MouseEvent } from './mouse.ts';
+import type { TimelineOptions } from './player.ts';
+import type { Desk, PanelId } from './render/context.ts';
+import type { ControlPhase } from './render/control.ts';
+import type { Grid, Segment } from './render/grid.ts';
+import type { Screen } from './screen.ts';
+
+import { applyLine, startRun } from './control/state.ts';
+import { EditorFields, stepField, type ProfileStore, type RunProfile } from './profiles.ts';
+
+
+import { drawLive, liveNow, LogTail, pollLive, startLive } from './live.ts';
+import { lastIndexAtOrBefore } from './player.ts';
+
+import { drawHover } from './render/chrome.ts';
+import { initialDesk, nextPanel } from './render/context.ts';
+
+import { renderControl } from './render/control.ts';
+import { panelTabs, shownPanels } from './render/desk.ts';
+
+import { MenuItems, renderHome } from './render/home.ts';
+import { streamAgents } from './render/stream.ts';
+import type { Scenario } from './scenarios.ts';
+
+import { loadShow } from './screens.ts';
+import { locate } from './segments.ts';
+import type { Show } from './segments.ts';
+
+import { drawShow } from './show.ts';
+import { foldEntries, initialState } from './state.ts';
+import type { BoardState } from './state.ts';
+
+export interface AppProps {
+  columns: null | number;
+  control: ScenarioControl;
+  /**
+   * Set to open straight on a run, as `replay <file>` does. Leaving that run then quits.
+   */
+  direct: null | Scenario;
+  /**
+   * Set to open straight on the live screen, as `live <file>` does. Leaving it then quits.
+   */
+  directLive: boolean;
+  /**
+   * The log "Watch a live run" follows.
+   */
+  liveFile: string;
+  /**
+   * Where the mouse reports arrive, when the terminal sends them; null leaves the mouse off.
+   */
+  mouse: null | { handle: (event: MouseEvent) => void };
+  /**
+   * The run profiles, read and switched from Home.
+   */
+  profiles: ProfileStore;
+  rows: null | number;
+  scenarios: Scenario[];
+  /**
+   * The terminal the frames are painted on; null renders through Ink, as a test does.
+   */
+  screen: null | Screen;
+  timeline: TimelineOptions;
+}
+
+interface Player {
+  at: number;
+  desk: Desk;
+  focused: boolean;
+  fold: { count: number; state: BoardState };
+  paused: boolean;
+  selected: null | string;
+  show: Show;
+  speed: number;
+}
+
+interface Watcher {
+  desk: Desk;
+  focused: boolean;
+  held: number;
+  lastPoll: number;
+  paused: boolean;
+  run: LiveRun;
+  selected: null | string;
+  tail: LogTail;
+}
+
+const LivePollMs = 150;
+
+const newWatcher = (file: string): Watcher => ({
+  desk: initialDesk(),
+  focused: false,
+  held: 0,
+  lastPoll: 0,
+  paused: false,
+  run: startLive(file),
+  selected: null,
+  tail: new LogTail(file),
+});
+
+interface Model {
+  checking: boolean;
+  choosing: null | number;
+  /**
+   * The last left click, to tell a double-click.
+   */
+  click: null | { at: number; key: string };
+  command: 'reset' | 'seed';
+  /**
+   * The profile being written, and the field the cursor is on.
+   */
+  editing: null | { field: number; profile: RunProfile };
+  endedAt: null | number;
+  error: string;
+  /**
+   * The last frame drawn, whose targets a click is matched against.
+   */
+  grid: Grid | null;
+  handle: null | { cancel: () => void };
+  /**
+   * The cell under the pointer.
+   */
+  hover: null | { x: number; y: number };
+  last: number;
+  menu: number;
+  /**
+   * Whether the terminal reports the mouse; `m` turns it off so the terminal can select text.
+   */
+  mouse: boolean;
+  notice: string;
+  openedAt: number;
+  phase: ControlPhase;
+  /**
+   * The row the profile picker's cursor is on, while it is open.
+   */
+  picking: null | number;
+  player: null | Player;
+  /**
+   * The active run profile, read again whenever it changes.
+   */
+  profile: RunProfile;
+  /**
+   * Every profile, read again whenever one is saved, so no frame reads the disk.
+   */
+  profileList: RunProfile[];
+  run: ControlRun;
+  screen: 'control' | 'home' | 'live' | 'run';
+  /**
+   * When the seek chip goes away.
+   */
+  seekUntil: number;
+  status: null | StatusLine;
+  watcher: null | Watcher;
+}
+
+/**
+ * Milliseconds between two clicks that make a double-click.
+ */
+const DoubleClickMs = 400;
+
+const SeekSeconds = 5;
+/**
+ * Milliseconds the ⏪/⏩ chip stays after a seek.
+ */
+const SeekChipMs = 1200;
+
+const Speeds = [0.5, 1, 2, 3, 5, 8];
+
+/**
+ * What one key does to the desk, shared by the replay and the live screen. Returns true when the key was the desk's.
+ */
+const deskKey = (
+  view: { desk: Desk; focused: boolean; selected: null | string },
+  input: string,
+  key: {
+    downArrow: boolean;
+    escape: boolean;
+    leftArrow: boolean;
+    return: boolean;
+    rightArrow: boolean;
+    shift: boolean;
+    tab: boolean;
+    upArrow: boolean;
+  },
+  state: BoardState,
+  display: number,
+  cols: number,
+  rows: number,
+): boolean => {
+  const desk = view.desk;
+  const letter = input.toLowerCase();
+  if (key.tab) {
+    desk.focus = nextPanel(desk.focus, key.shift ? -1 : 1, shownPanels(cols, rows));
+    return true;
+  }
+  const count = panelTabs(desk.focus, { state } as Parameters<typeof panelTabs>[1]).length;
+  const current = Math.min(
+    Math.max(0, count - 1),
+    desk.tabs[desk.focus] ?? (desk.focus === 'reviews' ? count - 1 : 0),
+  );
+  if ((key.leftArrow || key.rightArrow) && count > 0) {
+    desk.tabs[desk.focus] = (current + (key.rightArrow ? 1 : -1) + count) % count;
+    return true;
+  }
+  if (/^[1-9]$/.test(input) && count > 0) {
+    desk.tabs[desk.focus] = Math.min(count - 1, Number.parseInt(input, 10) - 1);
+    return true;
+  }
+  if (letter === 'z' || key.return) {
+    desk.maximized = !desk.maximized;
+    return true;
+  }
+  if (letter === 'm') {
+    desk.mouse = desk.mouse === false;
+    return true;
+  }
+  if (key.escape) {
+    if (desk.maximized) {
+      desk.maximized = false;
+    } else {
+      view.selected = null;
+    }
+    return true;
+  }
+  if (key.upArrow || key.downArrow) {
+    const list = streamAgents({ display, state })
+      .filter(agent => agent.launchedDisplay <= display)
+      .map(agent => agent.id);
+    if (list.length === 0) {
+      return true;
+    }
+    const index = view.selected === null ? -1 : list.indexOf(view.selected);
+    const next = key.downArrow
+      ? (index + 1) % list.length
+      : (index + list.length - 1 + (index < 0 ? 1 : 0)) % list.length;
+    view.selected = list[next]!;
+    return true;
+  }
+  return false;
+};
+
+const Line = ({ segments }: { segments: Segment[] }) => (
+  <Text wrap='truncate'>
+    {segments.map((segment, index) => (
+      <Text
+        backgroundColor={segment.bg}
+        bold={segment.bold}
+        color={segment.fg}
+        key={index}
+        strikethrough={segment.strike}
+      >
+        {segment.text}
+      </Text>
+    ))}
+  </Text>
+);
+
+const newPlayer = (scenario: Scenario, timeline: TimelineOptions): Player => ({
+  at: 0,
+  desk: initialDesk(),
+  focused: false,
+  fold: { count: 0, state: initialState() },
+  paused: false,
+  selected: null,
+  show: loadShow(scenario.file, timeline),
+  speed: 1,
+});
+
+/**
+ * Brings the folded state level with the player's position, folding forward or starting over after a seek back.
+ */
+const syncFold = (player: Player): number => {
+  const { display } = locate(player.show, player.at);
+  const count = lastIndexAtOrBefore(player.show.timeline, display) + 1;
+  if (count < player.fold.count) {
+    player.fold = { count: 0, state: initialState() };
+  }
+  if (count > player.fold.count) {
+    player.fold = {
+      count,
+      state: foldEntries(player.show.timeline.entries, count, player.fold.state, player.fold.count),
+    };
+  }
+  return display;
+};
+
+export const App = ({
+  columns,
+  control,
+  direct,
+  directLive,
+  liveFile,
+  mouse,
+  profiles,
+  rows: fixedRows,
+  scenarios,
+  screen,
+  timeline,
+}: AppProps) => {
+  const { exit } = useApp();
+  const [, setTick] = useState(0);
+  const now = performance.now();
+  const model = useRef<Model>({
+    checking: false,
+    choosing: null,
+    click: null,
+    command: 'seed',
+    editing: null,
+    endedAt: null,
+    error: '',
+    grid: null,
+    handle: null,
+    hover: null,
+    last: now,
+    menu: 0,
+    mouse: mouse !== null,
+    notice: '',
+    openedAt: now,
+    phase: 'running',
+    picking: null,
+    player: direct === null ? null : newPlayer(direct, timeline),
+    profile: profiles.active(),
+    profileList: profiles.list(),
+    run: startRun([]),
+    screen: directLive ? 'live' : direct === null ? 'home' : 'run',
+    seekUntil: 0,
+    status: null,
+    watcher: directLive ? newWatcher(liveFile) : null,
+  }).current;
+  const badge = (): { github: RunProfile['github']; name: string } => ({
+    github: model.profile.github,
+    name: model.profile.name,
+  });
+
+  /**
+   * Makes a profile the active one, for this screen and every demo command.
+   */
+  const useProfile = (name: string): void => {
+    try {
+      profiles.use(name);
+      model.profileList = profiles.list();
+      model.profile = profiles.active();
+      model.notice = `Run profile: ${model.profile.name}, ${model.profile.github === 'real' ? 'REAL GitHub' : 'simulated GitHub'}`;
+      // A different profile can mean a different GitHub, so the status panel reads it again.
+      checkStatus();
+    } catch (error) {
+      model.notice = `The profile could not be switched: ${error instanceof Error ? error.message : String(error)}`;
+    }
+    model.picking = null;
+  };
+
+  /**
+   * The scenario the active profile's `recording` names: by id or file, and `scripted` is the first log.
+   */
+  const recorded = (): Scenario | undefined => {
+    const wanted = model.profile.recording;
+    if (wanted === undefined) {
+      return undefined;
+    }
+    return (
+      scenarios.find(scenario => scenario.id === wanted || scenario.file.endsWith(wanted)) ??
+      (wanted === 'scripted' ? scenarios[0] : undefined)
+    );
+  };
+
+  /**
+   * Saves the profile being written and makes it the active one.
+   */
+  const saveDraft = (): void => {
+    const draft = model.editing;
+    if (draft === null) {
+      return;
+    }
+    const name = draft.profile.name.trim();
+    if (name === '') {
+      model.notice = 'Give the profile a name first.';
+      return;
+    }
+    if (model.profileList.some(profile => profile.name === name)) {
+      model.notice = `There is already a profile named "${name}"; pick another name.`;
+      return;
+    }
+    try {
+      profiles.save({
+        ...draft.profile,
+        description: draft.profile.description || 'written in Mission Control',
+        name,
+      });
+      model.editing = null;
+      useProfile(name);
+    } catch (error) {
+      model.notice = `The profile could not be saved: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  };
+
+  const seconds = (): number => (performance.now() - model.openedAt) / 1000;
+  const open = (screen: Model['screen']): void => {
+    model.screen = screen;
+    model.openedAt = performance.now();
+  };
+
+  const checkStatus = (): void => {
+    model.checking = true;
+    control.run('status', { yes: false }, line => {
+      if (line.kind === 'status') {
+        model.status = line;
+      }
+      if (line.kind === 'done' || line.kind === 'failed') {
+        model.checking = false;
+      }
+    });
+  };
+
+  const startCommand = (command: 'reset' | 'seed', yes: boolean): void => {
+    model.handle?.cancel();
+    model.command = command;
+    // Seeding real GitHub asks first; seeding the simulated one does not.
+    if (command === 'seed' && !yes) {
+      model.phase = 'confirm';
+      model.run = startRun(control.expectedSteps('seed'));
+      model.endedAt = null;
+      open('control');
+      return;
+    }
+    model.phase = command === 'reset' && !yes ? 'planning' : 'running';
+    model.run = { ...startRun(control.expectedSteps(command)), plan: yes ? model.run.plan : null };
+    model.endedAt = null;
+    open('control');
+    model.handle = control.run(command as Command, { yes }, line => {
+      model.run = applyLine(model.run, line, seconds());
+      if (line.kind === 'plan' && !yes) {
+        model.phase = 'confirm';
+      }
+      if (line.kind === 'status') {
+        model.status = line;
+      }
+      if (line.kind === 'done' || line.kind === 'failed') {
+        model.phase = line.kind === 'done' ? 'done' : 'failed';
+        model.endedAt = seconds();
+        model.handle = null;
+      }
+    });
+  };
+
+  const goHome = (notice = ''): void => {
+    model.handle?.cancel();
+    model.handle = null;
+    model.player = null;
+    model.watcher = null;
+    model.choosing = null;
+    model.notice = notice;
+    open('home');
+  };
+
+  const play = (scenario: Scenario): void => {
+    try {
+      model.player = newPlayer(scenario, timeline);
+      open('run');
+    } catch (error) {
+      model.notice = `That log could not be played: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  };
+
+  const choose = (id: (typeof MenuItems)[number]['id']): void => {
+    if (id === 'quit') {
+      exit();
+    } else if (id === 'live') {
+      model.watcher = newWatcher(liveFile);
+      open('live');
+    } else if (id === 'profile') {
+      model.picking = Math.max(
+        0,
+        model.profileList.findIndex(profile => profile.name === model.profile.name),
+      );
+    } else if (id === 'seed') {
+      startCommand('seed', model.profile.github !== 'real');
+    } else if (id === 'reset') {
+      startCommand('reset', false);
+    } else if (model.profile.agents === 'live') {
+      // Live agents write their own log; the run screen follows it.
+      model.watcher = newWatcher(liveFile);
+      open('live');
+    } else if (recorded() !== undefined) {
+      play(recorded()!);
+    } else if (scenarios.length === 0) {
+      model.notice = 'No scripted run is on disk. Run `npm run scenario` to write them.';
+    } else if (scenarios.length === 1) {
+      play(scenarios[0]!);
+    } else {
+      model.choosing = 0;
+    }
+  };
+
+  useEffect(() => {
+    if (screen !== null) {
+      screen.onResize = () => setTick(tick => (tick + 1) % 1_000_000);
+    }
+    if (direct === null && !directLive) {
+      checkStatus();
+    }
+    const timer = setInterval(() => {
+      const current = performance.now();
+      const player = model.player;
+      if (model.screen === 'run' && player !== null && !player.paused) {
+        player.at = Math.min(
+          player.show.end,
+          player.at + ((current - model.last) / 1000) * player.speed,
+        );
+      }
+      const watcher = model.watcher;
+      if (
+        model.screen === 'live' &&
+        watcher !== null &&
+        !watcher.paused &&
+        current - watcher.lastPoll >= LivePollMs
+      ) {
+        watcher.lastPoll = current;
+        watcher.run = pollLive(watcher.run, watcher.tail, Date.now());
+      }
+      if (model.player !== null && model.player.desk.seek !== null && current > model.seekUntil) {
+        model.player.desk.seek = null;
+      }
+      model.last = current;
+      setTick(tick => (tick + 1) % 1_000_000);
+    }, 40);
+    return () => {
+      clearInterval(timer);
+      model.handle?.cancel();
+    };
+  }, []);
+
+  const cols = columns ?? process.stdout.columns ?? 150;
+  const rows = fixedRows ?? Math.max(1, (process.stdout.rows ?? 43) - (screen === null ? 1 : 0));
+
+  /**
+   * Moves the show by `delta` seconds and shows the ⏪/⏩ chip for a moment.
+   */
+  const seek = (player: Player, delta: number): void => {
+    player.at = Math.max(0, Math.min(player.show.end, player.at + delta));
+    player.desk.seek = { delta };
+    model.seekUntil = performance.now() + SeekChipMs;
+  };
+
+  /**
+   * The desk on screen now, with the board it shows, or null off the run and live screens.
+   */
+  const view = (): null | { display: number; on: Player | Watcher; state: BoardState } => {
+    if (model.screen === 'run' && model.player !== null) {
+      const player = model.player;
+      return { display: syncFold(player), on: player, state: player.fold.state };
+    }
+    if (model.screen === 'live' && model.watcher !== null) {
+      const watcher = model.watcher;
+      return { display: liveNow(watcher.run, Date.now()), on: watcher, state: watcher.run.state };
+    }
+    return null;
+  };
+
+  const noKey = {
+    downArrow: false,
+    escape: false,
+    leftArrow: false,
+    return: false,
+    rightArrow: false,
+    shift: false,
+    tab: false,
+    upArrow: false,
+  };
+
+  const onMouse = (event: MouseEvent): void => {
+    if (!model.mouse) {
+      return;
+    }
+    model.hover = { x: event.x, y: event.y };
+    if (event.kind === 'move' || event.kind === 'up') {
+      return;
+    }
+    const target = model.grid?.targetAt(event.x, event.y);
+    const desk = view();
+    if (event.kind === 'wheel') {
+      if (model.screen === 'home') {
+        model.menu = (model.menu + MenuItems.length + event.button) % MenuItems.length;
+        return;
+      }
+      if (desk === null) {
+        return;
+      }
+      // The wheel steps whatever is under it: the agent selection over the flow or inspector, otherwise that panel's tabs.
+      const panel = model.grid?.targets
+        .filter(
+          entry =>
+            entry.action.kind === 'panel' &&
+            event.x >= entry.x &&
+            event.x < entry.x + entry.w &&
+            event.y >= entry.y &&
+            event.y < entry.y + entry.h,
+        )
+        .pop();
+      if (panel === undefined || panel.action.kind !== 'panel') {
+        return;
+      }
+      const id = panel.action.panel as PanelId;
+      if (id === 'flow' || id === 'inspector') {
+        deskKey(
+          desk.on,
+          '',
+          { ...noKey, downArrow: event.button > 0, upArrow: event.button < 0 },
+          desk.state,
+          desk.display,
+          cols,
+          rows,
+        );
+      } else {
+        const focus = desk.on.desk.focus;
+        desk.on.desk.focus = id;
+        deskKey(
+          desk.on,
+          '',
+          { ...noKey, leftArrow: event.button < 0, rightArrow: event.button > 0 },
+          desk.state,
+          desk.display,
+          cols,
+          rows,
+        );
+        desk.on.desk.focus = focus;
+      }
+      return;
+    }
+    if (event.button !== 0 || target === undefined) {
+      return;
+    }
+    const now = performance.now();
+    const key = `${target.action.kind}:${JSON.stringify(target.action)}`;
+    const double =
+      model.click !== null && model.click.key === key && now - model.click.at < DoubleClickMs;
+    model.click = double ? null : { at: now, key };
+    const action = target.action;
+    switch (action.kind) {
+      case 'menu':
+        if (model.screen === 'home' && model.choosing === null) {
+          model.menu = action.index;
+          model.notice = '';
+          choose(MenuItems[action.index]!.id);
+        }
+        return;
+      case 'profile': {
+        const profile = model.profileList[action.index];
+        if (model.screen === 'home' && model.picking !== null && profile !== undefined) {
+          useProfile(profile.name);
+        }
+        return;
+      }
+      case 'scenario':
+        if (model.screen === 'home' && model.choosing !== null) {
+          play(scenarios[action.index]!);
+        }
+        return;
+      case 'seek': {
+        const player = model.player;
+        if (model.screen !== 'run' || player === null) {
+          return;
+        }
+        const fraction = Math.max(0, Math.min(1, (event.x - action.x + 0.5) / action.w));
+        seek(player, fraction * player.show.end - player.at);
+        return;
+      }
+    }
+    if (desk === null) {
+      return;
+    }
+    if (action.kind === 'panel') {
+      desk.on.desk.focus = action.panel as PanelId;
+    } else if (action.kind === 'title') {
+      desk.on.desk.focus = action.panel as PanelId;
+      if (double) {
+        desk.on.desk.maximized = !desk.on.desk.maximized;
+      }
+    } else if (action.kind === 'tab') {
+      desk.on.desk.focus = action.panel as PanelId;
+      desk.on.desk.tabs[action.panel as PanelId] = action.index;
+    } else if (action.kind === 'agent') {
+      desk.on.selected = action.id;
+      if (double) {
+        desk.on.desk.focus = 'inspector';
+        desk.on.desk.maximized = true;
+      }
+    }
+  };
+  if (mouse !== null) {
+    mouse.handle = onMouse;
+  }
+
+  useEffect(() => {
+    screen?.setMouse(model.mouse);
+  });
+
+  useInput((input, key) => {
+    const letter = input.toLowerCase();
+    if (
+      letter === 'm' &&
+      mouse !== null &&
+      model.editing === null &&
+      (model.screen !== 'home' || model.choosing === null)
+    ) {
+      model.mouse = !model.mouse;
+      model.hover = null;
+      return;
+    }
+    if (model.screen === 'home') {
+      if (model.editing !== null) {
+        const draft = model.editing;
+        const field = EditorFields[draft.field]!;
+        if (key.escape) {
+          model.editing = null;
+        } else if (key.return) {
+          saveDraft();
+        } else if (key.upArrow || key.tab) {
+          draft.field =
+            (draft.field + EditorFields.length - (key.upArrow ? 1 : -1)) % EditorFields.length;
+        } else if (key.downArrow) {
+          draft.field = (draft.field + 1) % EditorFields.length;
+        } else if (key.leftArrow || key.rightArrow) {
+          draft.profile = stepField(draft.profile, field, key.rightArrow ? 1 : -1);
+        } else if (field === 'name' && (key.backspace || key.delete)) {
+          draft.profile = { ...draft.profile, name: draft.profile.name.slice(0, -1) };
+        } else if (
+          field === 'name' &&
+          /^[a-z0-9-]$/i.test(input) &&
+          draft.profile.name.length < 24
+        ) {
+          draft.profile = { ...draft.profile, name: draft.profile.name + input.toLowerCase() };
+        }
+        return;
+      }
+      if (model.picking !== null) {
+        const list = model.profileList;
+        if (key.escape || letter === 'q') {
+          model.picking = null;
+        } else if (key.upArrow || letter === 'k') {
+          model.picking = (model.picking + list.length - 1) % list.length;
+        } else if (key.downArrow || letter === 'j') {
+          model.picking = (model.picking + 1) % list.length;
+        } else if (key.return) {
+          useProfile(list[model.picking]!.name);
+        } else if (letter === 'n') {
+          model.editing = {
+            field: 0,
+            profile: { ...list[model.picking]!, description: '', name: '' },
+          };
+        }
+        return;
+      }
+      if (model.choosing !== null) {
+        const digit = Number.parseInt(input, 10);
+        if (key.escape || letter === 'q') {
+          model.choosing = null;
+        } else if (key.upArrow || letter === 'k') {
+          model.choosing = (model.choosing + scenarios.length - 1) % scenarios.length;
+        } else if (key.downArrow || letter === 'j') {
+          model.choosing = (model.choosing + 1) % scenarios.length;
+        } else if (key.return) {
+          play(scenarios[model.choosing]!);
+        } else if (digit >= 1 && digit <= scenarios.length) {
+          play(scenarios[digit - 1]!);
+        }
+        return;
+      }
+      model.notice = '';
+      if (key.upArrow || letter === 'k') {
+        model.menu = (model.menu + MenuItems.length - 1) % MenuItems.length;
+      } else if (key.downArrow || letter === 'j') {
+        model.menu = (model.menu + 1) % MenuItems.length;
+      } else if (key.return) {
+        choose(MenuItems[model.menu]!.id);
+      } else {
+        const index = MenuItems.findIndex(item => item.key.toLowerCase() === letter);
+        if (index >= 0) {
+          model.menu = index;
+          choose(MenuItems[index]!.id);
+        }
+      }
+      return;
+    }
+    if (model.screen === 'control') {
+      if (model.phase === 'confirm') {
+        const nothing =
+          model.run.plan !== null &&
+          model.run.plan.closes.issues.length +
+            model.run.plan.closes.pullRequests.length +
+            model.run.plan.deletesBranches.length +
+            model.run.plan.discardsCommits.length ===
+            0;
+        if (letter === 'y' && !nothing) {
+          startCommand(model.command, true);
+        } else {
+          goHome('Nothing was changed.');
+        }
+        return;
+      }
+      if (model.phase === 'done' || model.phase === 'failed') {
+        if (key.return || key.escape || letter === 'q' || input === ' ') {
+          goHome(model.run.done ?? '');
+        }
+        return;
+      }
+      if (letter === 'q' || key.escape) {
+        goHome('Stopped before it finished.');
+      }
+      return;
+    }
+    if (model.screen === 'live') {
+      const watcher = model.watcher;
+      if (watcher === null) {
+        return;
+      }
+      if (letter === 'q') {
+        if (directLive) {
+          exit();
+        } else {
+          goHome();
+        }
+      } else if (input === ' ') {
+        watcher.held = liveNow(watcher.run, Date.now());
+        watcher.paused = !watcher.paused;
+      } else {
+        deskKey(
+          watcher,
+          input,
+          key,
+          watcher.run.state,
+          liveNow(watcher.run, Date.now()),
+          cols,
+          rows,
+        );
+      }
+      return;
+    }
+    const player = model.player;
+    if (player === null) {
+      return;
+    }
+    if (letter === 'q') {
+      if (direct === null) {
+        goHome();
+      } else {
+        exit();
+      }
+    } else if (input === ' ') {
+      player.paused = !player.paused;
+    } else if (letter === 'r') {
+      player.at = 0;
+      player.paused = false;
+      player.selected = null;
+      player.focused = false;
+    } else if (input === '[' || input === ',' || input === ']' || input === '.') {
+      const delta = input === '[' || input === ',' ? -SeekSeconds : SeekSeconds;
+      seek(player, delta);
+    } else if (input === '+' || input === '=' || input === '-' || input === '_') {
+      const index = Speeds.indexOf(player.speed);
+      const next = Math.max(
+        0,
+        Math.min(
+          Speeds.length - 1,
+          (index < 0 ? 1 : index) + (input === '-' || input === '_' ? -1 : 1),
+        ),
+      );
+      player.speed = Speeds[next]!;
+    } else {
+      deskKey(player, input, key, player.fold.state, syncFold(player), cols, rows);
+    }
+  });
+
+  let grid: Grid;
+  if (model.screen === 'run' && model.player !== null) {
+    const player = model.player;
+    syncFold(player);
+    grid = drawShow(player.show, player.fold.state, player.at, {
+      cols,
+      desk: player.desk,
+      focused: player.focused,
+      paused: player.paused,
+      profile: badge(),
+      rows,
+      selected: player.selected,
+      speed: player.speed,
+    });
+  } else if (model.screen === 'live' && model.watcher !== null) {
+    const watcher = model.watcher;
+    grid = drawLive(watcher.run, watcher.paused ? watcher.held : liveNow(watcher.run, Date.now()), {
+      cols,
+      desk: watcher.desk,
+      focused: watcher.focused,
+      paused: watcher.paused,
+      profile: badge(),
+      rows,
+      selected: watcher.selected,
+    });
+  } else if (model.screen === 'control') {
+    grid = renderControl({
+      cols,
+      command: model.command,
+      control,
+      endedAt: model.endedAt,
+      phase: model.phase,
+      profile: badge(),
+      rows,
+      run: model.run,
+      time: seconds(),
+    });
+  } else {
+    grid = renderHome({
+      checking: model.checking,
+      choosing: model.choosing,
+      cols,
+      control,
+      editing: model.editing,
+      notice: model.notice,
+      picking: model.picking,
+      profile: model.profile,
+      profiles: model.profileList,
+      rows,
+      scenarios,
+      selected: model.menu,
+      status: model.status,
+      time: seconds(),
+    });
+  }
+  if (model.player !== null) {
+    model.player.desk.mouse = model.mouse;
+  }
+  if (model.watcher !== null) {
+    model.watcher.desk.mouse = model.mouse;
+  }
+  if (model.mouse) {
+    drawHover(grid, model.hover);
+  }
+  model.grid = grid;
+  useEffect(() => {
+    screen?.draw(grid);
+  });
+  if (screen !== null) {
+    return null;
+  }
+  return (
+    <Box flexDirection='column'>
+      {grid.toLines().map((segments, index) => (
+        <Line key={index} segments={segments} />
+      ))}
+    </Box>
+  );
+};

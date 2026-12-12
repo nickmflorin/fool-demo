@@ -1,0 +1,159 @@
+import type { Desk } from '../src/render/context.ts';
+import type { Grid } from '../src/render/grid.ts';
+import type { ScreenName, ScreenOptions } from '../src/screens.ts';
+
+import { fakeLines } from '../src/control/fake.ts';
+import { liveFrameAt } from '../src/live.ts';
+import { lastIndexAtOrBefore } from '../src/player.ts';
+import { BuiltInProfiles } from '../src/profiles.ts';
+import { initialDesk, PanelIds } from '../src/render/context.ts';
+import { availableScenarios } from '../src/scenarios.ts';
+import { loadShow, renderScreen } from '../src/screens.ts';
+import { locate } from '../src/segments.ts';
+import { drawShow } from '../src/show.ts';
+import { foldEntries, initialState } from '../src/state.ts';
+
+/**
+ * Draws every screen at every size, live ones included, and checks each frame is exactly the size asked for, with no stray control bytes.
+ */
+const Sizes = [
+  [150, 42],
+  [150, 41],
+  [200, 55],
+  [120, 42],
+  [120, 36],
+  [118, 34],
+  [100, 30],
+  [60, 20],
+] as const;
+
+const timeline = { duration: 55, maxGap: 3, speed: 1 };
+let frames = 0;
+let failures = 0;
+
+const check = (grid: Grid, cols: number, rows: number, what: string): void => {
+  frames += 1;
+  const lines = grid.toPlain().split('\n');
+  const bad = lines.filter(line => Array.from(line).length !== cols || /[\n\r\t\x1b]/.test(line));
+  if (lines.length !== rows || bad.length > 0) {
+    failures += 1;
+    process.stdout.write(
+      `${cols}x${rows} ${what}: ${lines.length} rows, ${bad.length} bad lines\n`,
+    );
+  }
+};
+
+const files =
+  process.argv.slice(2).length > 0
+    ? process.argv.slice(2)
+    : availableScenarios().map(scenario => scenario.file);
+if (files.length === 0) {
+  process.stdout.write('No log to check: run `npm run scenario` first.\n');
+  process.exit(1);
+}
+
+for (const [cols, rows] of Sizes) {
+  const base: ScreenOptions = {
+    at: null,
+    cols,
+    file: null,
+    focus: null,
+    rows,
+    seeded: false,
+    timeline,
+  };
+  const still = (name: ScreenName, options: Partial<ScreenOptions>, what: string): void =>
+    check(renderScreen(name, { ...base, ...options }), cols, rows, what);
+
+  for (const seeded of [false, true]) {
+    for (let at = 0; at <= 4; at += 0.5) {
+      still('home', { at, seeded }, `home at ${at}`);
+    }
+    still('scenarios', { seeded }, 'scenarios');
+    const seedEnd = Math.max(...fakeLines('seed', seeded, true).map(line => line.at)) + 2;
+    for (let at = 0; at <= seedEnd; at += 0.2) {
+      still('seed', { at, seeded }, `seed at ${at.toFixed(1)}`);
+    }
+  }
+  for (let at = 0; at <= 2; at += 0.2) {
+    still('reset-confirm', { at }, `reset-confirm at ${at.toFixed(1)}`);
+  }
+  // Every built-in profile in the header, and the screens that pick, write and warn about one.
+  for (const profile of BuiltInProfiles) {
+    still('home', { profile }, `home under ${profile.name}`);
+    still('profiles', { profile }, `profiles under ${profile.name}`);
+    still('profile-new', { profile }, `profile-new from ${profile.name}`);
+    still('reset-confirm', { at: 1, profile }, `reset-confirm under ${profile.name}`);
+  }
+  for (let at = 0; at <= 2; at += 0.5) {
+    still('seed-confirm-real', { at }, `seed-confirm-real at ${at}`);
+  }
+  const resetEnd = Math.max(...fakeLines('reset', true, true).map(line => line.at)) + 2;
+  for (let at = 0; at <= resetEnd; at += 0.2) {
+    still('reset', { at }, `reset at ${at.toFixed(1)}`);
+  }
+
+  for (let at = 0; at <= 2; at += 0.5) {
+    still('live-waiting', { at }, `live-waiting at ${at}`);
+  }
+  const desks: [string, Desk][] = [
+    ['desk', initialDesk()],
+    [
+      'tabs',
+      {
+        ...initialDesk(),
+        focus: 'code',
+        seek: { delta: -5 },
+        tabs: { ci: 3, code: 2, pulls: 1, reviews: 0, system: 1, team: 1 },
+      },
+    ],
+    ...PanelIds.map((id): [string, Desk] => [
+      `max-${id}`,
+      { ...initialDesk(), focus: id, maximized: true },
+    ]),
+  ];
+  for (const file of files) {
+    const show = loadShow(file, timeline);
+    const name = file.split('/').pop() ?? file;
+    for (const [view, desk] of desks) {
+      for (let at = 0; at <= show.timeline.displayDuration + 8; at += view === 'desk' ? 0.5 : 2) {
+        const ui = { cols, desk, focused: false, paused: false, rows, selected: null };
+        check(
+          liveFrameAt(show.timeline.entries, at, ui),
+          cols,
+          rows,
+          `${name} live ${view} at ${at.toFixed(1)}`,
+        );
+      }
+    }
+    for (const [view, desk] of desks) {
+      let fold = { count: 0, state: initialState() };
+      for (let at = 0; at <= show.duration + 3; at += view === 'desk' ? 0.25 : 1) {
+        const { display } = locate(show, at);
+        const count = lastIndexAtOrBefore(show.timeline, display) + 1;
+        fold = { count, state: foldEntries(show.timeline.entries, count, fold.state, fold.count) };
+        const ui = { cols, desk, focused: false, paused: false, rows, selected: null, speed: 1 };
+        check(
+          drawShow(show, fold.state, at, ui),
+          cols,
+          rows,
+          `${name} ${view} at ${at.toFixed(2)}`,
+        );
+        if (view === 'desk' && at % 1 === 0) {
+          for (const agent of fold.state.agents.filter(row => row.finished === null).slice(0, 3)) {
+            check(
+              drawShow(show, fold.state, at, { ...ui, focused: true, selected: agent.id }),
+              cols,
+              rows,
+              `${name} focus ${agent.id} at ${at.toFixed(2)}`,
+            );
+          }
+        }
+      }
+    }
+  }
+}
+process.stdout.write(
+  `${frames} frames drawn at ${Sizes.length} sizes for ${files.length} logs, ${failures} bad frames\n`,
+);
+process.exit(failures > 0 ? 1 : 0);

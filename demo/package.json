@@ -37,12 +37,17 @@
     "eslint:format:fast": "ESLINT_PROGRESS_LABEL=formatting eslint-progress -c eslint.config.format.mjs --fix --cache --cache-strategy content --cache-location .eslintcache.format --no-error-on-unmatched-pattern",
     "test": "vitest run && vitest run --config vitest.integration.config.mts",
     "test:cov": "vitest run --coverage",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p mission-control/tsconfig.json --noEmit",
     "ci": "node ci/command/exec.mts",
     "github": "node fake-github/command/exec.mts",
     "profile": "node profiles/command/exec.mts",
     "test:integration": "vitest run --config vitest.integration.config.mts",
-    "trouble": "node trouble/command/exec.mts"
+    "trouble": "node trouble/command/exec.mts",
+    "start": "tsx mission-control/src/cli.tsx",
+    "mission-control": "tsx mission-control/src/cli.tsx",
+    "mission-control:check": "tsx mission-control/scripts/check-frames.ts",
+    "mission-control:scenario": "tsx mission-control/scripts/build-scenario.ts",
+    "mission-control:simulate": "tsx mission-control/scripts/simulate-live.ts"
   },
   "dependencies": {
     "@larder/node-lib": "workspace:*",
@@ -50,8 +55,12 @@
     "@tooling/github": "workspace:*",
     "@tooling/lib": "workspace:*",
     "@tooling/monorepo": "workspace:*",
+    "cfonts": "^3.3.1",
+    "ink": "^6.8.0",
     "js-yaml": "catalog:",
     "luxon": "catalog:",
+    "react": "catalog:",
+    "tsx": "^4.20.0",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -62,6 +71,7 @@
     "@types/js-yaml": "catalog:",
     "@types/luxon": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
     "@typescript/native": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",
     "eslint": "catalog:",

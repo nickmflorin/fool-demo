@@ -1,0 +1,377 @@
+export type Source = 'board' | 'github' | 'hook' | 'ledger' | 'scenario' | 'sessions';
+
+export type Stage = 'address' | 'ci' | 'land' | 'open' | 'rebase' | 'review';
+
+export const Stages: readonly Stage[] = ['open', 'review', 'address', 'ci', 'rebase', 'land'];
+
+export type StageStatus = 'active' | 'done' | 'failed' | 'fixed' | 'skipped';
+
+export type Actor = 'agent' | 'teammate' | 'you';
+
+export type Severity = 'high' | 'low' | 'medium';
+
+export type RunLabel = 'SIMULATED RUN' | 'TIME-LAPSE OF A RECORDED RUN';
+
+/**
+ * The stops of the flow map, in reading order. Typed as the control contract types them.
+ */
+export type Station =
+  | 'ci'
+  | 'draft'
+  | 'fix'
+  | 'implement'
+  | 'issues'
+  | 'merged'
+  | 'rebase'
+  | 'review';
+
+export const Stations: readonly Station[] = [
+  'issues',
+  'implement',
+  'draft',
+  'review',
+  'fix',
+  'ci',
+  'rebase',
+  'merged',
+];
+
+export type CheckName = 'ci' | 'format' | 'lint' | 'rules' | 'spelling' | 'tests' | 'types';
+
+export type CaptionTone = 'bad' | 'good' | 'info' | 'warn';
+
+export interface Developer {
+  login: string;
+  name: string;
+}
+
+/**
+ * One failure a CI step found, typed as the simulated CI reports it.
+ */
+export type CiFailure =
+  | {
+      expected: null | string;
+      file: string;
+      kind: 'test';
+      message: string;
+      name: string;
+      received: null | string;
+    }
+  | { file: string; kind: 'format' }
+  | { file: string; kind: 'lint'; line: number; message: string; rule: null | string }
+  | { file: string; kind: 'spelling'; line: number; word: string }
+  | { file: string; kind: 'type'; line: number; message: string }
+  | { kind: 'error'; message: string }
+  | { kind: 'forced'; message: string };
+
+/**
+ * The fields every CI line carries: which run of which head of which pull request.
+ */
+export interface CiRunKey {
+  attempt: number;
+  pullRequest: number;
+  runId: string;
+  sha: string;
+}
+
+export interface CiJobPlan {
+  id: string;
+  name: string;
+  needs: string[];
+  steps: string[];
+}
+
+/**
+ * One comment of a posted review, on a file and line.
+ */
+export interface ReviewComment {
+  body: string;
+  /**
+   * A few lines of the code the comment is on, the commented line among them.
+   */
+  excerpt: string[];
+  file: string;
+  id: string;
+  line: number;
+  severity: Severity;
+}
+
+/**
+ * Where a write meets a check, in the order it meets them.
+ */
+export type CodeStage = 'after-write' | 'ci' | 'commit' | 'push' | 'stop' | 'write-gate';
+
+export const CodeStages: readonly CodeStage[] = [
+  'write-gate',
+  'after-write',
+  'stop',
+  'commit',
+  'push',
+  'ci',
+];
+
+export type FindingTool =
+  | 'cspell'
+  | 'eslint'
+  | 'jsdoc'
+  | 'prettier'
+  | 'rules'
+  | 'tests'
+  | 'typescript';
+
+export type RunEventBody =
+  | (CiRunKey & {
+      durationMs: null | number;
+      failures: CiFailure[];
+      index: number;
+      job: string;
+      kind: 'ci.step';
+      output: string[];
+      state: 'failed' | 'passed' | 'skipped' | 'started';
+      step: string;
+    })
+  | (CiRunKey & {
+      durationMs: null | number;
+      job: string;
+      kind: 'ci.job';
+      needs: string[];
+      state: 'cancelled' | 'failed' | 'passed' | 'queued' | 'started';
+    })
+  | (CiRunKey & {
+      jobs: CiJobPlan[];
+      kind: 'ci.run';
+      state: 'cancelled' | 'failed' | 'passed' | 'started';
+      workspaces: string[];
+    })
+  | {
+      /**
+       * The findings as comments on files and lines, in the same order. Absent in older logs.
+       */
+      comments?: ReviewComment[];
+      findings: { severity: Severity; text: string }[];
+      kind: 'review.posted';
+      pullRequest: number;
+      reviewer: string;
+      reviewerKind?: 'agent' | 'teammate';
+      verdict: 'APPROVE' | 'COMMENT' | 'REQUEST_CHANGES';
+    }
+  | {
+      actor: Actor;
+      kind: 'pr.stage';
+      operation: Stage;
+      progress: number;
+      pullRequest: number;
+      queuePosition: null | number;
+      status: StageStatus;
+      step: string;
+      text: string;
+      writer: null | string;
+    }
+  | {
+      agentCap: number;
+      /**
+       * Every developer in the run, in the order their colors are dealt. Absent in older logs.
+       */
+      developers?: Developer[];
+      kind: 'run.started';
+      label: RunLabel;
+      product: string;
+      runDate: string;
+      scenario: string;
+      session: string;
+      teammate: string;
+      you: string;
+    }
+  | {
+      agentId: null | string;
+      /**
+       * The injector's catalogue id for a planted defect.
+       */
+      defect?: string;
+      file: string;
+      id: string;
+      /**
+       * True where the trouble injector planted the defect, rather than the agent making it.
+       */
+      injected?: boolean;
+      kind: 'finding.raised';
+      line: number;
+      message: string;
+      rule: string;
+      severity: 'error' | 'warning';
+      stage: CodeStage;
+      tool: FindingTool;
+    }
+  | {
+      agentId: null | string;
+      by: 'agent' | 'autofix' | 'formatter';
+      defect?: string;
+      id: string;
+      injected?: boolean;
+      kind: 'finding.fixed';
+      stage: Exclude<CodeStage, 'write-gate'>;
+    }
+  | {
+      agentId: null | string;
+      check: CheckName;
+      detail?: string;
+      file?: string;
+      kind: 'check.run';
+      pullRequest: null | number;
+      stage?: CodeStage;
+      state: 'failed' | 'passed' | 'started';
+    }
+  | {
+      agentId: null | string;
+      decision: 'advise' | 'deny' | 'hold';
+      hook: string;
+      kind: 'guard';
+      summary: string;
+      tool: string;
+    }
+  | {
+      agentId: null | string;
+      hooksFired: number;
+      /**
+       * Cumulative counts. `agentId` null means the whole run.
+       */
+      kind: 'metrics';
+      rulesRead: number;
+      tokens: number;
+      toolCalls: number;
+    }
+  | { agentId: null | string; kind: 'fix.applied'; pullRequest: null | number; what: string }
+  | { agentId: null | string; kind: 'unattended'; what: string }
+  | {
+      agentId: string;
+      agentType: string;
+      description: string;
+      /**
+       * The login of the developer whose fleet this agent belongs to. Absent in older logs.
+       */
+      developer?: string;
+      /**
+       * The reasoning effort it runs at, and the skill that launched it. Absent in older logs.
+       */
+      effort?: 'high' | 'low' | 'medium';
+      issue: null | number;
+      kind: 'agent.launched';
+      model: string;
+      pullRequest: null | number;
+      skill?: string;
+    }
+  | {
+      agentId: string;
+      file: string;
+      kind: 'code.written';
+      lines: number;
+      stage: 'held' | 'written';
+      tool: 'Edit' | 'Write';
+    }
+  | { agentId: string; file: string; kind: 'gate.held'; rules: { id: string; title: string }[] }
+  | { agentId: string; file: string; kind: 'gate.released' }
+  | {
+      agentId: string;
+      issue: null | number;
+      kind: 'agent.moved';
+      pullRequest: null | number;
+      /**
+       * The skill whose step the agent is now on. Absent in older logs.
+       */
+      skill?: string;
+      station: Station;
+    }
+  | { agentId: string; kind: 'agent.activity'; target: string; tool: string }
+  | {
+      agentId: string;
+      kind: 'agent.finished';
+      status: 'completed' | 'failed' | 'stopped';
+      tokensRead: null | number;
+      wallSeconds: number;
+    }
+  | { agentId: string; kind: 'agent.progress'; state: string; step: number; steps: number }
+  | { agentId: string; kind: 'agent.said'; text: string }
+  | { agentId: string; kind: 'rule.read'; rule: string; title: string }
+  | {
+      author: string;
+      base: string;
+      behindBase: null | number;
+      checks: 'failing' | 'none' | 'passing' | 'pending';
+      children: number[];
+      conflict: string;
+      head: string;
+      isDraft: boolean;
+      isOwn: boolean;
+      issue: null | number;
+      kind: 'pr.state';
+      leftOpen: boolean;
+      merged: boolean;
+      pullRequest: number;
+      review: 'approved' | 'changes-requested' | 'commented' | 'none';
+      title: string;
+      unresolvedThreads: number;
+    }
+  | {
+      author: string;
+      issue: number;
+      kind: 'issue.state';
+      labels: string[];
+      pullRequest: null | number;
+      state: 'closed' | 'open';
+      title: string;
+    }
+  | { author: string; kind: 'human.input'; text: string }
+  | {
+      branch: string;
+      detail: Record<string, unknown>;
+      event: 'checkpoint-requested' | 'owned' | 'pushed' | 'released' | 'rescued';
+      kind: 'ledger';
+      session: string;
+    }
+  | { by: 'autopilot'; chosen: string; kind: 'decision'; question: string }
+  | {
+      by?: string;
+      /**
+       * The review comment the reply answers, and the reply itself. Absent in older logs.
+       */
+      commentId?: string;
+      kind: 'thread.replied';
+      outcome: 'declined' | 'fixed' | 'open';
+      pullRequest: number;
+      reply?: string;
+      sha: null | string;
+      text: string;
+    }
+  | {
+      developer: null | string;
+      /**
+       * One plain sentence for a viewer who does not know what a pull request is.
+       */
+      kind: 'caption';
+      text: string;
+      tone: CaptionTone;
+    }
+  | { kind: 'run.finished' }
+  | {
+      kind: 'session.state';
+      name: string;
+      session: string;
+      state: 'blocked' | 'done' | 'failed' | 'stopped' | 'working';
+    };
+
+export type RunEvent = RunEventBody & { at: string; seq: number; source: Source };
+
+export type RunEventKind = RunEvent['kind'];
+
+export const parseRunEvent = (line: string): RunEvent => {
+  const value: unknown = JSON.parse(line);
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    typeof (value as { kind?: unknown }).kind !== 'string' ||
+    typeof (value as { at?: unknown }).at !== 'string'
+  ) {
+    throw new Error(`Not a run event: ${line.slice(0, 120)}`);
+  }
+  return value as RunEvent;
+};

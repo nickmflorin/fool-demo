@@ -1,0 +1,435 @@
+import type { ProfileBadge } from './context.ts';
+import type { Rect } from './effects.ts';
+import type { Segment } from './grid.ts';
+import type { ControlRun, StepRow } from '../control/state.ts';
+
+import { finishedSteps } from '../control/state.ts';
+
+import { centered, drawTooSmall, panel, profileSegments, segmentsWidth } from './chrome.ts';
+import { MinColumns, MinRows } from './context.ts';
+import { drawConfetti } from './effects.ts';
+import { fit, Grid, width } from './grid.ts';
+import { standInBadge } from './home.ts';
+import { mix, Palette, pulse, SpinnerFrames } from './theme.ts';
+
+export type ControlPhase = 'confirm' | 'done' | 'failed' | 'planning' | 'running';
+
+export interface ControlModel {
+  cols: number;
+  command: 'reset' | 'seed';
+  control: { name: string; standIn: boolean };
+  /**
+   * The second the command ended, for the end card's entrance.
+   */
+  endedAt: null | number;
+  phase: ControlPhase;
+  /**
+   * The active run profile; a real one makes Seed ask first and Reset say what it closes on github.com.
+   */
+  profile?: ProfileBadge;
+  rows: number;
+  run: ControlRun;
+  /**
+   * Seconds since the screen opened.
+   */
+  time: number;
+}
+
+const Titles = {
+  reset: { blurb: 'Taking away everything the demo made', title: 'RESET THE DEMO' },
+  seed: {
+    blurb: 'Putting the board in its starting state, one step at a time',
+    title: 'SEED THE DEMO',
+  },
+};
+
+const stepIcon = (step: StepRow, time: number): Segment => {
+  switch (step.state) {
+    case 'done':
+      return { bold: true, fg: Palette.green, text: '✓' };
+    case 'failed':
+      return { bold: true, fg: Palette.fail, text: '✗' };
+    case 'skipped':
+      return { bold: true, fg: Palette.muted, text: '–' };
+    case 'started':
+      return {
+        bold: true,
+        fg: Palette.accent,
+        text: SpinnerFrames[Math.floor(time * 12) % SpinnerFrames.length]!,
+      };
+    case 'waiting':
+      return { fg: Palette.faint, text: '·' };
+  }
+};
+
+const drawChecklist = (grid: Grid, model: ControlModel, rect: Rect): void => {
+  const { run, time } = model;
+  const total = run.steps.length;
+  const finished = finishedSteps(run);
+  panel(grid, rect, [
+    { bold: true, fg: Palette.title, text: 'STEPS' },
+    { fg: Palette.muted, text: `  ${finished} of ${total} finished` },
+  ]);
+  const x = rect.x + 3;
+  const w = rect.w - 6;
+  run.steps.forEach((step, index) => {
+    const y = rect.y + 2 + index;
+    if (y >= rect.y + rect.h - 4) {
+      return;
+    }
+    const fresh = step.state === 'done' ? Math.max(0, 1 - (time - step.changedAt) / 0.6) : 0;
+    if (step.state === 'started') {
+      grid.paint(rect.x + 1, y, rect.w - 2, { bg: Palette.panel });
+    }
+    if (fresh > 0) {
+      grid.paint(rect.x + 1, y, rect.w - 2, {
+        bg: mix(Palette.background, Palette.green, fresh * 0.25),
+      });
+    }
+    const labelColor =
+      step.state === 'started'
+        ? Palette.white
+        : step.state === 'done'
+          ? Palette.text
+          : step.state === 'failed'
+            ? Palette.fail
+            : Palette.faint;
+    const detail = step.state === 'started' ? 'working' : step.detail;
+    const detailW = Math.min(width(detail), Math.max(0, w - 54));
+    grid.segments(
+      x,
+      y,
+      [
+        stepIcon(step, time),
+        { bold: step.state === 'started', fg: labelColor, text: `  ${step.label}` },
+      ],
+      w - detailW - 2,
+    );
+    grid.put(x + w - detailW, y, fit(detail, detailW), {
+      fg:
+        step.state === 'started'
+          ? Palette.accent
+          : step.state === 'done'
+            ? Palette.green
+            : Palette.muted,
+    });
+  });
+
+  const barY = rect.y + rect.h - 3;
+  const barW = w - 22;
+  const active = run.steps.find(step => step.state === 'started');
+  const partial = active === undefined ? 0 : Math.min(0.9, (time - active.changedAt) / 1.2);
+  const fraction = total === 0 ? 1 : Math.min(1, (finished + partial) / total);
+  const filled = Math.round(fraction * barW);
+  const color =
+    run.failed === null ? (finished === total ? Palette.green : Palette.accent) : Palette.fail;
+  grid.segments(
+    x,
+    barY,
+    [
+      { fg: color, text: '█'.repeat(filled) },
+      { fg: Palette.rail, text: '░'.repeat(Math.max(0, barW - filled)) },
+      {
+        bold: true,
+        fg: Palette.text,
+        text: `  ${String(Math.round(fraction * 100)).padStart(3)}%  ${finished} of ${total} steps`,
+      },
+    ],
+    w,
+  );
+};
+
+const drawPlan = (grid: Grid, model: ControlModel, rect: Rect): void => {
+  const plan = model.run.plan;
+  panel(grid, rect, [{ bold: true, fg: Palette.amber, text: 'THIS WILL REMOVE' }], {
+    fg: Palette.amber,
+  });
+  const x = rect.x + 3;
+  const w = rect.w - 6;
+  if (plan === null) {
+    grid.segments(
+      x,
+      rect.y + 2,
+      [
+        {
+          bold: true,
+          fg: Palette.accent,
+          text: `${SpinnerFrames[Math.floor(model.time * 12) % SpinnerFrames.length]} `,
+        },
+        { fg: Palette.text, text: 'Working out what a reset would remove' },
+      ],
+      w,
+    );
+    return;
+  }
+  const numbers = (list: number[]): string =>
+    list.length === 0 ? 'none' : list.map(n => `#${n}`).join(' ');
+  let y = rect.y + 2;
+  const line = (count: number, what: string, detail: string): void => {
+    grid.segments(
+      x,
+      y,
+      [
+        {
+          bold: true,
+          fg: count === 0 ? Palette.faint : Palette.white,
+          text: String(count).padStart(3),
+        },
+        { bold: true, fg: count === 0 ? Palette.faint : Palette.text, text: `  ${fit(what, 30)}` },
+        { fg: Palette.muted, text: detail },
+      ],
+      w,
+    );
+    y += 1;
+  };
+  line(plan.closes.pullRequests.length, 'pull requests closed', numbers(plan.closes.pullRequests));
+  line(plan.closes.issues.length, 'issues closed', numbers(plan.closes.issues));
+  line(plan.deletesBranches.length, 'branches deleted', '');
+  for (const branch of plan.deletesBranches.slice(0, 6)) {
+    grid.put(x + 7, y, fit(branch, w - 7), { fg: Palette.muted });
+    y += 1;
+  }
+  line(plan.discardsCommits.length, 'commits discarded from main', '');
+  for (const commit of plan.discardsCommits.slice(0, 5)) {
+    grid.segments(
+      x + 7,
+      y,
+      [
+        { fg: Palette.accent, text: `${commit.sha}  ` },
+        { fg: Palette.muted, text: commit.subject },
+      ],
+      w - 7,
+    );
+    y += 1;
+  }
+  const empty =
+    plan.closes.issues.length +
+      plan.closes.pullRequests.length +
+      plan.deletesBranches.length +
+      plan.discardsCommits.length ===
+    0;
+  const askY = rect.y + rect.h - 4;
+  if (model.phase !== 'confirm') {
+    return;
+  }
+  for (let row = askY; row < askY + 3; row += 1) {
+    grid.paint(rect.x + 1, row, rect.w - 2, { bg: mix(Palette.background, Palette.amber, 0.16) });
+  }
+  if (model.profile?.github === 'real' && !empty) {
+    centered(
+      grid,
+      askY - 1,
+      [
+        { bg: Palette.fail, bold: true, fg: Palette.white, text: ' REAL GITHUB ' },
+        {
+          bold: true,
+          fg: Palette.white,
+          text: '  This closes real issues and pull requests on github.com, and deletes real branches.',
+        },
+      ],
+      rect.x,
+      rect.w,
+    );
+  }
+  const ask: Segment[] = empty
+    ? [
+        { fg: Palette.text, text: 'Nothing of the demo is there to remove.  ' },
+        { fg: Palette.muted, text: 'Any key goes back' },
+      ]
+    : [
+        { fg: Palette.text, text: 'Press ' },
+        {
+          bg: mix(Palette.amber, Palette.white, pulse(model.time, 1.5) * 0.4),
+          bold: true,
+          fg: Palette.ink,
+          text: ' Y ',
+        },
+        { bold: true, fg: Palette.white, text: ' to reset the demo' },
+        { fg: Palette.muted, text: '   ·   any other key goes back, and nothing changes' },
+      ];
+  centered(grid, askY + 1, ask, rect.x, rect.w);
+};
+
+/**
+ * Seed's question before it creates anything on github.com, asked only under a real-GitHub profile.
+ */
+const drawSeedConfirm = (grid: Grid, model: ControlModel, rect: Rect): void => {
+  panel(grid, rect, [{ bold: true, fg: Palette.fail, text: 'SEED ON REAL GITHUB?' }], {
+    fg: Palette.fail,
+  });
+  for (let row = rect.y + 1; row < rect.y + rect.h - 1; row += 1) {
+    grid.paint(rect.x + 1, row, rect.w - 2, { bg: mix(Palette.background, Palette.fail, 0.1) });
+  }
+  centered(
+    grid,
+    rect.y + 2,
+    [
+      { bg: Palette.fail, bold: true, fg: Palette.white, text: ' REAL GITHUB ' },
+      {
+        bold: true,
+        fg: Palette.white,
+        text: `  The ${model.profile?.name ?? ''} profile seeds the real repository on github.com.`,
+      },
+    ],
+    rect.x,
+    rect.w,
+  );
+  centered(
+    grid,
+    rect.y + 3,
+    [
+      {
+        fg: Palette.text,
+        text: 'It opens real issues and pull requests, as the presenter and the teammate.',
+      },
+    ],
+    rect.x,
+    rect.w,
+  );
+  centered(
+    grid,
+    rect.y + 5,
+    [
+      { fg: Palette.text, text: 'Press ' },
+      {
+        bg: mix(Palette.amber, Palette.white, pulse(model.time, 1.5) * 0.4),
+        bold: true,
+        fg: Palette.ink,
+        text: ' Y ',
+      },
+      { bold: true, fg: Palette.white, text: ' to seed it' },
+      { fg: Palette.muted, text: '   ·   any other key goes back, and nothing changes' },
+    ],
+    rect.x,
+    rect.w,
+  );
+};
+
+const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
+  const { run } = model;
+  const failed = run.failed !== null;
+  const color = failed ? Palette.fail : Palette.green;
+  const since = model.endedAt === null ? 99 : model.time - model.endedAt;
+  panel(grid, rect, [{ bold: true, fg: color, text: failed ? 'IT STOPPED' : 'DONE' }], {
+    fg: color,
+  });
+  for (let row = rect.y + 1; row < rect.y + rect.h - 1; row += 1) {
+    grid.paint(rect.x + 1, row, rect.w - 2, {
+      bg: mix(Palette.background, color, 0.1 + 0.15 * Math.max(0, 1 - since / 0.8)),
+    });
+  }
+  centered(
+    grid,
+    rect.y + 1,
+    [
+      { bold: true, fg: color, text: failed ? '✗  ' : '✓  ' },
+      { bold: true, fg: Palette.white, text: failed ? (run.failed ?? '') : (run.done ?? '') },
+    ],
+    rect.x,
+    rect.w,
+  );
+  const status = run.status;
+  const detail: Segment[] =
+    status === null
+      ? []
+      : [
+          { fg: Palette.text, text: `${status.issues.open} issues open` },
+          { fg: Palette.faint, text: '   ·   ' },
+          { fg: Palette.text, text: `${status.pullRequests.open} pull requests open` },
+          { fg: Palette.faint, text: '   ·   ' },
+          { fg: Palette.text, text: `${status.branches} branches` },
+          { fg: Palette.faint, text: '   ·   ' },
+          {
+            bold: true,
+            fg: status.seeded ? Palette.green : Palette.muted,
+            text: status.seeded ? 'seeded' : 'not seeded',
+          },
+        ];
+  centered(grid, rect.y + 2, detail, rect.x, rect.w);
+  centered(
+    grid,
+    rect.y + 3,
+    [
+      { bold: true, fg: Palette.title, text: '⏎' },
+      { fg: Palette.muted, text: ' back to the control room' },
+    ],
+    rect.x,
+    rect.w,
+  );
+};
+
+/**
+ * Seed and Reset: a checklist that fills in, a progress bar, the reset's plan and its confirmation, and a clear end.
+ */
+export const renderControl = (model: ControlModel): Grid => {
+  const { cols, rows } = model;
+  if (cols < MinColumns || rows < MinRows) {
+    return drawTooSmall(cols, rows, MinColumns, MinRows);
+  }
+  const grid = new Grid(cols, rows);
+  const { blurb, title } = Titles[model.command];
+  const badge = [...profileSegments(model.profile), ...standInBadge(model.control)];
+  const head: Segment[] = [
+    { bold: true, text: ' MOTLEY FOOL DEMO ' },
+    { bg: Palette.accent, bold: true, fg: Palette.ink, text: ` ${title} ` },
+  ];
+  // The blurb shows only where it fits whole beside the badges.
+  const words = `   ${blurb}`;
+  grid.segments(0, 0, [
+    ...head,
+    ...(segmentsWidth(head) + width(words) + segmentsWidth(badge) + 2 <= cols
+      ? [{ fg: Palette.muted, text: words }]
+      : []),
+  ]);
+  grid.segments(cols - segmentsWidth(badge) - 1, 0, badge, segmentsWidth(badge));
+
+  const w = Math.min(112, cols - 8);
+  const x = Math.floor((cols - w) / 2);
+  const planning = model.phase === 'planning' || model.phase === 'confirm';
+  const stepsH = model.run.steps.length + 6;
+  const planH = model.command === 'reset' ? (planning ? Math.min(22, rows - 6) : 0) : 0;
+  const endH = model.phase === 'done' || model.phase === 'failed' ? 5 : 0;
+  const total = (planning ? planH : stepsH) + (endH > 0 ? endH + 1 : 0);
+  const top = Math.max(2, Math.floor((rows - 1 - total) / 2));
+  if (model.command === 'seed' && model.phase === 'confirm') {
+    drawSeedConfirm(grid, model, { h: 8, w, x, y: top });
+  } else if (planning) {
+    drawPlan(grid, model, { h: planH, w, x, y: top });
+  } else {
+    drawChecklist(grid, model, { h: stepsH, w, x, y: top });
+    if (endH > 0) {
+      drawEnd(grid, model, { h: endH, w, x, y: top + stepsH + 1 });
+      if (model.run.failed === null && model.endedAt !== null) {
+        drawConfetti(
+          grid,
+          { h: rows - 2, w: cols, x: 0, y: 1 },
+          Math.floor(cols / 2),
+          top + stepsH,
+          4242,
+          model.time - model.endedAt,
+          60,
+        );
+      }
+    }
+  }
+
+  const keys: Segment[] =
+    model.phase === 'confirm'
+      ? [
+          { bold: true, fg: Palette.title, text: ' y' },
+          { fg: Palette.muted, text: ' reset  ' },
+          { bold: true, fg: Palette.title, text: 'any other key' },
+          { fg: Palette.muted, text: ' back' },
+        ]
+      : model.phase === 'running' || model.phase === 'planning'
+        ? [
+            { bold: true, fg: Palette.title, text: ' q' },
+            { fg: Palette.muted, text: ' cancel and go back' },
+          ]
+        : [
+            { bold: true, fg: Palette.title, text: ' ⏎' },
+            { fg: Palette.muted, text: ' back to the control room' },
+          ];
+  grid.segments(0, rows - 1, keys, cols);
+  return grid;
+};
