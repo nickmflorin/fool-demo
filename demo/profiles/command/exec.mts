@@ -3,8 +3,8 @@
  *
  * @example
  *   yarn workspace @larder/demo profile list [--json]
- *   yarn workspace @larder/demo profile show offline [--json]
- *   yarn workspace @larder/demo profile use offline
+ *   yarn workspace @larder/demo profile show live [--json]
+ *   yarn workspace @larder/demo profile use live
  */
 import { join } from 'node:path';
 

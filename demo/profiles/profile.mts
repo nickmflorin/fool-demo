@@ -18,7 +18,7 @@ export const RunProfileSchema = z
      */
     engine: z
       .object({
-        mirror: z.boolean(),
+        mirror: z.boolean().optional(),
         pausePoints: z.array(z.enum(['mergePrompt', 'plantedCiFailure', 'selfReviewPosted'])),
         scenario: z.enum(['single', 'team']),
         seed: z.number().int(),
@@ -32,6 +32,10 @@ export const RunProfileSchema = z
     teammate: z.boolean(),
     trouble: z
       .object({
+        /**
+         * How many pull requests the simulated CI plants a failing check on, none where absent.
+         */
+        ciFailures: z.number().int().min(0).optional(),
         enabled: z.boolean(),
         rate: z.number().min(0).max(1),
         schedule: z.string().optional(),
@@ -49,7 +53,7 @@ export type GitHubMode = RunProfile['github'];
  * a profile that cannot be read: everything simulated, so a presenter who never picked a profile
  * touches nothing on github.com.
  */
-export const DefaultProfileName = 'scripted';
+export const DefaultProfileName = 'dev';
 
 export const ProfilesDirectory = fileURLToPath(new URL('./', import.meta.url));
 

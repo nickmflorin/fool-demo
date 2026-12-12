@@ -1,5 +1,5 @@
 /**
- * Commits chosen defects onto a seeded branch without checking it out: each file is read from the
+ * Commits chosen defects onto a branch without checking it out: each file is read from the
  * branch's tip, changed in memory, and written through a private index into one commit on top of
  * that tip.
  */
@@ -14,6 +14,10 @@ import { defectNamed, isProductFile } from './catalogue.mts';
 
 export interface PlantOptions {
   readonly branch: string;
+  /**
+   * Whether only the product files the branch changed may take a defect.
+   */
+  readonly changedOnly?: boolean;
   readonly cwd: string;
   readonly defects: readonly string[];
   /**
@@ -42,30 +46,35 @@ export interface PlantResult {
   readonly skipped: readonly { readonly defect: string; readonly reason: string }[];
 }
 
-const git = (
+type RunGit = (
   cwd: string,
   args: readonly string[],
-  env: Readonly<Record<string, string>> = {},
+  env?: Readonly<Record<string, string>>,
   input?: string,
-): string => {
-  const inherited = { ...process.env };
-  delete inherited.GIT_DIR;
-  delete inherited.GIT_INDEX_FILE;
-  delete inherited.GIT_WORK_TREE;
-  const ran = spawnSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: { ...inherited, ...env },
-    input,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (ran.status !== 0) {
-    throw new Error(`git ${args.join(' ')}: ${ran.stderr.trim()}`);
-  }
-  return ran.stdout;
-};
+) => string;
 
-const tryGit = (cwd: string, args: readonly string[]): null | string => {
+const runGitIn =
+  ({
+    GIT_DIR: _directory,
+    GIT_INDEX_FILE: _index,
+    GIT_WORK_TREE: _workTree,
+    ...inherited
+  }: NodeJS.ProcessEnv): RunGit =>
+  (cwd, args, env = {}, input) => {
+    const ran = spawnSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: { ...inherited, ...env },
+      input,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    if (ran.status !== 0) {
+      throw new Error(`git ${args.join(' ')}: ${ran.stderr.trim()}`);
+    }
+    return ran.stdout;
+  };
+
+const tryGit = (git: RunGit, cwd: string, args: readonly string[]): null | string => {
   try {
     return git(cwd, args);
   } catch {
@@ -73,30 +82,41 @@ const tryGit = (cwd: string, args: readonly string[]): null | string => {
   }
 };
 
-const candidateFilesOf = (cwd: string, remote: string, tip: string): string[] => {
-  const changed = (tryGit(cwd, ['diff', '--name-only', `${remote}/main...${tip}`]) ?? '')
+const candidateFilesOf = (
+  git: RunGit,
+  {
+    changedOnly,
+    cwd,
+    remote,
+    tip,
+  }: {
+    readonly changedOnly: boolean;
+    readonly cwd: string;
+    readonly remote: string;
+    readonly tip: string;
+  },
+): string[] => {
+  const range = `${remote}/main...${tip}`;
+  // A file the branch deleted has no text at its tip to change.
+  const changed = (tryGit(git, cwd, ['diff', '--name-only', '--diff-filter=d', range]) ?? '')
     .split('\n')
     .filter(isProductFile);
+  if (changedOnly) {
+    return changed;
+  }
   const all = git(cwd, ['ls-tree', '-r', '--name-only', tip]).split('\n').filter(isProductFile);
   return [...new Set([...changed, ...all])];
 };
 
-/**
- * Plants the defects and commits them, pushing the commit to the branch where asked.
- */
-export const plant = ({
-  branch,
-  cwd,
-  defects,
-  file,
-  message,
-  push,
-  remote,
-}: PlantOptions): PlantResult => {
-  tryGit(cwd, ['fetch', '--quiet', remote, branch]);
-  const remoteTip = tryGit(cwd, ['rev-parse', '--verify', '--quiet', `${remote}/${branch}`]);
+const plantThrough = (
+  git: RunGit,
+  { branch, changedOnly = false, cwd, defects, file, message, push, remote }: PlantOptions,
+): PlantResult => {
+  tryGit(git, cwd, ['fetch', '--quiet', remote, 'main', branch]);
+  const remoteTip = tryGit(git, cwd, ['rev-parse', '--verify', '--quiet', `${remote}/${branch}`]);
   const tip = (remoteTip ?? git(cwd, ['rev-parse', '--verify', branch])).trim();
-  const candidates = file === undefined ? candidateFilesOf(cwd, remote, tip) : [file];
+  const candidates =
+    file === undefined ? candidateFilesOf(git, { changedOnly, cwd, remote, tip }) : [file];
   const texts = new Map<string, string>();
   const textOf = (path: string): string => {
     const known = texts.get(path);
@@ -140,7 +160,7 @@ export const plant = ({
     git(cwd, ['read-tree', tip], index);
     for (const path of new Set(planted.map(entry => entry.file))) {
       const blob = git(cwd, ['hash-object', '-w', '--stdin'], {}, texts.get(path)).trim();
-      const mode = git(cwd, ['ls-tree', tip, '--', path]).split(/\s/)[0] ?? '100644';
+      const mode = git(cwd, ['ls-tree', tip, '--', path]).split(/\s/).at(0) ?? '100644';
       git(cwd, ['update-index', '--cacheinfo', `${mode},${blob},${path}`], index);
     }
     const tree = git(cwd, ['write-tree'], index).trim();
@@ -168,4 +188,15 @@ export const plant = ({
   } finally {
     rmSync(indexDirectory, { force: true, recursive: true });
   }
+};
+
+/**
+ * Returns the plant a command runs with its own environment: it plants the defects and commits
+ * them, pushing the commit to the branch where asked.
+ */
+export const plantWith = (
+  environment: NodeJS.ProcessEnv,
+): ((options: PlantOptions) => PlantResult) => {
+  const git = runGitIn(environment);
+  return options => plantThrough(git, options);
 };

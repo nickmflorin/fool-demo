@@ -1,0 +1,15 @@
+{
+  "name": "live",
+  "description": "Real agents on real GitHub, writing every change; only a CI failure is simulated",
+  "github": "real",
+  "ci": "simulated",
+  "trouble": { "enabled": false, "rate": 0, "ciFailures": 1 },
+  "teammate": true,
+  "pace": 20,
+  "agents": "live",
+  "engine": {
+    "scenario": "team",
+    "seed": 7,
+    "pausePoints": ["selfReviewPosted", "plantedCiFailure", "mergePrompt"]
+  }
+}

@@ -12,10 +12,16 @@ import { applyOverride, overrideForStep, statusBodyOf } from '../../ci/runner.mt
 import { CiStateFile } from '../../ci/state.mts';
 import { decideRuns, nextAttempt } from '../../ci/watch.mts';
 
-const pullRequest = (number: number, headSha: string, extra: Partial<OpenPullRequest> = {}): OpenPullRequest => ({
+const pullRequest = (
+  number: number,
+  headSha: string,
+  extra: Partial<OpenPullRequest> = {},
+): OpenPullRequest => ({
+  author: 'presenter',
   baseRef: 'main',
   headRef: `feat/${number}`,
   headSha,
+  isCrossRepository: false,
   isDraft: false,
   number,
   ...extra,
@@ -36,7 +42,12 @@ const Workflow = { baseBranches: ['main'] };
 describe('decideRuns', () => {
   it('starts a run for each new head of a judged pull request, once', () => {
     const decision = decideRuns({
-      open: [pullRequest(1, 'a'), pullRequest(2, 'b'), pullRequest(3, 'c', { isDraft: true }), pullRequest(4, 'd', { baseRef: 'feat/1' })],
+      open: [
+        pullRequest(1, 'a'),
+        pullRequest(2, 'b'),
+        pullRequest(3, 'c', { isDraft: true }),
+        pullRequest(4, 'd', { baseRef: 'feat/1' }),
+      ],
       recorded: { '2': record(2, 'b') },
       running: new Map(),
       workflow: Workflow,
@@ -46,18 +57,36 @@ describe('decideRuns', () => {
   });
 
   it('cancels the run of a superseded head and starts the new one', () => {
-    const decision = decideRuns({ open: [pullRequest(1, 'new')], recorded: {}, running: new Map([[1, 'old']]), workflow: Workflow });
+    const decision = decideRuns({
+      open: [pullRequest(1, 'new')],
+      recorded: {},
+      running: new Map([[1, 'old']]),
+      workflow: Workflow,
+    });
     expect(decision.cancel).toStrictEqual([1]);
     expect(decision.start.map(({ headSha }) => headSha)).toStrictEqual(['new']);
   });
 
   it('runs a head again whose last run was cancelled', () => {
-    const decision = decideRuns({ open: [pullRequest(1, 'a')], recorded: { '1': { ...record(1, 'a'), state: 'error' } }, running: new Map(), workflow: Workflow });
+    const decision = decideRuns({
+      open: [pullRequest(1, 'a')],
+      recorded: { '1': { ...record(1, 'a'), state: 'error' } },
+      running: new Map(),
+      workflow: Workflow,
+    });
     expect(decision.start.map(({ number }) => number)).toStrictEqual([1]);
   });
 
   it('leaves a run in flight alone and cancels the run of a closed pull request', () => {
-    const decision = decideRuns({ open: [pullRequest(1, 'a')], recorded: {}, running: new Map([[1, 'a'], [9, 'z']]), workflow: Workflow });
+    const decision = decideRuns({
+      open: [pullRequest(1, 'a')],
+      recorded: {},
+      running: new Map([
+        [1, 'a'],
+        [9, 'z'],
+      ]),
+      workflow: Workflow,
+    });
     expect(decision.start).toStrictEqual([]);
     expect(decision.cancel).toStrictEqual([9]);
   });
@@ -72,9 +101,19 @@ describe('nextAttempt', () => {
 });
 
 describe('overrides', () => {
-  const failing: StepResult = { failures: [{ file: 'a.test.mts', kind: 'test', message: 'm', name: 'n', expected: null, received: null }], output: ['FAIL'], passed: false };
+  const failing: StepResult = {
+    failures: [
+      { expected: null, file: 'a.test.mts', kind: 'test', message: 'm', name: 'n', received: null },
+    ],
+    output: ['FAIL'],
+    passed: false,
+  };
   const passing: StepResult = { failures: [], output: ['ok'], passed: true };
-  const fail: Override = { outcome: 'fail', reason: 'Flaky network in the payments spec', setAt: 'now' };
+  const fail: Override = {
+    outcome: 'fail',
+    reason: 'Flaky network in the payments spec',
+    setAt: 'now',
+  };
   const pass: Override = { outcome: 'pass', reason: null, setAt: 'now' };
 
   it('turns every step green on a forced pass', () => {
@@ -84,8 +123,14 @@ describe('overrides', () => {
   it('fails only the last step of the root job on a forced fail, with the reason', () => {
     expect(overrideForStep(fail, { isLastStep: false, isRootJob: true })).toBeNull();
     expect(overrideForStep(fail, { isLastStep: true, isRootJob: false })).toBeNull();
-    const [result] = applyOverride([passing], overrideForStep(fail, { isLastStep: true, isRootJob: true }));
-    expect(result).toMatchObject({ output: ['ok', 'Flaky network in the payments spec'], passed: false });
+    const [result] = applyOverride(
+      [passing],
+      overrideForStep(fail, { isLastStep: true, isRootJob: true }),
+    );
+    expect(result).toMatchObject({
+      output: ['ok', 'Flaky network in the payments spec'],
+      passed: false,
+    });
   });
 
   it('applies a forced pass to every step', () => {
@@ -102,7 +147,9 @@ describe('overrides', () => {
 
 describe('statusBodyOf', () => {
   it('names the checked workspaces when everything passed', () => {
-    expect(statusBodyOf([], ['@larder/pantry', 'api'])).toBe('All checks passed for @larder/pantry, api');
+    expect(statusBodyOf([], ['@larder/pantry', 'api'])).toBe(
+      'All checks passed for @larder/pantry, api',
+    );
     expect(statusBodyOf([], [])).toBe('All checks passed; no product workspace changed');
   });
 });
@@ -115,7 +162,7 @@ describe('pacing', () => {
     expect(parsePace('-1')).toBeNull();
   });
 
-  it('spreads a paced run over its steps by weight and holds only what the real step did not use', () => {
+  it('spreads a paced run by weight, and holds only what the real step did not use', () => {
     const schedule = PaceSchedule.of(10, ['Check out the repository', 'Tests'], 1000);
     expect(schedule.endOf(0)).toBe(1000 + 2500);
     expect(schedule.endOf(1)).toBe(1000 + 10_000);
@@ -131,7 +178,12 @@ describe('pacing', () => {
 
 describe('parseArguments', () => {
   it('reads a forced failure with its reason', () => {
-    expect(parseArguments(['fail', '16', '--reason', 'Flaky spec', '--json'])).toMatchObject({ command: 'fail', json: true, positional: ['16'], reason: 'Flaky spec' });
+    expect(parseArguments(['fail', '16', '--reason', 'Flaky spec', '--json'])).toMatchObject({
+      command: 'fail',
+      json: true,
+      positional: ['16'],
+      reason: 'Flaky spec',
+    });
   });
 
   it('refuses an interval that would hammer the API', () => {

@@ -53,8 +53,8 @@ write-gate ─▶ after-write ─▶ (more writes) ─▶ stop ─▶ commit ─
 - **A misspelling**: CSpell at stop or commit; the agent fixes it.
 - **A JSDoc block with the wrong opener**: the JSDoc check at stop or commit; the agent fixes it.
 - **A type error**: no session stage runs the typecheck (push runs it only for a pull request open
-  for review), so it reaches CI. `trouble plant` puts these in seeded branches for `demo/ci` to
-  fail.
+  for review), so it reaches CI. `trouble plant` and `ci plant` put these in a branch for `demo/ci`
+  to fail.
 - **A failing assertion**: no local stage runs the tests (`test` has no cell on), so it reaches CI.
 - **A write to a file whose rules are unread**: the write gate holds it. This happens on its own on
   an agent's first write to each governed file, so the injector leaves it to the real run.

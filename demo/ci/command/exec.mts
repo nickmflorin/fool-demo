@@ -7,7 +7,9 @@ import { mainCheckoutOf, workTreeRootOf } from '@tooling/github/checkouts';
 import { GitClient } from '@tooling/github/client';
 
 import { resolveDemoTargetOrExit } from '../../clients/fake-github.mts';
-import { GhCiGitHub, ProcessShell } from '../process.mts';
+import { plantWith } from '../../trouble/plant.mts';
+import { plantFailure } from '../planted-failure.mts';
+import { GhCiGitHub, processShellOf } from '../process.mts';
 import { CiStateFile, ciStatePathOf } from '../state.mts';
 import { readWorkflow } from '../workflow.mts';
 
@@ -50,6 +52,12 @@ mkdirSync(temporaryDirectory, { recursive: true });
 
 const state = CiStateFile.at(ciStatePathOf(mainCheckoutRoot));
 
+/* eslint-disable-next-line larder/no-process-env -- the one read of the process environment, which
+   this entry point hands to every process it starts. */
+const environment = process.env;
+
+const shell = processShellOf(environment);
+
 const controller = new AbortController();
 
 process.on('SIGINT', () => {
@@ -63,18 +71,24 @@ process.on('SIGTERM', () => {
 process.exitCode = await main(argv, {
   buildRunEnvironment: emit => ({
     emit,
-    github: GhCiGitHub.of(ProcessShell, checkoutRoot, repository),
+    github: GhCiGitHub.of(shell, checkoutRoot, repository),
     now: () => Date.now(),
     pullRequestUrl: number => `https://github.com/${repository}/pull/${number}`,
     root: checkoutRoot,
-    shell: ProcessShell,
+    shell,
     sleep: async (milliseconds, signal) => {
       await sleep(milliseconds, undefined, { signal });
     },
     state,
     temporaryDirectory,
   }),
+  ciFailures: target.ciFailures,
   now: () => new Date(),
+  plant: pullRequest =>
+    plantFailure(pullRequest, {
+      cwd: checkoutRoot,
+      plant: plantWith(environment),
+    }),
   readWorkflow: () => readWorkflow(checkoutRoot),
   signal: controller.signal,
   state,
