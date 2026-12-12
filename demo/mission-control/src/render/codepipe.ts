@@ -8,7 +8,8 @@ import type { AgentRow, PullRequestRow } from '../state.ts';
 import { StageName, ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
 import { lookup } from '../lookup.ts';
-import { baseName, plainRule } from '../words.ts';
+import { tally } from '../outcome.ts';
+import { baseName, plainRule, plural } from '../words.ts';
 
 import { fit, squeeze, width } from './grid.ts';
 import { agentLabel, pullRequestOf } from './inspector.ts';
@@ -125,14 +126,13 @@ const stagesBeside = (
  */
 const drawStageList = (
   grid: Grid,
-  ctx: FrameContext,
   rect: Rect,
   findings: readonly FindingRow[],
   reached: Partial<Record<CodeStage, number>>,
-  agent: AgentRow,
+  beside: ReturnType<typeof stagesBeside>,
+  over: boolean,
+  told: Partial<Record<CodeStage, string>> = {},
 ): void => {
-  const over = ctx.state.finished || agent.finished !== null;
-  const beside = stagesBeside(ctx, agent);
   CodeStages.forEach((stage, index) => {
     const here = findings.filter(finding => finding.stage === stage);
     const open = here.filter(finding => finding.fixed === null).length;
@@ -140,7 +140,7 @@ const drawStageList = (
     const look = lit
       ? WordLook[open > 0 ? 'held' : (beside[stage] ?? 'clean')]
       : { color: Palette.faint, mark: over ? '–' : '·' };
-    const result =
+    const caught =
       here.length === 0
         ? lit
           ? (beside[stage] ?? 'clean')
@@ -160,7 +160,7 @@ const drawStageList = (
           text: look.mark,
         },
         { fg: lit ? Palette.title : Palette.faint, text: ` ${StageLabel[stage].name}`.padEnd(13) },
-        { fg: here.length > 0 ? Palette.text : Palette.faint, text: ` ${result}` },
+        { fg: here.length > 0 ? Palette.text : Palette.faint, text: ` ${told[stage] ?? caught}` },
       ],
       rect.w,
     );
@@ -188,6 +188,72 @@ const drawStageList = (
         rect.w,
       );
     });
+};
+
+/**
+ * Renders what every check caught over the whole run, for once no agent writes any more: the
+ * stages, the tools, then the agents whose writes they caught something in.
+ */
+export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
+  const { activity } = ctx.state;
+  const wrote = ctx.state.agents.filter(
+    agent => (dossierOf(ctx, agent.id)?.writes.length ?? 0) > 0,
+  );
+  /* A test that failed on a change that merged passed before it did, though no check says who fixed
+     it. */
+  const merged = Object.values(ctx.state.pullRequests).every(row => row.merged);
+  const findings = Object.values(activity.findings).map(
+    (finding): FindingRow =>
+      merged && finding.fixed === null && ToolName[finding.tool] === ToolName.tests
+        ? {
+            ...finding,
+            fixed: { by: 'agent', display: finding.raisedDisplay, stage: finding.stage },
+          }
+        : finding,
+  );
+  grid.segments(
+    rect.x,
+    rect.y,
+    [
+      { bold: true, fg: Palette.title, text: 'THE RUN' },
+      { fg: Palette.muted, text: `  ${plural(wrote.length, 'agent')}` },
+    ],
+    rect.w,
+  );
+  const reached: Dossier['reached'] = wrote.reduce(
+    (stages, agent) => ({ ...stages, ...dossierOf(ctx, agent.id)?.reached }),
+    {},
+  );
+  const { failed = 0 } = tally(activity.ciRuns.map(run => run.state));
+  drawStageList(
+    grid,
+    { ...rect, h: rect.h - 2, y: rect.y + 2 },
+    findings,
+    { ...reached, ...(activity.ciRuns.length > 0 ? { ci: 0, push: 0 } : {}) },
+    {},
+    true,
+    failed > 0 ? { ci: `${failed} fixed` } : {},
+  );
+  const tools = new Set(findings.map(finding => finding.tool));
+  const y = rect.y + 2 + CodeStages.length + 1 + tools.size + 1;
+  const caught = wrote
+    .map(agent => ({ agent, count: dossierOf(ctx, agent.id)?.findings.length ?? 0 }))
+    .filter(({ count }) => count > 0);
+  caught.slice(0, Math.max(0, rect.y + rect.h - y)).forEach(({ agent, count }, index) => {
+    grid.segments(
+      rect.x,
+      y + index,
+      [
+        { fg: developerColor(ctx.state, agent.developer), text: '■ ' },
+        {
+          fg: Palette.text,
+          text: fit(agentLabel(agent, ctx.state.pullRequests), 12),
+        },
+        { fg: Palette.muted, text: ` ${count} fixed` },
+      ],
+      rect.w,
+    );
+  });
 };
 
 /**
@@ -261,7 +327,14 @@ export const drawCodePipeline = (
     .map(id => findingOf(ctx, id))
     .filter((row): row is FindingRow => row !== undefined);
   if (w < 60 && rect.h >= 10) {
-    drawStageList(grid, ctx, { ...rect, h: rect.h - 2, y: top + 2 }, findings, reached, agent);
+    drawStageList(
+      grid,
+      { ...rect, h: rect.h - 2, y: top + 2 },
+      findings,
+      reached,
+      stagesBeside(ctx, agent),
+      ctx.state.finished || agent.finished !== null,
+    );
     return;
   }
   const nameY = top + 1;

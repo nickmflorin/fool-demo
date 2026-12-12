@@ -5,6 +5,7 @@ import type { Grid, Segment } from './grid.ts';
 import type { ShownState, TreeNode, WorkTree } from '../tree.ts';
 
 import { nodeAt, rootAt } from '../flow.ts';
+import { isSettled } from '../outcome.ts';
 import { agentCount, busy, lastTouched, runningAgents, shownState, waiting } from '../tree.ts';
 import { plainStep, plural } from '../words.ts';
 
@@ -259,6 +260,10 @@ export interface TreeLayout {
    */
   room: number;
   rules?: boolean;
+  /**
+   * True once the run is at rest, when folded work opens again for as long as the lines fit.
+   */
+  settled?: boolean;
 }
 
 /**
@@ -335,6 +340,18 @@ export const treeLines = (
     );
     folded.add(oldest.id);
     shown = draw(folded);
+  }
+  if (layout.settled === true) {
+    // Folding the last subtree can free more rows than were needed, so what fits opens again.
+    for (const id of [...folded]) {
+      folded.delete(id);
+      const opened = draw(folded);
+      if (opened.lines.length > layout.room) {
+        folded.add(id);
+      } else {
+        shown = opened;
+      }
+    }
   }
   return shown.lines;
 };
@@ -701,6 +718,7 @@ export const drawTree = (grid: Grid, ctx: FrameContext, rect: Rect, selecting: b
   }
   const lines = treeLines(tree, tree.roots[developer], ctx.display, ctx.desk.tree.unfolded, {
     room: treeRoom(ctx),
+    settled: isSettled(ctx.state),
   });
   const body: Rect = { ...rect, w: rect.w - 2 };
   const { cursor, top } = treeViewport(lines, ctx.desk.tree, body.h, followedIn(ctx));
@@ -807,6 +825,7 @@ const drawAll = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
         maxDepth,
         room: rect.h,
         rules: false,
+        settled: isSettled(ctx.state),
       });
     const lines =
       AllDepths.map(at).find(candidate => candidate.length <= rect.h) ?? at(AllDepths.at(-1) ?? 0);
@@ -831,6 +850,7 @@ export const selectableLines = (ctx: TreeContext): TreeLine[] => {
     ? []
     : treeLines(tree, tree.roots[developer], ctx.display, ctx.desk.tree.unfolded, {
         room: treeRoom(ctx),
+        settled: isSettled(ctx.state),
       });
 };
 

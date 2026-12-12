@@ -28,13 +28,13 @@ type PrAction = Exclude<SayAction['kind'], 'review-when-opened' | 'work-on-issue
  */
 const OptionPhrases = {
   addressFeedback:
-    /\b(?:address|answer|respond to)\b[^.;,]*?\b(?:review comments?|feedback|comments?|reviews?|them|it)\b/gi,
-  draft: /\b(?:as )?(?:an? )?draft\b/gi,
-  fixCi: /\bfix\b[^.;,]*?\bci\b(?: failures?)?|\bget (?:it|them|ci) green\b/gi,
+    /\b(?:address|answer|respond to)\b.*?\b(?:review comments?|feedback|comments?|reviews?|them|it)\b/gi,
+  draft: /\b(?:as )?(?:an? )?drafts?\b/gi,
+  fixCi: /\bfix\b.*?\bci\b(?: failures?)?|\bget (?:it|them|ci) green\b/gi,
   mergeWhenReady: /\b(?:merge|land)\b/gi,
   planFirst: /\b(?:plan|planning)\b/gi,
-  selfReview: /\bself[- ]?review(?:s|ed)?\b/gi,
-  stack: /\bstack(?:ed)?\b/gi,
+  selfReview: /\bself[- ]?review(?:s|ed|ing)?\b/gi,
+  stack: /\bstack(?:ed|ing)?\b/gi,
 } as const satisfies Record<IssueOption, RegExp>;
 
 /**
@@ -43,11 +43,46 @@ const OptionPhrases = {
 const PrPhrases = [
   ['fix-ci', OptionPhrases.fixCi],
   ['address-feedback', OptionPhrases.addressFeedback],
-  ['mark-ready', /\bmark\b[^.;,]*?\bready\b(?: for review)?/gi],
+  ['mark-ready', /\bmark\b.*?\bready\b(?: for review)?/gi],
   ['rebase', /\brebase\b/gi],
-  ['review-pr', /\b(?:self[- ]?)?review\b/gi],
+  ['review-pr', /\b(?:self[- ]?)?review(?:ed)?\b/gi],
   ['merge', OptionPhrases.mergeWhenReady],
 ] as const satisfies readonly (readonly [PrAction, RegExp])[];
+
+/**
+ * Defines the option a request about a pull request becomes while its pull request is still to be
+ * written, or null where there is none.
+ */
+const OptionOfPrAction = {
+  'address-feedback': 'addressFeedback',
+  'fix-ci': 'fixCi',
+  'mark-ready': null,
+  merge: 'mergeWhenReady',
+  rebase: null,
+  'review-pr': 'selfReview',
+} as const satisfies Record<PrAction, IssueOption | null>;
+
+const WorkVerbs = new RegExp(
+  '\\b(?:pick(?:ing)? up|work(?:ing)? on|take(?: on)?|grab|implement|do|build|' +
+    'start(?: on)?|handle|tackle|solve|get|read|look at|(?:create|make|write)(?: me)?(?: an?)?|' +
+    'open(?: up)?\\s+an?(?:\\s+draft)?\\s+(?:pr|pull request))\\b',
+  'gi',
+);
+
+/**
+ * Defines where one part of a prompt ends and the next begins. A refusal starts a part of its own.
+ */
+const Joints = new RegExp(
+  '[,.;!?]+|\\b(?:and|but|then|also|plus)\\b|' +
+    "(?=\\b(?:without|no|not|don['’]?t|do\\s+not|never|skip|except|avoid|leave)\\b)",
+  'gi',
+);
+/**
+ * Defines how a part stacks the issue it names first on the one it names second.
+ */
+const StackedOn = /\bstack(?:ed)?\b.*\bon\b/i;
+const NotBefore = /(?:don['’]?t|do\s+not|never|not)\s+(?:please\s+)?$/i;
+const Refusing = /^\s*(?:without|no|not|don['’]?t|do\s+not|never|skip|except|avoid|leave)\b/i;
 
 const NumberWords = [
   'zero',
@@ -64,26 +99,22 @@ const NumberWords = [
 ] as const satisfies readonly string[];
 
 const NumberText = `(?:#?\\d+|(?:${NumberWords.slice(1).join('|')})\\b)`;
-const NumberList =
-  `${NumberText}(?:\\s*(?:,|and|&|then|-|–|to|through)\\s*` + `(?:issues?\\s+)?${NumberText})*`;
-const IssueNumbers = new RegExp(`\\bissues?\\s+(?:number\\s+)?${NumberList}`, 'gi');
-const BareNumbers = new RegExp(
-  '\\b(?:pick up|work on|take|implement|do|build|start)\\s+#\\d+' +
-    '(?:\\s*(?:,|and|&|-|to)\\s*#?\\d+)*',
+const ListJoint = '\\s*(?:,\\s*and\\b|,|and\\b|&|-|–|to\\b|through\\b)\\s*';
+const IssueList = new RegExp(
+  `\\bissues?\\s+(?:number\\s+)?${NumberText}(?:${ListJoint}(?:issues?\\s+)?${NumberText})*`,
   'gi',
 );
-const PrNumbers = /(?:\b(?:prs?|pull requests?)\s*#?|#)(\d+)/gi;
-const StackOnPr = new RegExp(
-  '\\bstack\\s+(?:it\\s+|(?:issue\\s+)?#?(\\d+)\\s+)?on(?:\\s+top\\s+of)?\\s+' +
-    '(?:the\\s+)?(?:pr|pull\\s+request)\\s*#?(\\d+)',
+const PrList = new RegExp(
+  '\\b(?:prs?|pull\\s+requests?)\\s*#?\\d+' +
+    `(?:${ListJoint}(?:(?:prs?|pull\\s+requests?)\\s*)?#?\\d+)*`,
   'gi',
 );
-const Negated = new RegExp(
-  "\\b(?:no|without(?:\\s+an?|\\s+any)?|don['’]?t|do\\s+not|skip(?:\\s+the)?|never)\\b[^,.;]*?" +
-    '\\b(?:self[- ]?review(?:ing|ed)?|plan|planning|draft|stack(?:ing)?|merge|land)\\b' +
-    '(?:\\s+(?:it|them|this|that|needed|required|necessary|please|yet))*',
-  'gi',
-);
+const BareList = new RegExp(`#\\d+(?:${ListJoint}#?\\d+)*`, 'gi');
+
+/**
+ * Defines the longest range of issues a prompt can name, past which only its ends are taken.
+ */
+const LongestRange = 50;
 
 const Noun = '(?:prs?|pull\\s+requests?)';
 const Later =
@@ -92,12 +123,12 @@ const Later =
   '(?:\\s+(?:it|them|one))?)';
 const ReviewOf = new RegExp(
   `\\breview\\s+(?:(?:my|the)\\s+)?([a-z]+)['’]s\\s+` +
-    `(?:(?:draft|open|new)\\s+)?(${Noun})\\b(${Later})?`,
+    `(?:(?:draft|open|new)\\s+)?(${Noun})\\b(?!\\s*#?\\d)(${Later})?`,
   'gi',
 );
 const ReviewOfColleague = new RegExp(
   '\\breview\\s+(?:my|the)\\s+(colleague|teammate)s?\\s+' +
-    `(?:(?:draft|open|new)\\s+)?(${Noun})\\b(${Later})?`,
+    `(?:(?:draft|open|new)\\s+)?(${Noun})\\b(?!\\s*#?\\d)(${Later})?`,
   'gi',
 );
 const OnceOpenedReview = new RegExp(
@@ -114,13 +145,14 @@ const OnceOpenedReview = new RegExp(
  */
 const Filler = new Set(
   (
-    'a after all also am an and approve approved are as ask at be before both build but ' +
-    'by can check could create do does done first for from get give go going green have ' +
-    'he her hey hi his i if implement in into is issue issues it its just later let like ' +
-    'make me my need needed new next now number of off ok on once one open opened or our ' +
-    'out over own pick please pr prs pull put ready request requests same so spec specs ' +
-    'start take test tests thank thanks that the their them then there they this time to ' +
-    'top up us want we when with work would write you your'
+    'a after again all alone also am an and any approve approved are as ask at be before ' +
+    'both build but by can check could create do does done each first for from get give ' +
+    'go going green have he her hey hi his i if implement in into is issue issues it its ' +
+    'just later let like make me my need needed new next now number of off ok on once one ' +
+    'open opened or our out over own pick please pr prs pull put quickly ready request ' +
+    'requests same so spec specs start take test tests thank thanks that the their them ' +
+    'then there they this time to top up us want we when with work would write you your ' +
+    'yourself'
   ).split(' '),
 );
 
@@ -130,67 +162,43 @@ const CannotRead =
   'rebase or merge.';
 
 /**
- * Follows which parts of a prompt have been understood, so what is left can be named.
+ * Describes the issues or pull requests a prompt names at one place.
  */
-class Text {
-  public get left(): string {
-    return this.#left;
-  }
-
-  /**
-   * The parts no request was read from, as the developer typed them.
-   */
-  public get missed(): string[] {
-    const parts: string[] = [];
-    let start = 0;
-    for (const [whole] of this.#source.matchAll(/[^,.;!?]*?(?:[,.;!?]+|\s+and\s+|$)/gi)) {
-      const end = start + whole.length;
-      const words = this.#left.slice(start, end).match(/[a-z0-9#'’-]+/gi) ?? [];
-      if (
-        words.some(word => !Filler.has(word.toLowerCase().replace(/['’]s$|^['’-]+|['’-]+$/g, '')))
-      ) {
-        parts.push(
-          this.#source
-            .slice(start, end)
-            .replace(/[\s,.;!?]+$|\s+and\s+$/gi, '')
-            .trim(),
-        );
-      }
-      start = end;
-      if (whole.length === 0) {
-        break;
-      }
-    }
-    return parts;
-  }
-  #left: string;
-  readonly #source: string;
-
-  private constructor(source: string) {
-    this.#source = source;
-    this.#left = source;
-  }
-
-  public static of(source: string): Text {
-    return new Text(source);
-  }
-
-  /**
-   * Returns every match of a phrase in what is left, and takes each out of it.
-   */
-  public take(phrase: RegExp): RegExpExecArray[] {
-    const found = [...this.#left.matchAll(phrase)];
-    for (const match of found) {
-      this.#left =
-        this.#left.slice(0, match.index) +
-        ' '.repeat(match[0].length) +
-        this.#left.slice(match.index + match[0].length);
-    }
-    return found;
-  }
+interface Reference {
+  kind: 'bare' | 'issue' | 'pr';
+  numbers: number[];
+  start: number;
 }
 
+/**
+ * Describes one part of a prompt: what it names, and the words no request has been read from yet.
+ */
+interface Part {
+  left: string;
+  references: Reference[];
+  refuses: boolean;
+  source: string;
+}
+
+/**
+ * Describes what "it" stands for in the next part: pull requests named by number, or one that is
+ * still to be opened.
+ */
+type Antecedent = 'coming' | null | readonly number[];
+
 const isOption = (name: string): name is IssueOption => Object.hasOwn(OptionPhrases, name);
+
+const blanked = (text: string, start: number, length: number): string =>
+  text.slice(0, start) + ' '.repeat(length) + text.slice(start + length);
+
+/**
+ * Takes a phrase out of a part. Returns true where it was there.
+ */
+const took = (part: Part, phrase: RegExp): boolean => {
+  const before = part.left;
+  part.left = before.replace(phrase, match => ' '.repeat(match.length));
+  return part.left !== before;
+};
 
 const numberOf = (text: string): number => {
   const word = NumberWords.findIndex(name => name === text.toLowerCase());
@@ -198,7 +206,7 @@ const numberOf = (text: string): number => {
 };
 
 /**
- * Returns the numbers a list names, a range such as "1-3" spelled out.
+ * Returns the numbers a list names, a range such as "1-3" or "3-1" spelled out.
  */
 const numbersIn = (list: string): number[] => {
   const numbers: number[] = [];
@@ -212,8 +220,14 @@ const numbersIn = (list: string): number[] => {
     }
     const number = numberOf(part);
     const last = numbers.at(-1);
-    if (ranged && last !== undefined) {
-      numbers.push(...Array.from({ length: number - last }, (_, index) => last + index + 1));
+    const span = last === undefined ? 0 : Math.abs(number - last);
+    if (ranged && last !== undefined && span <= LongestRange) {
+      numbers.push(
+        ...Array.from(
+          { length: span },
+          (_, index) => last + (index + 1) * Math.sign(number - last),
+        ),
+      );
     } else {
       numbers.push(number);
     }
@@ -222,91 +236,351 @@ const numbersIn = (list: string): number[] => {
   return [...new Set(numbers)];
 };
 
-const whichOf = (numbers: readonly number[]): Reading => ({
-  kind: 'unread',
-  why:
-    numbers.length === 0
-      ? 'Which pull request? None is open that I can tell you mean.'
-      : `Which pull request? Open: ${numbers.map(number => `#${String(number)}`).join(', ')}.`,
-});
-
-/**
- * Reads the requests to review someone else's work: what they open later, or what is open now.
- */
-const readReviews = (text: Text, open: OpenPullRequests): Reading => {
-  const actions: SayAction[] = text
-    .take(OnceOpenedReview)
-    .map(([, author]) => ({ author, kind: 'review-when-opened' }));
-  for (const [, name, noun, ...condition] of [
-    ...text.take(ReviewOf),
-    ...text.take(ReviewOfColleague),
-  ]) {
-    const numbers = open.openOf(name);
-    if (condition.some(Boolean) || numbers.length === 0) {
-      actions.push({ author: name, kind: 'review-when-opened' });
-    } else if (numbers.length === 1 || noun.toLowerCase().endsWith('s')) {
-      actions.push(...numbers.map((pr): SayAction => ({ kind: 'review-pr', pr })));
-    } else {
-      return whichOf(numbers);
-    }
-  }
-  return { actions, kind: 'read', missed: [] };
-};
-
-/**
- * Reads the issues to work on and how, or null where the prompt names none.
- */
-const readWork = (
-  text: Text,
-  refused: ReadonlySet<string>,
-): Extract<SayAction, { kind: 'work-on-issues' }> | null => {
-  const stacked = text.take(StackOnPr).at(0);
-  const named = [...text.take(IssueNumbers), ...text.take(BareNumbers)].flatMap(([list]) =>
-    numbersIn(
-      list.replace(/^\D*?(?=#|\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b)/i, ''),
-    ),
+const contentOf = (text: string): RegExpExecArray[] =>
+  [...text.matchAll(/[a-z0-9'’-]+/gi)].filter(
+    ([word]) => !Filler.has(word.toLowerCase().replace(/['’]s$|^['’-]+|['’-]+$/g, '')),
   );
-  const issues = [
-    ...new Set([...named, ...(stacked?.[1] === undefined ? [] : [Number(stacked[1])])]),
-  ];
-  if (issues.length === 0) {
+
+/**
+ * Returns the words of a part nothing was read from, with the small words around them, or null
+ * where every one was used.
+ */
+const leftoverOf = (part: Part): null | string => {
+  const content = contentOf(part.left);
+  const first = content.at(0);
+  const last = content.at(-1);
+  if (first === undefined || last === undefined) {
     return null;
   }
-  const options = Object.entries(OptionPhrases).flatMap(([name, phrase]) =>
-    isOption(name) && text.take(phrase).length > 0 && !refused.has(name)
-      ? [[name, true] as const]
-      : [],
-  );
-  return {
-    issues,
-    kind: 'work-on-issues',
-    ...(stacked === undefined ? {} : { on: Number(stacked[2]) }),
-    options: Object.fromEntries(options),
+  const lead = /(?:[a-z'’]+\s+)*$/i.exec(part.left.slice(0, first.index));
+  return part.source.slice(lead?.index ?? first.index, last.index + last[0].length).trim();
+};
+
+const whyWhich = (numbers: readonly number[]): string =>
+  numbers.length === 0
+    ? 'Which pull request? None is open that I can tell you mean.'
+    : `Which pull request? Open: ${numbers.map(number => `#${String(number)}`).join(', ')}.`;
+
+/**
+ * Splits a prompt into parts, keeping a list such as "issues 1, 2 and 4" whole.
+ */
+const partsOf = (source: string, masked: string): Part[] => {
+  const references: Reference[] = [];
+  let words = masked;
+  for (const [kind, list] of [
+    ['issue', IssueList],
+    ['pr', PrList],
+    ['bare', BareList],
+  ] as const) {
+    for (const match of [...words.matchAll(list)]) {
+      references.push({
+        kind,
+        numbers: numbersIn(match[0].replace(/\b(?:issues?|prs?|pull\s+requests?|number)\b/gi, ' ')),
+        start: match.index,
+      });
+      words = blanked(words, match.index, match[0].length);
+    }
+  }
+  const parts: Part[] = [];
+  let start = 0;
+
+  const close = (end: number): void => {
+    const left = words.slice(start, end);
+    parts.push({
+      left,
+      references: references
+        .filter(reference => reference.start >= start && reference.start < end)
+        .toSorted((one, other) => one.start - other.start),
+      refuses: Refusing.test(left),
+      source: source.slice(start, end),
+    });
   };
+
+  for (const { 0: joint, index } of words.matchAll(Joints)) {
+    if (index > start || joint.length > 0) {
+      close(index);
+      start = index + joint.length;
+    }
+  }
+  close(words.length);
+  return parts;
 };
 
 /**
- * Reads the requests about pull requests that are already open. One that names no number means
- * the developer's only open one, where there is one.
+ * Reads the parts of a prompt in order, so each request keeps to what its own part names and "it"
+ * means what the part before named.
  */
-const readPrRequests = (text: Text, open: OpenPullRequests): Reading => {
-  const asked = PrPhrases.filter(([, phrase]) => text.left.search(phrase) !== -1);
-  if (asked.length === 0) {
-    return { actions: [], kind: 'read', missed: [] };
+class Reader {
+  readonly #actions: SayAction[] = [];
+  #antecedent: Antecedent = null;
+  readonly #issues: number[] = [];
+  readonly #missed: string[] = [];
+  #on: null | number = null;
+  readonly #open: OpenPullRequests;
+  readonly #options = new Set<IssueOption>();
+  #refused = false;
+  readonly #refusedIssues = new Set<number>();
+  readonly #refusedOptions = new Set<IssueOption>();
+  readonly #reviewed: { end: number; start: number }[] = [];
+  readonly #source: string;
+  #which: null | string = null;
+
+  private constructor(source: string, open: OpenPullRequests) {
+    this.#source = source;
+    this.#open = open;
   }
-  const numbers = text.take(PrNumbers).map(match => Number(match[1]));
-  const prs = numbers.length === 0 && open.own.length === 1 ? open.own : numbers;
-  if (prs.length === 0) {
-    return whichOf(open.own);
+
+  public static read(source: string, open: OpenPullRequests): Reading {
+    return new Reader(source, open).#read();
   }
-  return {
-    actions: asked.flatMap(([kind, phrase]) =>
-      text.take(phrase).length === 0 ? [] : prs.map((pr): SayAction => ({ kind, pr })),
-    ),
-    kind: 'read',
-    missed: [],
-  };
-};
+
+  /**
+   * Takes the requests to review someone else's work out of the prompt, since each can run over
+   * several parts. Returns what is left of it.
+   */
+  #colleagues(): string {
+    let left = this.#source;
+    for (const [phrase, later] of [
+      [OnceOpenedReview, true],
+      [ReviewOf, false],
+      [ReviewOfColleague, false],
+    ] as const) {
+      for (const match of [...left.matchAll(phrase)]) {
+        if (NotBefore.test(left.slice(0, match.index))) {
+          continue;
+        }
+        this.#review(match, later);
+        this.#reviewed.push({ end: match.index + match[0].length, start: match.index });
+        left = blanked(left, match.index, match[0].length);
+      }
+    }
+    return left;
+  }
+
+  /**
+   * Returns what "it" means after a request to review a colleague's work: the pull requests
+   * reviewed now, or one still to come.
+   */
+  #comingOf(): 'coming' | number[] {
+    return this.#actions.some(({ kind }) => kind === 'review-when-opened')
+      ? 'coming'
+      : this.#actions.flatMap(action => (action.kind === 'review-pr' ? [action.pr] : []));
+  }
+
+  #decline(part: Part): void {
+    let known = took(part, WorkVerbs) || part.references.length > 0;
+    for (const reference of part.references) {
+      switch (reference.kind) {
+        case 'bare':
+        case 'issue':
+          for (const number of reference.numbers) {
+            this.#refusedIssues.add(number);
+          }
+          break;
+        case 'pr':
+      }
+    }
+    for (const [name, phrase] of Object.entries(OptionPhrases)) {
+      if (isOption(name) && took(part, phrase)) {
+        this.#refusedOptions.add(name);
+        known = true;
+      }
+    }
+    for (const [, phrase] of PrPhrases) {
+      known = took(part, phrase) || known;
+    }
+    this.#refused ||= known;
+    if (!known && contentOf(part.left.replace(Refusing, '')).length > 0) {
+      this.#missed.push(part.source.trim());
+    }
+  }
+
+  /**
+   * Reads a part that names issues, which asks to work on them only where it says so or says
+   * nothing else.
+   */
+  #issuesIn(part: Part, references: readonly Reference[]): void {
+    this.#optionsIn(part);
+    if (!took(part, WorkVerbs) && contentOf(part.left).length > 0) {
+      this.#missed.push(part.source.trim());
+      return;
+    }
+    const numbers = references.map(reference => reference.numbers);
+    this.#issues.push(
+      ...(references.length === 2 && StackedOn.test(part.source)
+        ? numbers.toReversed()
+        : numbers
+      ).flat(),
+    );
+    this.#antecedent = null;
+    this.#miss(part);
+  }
+
+  #miss(part: Part): void {
+    const leftover = leftoverOf(part);
+    if (leftover !== null) {
+      this.#missed.push(leftover);
+    }
+  }
+
+  #optionsIn(part: Part): void {
+    for (const [name, phrase] of Object.entries(OptionPhrases)) {
+      if (isOption(name) && took(part, phrase)) {
+        this.#options.add(name);
+      }
+    }
+  }
+
+  #part(part: Part, works: boolean): void {
+    const pulls = PrPhrases.filter(([, phrase]) => part.left.search(phrase) !== -1);
+    const asksWork = part.left.search(WorkVerbs) !== -1 || pulls.length === 0;
+
+    const isPull = ({ kind }: Reference): boolean => {
+      switch (kind) {
+        case 'bare':
+          return !asksWork;
+        case 'issue':
+          return false;
+        case 'pr':
+          return true;
+      }
+    };
+
+    const worked = part.references.filter(reference => !isPull(reference));
+    const targets = part.references.filter(isPull).flatMap(({ numbers }) => numbers);
+    const base = targets.at(0);
+    if (base !== undefined && part.left.search(OptionPhrases.stack) !== -1) {
+      this.#on = base;
+      this.#options.add('stack');
+      took(part, OptionPhrases.stack);
+      if (worked.length > 0) {
+        this.#issuesIn(part, worked);
+      }
+      return;
+    }
+    if (worked.length > 0) {
+      this.#issuesIn(part, worked);
+      return;
+    }
+    if (targets.length > 0) {
+      this.#pullsIn(part, pulls, targets);
+      return;
+    }
+    const meant = this.#antecedent;
+    if (pulls.length > 0 && meant !== null) {
+      if (meant === 'coming') {
+        this.#missed.push(part.source.trim());
+      } else {
+        this.#pullsIn(part, pulls, meant);
+      }
+      return;
+    }
+    if (works) {
+      const words = part.left;
+      this.#optionsIn(part);
+      for (const [kind, phrase] of pulls) {
+        const option = OptionOfPrAction[kind];
+        if (option !== null && took(part, phrase)) {
+          this.#options.add(option);
+        }
+      }
+      if (part.left === words && contentOf(words).length > 0) {
+        this.#missed.push(part.source.trim());
+        return;
+      }
+      took(part, WorkVerbs);
+      this.#miss(part);
+      return;
+    }
+    if (pulls.length > 0) {
+      if (this.#open.own.length === 1) {
+        this.#pullsIn(part, pulls, this.#open.own);
+      } else {
+        this.#which ??= whyWhich(this.#open.own);
+        this.#missed.push(part.source.trim());
+      }
+      return;
+    }
+    if (contentOf(part.left).length > 0) {
+      this.#missed.push(part.source.trim());
+    }
+  }
+
+  #pullsIn(
+    part: Part,
+    asked: readonly (typeof PrPhrases)[number][],
+    targets: readonly number[],
+  ): void {
+    if (asked.length === 0) {
+      this.#missed.push(part.source.trim());
+      return;
+    }
+    for (const [kind, phrase] of asked) {
+      if (took(part, phrase)) {
+        this.#actions.push(...targets.map((pr): SayAction => ({ kind, pr })));
+      }
+    }
+    took(part, WorkVerbs);
+    this.#antecedent = targets;
+    this.#miss(part);
+  }
+
+  #read(): Reading {
+    const parts = partsOf(this.#source, this.#colleagues());
+    const works = parts.some(
+      part => !part.refuses && part.references.some(({ kind }) => kind !== 'pr'),
+    );
+    let start = 0;
+    for (const part of parts) {
+      const at = this.#source.indexOf(part.source, start);
+      start = at + part.source.length;
+      if (this.#reviewed.some(review => review.start >= at && review.start < start)) {
+        this.#antecedent = this.#comingOf();
+      }
+      if (part.refuses) {
+        this.#decline(part);
+      } else {
+        this.#part(part, works);
+      }
+    }
+    const issues = [...new Set(this.#issues)].filter(number => !this.#refusedIssues.has(number));
+    const actions = [...(issues.length === 0 ? [] : [this.#work(issues)]), ...this.#actions];
+    if (actions.length > 0) {
+      return { actions, kind: 'read', missed: this.#missed };
+    }
+    return {
+      kind: 'unread',
+      why: this.#which ?? (this.#refused && this.#missed.length === 0 ? WillNot : CannotRead),
+    };
+  }
+
+  #review([whole, name, noun = '', condition = '']: RegExpExecArray, always: boolean): void {
+    const numbers = this.#open.openOf(name);
+    if (always || condition !== '' || numbers.length === 0) {
+      this.#actions.push({ author: name, kind: 'review-when-opened' });
+    } else if (numbers.length === 1 || noun.toLowerCase().endsWith('s')) {
+      this.#actions.push(...numbers.map((pr): SayAction => ({ kind: 'review-pr', pr })));
+    } else {
+      this.#which ??= whyWhich(numbers);
+      this.#missed.push(whole.trim());
+    }
+  }
+
+  #work(issues: number[]): SayAction {
+    return {
+      issues,
+      kind: 'work-on-issues',
+      ...(this.#on === null ? {} : { on: this.#on }),
+      options: Object.fromEntries(
+        [...this.#options]
+          .filter(option => !this.#refusedOptions.has(option))
+          .map(option => [option, true]),
+      ),
+    };
+  }
+}
+
+const WillNot = "Okay, I'll leave that alone.";
 
 const YesReply = new RegExp(
   '^\\s*(?:y|yes|yep|yeah|yup|sure|ok|okay|approved?|go ahead|go for it|do it|please do|' +
@@ -348,38 +622,7 @@ export const readReply = (text: string): 'no' | 'words' | 'yes' => {
 
 /**
  * Reads a typed prompt for the requests the engine can simulate, and names the parts it could not
- * use, so nothing asked for is dropped without a word.
+ * use. It acts only on what a part asks for, never on what one refuses.
  */
-export const readPrompt = (prompt: string, open: OpenPullRequests): Reading => {
-  const text = Text.of(prompt);
-  const reviews = readReviews(text, open);
-  switch (reviews.kind) {
-    case 'read':
-      break;
-    case 'unread':
-      return reviews;
-  }
-  const negated = text.take(Negated).map(([phrase]) => phrase);
-  const refused = new Set(
-    Object.entries(OptionPhrases).flatMap(([name, phrase]) =>
-      negated.some(words => words.search(phrase) !== -1) ? [name] : [],
-    ),
-  );
-  const work = readWork(text, refused);
-  const actions = work === null ? reviews.actions : [work, ...reviews.actions];
-  if (work === null) {
-    const requests = readPrRequests(text, open);
-    switch (requests.kind) {
-      case 'read':
-        actions.push(...requests.actions);
-        break;
-      case 'unread':
-        if (actions.length === 0) {
-          return requests;
-        }
-    }
-  }
-  return actions.length === 0
-    ? { kind: 'unread', why: CannotRead }
-    : { actions, kind: 'read', missed: text.missed };
-};
+export const readPrompt = (prompt: string, open: OpenPullRequests): Reading =>
+  Reader.read(prompt, open);

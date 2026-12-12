@@ -507,7 +507,7 @@ describe('readPrompt', () => {
     ['pick up issues 1-3', work([1, 2, 3])],
     ["pick up issue 1 but don't self review it", work([1])],
     ['pick up issue 4, no plan needed', work([4])],
-    ['stack issue 2 on PR 16', { ...work([2]), on: 16 }],
+    ['stack issue 2 on PR 16', { ...work([2], { stack: true }), on: 16 }],
     [
       'review my teammate PR when it is open',
       { author: 'teammate', kind: 'review-when-opened' as const },
@@ -525,7 +525,7 @@ describe('readPrompt', () => {
       readPrompt('pick up issue 1, then order pizza and write the release notes', open),
       readPrompt("review Nick's pull request when he opens it and merge it", { ...open, own: [] }),
     ]).toMatchObject([
-      { missed: ['then order pizza', 'write the release notes'] },
+      { missed: ['order pizza', 'write the release notes'] },
       { actions: [{ author: 'Nick' }], missed: ['merge it'] },
     ]);
   });
@@ -537,6 +537,59 @@ describe('readPrompt', () => {
       actions: [work([1]), { author: 'colleague', kind: 'review-when-opened' }],
       kind: 'read',
       missed: [],
+    });
+  });
+
+  it.each([
+    ["don't pick up issue 1"],
+    ["don't review PR 11"],
+    ["don't review my colleague's PR"],
+    ['assign issue 1 to my teammate'],
+    ['explain issue 3 to me'],
+  ])('starts nothing for "%s"', text => {
+    expect(readPrompt(text, open).kind).toBe('unread');
+  });
+
+  it.each([
+    ['pick up issue 3 but skip issue 4', [work([3])], []],
+    ['leave issue 4 for my teammate and pick up issue 3', [work([3])], []],
+    ['pick up issue 1; close issue 2', [work([1])], ['close issue 2']],
+    ['pick up issue 1 and never fix CI yourself', [work([1])], []],
+    ['pick up issue 3 without a self review', [work([3])], []],
+    ["pick up issue 3 but don't touch the API", [work([3])], ["don't touch the API"]],
+    ['grab issues 1 through 3 and stack them', [work([1, 2, 3], { stack: true })], []],
+    ['please do issue 2 then issue 4, each as a draft', [work([2, 4], { draft: true })], []],
+    ['open a draft PR for issue 4', [work([4], { draft: true })], []],
+    ['pick up issue 1 by friday', [work([1])], ['by friday']],
+    ['pick up issues 3-1', [work([3, 2, 1])], []],
+    ['pick up issue 3 and review PR 11', [work([3]), { kind: 'review-pr', pr: 11 }], []],
+    [
+      'review PR 11 and rebase PR 12',
+      [
+        { kind: 'review-pr', pr: 11 },
+        { kind: 'rebase', pr: 12 },
+      ],
+      [],
+    ],
+    [
+      'fix CI on PR 12 and then rebase it',
+      [
+        { kind: 'fix-ci', pr: 12 },
+        { kind: 'rebase', pr: 12 },
+      ],
+      [],
+    ],
+  ] as const)('does what "%s" asks and no more', (text, actions, missed) => {
+    expect(readPrompt(text, open)).toStrictEqual({ actions, kind: 'read', missed });
+  });
+
+  it("never takes a colleague's pull request still to come for the developer's own", () => {
+    expect(
+      readPrompt("review Nick's pull request when he opens it and merge it", open),
+    ).toStrictEqual({
+      actions: [{ author: 'Nick', kind: 'review-when-opened' }],
+      kind: 'read',
+      missed: ['merge it'],
     });
   });
 
