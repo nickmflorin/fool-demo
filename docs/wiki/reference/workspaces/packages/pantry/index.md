@@ -60,9 +60,12 @@ public name of the package:
   adjusted by a quantity
 - **Rules**: `needsReorder`, which says whether an item needs reordering (an item at or below its
   threshold does), `reorderQuantityOf`, which returns 0 for an item that does not need reordering,
-  and `isExpired`, which compares an item's expiry date with the date it is given
+  `isExpired`, which compares an item's expiry date with the date it is given, and `expiresWithin`,
+  which says whether an item that has not expired expires within a number of days of the date it is
+  given, the last day included
 - **The pantry**: the `Pantry` class, which holds items by id and lists them sorted by name, with
-  `lowStock` listing the items that need reordering
+  `lowStock` listing the items that need reordering and `expiringWithin` listing the items that
+  expire within a number of days
 - **Errors**: `InvalidItemError`, which `pantryItem` throws for an item that fails validation and
   `Pantry` throws for a repeated id, and `ItemNotFoundError`, which `Pantry` throws for an unknown
   id
