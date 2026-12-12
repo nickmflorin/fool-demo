@@ -4,8 +4,9 @@ import type { Segment, Style } from './grid.ts';
 import type { KeyHint } from './nav.ts';
 
 import { liveToasts, ToastSeconds } from '../activity.ts';
-import { baseName, currentCaption } from '../state.ts';
+import { currentCaption } from '../state.ts';
 import { runningAgents } from '../tree.ts';
+import { baseName } from '../words.ts';
 
 import { shownPanels } from './desk.ts';
 import { Grid, width } from './grid.ts';
@@ -42,8 +43,8 @@ export const panel = (
 };
 
 /**
- * How an engine speed is described: real time and the fastest speed by name, any other against the speed it came from,
- * since ×6 is still six times real time and only slow beside ×60.
+ * Returns how an engine speed is described: real time and the fastest speed by name, any other
+ * against the speed it came from, since ×6 is still six times real time and only slow beside ×60.
  */
 const speedWords = (speed: number, previous: null | number): string =>
   speed === 1
@@ -56,11 +57,21 @@ const speedWords = (speed: number, previous: null | number): string =>
           ? ` · slowed from ×${previous}`
           : ` · sped up from ×${previous}`;
 
+const ModeTags: Record<'autonomous' | 'manual', Segment[]> = {
+  autonomous: [],
+  manual: [{ text: '  ' }, { bg: Palette.amber, bold: true, fg: Palette.ink, text: ' MANUAL ' }],
+};
+
 /**
- * The header's tag for an engine run: MANUAL while the presenter chooses each action, then how fast it plays.
+ * Returns the header's tag for an engine run: MANUAL while the presenter chooses each action, then
+ * how fast it plays.
  */
-export const speedTag = (mode: 'autonomous' | 'manual', speed: number, previous: null | number): Segment[] => [
-  ...(mode === 'manual' ? [{ text: '  ' }, { bg: Palette.amber, bold: true, fg: Palette.ink, text: ' MANUAL ' }] : []),
+export const speedTag = (
+  mode: 'autonomous' | 'manual',
+  speed: number,
+  previous: null | number,
+): Segment[] => [
+  ...ModeTags[mode],
   { text: '  ' },
   { bold: true, fg: Palette.amber, text: `×${speed}` },
   { fg: Palette.muted, text: speedWords(speed, previous) },
@@ -74,7 +85,8 @@ export const labelSegments = (ctx: FrameContext): Segment[] => {
 };
 
 /**
- * One part of the demo as a badge: real in the fail color, so it is never missed, simulated in plain bold.
+ * Returns one part of the demo as a badge: real in the fail color, so it is never missed, simulated
+ * in plain bold.
  */
 const part = (real: boolean, whenReal: string, whenSimulated: string): Segment =>
   real
@@ -82,18 +94,58 @@ const part = (real: boolean, whenReal: string, whenSimulated: string): Segment =
     : { bold: true, fg: Palette.title, text: ` ${whenSimulated} ` };
 
 /**
- * The active profile's name, then a badge for each part of the demo saying whether it is real or simulated.
+ * Names the demo's mode in one word: LIVE where real agents or a real GitHub take part, DEV where
+ * everything is simulated.
+ */
+const modeWord = (profile: ProfileBadge): 'DEV' | 'LIVE' => {
+  switch (profile.github) {
+    case 'real':
+      return 'LIVE';
+    case 'simulated':
+      switch (profile.agents) {
+        case 'live':
+          return 'LIVE';
+        case 'scripted':
+        case undefined:
+          return 'DEV';
+      }
+  }
+};
+
+const ciParts = (ci: ProfileBadge['ci']): Segment[] => {
+  switch (ci) {
+    case 'actions':
+      return [{ text: ' ' }, part(true, 'GITHUB ACTIONS', 'SIMULATED CI')];
+    case 'simulated':
+      return [{ text: ' ' }, part(false, 'GITHUB ACTIONS', 'SIMULATED CI')];
+    case undefined:
+      return [];
+  }
+};
+
+const agentParts = (agents: ProfileBadge['agents']): Segment[] => {
+  switch (agents) {
+    case 'live':
+      return [{ text: ' ' }, part(true, 'REAL AGENTS', 'SIMULATED AGENTS')];
+    case 'scripted':
+      return [{ text: ' ' }, part(false, 'REAL AGENTS', 'SIMULATED AGENTS')];
+    case undefined:
+      return [];
+  }
+};
+
+/**
+ * Builds the mode's word, then a badge for each part of the demo saying whether it is real or
+ * simulated.
  */
 export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
   profile === undefined
     ? []
     : [
-        { bg: Palette.panel, fg: Palette.text, text: ` ${profile.name} ` },
+        { bold: true, fg: Palette.white, text: ` ${modeWord(profile)} ` },
         part(profile.github === 'real', 'REAL GITHUB', 'SIMULATED GITHUB'),
-        ...(profile.ci === undefined ? [] : [{ text: ' ' }, part(profile.ci === 'actions', 'GITHUB ACTIONS', 'SIMULATED CI')]),
-        ...(profile.agents === undefined
-          ? []
-          : [{ text: ' ' }, part(profile.agents === 'live', 'LIVE AGENTS', 'SCRIPTED AGENTS')]),
+        ...ciParts(profile.ci),
+        ...agentParts(profile.agents),
         { text: ' ' },
       ];
 
@@ -102,6 +154,8 @@ export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
  */
 export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: number } => {
   const product = ctx.state.run?.product ?? '';
+  const repository: Segment[] =
+    product === '' ? [] : [{ fg: Palette.muted, text: ` repo ${product}  ` }];
   const left: Segment[] =
     ctx.live?.idle === true
       ? [
@@ -113,8 +167,8 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
         ? [
             { bold: true, text: ' MOTLEY FOOL DEMO ' },
             ...profileSegments(ctx.profile),
-            { fg: Palette.muted, text: ` ${product}  ` },
-            ...labelSegments(ctx),
+            ...repository,
+            ...(ctx.mode === undefined ? labelSegments(ctx) : []),
             ...(ctx.mode === undefined
               ? [
                   { fg: Palette.muted, text: '  TIME-LAPSE ' },
@@ -131,7 +185,7 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
         : [
             { bold: true, text: ' MOTLEY FOOL DEMO ' },
             ...profileSegments(ctx.profile),
-            { fg: Palette.muted, text: ` ${product}  ` },
+            ...repository,
             ctx.live.finished
               ? { bg: Palette.muted, bold: true, fg: Palette.ink, text: ' LIVE · RUN ENDED ' }
               : { bold: true, fg: Palette.red, text: ' ● LIVE ' },
@@ -146,7 +200,8 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
   const fits = (parts: Segment[], bar: Segment[]): boolean =>
     segmentsWidth(parts) + segmentsWidth(bar) + 1 <= ctx.cols;
   const lean = left.filter(
-    part => !/TIME-LAPSE|^x\d|following|^ · /.test(part.text) && part.text !== ` ${product}  `,
+    segment =>
+      !/TIME-LAPSE|^x\d|following|^ · /.test(segment.text) && segment.text !== ` repo ${product}  `,
   );
   const [head, bar] = fits(left, long)
     ? [left, long]
@@ -162,7 +217,8 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
 };
 
 /**
- * The slow counts the header carries: open work sessions, agents running, pull requests open and merged.
+ * Returns the slow counts the header carries: open work sessions, agents running, pull requests
+ * open and merged.
  */
 const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
   const { tree } = ctx.state;
@@ -197,7 +253,8 @@ const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
 const ToastWidth = 34;
 
 /**
- * Renders the newest toasts right-aligned in `area`: boxed where the area has four rows a toast, one tinted line each where it does not.
+ * Renders the newest toasts right-aligned in `area`: boxed where the area has four rows a toast,
+ * one tinted line each where it does not.
  */
 export const drawToasts = (grid: Grid, ctx: FrameContext, area: Rect): void => {
   if (area.h < 1 || area.w < 20) {
@@ -269,14 +326,25 @@ export const drawToasts = (grid: Grid, ctx: FrameContext, area: Rect): void => {
   });
 };
 
-const key = (name: string, what: string): Segment[] => [
-  { bold: true, fg: Palette.title, text: name },
-  { fg: Palette.muted, text: ` ${what}  ` },
-];
+const modeKeys = (mode: 'autonomous' | 'manual'): KeyHint[] => {
+  switch (mode) {
+    case 'autonomous':
+      return [
+        ['+ -', 'speed'],
+        ['p', 'manual'],
+      ];
+    case 'manual':
+      return [
+        ['+ -', 'speed'],
+        ['p', 'autonomous'],
+        ['x', 'act'],
+      ];
+  }
+};
 
 /**
- * The footer's left part on the run and live screens: where the desk is, from Home down, and the keys that work there.
- * A click on the trail goes back one level.
+ * Draws the footer's left part on the run and live screens: where the desk is, from Home down, and
+ * the keys that work there. A click on the trail goes back one level.
  */
 const deskFooter = (grid: Grid, ctx: FrameContext, root: string, extra: KeyHint[]): number => {
   const trailed = deskTrail(ctx, root);
@@ -311,7 +379,9 @@ const seekChip = (ctx: FrameContext): Segment[] =>
           bg: Palette.amber,
           bold: true,
           fg: Palette.ink,
-          text: ` ${ctx.desk.seek.delta < 0 ? '⏪' : '⏩'} ${ctx.desk.seek.delta > 0 ? '+' : '-'}${Math.abs(Math.round(ctx.desk.seek.delta))}s `,
+          text:
+            ` ${ctx.desk.seek.delta < 0 ? '⏪' : '⏩'} ${ctx.desk.seek.delta > 0 ? '+' : '-'}` +
+            `${Math.abs(Math.round(ctx.desk.seek.delta))}s `,
         },
         { text: ' ' },
       ];
@@ -356,8 +426,8 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
   const chipsFit = ctx.cols >= 180 || ctx.show.active !== 'run';
   // A run with no known end (duration 0, as an engine run under way) never reads as finished.
   if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
-    // The run has played out and stays on its last frame; the footer says what can happen next.
-    // An engine run plays once: it has no replay and no next demo to offer.
+    /* The run has played out and stays on its last frame; the footer says what can happen next.
+       An engine run plays once: it has no replay and no next demo to offer. */
     const parts = navSegments(['Home', 'Run', 'Finished'], null, [
       ['←', 'home'],
       ...(ctx.mode === undefined
@@ -378,7 +448,12 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
       { kind: 'back' },
       'back to Home',
     );
-  } else if (ctx.halt !== undefined) {
+  } else if (ctx.halt === undefined) {
+    deskFooter(grid, ctx, 'Run', [
+      ['space', ctx.paused ? 'play' : 'pause'],
+      ...(ctx.mode === undefined ? [] : modeKeys(ctx.mode)),
+    ]);
+  } else {
     // A pause point names the moment and how to show it on GitHub, in place of the trail.
     const keys: Segment[] = [
       ...(ctx.halt.pr === null
@@ -401,8 +476,6 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
     if (ctx.live !== undefined) {
       return;
     }
-  } else {
-    deskFooter(grid, ctx, 'Run', [['space', ctx.paused ? 'play' : 'pause']]);
   }
 
   const { show } = ctx;
@@ -454,7 +527,8 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
 };
 
 /**
- * Lights the part of the frame under the pointer and names what a click on it does, at the footer's left.
+ * Lights the part of the frame under the pointer and names what a click on it does, at the footer's
+ * left.
  */
 export const drawHover = (grid: Grid, hover: null | { x: number; y: number }): void => {
   if (hover === null) {
@@ -548,7 +622,9 @@ export const drawTooSmall = (
     [
       {
         fg: Palette.text,
-        text: `It is ${cols} columns by ${rows} rows, and needs at least ${needCols} by ${needRows}.`,
+        text:
+          `It is ${cols} columns by ${rows} rows, ` +
+          `and needs at least ${needCols} by ${needRows}.`,
       },
     ],
     [{ fg: Palette.muted, text: 'Make the window larger or the font smaller.' }],
@@ -563,7 +639,8 @@ export const drawTooSmall = (
 };
 
 /**
- * Renders the list of keys over the screen: every key at the desk's level, then the ones that work everywhere.
+ * Renders the list of keys over the screen: every key at the desk's level, then the ones that work
+ * everywhere.
  */
 export const drawHelp = (
   grid: Grid,

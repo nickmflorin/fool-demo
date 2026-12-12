@@ -5,13 +5,14 @@ import type { Grid, Segment } from './grid.ts';
 import type { CiJobRow, CiRunRow, CiStepRow } from '../activity.ts';
 
 import { failureLine, latestRuns } from '../activity.ts';
+import { plural } from '../words.ts';
 
 import { drawCaption, drawFooter, drawHeader, panel } from './chrome.ts';
 import { fit, width } from './grid.ts';
 import { mix, Palette, span, SpinnerFrames } from './theme.ts';
 
 const spinner = (display: number): string =>
-  SpinnerFrames[Math.floor(display * 12) % SpinnerFrames.length]!;
+  SpinnerFrames[Math.floor(display * 12) % SpinnerFrames.length];
 
 const StateColor = {
   cancelled: Palette.faint,
@@ -77,7 +78,7 @@ export const ciFocus = (
     return { number: chosen.pullRequest, run: chosen };
   }
   const running = [...runs].reverse().find(run => run.state === 'started');
-  const latest = [...runs].sort((a, b) => b.changedDisplay - a.changedDisplay)[0];
+  const latest = [...runs].sort((a, b) => b.changedDisplay - a.changedDisplay).at(0);
   const run = running ?? latest;
   return { number: run?.pullRequest ?? null, run };
 };
@@ -100,8 +101,7 @@ const drawJob = (
   const bg = mix(Palette.background, color, job.state === 'queued' ? 0.04 : 0.1 + flash * 0.3);
   const edge = {
     bg,
-    fg:
-      color,
+    fg: color,
   };
   for (let row = 0; row < 4; row += 1) {
     grid.paint(x, y + row, w, { bg });
@@ -131,14 +131,14 @@ const drawJob = (
       ? [waitingOn === '' ? 'queued' : `waits for ${waitingOn}`, 'queued']
       : failed > 0
         ? [
-            `${failed} of ${n} steps failed`,
+            `${failed} of ${plural(n, 'step')} failed`,
             `${failed} of ${n} failed`,
             `${failed} failed`,
             `✗ ${failed}`,
           ]
         : [
-            `${done} of ${n} steps done`,
-            `${done} of ${n} steps`,
+            `${done} of ${plural(n, 'step')} done`,
+            `${done} of ${plural(n, 'step')}`,
             `${done}/${n} steps`,
             `${done}/${n}`,
           ];
@@ -147,7 +147,8 @@ const drawJob = (
 };
 
 /**
- * The connector between two jobs: dots run along it while the job it leads to is waiting on a running one.
+ * Draws the connector between two jobs: dots run along it while the job it leads to is waiting on a
+ * running one.
  */
 const drawEdge = (
   grid: Grid,
@@ -402,12 +403,18 @@ const drawHealth = (grid: Grid, ctx: FrameContext, y: number): void => {
 };
 
 /**
- * The CI tab: a pull request's run drawn the way GitHub Actions draws one, jobs as a graph and the open job's steps below.
+ * The CI tab: a pull request's run drawn the way GitHub Actions draws one, jobs as a graph and the
+ * open job's steps below.
  */
 /**
- * Renders the CI screen: the health strip, every pull request's runs down the left, and the chosen run beside them.
+ * Renders the CI screen: the health strip, every pull request's runs down the left, and the chosen
+ * run beside them.
  */
-export const drawCi = (grid: Grid, ctx: FrameContext, chosen: CiRunRow | undefined): { w: number; x: number } => {
+export const drawCi = (
+  grid: Grid,
+  ctx: FrameContext,
+  chosen: CiRunRow | undefined,
+): { w: number; x: number } => {
   const { cols, rows } = ctx;
   const gap = drawHeader(grid, ctx);
   drawHealth(grid, ctx, 1);
@@ -424,7 +431,8 @@ export const drawCi = (grid: Grid, ctx: FrameContext, chosen: CiRunRow | undefin
 };
 
 /**
- * Renders one run in its frame: every run of its pull request, the job graph, and the open job's steps with failures expanded.
+ * Renders one run in its frame: every run of its pull request, the job graph, and the open job's
+ * steps with failures expanded.
  */
 export const drawCiRun = (
   grid: Grid,
@@ -447,9 +455,10 @@ export const drawCiRun = (
       x + 1,
       rect.y + 2,
       fit(
-        parent === null
+        parent === null || pr === undefined
           ? 'No CI run yet. A run starts when a change is pushed to a pull request into main.'
-          : `#${pr!.number} is stacked on #${parent.number}: its CI runs once it targets main, so it waits for its parent to reach main`,
+          : `#${pr.number} is stacked on #${parent.number}: its CI runs once it targets main, ` +
+              'so it waits for its parent to reach main',
         w - 2,
       ),
       { fg: Palette.muted },
@@ -457,7 +466,8 @@ export const drawCiRun = (
     return;
   }
   let y = rect.y + 1;
-  // Every run of this pull request, oldest first, the shown one lit: a rerun after a fix sits beside the run it follows.
+  /* Every run of this pull request, oldest first, the shown one lit: a rerun after a fix sits
+     beside the run it follows. */
   const history = runs.filter(entry => entry.pullRequest === run.pullRequest);
   const chips: Segment[] = [{ fg: Palette.faint, text: 'runs  ' }];
   history.forEach((entry, index) => {
@@ -473,7 +483,9 @@ export const drawCiRun = (
       bg,
       bold: lit,
       fg: lit ? Palette.white : Palette.muted,
-      text: `#${index + 1} ${entry.sha.slice(0, 7)}${entry.attempt > 1 ? ` attempt ${entry.attempt}` : ''} `,
+      text:
+        `#${index + 1} ${entry.sha.slice(0, 7)}` +
+        `${entry.attempt > 1 ? ` attempt ${entry.attempt}` : ''} `,
     });
     chips.push({ text: '  ' });
   });
@@ -516,7 +528,7 @@ export const drawCiRun = (
       .join(', ');
     drawJob(grid, ctx, job, jx, y, boxW, waitingOn);
     if (index > 0) {
-      drawEdge(grid, ctx, jobs[index - 1]!, jx - gap, y + 1, gap);
+      drawEdge(grid, ctx, jobs[index - 1], jx - gap, y + 1, gap);
     }
   });
   const workspaces = run.workspaces.length > 0 ? `workspaces ${run.workspaces.join(', ')}` : '';
@@ -536,7 +548,7 @@ export const drawCiRun = (
   const job =
     jobs.find(entry => entry.state === 'started' && entry.id !== 'ci-success') ??
     jobs.find(entry => entry.state === 'failed') ??
-    jobs[0]!;
+    jobs[0];
   grid.segments(
     x,
     y,

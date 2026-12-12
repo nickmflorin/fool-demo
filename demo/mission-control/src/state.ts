@@ -16,8 +16,10 @@ import type { Story } from './story.ts';
 import type { WorkTree } from './tree.ts';
 
 import { initialActivity, reduceActivity } from './activity.ts';
+import { lookup } from './lookup.ts';
 import { initialStory, reduceStory } from './story.ts';
 import { initialTree, reduceTree } from './tree.ts';
+import { baseName, plural, singularCounts } from './words.ts';
 
 export type Tone =
   | 'accent'
@@ -80,7 +82,8 @@ export interface PullRequestRow {
   number: number;
   openedDisplay: number;
   /**
-   * The lane the card's state now calls for, and since when, while it waits out `LaneDwellSeconds` before moving.
+   * The lane the card's state now calls for, and since when, while it waits out
+   * `LaneDwellSeconds` before moving.
    */
   pendingLane: Lane | null;
   pendingSince: number;
@@ -154,7 +157,8 @@ export interface AgentRow {
   };
   from: null | Place;
   /**
-   * The write the gate is holding. `tool` is the call that was stopped, so the stream can show it waiting.
+   * The write the gate is holding. `tool` is the call that was stopped, so the stream can show it
+   * waiting.
    */
   gate: null | { file: string; read: number; tool: string; total: number };
   id: string;
@@ -183,7 +187,7 @@ export type AgentKind = 'implementer' | 'resolver' | 'reviewer' | 'writer';
 export const agentKindOf = (type: string): AgentKind =>
   type.includes('implement')
     ? 'implementer'
-    : /review|refut|triag|judge|audit/.test(type)
+    : /review|refute|refuter|triage|triager|judge|audit/.test(type)
       ? 'reviewer'
       : type.includes('resolv')
         ? 'resolver'
@@ -297,7 +301,7 @@ export const currentCaption = (
   if (caption === null) {
     return autoCaption;
   }
-  if (autoCaption === null || autoCaption.news !== true) {
+  if (autoCaption?.news !== true) {
     return caption;
   }
   return autoCaption.display >= caption.display + CaptionHoldSeconds ? autoCaption : caption;
@@ -378,16 +382,16 @@ export interface BoardState {
   mergedCount: number;
   metrics: Record<MetricName, Tween>;
   metricsSeen: boolean;
+  /**
+   * The last pause point the run reached, at the display second it was reached.
+   */
+  pausePoint: null | { display: number; pr: null | number; reason: string };
   peakAgents: number;
   prompts: Prompt[];
   pullRequests: Record<number, PullRequestRow>;
   pushes: number;
   reviews: { approve: number; changes: number; comment: number };
   run: null | RunInfo;
-  /**
-   * The last pause point the run reached, at the display second it was reached.
-   */
-  pausePoint: null | { display: number; pr: null | number; reason: string };
   samples: Sample[];
   /**
    * Each developer's work told as plain-English steps, for the story panel.
@@ -437,13 +441,13 @@ export const initialState = (): BoardState => ({
     toolCalls: { from: 0, start: 0, to: 0 },
   },
   metricsSeen: false,
+  pausePoint: null,
   peakAgents: 0,
   prompts: [],
   pullRequests: {},
   pushes: 0,
   reviews: { approve: 0, changes: 0, comment: 0 },
   run: null,
-  pausePoint: null,
   samples: [],
   story: initialStory(),
   summaryDisplay: null,
@@ -474,10 +478,6 @@ const actorOf = (state: BoardState, login: string): Tone =>
 
 const pr = (number: number): Part => ({ text: `#${number}`, tone: 'accent' });
 const t = (text: string, tone: Tone = 'text'): Part => ({ text, tone });
-
-export const baseName = (path: string): string => path.split('/').pop() ?? path;
-
-const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -514,7 +514,10 @@ const changeSystem = (
     return null;
   }
   const system = state.system.slice();
-  const entry = system[index]!;
+  const entry = system.at(index);
+  if (entry === undefined) {
+    return null;
+  }
   system[index] = {
     ...entry,
     ...change(entry),
@@ -548,7 +551,8 @@ const withStat = (state: BoardState, name: keyof SystemStats, by = 1): BoardStat
 });
 
 /**
- * A caption the fold writes itself. Only news (a merge, a red or green run, a refusal, a collision) may cut in on a scripted one.
+ * Writes a caption the fold writes itself. Only news (a merge, a red or green run, a refusal, a
+ * collision) may cut in on a scripted one.
  */
 const auto = (
   state: BoardState,
@@ -594,21 +598,24 @@ const placeWork = (
   display: number,
   origin?: null | Place,
 ): BoardState => {
-  const previous = state.work[key];
-  if (previous !== undefined && previous.station === station) {
+  const previous = lookup(state.work, key);
+  const left = previous === undefined ? null : { slot: previous.slot, station: previous.station };
+  if (left?.station === station) {
     return state;
   }
   const others = Object.values(state.work).filter(
     token => token.key !== key && token.station === station,
   );
   const slot = station === 'merged' ? state.mergedCount : freeSlot(others.map(token => token.slot));
-  const from =
-    origin === undefined
-      ? previous === undefined
-        ? null
-        : { slot: previous.slot, station: previous.station }
-      : origin;
-  const token: WorkToken = { from, key, kind, movedDisplay: display, number, slot, station };
+  const token: WorkToken = {
+    from: origin === undefined ? left : origin,
+    key,
+    kind,
+    movedDisplay: display,
+    number,
+    slot,
+    station,
+  };
   return {
     ...state,
     mergedCount: state.mergedCount + (station === 'merged' ? 1 : 0),
@@ -660,7 +667,7 @@ const applyPullRequestState = (
   log: number,
   display: number,
 ): BoardState => {
-  const previous = state.pullRequests[event.pullRequest];
+  const previous = lookup(state.pullRequests, event.pullRequest);
   const row: PullRequestRow = {
     activeOp: previous?.activeOp ?? null,
     author: event.author,
@@ -729,7 +736,7 @@ const applyPullRequestState = (
   const author = actorOf(state, event.author);
 
   const key = `p${row.number}`;
-  const token = state.work[key];
+  const token = lookup(state.work, key);
   let station: null | Station = null;
   if (token === undefined) {
     station = event.merged
@@ -748,7 +755,7 @@ const applyPullRequestState = (
   }
   if (station !== null) {
     const issueKey = event.issue === null ? '' : `i${event.issue}`;
-    const issueToken = next.work[issueKey];
+    const issueToken = lookup(next.work, issueKey);
     next = removeWork(next, issueKey);
     next = placeWork(
       next,
@@ -803,7 +810,9 @@ const applyPullRequestState = (
         const related = [...(entry.related ?? []), row.number];
         return {
           related,
-          text: `Two changes edit the same lines of ${baseName(event.conflict)}: ${related.map(n => `#${n}`).join(' and ')}`,
+          text: `Two changes edit the same lines of ${baseName(event.conflict)}: ${related
+            .map(n => `#${n}`)
+            .join(' and ')}`,
         };
       });
       next =
@@ -832,7 +841,9 @@ const applyPullRequestState = (
         startedDisplay: display,
         startedLog: log,
         state: 'warn',
-        text: `Fell ${plural(event.behindBase ?? 0, 'change')} behind ${event.base === 'main' ? 'the main line' : event.base}`,
+        text: `Fell ${plural(event.behindBase ?? 0, 'change')} behind ${
+          event.base === 'main' ? 'the main line' : event.base
+        }`,
       });
     }
     if (previous.base !== event.base) {
@@ -895,7 +906,7 @@ const applyIssueState = (
   log: number,
   display: number,
 ): BoardState => {
-  const previous = state.issues[event.issue];
+  const previous = lookup(state.issues, event.issue);
   const row: IssueRow = {
     author: event.author,
     labels: event.labels,
@@ -914,18 +925,29 @@ const applyIssueState = (
     Object.values(state.pullRequests).some(other => other.issue === event.issue);
   if (event.state === 'closed' || hasPullRequest) {
     next = removeWork(next, key);
-  } else if (next.work[key] === undefined) {
+  } else if (lookup(next.work, key) === undefined) {
     next = placeWork(next, key, 'issue', event.issue, 'issues', display);
   }
-  if (previous !== undefined && previous.pullRequest === null && event.pullRequest !== null) {
+  if (previous?.pullRequest === null && event.pullRequest !== null) {
     next = withFeed(next, log, [
       t(`issue #${event.issue}`, 'accent'),
       t(' linked to '),
       pr(event.pullRequest),
     ]);
   }
-  if (previous !== undefined && previous.state === 'open' && event.state === 'closed') {
-    next = withFeed(next, log, [t(`issue #${event.issue}`, 'accent'), t(' closed', 'good')]);
+  switch (event.state) {
+    case 'closed':
+      switch (previous?.state) {
+        case 'closed':
+        case undefined:
+          break;
+        case 'open':
+          next = withFeed(next, log, [t(`issue #${event.issue}`, 'accent'), t(' closed', 'good')]);
+          break;
+      }
+      break;
+    case 'open':
+      break;
   }
   return next;
 };
@@ -1004,21 +1026,22 @@ const withPullRequest = (
   number: number,
   patch: Partial<PullRequestRow>,
 ): BoardState => {
-  const row = state.pullRequests[number];
+  const row = lookup(state.pullRequests, number);
   return row === undefined
     ? state
     : { ...state, pullRequests: { ...state.pullRequests, [number]: { ...row, ...patch } } };
 };
 
 /**
- * Seconds a card's new lane must hold before the card moves. A pull request often passes through a lane for a fraction
- * of a second (a push turns the checks pending, then they pass), and a card that slides out and straight back reads as
- * a flicker rather than progress.
+ * Defines the seconds a card's new lane must hold before the card moves. A pull request often
+ * passes through a lane for a fraction of a second (a push turns the checks pending, then they
+ * pass), and a card that slides out and straight back reads as a flicker rather than progress.
  */
 export const LaneDwellSeconds = 0.8;
 
 /**
- * The row as the board shows it at `display`: a pending lane that has held long enough has started its slide.
+ * Returns the row as the board shows it at `display`: a pending lane that has held long enough has
+ * started its slide.
  */
 export const shownRow = (row: PullRequestRow, display: number): PullRequestRow =>
   row.pendingLane !== null && display >= row.pendingSince + LaneDwellSeconds
@@ -1032,7 +1055,8 @@ export const shownRow = (row: PullRequestRow, display: number): PullRequestRow =
     : row;
 
 /**
- * Settles each card's lane against its state: a move waits out the dwell, and a merge moves at once.
+ * Settles each card's lane against its state: a move waits out the dwell, and a merge moves at
+ * once.
  */
 const withLanes = (state: BoardState, display: number): BoardState => {
   let rows: null | Record<number, PullRequestRow> = null;
@@ -1059,8 +1083,8 @@ const withLanes = (state: BoardState, display: number): BoardState => {
 const withSample = (state: BoardState, log: number): BoardState => {
   const tokens = state.metrics.tokens.to;
   const rulesRead = state.metrics.rulesRead.to;
-  const last = state.samples[state.samples.length - 1];
-  if (last !== undefined && last.tokens === tokens && last.rulesRead === rulesRead) {
+  const last = state.samples.at(-1);
+  if (last?.tokens === tokens && last.rulesRead === rulesRead) {
     return state;
   }
   return { ...state, samples: [...state.samples, { log, rulesRead, tokens }] };
@@ -1100,18 +1124,35 @@ const withActivity = (
 };
 
 /**
- * Defines what a conflict value must look like to be a file: one word with an extension or a folder in it.
+ * Defines what a conflict value must look like to be a file: one word with an extension or a
+ * folder in it.
  */
 const ConflictFile = /^[^\s]*[./][^\s]*$/;
 
 /**
- * An event as the board reads it: a conflict names the file both changes edit, and any other value is a status the
- * board cannot show, so it counts as no conflict rather than a toast about a file that does not exist.
+ * Returns an event as the board reads it: a conflict names the file both changes edit, and any
+ * other value is a status the board cannot show, so it counts as no conflict rather than a toast
+ * about a file that does not exist.
  */
-const readable = (event: RunEvent): RunEvent =>
-  event.kind === 'pr.state' && event.conflict !== '' && !ConflictFile.test(event.conflict)
+const readable = (raw: RunEvent): RunEvent => {
+  const event = inSingular(raw) as RunEvent;
+  return event.kind === 'pr.state' && event.conflict !== '' && !ConflictFile.test(event.conflict)
     ? { ...event, conflict: '' }
     : event;
+};
+
+/**
+ * Returns a value with every string in it read through `singularCounts`, so no source's
+ * `1 reviews posted` reaches the screen.
+ */
+const inSingular = (value: unknown): unknown =>
+  typeof value === 'string'
+    ? singularCounts(value)
+    : Array.isArray(value)
+      ? value.map(inSingular)
+      : value !== null && typeof value === 'object'
+        ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, inSingular(item)]))
+        : value;
 
 export const reduce = (
   state: BoardState,
@@ -1150,7 +1191,10 @@ export const foldEntries = (
 ): BoardState => {
   let state = from;
   for (let index = start; index < count; index += 1) {
-    const entry = entries[index]!;
+    const entry = entries.at(index);
+    if (entry === undefined) {
+      break;
+    }
     state = reduce(state, entry.event, entry.logAt, entry.displayAt);
   }
   return state;
@@ -1267,7 +1311,7 @@ const reduceEvent = (
       if (
         event.issue !== null &&
         kind === 'implementer' &&
-        next.work[`i${event.issue}`] !== undefined
+        lookup(next.work, `i${event.issue}`) !== undefined
       ) {
         next = placeWork(next, `i${event.issue}`, 'issue', event.issue, 'implement', display);
       }
@@ -1285,7 +1329,7 @@ const reduceEvent = (
       if (
         event.issue !== null &&
         event.station === 'implement' &&
-        next.work[`i${event.issue}`] !== undefined
+        lookup(next.work, `i${event.issue}`) !== undefined
       ) {
         next = placeWork(next, `i${event.issue}`, 'issue', event.issue, 'implement', display);
       }
@@ -1305,6 +1349,22 @@ const reduceEvent = (
       }));
     case 'caption':
       return { ...state, caption: { display, text: event.text, tone: event.tone } };
+    case 'chat.answered':
+    case 'chat.message':
+    case 'chat.prompt':
+    case 'chat.question':
+    case 'chat.tool':
+    case 'ci.job':
+    case 'ci.run':
+    case 'ci.step':
+    case 'code.written':
+    case 'developer.left':
+    case 'node.ended':
+    case 'node.rules':
+    case 'node.started':
+    case 'node.state':
+    case 'node.step':
+      return state;
     case 'check.run': {
       const key = `check:${event.agentId ?? ''}:${event.pullRequest ?? ''}:${event.check}`;
       const agent =
@@ -1329,7 +1389,7 @@ const reduceEvent = (
       if (
         event.state === 'failed' &&
         pullRequest !== null &&
-        counted.pullRequests[pullRequest] !== undefined
+        lookup(counted.pullRequests, pullRequest) !== undefined
       ) {
         counted = withPullRequest(counted, pullRequest, { ciReason: event.detail ?? text });
       }
@@ -1381,11 +1441,27 @@ const reduceEvent = (
           t(` for ${event.question}`, 'muted'),
         ],
       );
+    case 'developer.joined':
+      return state.developers.some(developer => developer.login === event.developer)
+        ? state
+        : {
+            ...state,
+            developers: [
+              ...state.developers,
+              { login: event.developer, name: event.name, prompts: 0 },
+            ],
+          };
     case 'finding.fixed': {
       const changed = changeSystem(state, `finding:${event.id}`, display, entry => ({
         state: 'good',
         text: (entry.detail ?? entry.text).endsWith('; ')
-          ? `${entry.detail}${event.by === 'autofix' ? 'autofixed' : event.by === 'formatter' ? 'formatted' : 'the agent fixed it'}`
+          ? `${entry.detail}${
+              event.by === 'autofix'
+                ? 'autofixed'
+                : event.by === 'formatter'
+                  ? 'formatted'
+                  : 'the agent fixed it'
+            }`
           : (entry.detail ?? entry.text),
       }));
       return changed === null ? state : withStat(changed, 'repairs');
@@ -1402,11 +1478,18 @@ const reduceEvent = (
           : event.stage === 'commit'
             ? `The commit hook refused the commit: ${event.message}. Fixed and committed`
             : event.stage === 'ci'
-              ? `CI caught what every local check missed in ${file}: ${event.message}. The agent fixed it`
+              ? `CI caught what every local check missed in ${file}: ${
+                  event.message
+                }. The agent fixed it`
               : `${tool} ${where}: ${event.rule} in ${file}; `;
+      const planted = event.injected === true ? '⚑ planted · ' : '';
+      const raisedText =
+        event.stage === 'commit'
+          ? `The commit hook refused the commit: ${event.message}`
+          : `${tool} ${where}: ${event.message} in ${file}:${event.line}`;
       return pushSystem(state, {
         agentId: event.agentId,
-        detail: `${event.injected === true ? '⚑ planted · ' : ''}${fixedText}`,
+        detail: `${planted}${fixedText}`,
         file: event.file,
         key: `finding:${event.id}`,
         kind: 'code',
@@ -1414,7 +1497,7 @@ const reduceEvent = (
         startedDisplay: display,
         startedLog: log,
         state: 'active',
-        text: `${event.injected === true ? '⚑ planted · ' : ''}${event.stage === 'commit' ? `The commit hook refused the commit: ${event.message}` : `${tool} ${where}: ${event.message} in ${file}:${event.line}`}`,
+        text: `${planted}${raisedText}`,
       });
     }
     case 'fix.applied': {
@@ -1594,7 +1677,7 @@ const reduceEvent = (
       return { ...state, metrics, metricsSeen: true };
     }
     case 'pr.stage': {
-      const row = state.pullRequests[event.pullRequest];
+      const row = lookup(state.pullRequests, event.pullRequest);
       if (row === undefined) {
         return state;
       }
@@ -1707,8 +1790,9 @@ const reduceEvent = (
             ? 'CHANGES REQUESTED'
             : 'COMMENT';
       const count = event.findings.length;
-      // A review posted is the review stage reached, whoever posted it, so the track never skips it.
-      const reviewed = state.pullRequests[event.pullRequest];
+      /* A review posted is the review stage reached, whoever posted it, so the track never skips
+         it. */
+      const reviewed = lookup(state.pullRequests, event.pullRequest);
       const pullRequests =
         reviewed === undefined
           ? state.pullRequests
@@ -1722,7 +1806,8 @@ const reduceEvent = (
                     actor: reviewed.stages.review?.actor ?? 'agent',
                     display,
                     progress: reviewed.stages.review?.progress ?? 0,
-                    status: event.verdict === 'REQUEST_CHANGES' ? ('failed' as const) : ('done' as const),
+                    status:
+                      event.verdict === 'REQUEST_CHANGES' ? ('failed' as const) : ('done' as const),
                   },
                 },
               },
@@ -1762,7 +1847,7 @@ const reduceEvent = (
         pr(event.pullRequest),
         t(': '),
         t(verdictText, verdictTone),
-        ...(count > 0 ? [t(` · ${count} finding${count === 1 ? '' : 's'}`, 'muted')] : []),
+        ...(count > 0 ? [t(` · ${plural(count, 'finding')}`, 'muted')] : []),
       ]);
     }
     case 'rule.read': {
@@ -1836,8 +1921,9 @@ const reduceEvent = (
         declined: state.threads.declined + (event.outcome === 'declined' ? 1 : 0),
         fixed: state.threads.fixed + (event.outcome === 'fixed' ? 1 : 0),
       };
-      // A reply to a review thread means a review was there to answer, even one posted before the run began.
-      const answered = state.pullRequests[event.pullRequest];
+      /* A reply to a review thread means a review was there to answer, even one posted before the
+         run began. */
+      const answered = lookup(state.pullRequests, event.pullRequest);
       const pullRequests =
         answered === undefined || answered.stages.review !== undefined
           ? state.pullRequests
@@ -1847,7 +1933,12 @@ const reduceEvent = (
                 ...answered,
                 stages: {
                   ...answered.stages,
-                  review: { actor: 'teammate' as const, display, progress: 0, status: 'done' as const },
+                  review: {
+                    actor: 'teammate' as const,
+                    display,
+                    progress: 0,
+                    status: 'done' as const,
+                  },
                 },
               },
             };
@@ -1888,7 +1979,5 @@ const reduceEvent = (
         text: event.what,
       });
     }
-    default:
-      return state;
   }
 };

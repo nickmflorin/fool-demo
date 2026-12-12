@@ -1,0 +1,55 @@
+/**
+ * Returns a count with its noun in the right number: `1 comment`, `0 comments`, `3 comments`. The
+ * plural form defaults to the noun with an `s`.
+ */
+export const plural = (count: number, word: string, many = `${word}s`): string =>
+  `${count} ${count === 1 ? word : many}`;
+
+/**
+ * Defines the plural nouns a log's own text counts with, each with its singular.
+ */
+const Singular: Readonly<Record<string, string>> = {
+  agents: 'agent',
+  comments: 'comment',
+  duplicates: 'duplicate',
+  failures: 'failure',
+  files: 'file',
+  findings: 'finding',
+  issues: 'issue',
+  problems: 'problem',
+  PRs: 'PR',
+  replies: 'reply',
+  reviewers: 'reviewer',
+  reviews: 'review',
+  rules: 'rule',
+  threads: 'thread',
+};
+
+const OneOfMany = new RegExp(
+  `\\b1 ((?:inline |review |pull request |serious )?)(${Object.keys(Singular).join('|')})\\b`,
+  'g',
+);
+
+/**
+ * Returns a log's text with every count of one given its singular noun, so `1 reviews posted` reads
+ * `1 review posted` whichever source wrote it.
+ */
+export const singularCounts = (text: string): string =>
+  text.replace(
+    OneOfMany,
+    (_whole, between: string, noun: string) => `1 ${between}${Singular[noun] ?? noun}`,
+  );
+
+/**
+ * Returns a pull request's title without the commit type before it, such as `feat(pantry): `,
+ * opened on a capital as an issue's title is.
+ */
+export const plainTitle = (title: string): string => {
+  const plain = title.replace(/^\w+(?:\([^)]*\))?!?: /, '');
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+};
+
+/**
+ * Returns a path's file name.
+ */
+export const baseName = (path: string): string => path.split('/').pop() ?? path;

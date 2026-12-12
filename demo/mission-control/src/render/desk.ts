@@ -1,23 +1,37 @@
-import type { CiRunRow, ReviewCard, TabActivity } from '../activity.ts';
-import type { Stage } from '../events.ts';
+import type { CiRunRow, ReviewCard, TabActivity, ThreadOutcome } from '../activity.ts';
+import type { Stage, StageStatus } from '../events.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
-import type { AgentRow, PullRequestRow } from '../state.ts';
+import type { AgentRow, Lane, PullRequestRow } from '../state.ts';
 import type { FrameContext, PanelId } from './context.ts';
+import type { TreeNode } from '../tree.ts';
 
+import { lookup } from '../lookup.ts';
 import { laneOf } from '../state.ts';
+import { plainTitle, plural } from '../words.ts';
 
 import { drawBoard } from './board.ts';
 import { drawFooter, drawHeader } from './chrome.ts';
 import { ciFocus, drawCi, drawCiRun } from './ci.ts';
 import { drawCodePipeline } from './codepipe.ts';
 import { isOpen, PanelIds, PanelNames, shownPanel } from './context.ts';
+import { drawFlowchart } from './flowchart.ts';
 import { fit, width, wrap } from './grid.ts';
 import { agentLabel } from './inspector.ts';
 import { drawRules } from './rules.ts';
+import { drawSkillFlow } from './skillflow.ts';
 import { drawStory } from './story.ts';
 import { developerColor, developerName, KindVerb, Palette } from './theme.ts';
-import { cursorNode, drawNodeDetail, drawTree, spinner, treeTabs } from './tree.ts';
+import {
+  cursorNode,
+  drawNodeDetail,
+  drawTree,
+  followedIn,
+  spinner,
+  treeDeveloper,
+  treeTab,
+  treeTabs,
+} from './tree.ts';
 
 export interface Tab {
   bad?: boolean;
@@ -25,7 +39,8 @@ export interface Tab {
 }
 
 /**
- * Where every panel sits, and the region the desk fills. Below 140 columns the developers panel gives way.
+ * Defines where every panel sits, and the region the desk fills. Below 140 columns the developers
+ * panel gives way.
  */
 export interface DeskLayout {
   bottom: number;
@@ -35,11 +50,60 @@ export interface DeskLayout {
 }
 
 /**
- * Lays the desk out for a full-screen terminal: the work tree on the left over most of the height, the story and the
- * pull requests beside it, and the rules, code checks and reviews in a band along the bottom. CI has no place in the
- * grid and opens full screen.
+ * Defines the smallest screen that fits the skill flow and the flowchart beside everything else.
+ */
+const ChartColumns = 190;
+const ChartRows = 54;
+
+/**
+ * Lays the desk out for a full-screen terminal: the skill flow across the top, the work tree and
+ * its flowchart in the middle, and the story, pull requests, reviews, rules and code checks along
+ * the bottom. A smaller terminal keeps the tree, the story and the pull requests over the last
+ * three. CI has no place in the grid and opens full screen.
  */
 export const deskLayout = (cols: number, rows: number): DeskLayout => {
+  const top = 1;
+  const bottom = rows - 1;
+  const h = bottom - top;
+  if (cols < ChartColumns || rows < ChartRows) {
+    return smallLayout(cols, rows);
+  }
+  const flowH = 14;
+  const bandH = Math.round((h - flowH) * 0.375);
+  const middleH = h - flowH - bandH;
+  const treeW = Math.round(cols * 0.33);
+  const widths: [PanelId, number][] = [
+    ['story', 0.26],
+    ['pulls', 0.33],
+    ['reviews', 0.17],
+    ['rules', 0.11],
+    ['code', 0.13],
+  ];
+  const starts = widths.map((_entry, index) =>
+    Math.round(cols * widths.slice(0, index).reduce((sum, [, share]) => sum + share, 0)),
+  );
+  return {
+    bottom,
+    hidden: ['ci'],
+    rects: {
+      ...Object.fromEntries(
+        widths.map(([id], index) => {
+          const x = starts[index] ?? 0;
+          return [
+            id,
+            { h: bandH, w: (starts[index + 1] ?? cols) - x, x, y: top + flowH + middleH },
+          ];
+        }),
+      ),
+      chart: { h: middleH, w: cols - treeW, x: treeW, y: top + flowH },
+      flow: { h: flowH, w: cols, x: 0, y: top },
+      tree: { h: middleH, w: treeW, x: 0, y: top + flowH },
+    },
+    top,
+  };
+};
+
+const smallLayout = (cols: number, rows: number): DeskLayout => {
   const top = 1;
   const bottom = rows - 1;
   const h = bottom - top;
@@ -50,15 +114,19 @@ export const deskLayout = (cols: number, rows: number): DeskLayout => {
   const storyH = Math.max(10, Math.round(upperH * 0.66));
   const rulesW = Math.round(cols * 0.3);
   const codeW = Math.round(cols * 0.33);
-  const rects: Partial<Record<PanelId, Rect>> = {
-    code: { h: bandH, w: codeW, x: rulesW, y: top + upperH },
-    pulls: { h: upperH - storyH, w: rightW, x: treeW, y: top + storyH },
-    reviews: { h: bandH, w: cols - rulesW - codeW, x: rulesW + codeW, y: top + upperH },
-    rules: { h: bandH, w: rulesW, x: 0, y: top + upperH },
-    story: { h: storyH, w: rightW, x: treeW, y: top },
-    tree: { h: upperH, w: treeW, x: 0, y: top },
+  return {
+    bottom,
+    hidden: ['ci', 'flow', 'chart'],
+    rects: {
+      code: { h: bandH, w: codeW, x: rulesW, y: top + upperH },
+      pulls: { h: upperH - storyH, w: rightW, x: treeW, y: top + storyH },
+      reviews: { h: bandH, w: cols - rulesW - codeW, x: rulesW + codeW, y: top + upperH },
+      rules: { h: bandH, w: rulesW, x: 0, y: top + upperH },
+      story: { h: storyH, w: rightW, x: treeW, y: top },
+      tree: { h: upperH, w: treeW, x: 0, y: top },
+    },
+    top,
   };
-  return { bottom, hidden: ['ci'], rects, top };
 };
 
 /**
@@ -70,7 +138,8 @@ export const shownPanels = (cols: number, rows: number): PanelId[] => {
 };
 
 /**
- * The labels with a repeat numbered, so two writers on one pull request read "#17" and "#17 · 2".
+ * Returns the labels with a repeat numbered, so two writers on one pull request read "label" and
+ * "label · 2".
  */
 const distinctLabels = (labels: readonly string[]): string[] =>
   labels.map((label, index) => {
@@ -79,18 +148,20 @@ const distinctLabels = (labels: readonly string[]): string[] =>
   });
 
 export const writers = (ctx: Pick<FrameContext, 'state'>): AgentRow[] =>
-  ctx.state.agents.filter(agent => (ctx.state.activity.dossiers[agent.id]?.writes.length ?? 0) > 0);
+  ctx.state.agents.filter(
+    agent => (lookup(ctx.state.activity.dossiers, agent.id)?.writes.length ?? 0) > 0,
+  );
 
 /**
  * When an agent last wrote or had a finding on its writes, or 0.
  */
 const lastWrite = (ctx: FrameContext, agent: AgentRow): number => {
-  const dossier = ctx.state.activity.dossiers[agent.id];
+  const dossier = lookup(ctx.state.activity.dossiers, agent.id);
   if (dossier === undefined) {
     return 0;
   }
   const findings = dossier.findings
-    .map(id => ctx.state.activity.findings[id])
+    .map(id => lookup(ctx.state.activity.findings, id))
     .flatMap(row => (row === undefined ? [] : [row.fixed?.display ?? row.raisedDisplay]));
   return Math.max(
     0,
@@ -114,6 +185,11 @@ const VerdictGlyph: Record<ReviewCard['verdict'], string> = {
 export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
   const { activity } = ctx.state;
   switch (id) {
+    case 'chart':
+    case 'flow':
+    case 'rules':
+    case 'story':
+      return [];
     case 'ci':
       return [
         { label: 'Latest' },
@@ -125,10 +201,14 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
     case 'code':
       return [
         { label: 'latest' },
-        ...distinctLabels(writers(ctx).map(
-            // The work it is on, then what it does there, so two agents on one pull request read apart.
-            agent => `${agentLabel(agent, ctx.state.pullRequests).slice(2)} ${KindVerb[agent.kind]}`,
-          )).map(label => ({ label })),
+        ...distinctLabels(
+          writers(ctx).map(
+            /* The work it is on, then what it does there, so two agents on one pull request read
+               apart. */
+            agent =>
+              `${agentLabel(agent, ctx.state.pullRequests).slice(2)} ${KindVerb[agent.kind]}`,
+          ),
+        ).map(label => ({ label })),
       ];
     case 'pulls':
       return [
@@ -143,42 +223,59 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
           .filter(other => other.pullRequest === card.pullRequest).length;
         return {
           bad: card.verdict === 'REQUEST_CHANGES',
-          label: `#${card.pullRequest}${round > 1 ? ` r${round}` : ''} ${VerdictGlyph[card.verdict]}`,
+          label:
+            `#${card.pullRequest}${round > 1 ? ` r${round}` : ''}` +
+            ` ${VerdictGlyph[card.verdict]}`,
         };
       });
     case 'tree':
       return treeTabs(ctx);
-    default:
-      return [];
+  }
+};
+
+const wantedTab = (id: PanelId, ctx: FrameContext): number => {
+  switch (id) {
+    case 'chart':
+    case 'ci':
+    case 'code':
+    case 'flow':
+    case 'pulls':
+    case 'rules':
+    case 'story':
+      return ctx.desk.tabs[id] ?? 0;
+    case 'reviews':
+      return ctx.desk.tabs[id] ?? shownReview(ctx);
+    case 'tree':
+      return treeTab(ctx);
   }
 };
 
 export const tabIndex = (id: PanelId, ctx: FrameContext): number => {
   const count = panelTabs(id, ctx).length;
-  const wanted = ctx.desk.tabs[id] ?? (id === 'reviews' ? shownReview(ctx) : 0);
-  return count === 0 ? 0 : Math.max(0, Math.min(count - 1, wanted));
+  /* The tree's lit tab is the developer it draws, picked or followed, so the tab and the tree never
+     disagree. */
+  return count === 0 ? 0 : Math.max(0, Math.min(count - 1, wantedTab(id, ctx)));
 };
 
 /**
- * Seconds a review just posted holds the reader before it goes back to the newest review with comments.
+ * Defines the seconds a review just posted holds the reader before it goes back to the newest
+ * review with comments.
  */
 const PostHoldSeconds = 6;
 
 /**
- * The review the reader shows until the presenter picks one: one just posted, else the newest with comments to read.
+ * Returns the review the reader shows until the presenter picks one: one just posted, else the
+ * newest with comments to read.
  */
 const shownReview = (ctx: FrameContext): number => {
   const cards = ctx.state.activity.reviewCards;
   const newest = cards.length - 1;
-  if (newest < 0 || ctx.display - cards[newest]!.postedDisplay < PostHoldSeconds) {
+  const latest = cards.at(newest);
+  if (latest === undefined || ctx.display - latest.postedDisplay < PostHoldSeconds) {
     return newest;
   }
-  for (let index = newest; index >= 0; index -= 1) {
-    if (cards[index]!.threads.length > 0) {
-      return index;
-    }
-  }
-  return newest;
+  const withComments = cards.findLastIndex(card => card.threads.length > 0);
+  return withComments < 0 ? newest : withComments;
 };
 
 const ActivityOf: Partial<Record<PanelId, TabActivity>> = {
@@ -199,7 +296,8 @@ const BadgeSeconds = 4;
 export const panelNews = (id: PanelId, ctx: FrameContext): null | { bad: boolean } => {
   const key = ActivityOf[id];
   const news = key === undefined ? undefined : ctx.state.activity.tabs[key];
-  if (news === undefined) {
+  // A finished run has no news: what its panels hold now stays as it is.
+  if (news === undefined || ctx.state.finished) {
     return null;
   }
   const age = ctx.display - news.display;
@@ -285,36 +383,40 @@ const drawFrame = (
   const widths = tabs.map(tab => width(tab.label) + 2);
   let from = active;
   let to = active;
-  let used = widths[active]!;
-  while (true) {
-    const left = from > 0 && used + widths[from - 1]! + 2 <= room;
+  const widthAt = (index: number): number => widths.at(index) ?? 0;
+  let used = widthAt(active);
+  // A panel too narrow for the open tab's name shows none, since its first line says the same.
+  if (used > room) {
+    return spans;
+  }
+  let widened = true;
+  while (widened) {
+    const left = from > 0 && used + widthAt(from - 1) + 2 <= room;
     if (left) {
       from -= 1;
-      used += widths[from]!;
+      used += widthAt(from);
     }
-    const right = to < tabs.length - 1 && used + widths[to + 1]! + 2 <= room;
+    const right = to < tabs.length - 1 && used + widthAt(to + 1) + 2 <= room;
     if (right) {
       to += 1;
-      used += widths[to]!;
+      used += widthAt(to);
     }
-    if (!left && !right) {
-      break;
-    }
+    widened = left || right;
   }
   if (from > 0) {
     cursor = grid.put(cursor, y, '‹', { fg: Palette.muted });
   }
-  for (let index = from; index <= to; index += 1) {
-    const tab = tabs[index]!;
+  for (const [offset, tab] of tabs.slice(from, to + 1).entries()) {
+    const index = from + offset;
     const open = index === active;
     const style: Style = open
       ? { bg: focused ? Palette.title : Palette.muted, bold: true, fg: Palette.ink }
       : { bg: Palette.panel, fg: tab.bad === true ? Palette.red : Palette.muted };
-    spans.push({ index, w: widths[index]!, x: cursor });
+    spans.push({ index, w: widthAt(index), x: cursor });
     grid.hit(
       cursor,
       y,
-      widths[index]!,
+      widthAt(index),
       1,
       { index, kind: 'tab', panel: id },
       `show ${tab.label.trim()}`,
@@ -334,7 +436,7 @@ const inner = (rect: Rect): Rect => ({
   y: rect.y + 1,
 });
 
-const LaneName: Record<string, { color: string; text: string }> = {
+const LaneName: Record<Lane, { color: string; text: string }> = {
   changes: { color: Palette.amber, text: 'changes' },
   ci: { color: Palette.violet, text: 'CI' },
   draft: { color: Palette.muted, text: 'draft' },
@@ -343,7 +445,7 @@ const LaneName: Record<string, { color: string; text: string }> = {
   review: { color: Palette.accent, text: 'review' },
 };
 
-const ChecksGlyph: Record<string, Segment> = {
+const ChecksGlyph: Record<PullRequestRow['checks'], Segment> = {
   failing: { fg: Palette.red, text: '✗ checks' },
   none: { fg: Palette.faint, text: '· checks' },
   passing: { fg: Palette.green, text: '✓ checks' },
@@ -354,7 +456,6 @@ const ChecksGlyph: Record<string, Segment> = {
  * Defines the stages a pull request's track shows, in order, with the word each one reads as.
  */
 const TrackStages: readonly { stage: Stage; text: string }[] = [
-  { stage: 'open', text: 'opened' },
   { stage: 'review', text: 'review' },
   { stage: 'address', text: 'fixes' },
   { stage: 'ci', text: 'CI' },
@@ -362,35 +463,70 @@ const TrackStages: readonly { stage: Stage; text: string }[] = [
   { stage: 'land', text: 'merge' },
 ];
 
-/**
- * A pull request's stages as one track: each stage it reached marked done, failed or under way, the rest dim.
- */
-const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] => {
-  const parts: Segment[] = [];
-  TrackStages.forEach(({ stage, text }, index) => {
-    const cell = row.stages[stage];
-    const merged = stage === 'land' && row.merged;
-    const status = merged ? 'done' : cell?.status;
-    const mark: Segment =
-      status === 'done' || status === 'fixed'
-        ? { fg: Palette.green, text: '✓' }
-        : status === 'failed'
-          ? { bold: true, fg: Palette.red, text: '✗' }
-          : status === 'active'
-            ? { bold: true, fg: Palette.amber, text: spinner(ctx.display) }
-            : status === 'skipped' && stage !== 'rebase'
-              ? { fg: Palette.faint, text: '–' }
-              : { fg: Palette.faint, text: '·' };
-    if (index > 0) {
-      parts.push({ fg: Palette.faint, text: ' ─ ' });
-    }
-    parts.push(mark, {
-      fg: status === undefined || status === 'skipped' ? Palette.faint : Palette.text,
-      text: status === 'skipped' && stage !== 'rebase' ? ` no ${text}` : ` ${text}`,
-    });
-  });
-  return parts;
+const stageStatus = (row: PullRequestRow, stage: Stage): StageStatus | undefined => {
+  switch (stage) {
+    case 'address':
+    case 'ci':
+    case 'open':
+    case 'rebase':
+    case 'review':
+      return row.stages[stage]?.status;
+    case 'land':
+      return row.merged ? 'done' : row.stages[stage]?.status;
+  }
 };
+
+const stageMark = (ctx: FrameContext, row: PullRequestRow, stage: Stage): Segment => {
+  switch (stageStatus(row, stage)) {
+    case 'active':
+      return { bold: true, fg: Palette.amber, text: spinner(ctx.display) };
+    case 'done':
+    case 'fixed':
+      return { fg: Palette.green, text: '✓' };
+    case 'failed':
+      return { bold: true, fg: Palette.red, text: '✗' };
+    case 'skipped':
+      return { fg: Palette.faint, text: '–' };
+    case undefined:
+      // A merged pull request reaches no later stage, so one it never had was not needed.
+      return { fg: Palette.faint, text: row.merged ? '–' : '·' };
+  }
+};
+
+/**
+ * Defines the column each stage starts in, its mark under its name, and the columns they all take.
+ */
+const StageStarts = TrackStages.map((_entry, index) =>
+  TrackStages.slice(0, index).reduce((sum, { text }) => sum + text.length + 1, 0),
+);
+const StagesWidth = TrackStages.reduce((sum, { text }) => sum + text.length + 1, 0);
+
+/**
+ * Draws the head of the list's stage columns, with what a dash means.
+ */
+const drawStageHead = (grid: Grid, rect: Rect): void => {
+  const x = rect.x + rect.w - StagesWidth;
+  grid.put(rect.x, rect.y, fit('– not needed', x - rect.x - 1), { fg: Palette.faint });
+  TrackStages.forEach(({ text }, index) => {
+    grid.put(x + (StageStarts[index] ?? 0), rect.y, text, { fg: Palette.muted });
+  });
+};
+
+/**
+ * Builds a pull request's stages as one track, for the panel's tab of one pull request.
+ */
+const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] =>
+  TrackStages.flatMap(({ stage, text }, index): Segment[] => {
+    const mark = stageMark(ctx, row, stage);
+    return [
+      ...(index === 0 ? [] : [{ fg: Palette.faint, text: ' ─ ' }]),
+      mark,
+      {
+        fg: mark.fg === Palette.faint ? Palette.faint : Palette.text,
+        text: mark.text === '–' ? ` no ${text}` : ` ${text}`,
+      },
+    ];
+  });
 
 const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void => {
   const rows = pullRows(ctx);
@@ -406,11 +542,16 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
     const order = [...rows].sort(
       (a, b) => Number(a.merged) - Number(b.merged) || b.number - a.number,
     );
-    const shown = order.length > rect.h ? order.slice(0, rect.h - 1) : order;
+    drawStageHead(grid, rect);
+    y += 1;
+    const room = rect.h - 1;
+    const shown = order.length > room ? order.slice(0, room - 1) : order;
+    const titleW = Math.max(1, w - StagesWidth - 9);
+    const titles = new Map(shown.map(row => [row.number, wrap(plainTitle(row.title), titleW)]));
+    // Titles wrap while the rows hold them all, and are cut to a row each once they do not.
+    const wraps = [...titles.values()].reduce((sum, lines) => sum + lines.length, 0) <= room;
     for (const row of shown) {
-      const track = stageTrack(ctx, row);
-      const trackW = track.reduce((sum, part) => sum + width(part.text), 0);
-      const titleW = Math.max(8, w - trackW - 10);
+      const lines = wraps ? (titles.get(row.number) ?? []) : [fit(plainTitle(row.title), titleW)];
       grid.hit(
         x,
         y,
@@ -429,14 +570,22 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
             fg: row.merged ? Palette.muted : Palette.title,
             text: `#${row.number} `.padEnd(5),
           },
-          { fg: row.merged ? Palette.muted : Palette.text, text: fit(row.title, titleW) },
+          {
+            fg: row.merged ? Palette.muted : Palette.text,
+            text: lines.at(0) ?? '',
+          },
         ],
         w,
       );
-      if (trackW + titleW + 8 <= w) {
-        grid.segments(x + w - trackW, y, track, trackW);
-      }
-      y += 1;
+      TrackStages.forEach(({ stage }, index) => {
+        grid.segments(x + w - StagesWidth + (StageStarts[index] ?? 0), y, [
+          stageMark(ctx, row, stage),
+        ]);
+      });
+      lines.slice(1).forEach((text, index) => {
+        grid.put(x + 7, y + 1 + index, text, { fg: row.merged ? Palette.muted : Palette.text });
+      });
+      y += Math.max(1, lines.length);
     }
     if (shown.length < order.length) {
       const merged = order.slice(shown.length).filter(row => row.merged).length;
@@ -451,8 +600,11 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
     }
     return;
   }
-  const row = rows[tab - 1]!;
-  const lane = LaneName[laneOf(row)]!;
+  const row = rows.at(tab - 1);
+  if (row === undefined) {
+    return;
+  }
+  const lane = LaneName[laneOf(row)];
   grid.segments(
     x,
     y,
@@ -468,7 +620,7 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
     [
       { bold: true, fg: lane.color, text: lane.text },
       { text: '  ' },
-      ChecksGlyph[row.checks] ?? ChecksGlyph.none!,
+      ChecksGlyph[row.checks],
       { fg: Palette.muted, text: `  review ${row.review.replace('-', ' ')}` },
     ],
     [
@@ -480,7 +632,7 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
     [
       {
         fg: row.unresolvedThreads > 0 ? Palette.amber : Palette.muted,
-        text: `${row.unresolvedThreads} open thread${row.unresolvedThreads === 1 ? '' : 's'}`,
+        text: plural(row.unresolvedThreads, 'open thread'),
       },
     ],
   ];
@@ -512,7 +664,7 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
   }
 };
 
-const OutcomeStyle: Record<string, Segment> = {
+const OutcomeStyle: Record<ThreadOutcome, Segment> = {
   declined: { bold: true, fg: Palette.violet, text: '↶ declined' },
   fixed: { bold: true, fg: Palette.green, text: '✓ fixed' },
   open: { bold: true, fg: Palette.amber, text: '◌ left open' },
@@ -524,7 +676,11 @@ const VerdictStyle: Record<ReviewCard['verdict'], { color: string; text: string 
   REQUEST_CHANGES: { color: Palette.red, text: 'CHANGES REQUESTED' },
 };
 
-const SeverityColor: Record<string, string> = { high: Palette.red, low: Palette.faint, medium: Palette.amber };
+const SeverityColor: Record<string, string> = {
+  high: Palette.red,
+  low: Palette.faint,
+  medium: Palette.amber,
+};
 
 /**
  * Defines how many lines a review's summary may take on the card before it is cut.
@@ -545,25 +701,36 @@ const reviewSummary = (card: ReviewCard): string => {
     return card.summary;
   }
   if (card.threads.length === 0) {
-    return card.verdict === 'APPROVE' ? 'No findings: approved as it stands.' : 'No inline comments.';
+    switch (card.verdict) {
+      case 'APPROVE':
+        return 'No findings: approved as it stands.';
+      case 'COMMENT':
+      case 'REQUEST_CHANGES':
+        return 'No inline comments.';
+    }
   }
   const counts = ['high', 'medium', 'low']
-    .map(severity => [severity, card.threads.filter(thread => thread.severity === severity).length] as const)
+    .map(
+      severity =>
+        [severity, card.threads.filter(thread => thread.severity === severity).length] as const,
+    )
     .filter(([, count]) => count > 0)
     .map(([severity, count]) => `${count} ${severity}`);
   const answered = card.threads.filter(thread => thread.outcome !== null).length;
-  return `${card.threads.length} comment${card.threads.length === 1 ? '' : 's'} (${counts.join(', ')})${
+  return `${plural(card.threads.length, 'comment')} (${counts.join(', ')})${
     answered > 0 ? `, ${answered} answered` : ''
   }.`;
 };
 
+const ReviewerSuffix = { agent: "'s agent", teammate: '' } as const;
+
 /**
- * Renders the review reader: one review as GitHub shows it, its verdict, its body and each comment with the code it is
- * on and how it was answered, then the earlier reviews a line each.
+ * Renders the review reader: one review as GitHub shows it, its verdict, its body and each comment
+ * with the code it is on and how it was answered, then the earlier reviews a line each.
  */
 const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void => {
   const cards = ctx.state.activity.reviewCards;
-  const card = cards[tab];
+  const card = cards.at(tab);
   const { w, x } = rect;
   let y = rect.y;
   const last = rect.y + rect.h - 1;
@@ -572,7 +739,7 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
     return;
   }
   const verdict = VerdictStyle[card.verdict];
-  const who = `${developerName(ctx.state, card.reviewer)}${card.reviewerKind === 'agent' ? "'s agent" : ''}`;
+  const who = `${developerName(ctx.state, card.reviewer)}${ReviewerSuffix[card.reviewerKind]}`;
   grid.segments(
     x,
     y,
@@ -584,18 +751,20 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
     w,
   );
   y += 1;
-  // The summary shows whole up to a few lines, leaving room for the threads; a longer one ends its last line with …,
-  // so a cut never reads as the end of what the reviewer wrote.
+  /* The summary shows whole up to a few lines, leaving room for the threads; a longer one ends its
+     last line with …, so a cut never reads as the end of what the reviewer wrote. */
   const summary = wrap(reviewSummary(card), w);
   const shown = summary.slice(0, SummaryLines);
   if (summary.length > SummaryLines) {
-    shown[SummaryLines - 1] = cutEnd(`${shown[SummaryLines - 1]!} …`, w);
+    shown[SummaryLines - 1] = cutEnd(`${shown.at(SummaryLines - 1) ?? ''} …`, w);
   }
   for (const [index, text] of shown.entries()) {
     if (y > last) {
       return;
     }
-    grid.put(x, y, y === last && index < shown.length - 1 ? cutEnd(`${text} …`, w) : text, { fg: Palette.text });
+    grid.put(x, y, y === last && index < shown.length - 1 ? cutEnd(`${text} …`, w) : text, {
+      fg: Palette.text,
+    });
     y += 1;
   }
   for (const thread of card.threads) {
@@ -604,8 +773,10 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
     }
     y += 1;
     const sev = SeverityColor[thread.severity] ?? Palette.amber;
-    const outcome = thread.outcome === null
-        ? { fg: Palette.faint, text: ctx.state.finished ? 'unanswered' : '… answering' } : OutcomeStyle[thread.outcome]!;
+    const outcome =
+      thread.outcome === null
+        ? { fg: Palette.faint, text: ctx.state.finished ? 'unanswered' : '… answering' }
+        : OutcomeStyle[thread.outcome];
     const place = thread.file === '' ? '' : `${thread.file}:${thread.line}`;
     grid.segments(
       x,
@@ -649,13 +820,19 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
         break;
       }
       const style = VerdictStyle[other.verdict];
+      const reviewer = developerName(ctx.state, other.reviewer);
+      const room = w - 6 - style.text.length - width(reviewer) - 5;
+      // A few words of a review say nothing, so a narrow panel names only who gave it.
       grid.segments(
         x,
         y,
         [
           { fg: Palette.title, text: `#${other.pullRequest}  ` },
           { fg: style.color, text: style.text.toLowerCase() },
-          { fg: Palette.muted, text: `  ${developerName(ctx.state, other.reviewer)} · ${reviewSummary(other)}` },
+          {
+            fg: Palette.muted,
+            text: `  ${reviewer}${room < 24 ? '' : ` · ${reviewSummary(other)}`}`,
+          },
         ],
         w,
       );
@@ -682,13 +859,34 @@ const chosenRun = (ctx: FrameContext, tab: number): CiRunRow | undefined =>
   tab === 0 ? undefined : ciPulls(ctx.state.activity.ciRuns)[tab - 1];
 
 /**
- * Draws one panel's body into its rect, then its frame over the edges so the bodies that frame themselves share one look.
+ * Finds the node the flowchart is about: the tree's cursor once the presenter moves it, else the
+ * agent the tree follows.
+ */
+const chartFocus = (ctx: FrameContext): TreeNode | undefined => {
+  if (!ctx.desk.tree.follow) {
+    return cursorNode(ctx, treeBodyHeight(ctx.cols, ctx.rows));
+  }
+  const { tree } = ctx.state;
+  return (
+    followedIn(ctx) ??
+    tree.nodes[
+      tree.roots[treeDeveloper(ctx.state, treeTab(ctx)) ?? tree.developers.at(0)?.login ?? ''] ?? ''
+    ]
+  );
+};
+
+/**
+ * Draws one panel's body into its rect, then its frame over the edges so the bodies that frame
+ * themselves share one look.
  */
 const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabSpan[] => {
   const tabs = panelTabs(id, ctx);
   const tab = tabIndex(id, ctx);
   const body = inner(rect);
   switch (id) {
+    case 'chart':
+      drawFlowchart(grid, ctx, body, chartFocus(ctx));
+      break;
     case 'ci': {
       const { number, run } = ciFocus(ctx.state.activity.ciRuns, chosenRun(ctx, tab));
       drawCiRun(grid, ctx, rect, number, run);
@@ -704,6 +902,9 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       );
       break;
     }
+    case 'flow':
+      drawSkillFlow(grid, ctx, body);
+      break;
     case 'pulls':
       drawPulls(grid, ctx, body, tab);
       break;
@@ -761,15 +962,18 @@ export interface DeskMap {
 }
 
 /**
- * Renders the desk: the header, every panel in its place (or the open one filling the screen), and the footer. The
- * work tree stays in its place while its rows are picked, and fills the screen with a node's detail.
- */
-/**
- * The pull request the panel in focus is about: the one its tab shows, the review's, or the one the tree's cursor is
- * working on.
+ * Returns the pull request the panel in focus is about: the one its tab shows, the review's, or the
+ * one the tree's cursor is working on.
  */
 const focusedPullRequest = (ctx: FrameContext): null | number => {
   switch (ctx.desk.focus) {
+    case 'chart':
+    case 'ci':
+    case 'code':
+    case 'flow':
+    case 'rules':
+    case 'story':
+      return null;
     case 'pulls': {
       const tab = tabIndex('pulls', ctx);
       return tab === 0 ? null : (pullRows(ctx)[tab - 1]?.number ?? null);
@@ -779,7 +983,9 @@ const focusedPullRequest = (ctx: FrameContext): null | number => {
     case 'tree': {
       let node = cursorNode(ctx, treeBodyHeight(ctx.cols, ctx.rows));
       while (node !== undefined) {
-        const named = /(?:→ |reviews |pull request )#(\d+)/.exec(`${node.label ?? ''} ${node.name}`);
+        const named = /(?:→ |reviews |pull request )#(\d+)/.exec(
+          `${node.label ?? ''} ${node.name}`,
+        );
         if (named !== null) {
           return Number(named[1]);
         }
@@ -787,11 +993,14 @@ const focusedPullRequest = (ctx: FrameContext): null | number => {
       }
       return null;
     }
-    default:
-      return null;
   }
 };
 
+/**
+ * Renders the desk: the header, every panel in its place (or the open one filling the screen), and
+ * the footer. The work tree stays in its place while its rows are picked, and fills the screen with
+ * a node's detail.
+ */
 export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   const { cols, rows } = ctx;
   grid.pullRequest = ctx.halt?.pr ?? focusedPullRequest(ctx);

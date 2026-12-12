@@ -1,13 +1,13 @@
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
-import type { FindingRow } from '../activity.ts';
+import type { Dossier, FindingRow } from '../activity.ts';
 import type { CodeStage } from '../events.ts';
-import type { AgentRow } from '../state.ts';
+import type { AgentRow, PullRequestRow } from '../state.ts';
 
 import { StageName, ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
-import { baseName } from '../state.ts';
+import { baseName } from '../words.ts';
 
 import { fit, squeeze, width } from './grid.ts';
 import { agentLabel } from './inspector.ts';
@@ -46,6 +46,12 @@ const ToolShort: Record<string, string> = {
   TypeScript: 'tsc',
 };
 
+const dossierOf = (ctx: FrameContext, id: string): Dossier | undefined =>
+  ctx.state.activity.dossiers[id];
+
+const findingOf = (ctx: FrameContext, id: string): FindingRow | undefined =>
+  ctx.state.activity.findings[id];
+
 /**
  * The first of the wordings that fits the room, or the empty string.
  */
@@ -69,8 +75,96 @@ const ShortLabel: Record<CodeStage, { name: string; what: string }> = {
  */
 const SlideSeconds = 0.6;
 
+const CiWord = {
+  failing: 'failing',
+  none: 'starting',
+  passing: 'clean',
+  pending: 'running',
+} as const satisfies Record<PullRequestRow['checks'], string>;
+
 /**
- * Renders one agent's writes passing left to right through the checks, each finding a badge at the stage that caught it, struck through once fixed.
+ * Draws the checks as a list, one stage a row with what it caught, then the tools that caught
+ * something, for a panel too narrow to set the stages side by side.
+ */
+const drawStageList = (
+  grid: Grid,
+  ctx: FrameContext,
+  rect: Rect,
+  findings: readonly FindingRow[],
+  reached: Partial<Record<CodeStage, number>>,
+  agent: AgentRow,
+): void => {
+  const over = ctx.state.finished || agent.finished !== null;
+  const row = agent.pullRequest === null ? undefined : ctx.state.pullRequests[agent.pullRequest];
+  /* What an agent left to its session, its push and the CI it starts, is read off the pull
+     request. */
+  const after: Partial<Record<CodeStage, string>> =
+    over && row !== undefined ? { ci: CiWord[row.checks], push: 'clean' } : {};
+  CodeStages.forEach((stage, index) => {
+    const here = findings.filter(finding => finding.stage === stage);
+    const open = here.filter(finding => finding.fixed === null).length;
+    const lit = reached[stage] !== undefined || after[stage] !== undefined;
+    const waits = open > 0 || after[stage] === 'running' || after[stage] === 'starting';
+    const tone = waits
+      ? Palette.amber
+      : after[stage] === 'failing'
+        ? Palette.red
+        : lit
+          ? Palette.green
+          : Palette.faint;
+    const result =
+      here.length === 0
+        ? lit
+          ? (after[stage] ?? 'clean')
+          : over
+            ? 'not run'
+            : 'waits'
+        : open > 0
+          ? `${open} open`
+          : `${here.length} fixed`;
+    grid.segments(
+      rect.x,
+      rect.y + index,
+      [
+        {
+          bold: true,
+          fg: tone,
+          text: waits ? '●' : after[stage] === 'failing' ? '✗' : lit ? '✓' : over ? '–' : '·',
+        },
+        { fg: lit ? Palette.title : Palette.faint, text: ` ${StageLabel[stage].name}`.padEnd(13) },
+        { fg: here.length > 0 ? Palette.text : Palette.faint, text: ` ${result}` },
+      ],
+      rect.w,
+    );
+  });
+  // Each tool that caught something, with how many, the latest first.
+  const first = rect.y + CodeStages.length + 1;
+  [...new Set([...findings].reverse().map(finding => finding.tool))]
+    .slice(0, Math.max(0, rect.y + rect.h - first))
+    .forEach((tool, index) => {
+      const caught = findings.filter(finding => finding.tool === tool);
+      const open = caught.filter(finding => finding.fixed === null).length;
+      grid.segments(
+        rect.x,
+        first + index,
+        [
+          open > 0
+            ? { bold: true, fg: Palette.amber, text: '● ' }
+            : { fg: Palette.green, text: '✓ ' },
+          { bold: true, fg: Palette.text, text: ToolName[tool].replace(/^the /, '').padEnd(12) },
+          {
+            fg: Palette.muted,
+            text: open > 0 ? ` ${open} open` : ` ${caught.length} fixed`,
+          },
+        ],
+        rect.w,
+      );
+    });
+};
+
+/**
+ * Renders one agent's writes passing left to right through the checks, each finding a badge at the
+ * stage that caught it, struck through once fixed.
  */
 export const drawCodePipeline = (
   grid: Grid,
@@ -81,27 +175,32 @@ export const drawCodePipeline = (
   const { w, x, y: top } = rect;
   const last = top + rect.h - 1;
   if (agent === undefined) {
-    grid.put(x, top, fit('No agent has written code yet.', w), { fg: Palette.muted });
+    grid.put(x, top, fit(w < 30 ? 'No code written yet.' : 'No agent has written code yet.', w), {
+      fg: Palette.muted,
+    });
     return;
   }
   const { display } = ctx;
-  const dossier = ctx.state.activity.dossiers[agent.id];
+  const dossier = dossierOf(ctx, agent.id);
   const color = developerColor(ctx.state, agent.developer);
   const writes = dossier?.writes ?? [];
   const files = writes.map(
     write =>
-      `${baseName(write.file)}${write.count > 1 ? ` ×${write.count}` : ''}${write.writtenDisplay === null ? ' (held)' : ''}`,
+      `${baseName(write.file)}${write.count > 1 ? ` ×${write.count}` : ''}` +
+      `${write.writtenDisplay === null ? ' (held)' : ''}`,
   );
   grid.segments(
     x,
     top,
     [
       { bold: true, fg: color, text: agentLabel(agent, ctx.state.pullRequests) },
-      { fg: Palette.muted, text: ` ${agent.type}  ` },
-      {
-        fg: files.length === 0 ? Palette.faint : Palette.text,
-        text: files.length === 0 ? 'has not written yet' : files.join(' · '),
-      },
+      { fg: Palette.muted, text: w < 60 ? '' : ` ${agent.type}  ` },
+      w < 60
+        ? { fg: Palette.muted, text: ` ${agent.type.replace('issue-', '')}` }
+        : {
+            fg: files.length === 0 ? Palette.faint : Palette.text,
+            text: files.length === 0 ? 'has not written yet' : files.join(' · '),
+          },
     ],
     w,
   );
@@ -112,17 +211,25 @@ export const drawCodePipeline = (
   const cw = Math.max(6, Math.floor(w / CodeStages.length));
   const reached = dossier?.reached ?? {};
   let frontier = -1;
+  let frontierAt = 0;
   CodeStages.forEach((stage, index) => {
-    if (reached[stage] !== undefined) {
+    const reachedAt = reached[stage];
+    if (reachedAt !== undefined) {
       frontier = index;
+      frontierAt = reachedAt;
     }
   });
   const findings = (dossier?.findings ?? [])
-    .map(id => ctx.state.activity.findings[id])
+    .map(id => findingOf(ctx, id))
     .filter((row): row is FindingRow => row !== undefined);
+  if (w < 60 && rect.h >= 10) {
+    drawStageList(grid, ctx, { ...rect, h: rect.h - 2, y: top + 2 }, findings, reached, agent);
+    return;
+  }
   const nameY = top + 1;
   const labels = cw - 3 >= 11 ? StageLabel : ShortLabel;
-  // Too narrow for a word a stage: the names take turns on two rows, each free to run over its neighbour's column.
+  /* Too narrow for a word a stage: the names take turns on two rows, each free to run over its
+     neighbour's column. */
   const stagger = cw - 3 < 6;
   CodeStages.forEach((stage, index) => {
     const cx = x + index * cw;
@@ -167,15 +274,15 @@ export const drawCodePipeline = (
   }
   grid.put(x, trackY, '─'.repeat(Math.max(0, cw * CodeStages.length - 1)), { fg: Palette.track });
   if (frontier >= 0) {
-    const stage = CodeStages[frontier]!;
     const previous = frontier === 0 ? 0 : frontier - 1;
-    const k = easeInOut(Math.min(1, (display - reached[stage]!) / SlideSeconds));
+    const k = easeInOut(Math.min(1, (display - frontierAt) / SlideSeconds));
     const position = Math.round((previous + (frontier - previous) * k) * cw + 1);
     grid.put(x, trackY, '━'.repeat(position), { fg: mix(color, Palette.background, 0.3) });
     grid.put(x + position, trackY, '▶', { bold: true, fg: color });
   }
 
-  // Each stage's findings, as badges under it: what caught them and how many, struck through once fixed.
+  /* Each stage's findings, as badges under it: what caught them and how many, struck through once
+     fixed. */
   let y = trackY + 1;
   const badgeRows = stagger ? 0 : Math.min(2, last - y + 1);
   CodeStages.forEach((stage, index) => {
@@ -235,15 +342,20 @@ export const drawCodePipeline = (
             bg: fresh ? mix(Palette.background, Palette.green, 0.3) : undefined,
             bold: fresh,
             fg: Palette.green,
-            text: `✓ ${FixedBy[fixed.by]}${fixed.stage === finding.stage ? '' : ` at ${StageName[fixed.stage]}`}`,
+            text:
+              `✓ ${FixedBy[fixed.by]}` +
+              `${fixed.stage === finding.stage ? '' : ` at ${StageName[fixed.stage]}`}`,
           },
     ];
-    // The rule's name, then the file, give way in the middle, so the result at the end always shows.
+    /* The rule's name, then the file, give way in the middle, so the result at the end always
+       shows. */
     const rule = parts.findIndex(part => part.text === `${finding.rule} `);
     const total = parts.reduce((sum, part) => sum + width(part.text), 0);
     const short =
       total > w && finding.rule.includes('/')
-        ? parts.map((part, at) => (at === rule ? { ...part, text: `${finding.rule.split('/').pop()} ` } : part))
+        ? parts.map((part, at) =>
+            at === rule ? { ...part, text: `${finding.rule.split('/').pop()} ` } : part,
+          )
         : parts;
     grid.segments(x, y, squeeze(squeeze(short, w, rule), w, rule + 1), w);
     y += 1;

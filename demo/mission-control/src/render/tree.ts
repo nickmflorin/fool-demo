@@ -1,11 +1,12 @@
 import type { BoardState } from '../state.ts';
-import type { TreeNode, WorkTree } from '../tree.ts';
 import type { FrameContext, TreeView } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
+import type { ShownState, TreeNode, WorkTree } from '../tree.ts';
 
+import { nodeAt, rootAt } from '../flow.ts';
 import { agentCount, busy, lastTouched, runningAgents, shownState, waiting } from '../tree.ts';
-import type { ShownState } from '../tree.ts';
+import { plural } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
 import { treeBodyHeight } from './desk.ts';
@@ -24,7 +25,8 @@ export const FoldSeconds = 5;
 const NewSeconds = 1;
 
 /**
- * Defines the deepest level drawn with full guide lines; deeper nodes collapse their guides and show their depth.
+ * Defines the deepest level drawn with full guide lines; deeper nodes collapse their guides and
+ * show their depth.
  */
 const GuideDepth = 6;
 
@@ -47,6 +49,66 @@ const superscript = (value: number): string =>
 
 export const glyphOf = (node: TreeNode): string =>
   node.kind === 'agent' && node.hollow ? '○' : (Glyph[node.kind] ?? '·');
+
+/**
+ * Defines the agent types whose work is reading, never writing, so the rules they load are a count
+ * on their own line and the topics stay for the writers, whose writes the gate holds on them.
+ */
+const ReaderAgents: ReadonlySet<string> = new Set([
+  'pr-finding-refuter',
+  'pr-lens-reviewer',
+  'pr-reviewer',
+  'pr-rule-reviewer',
+]);
+
+/**
+ * Defines the review agents whose label names their role in the fan-out (a lens, a rule slice,
+ * the tests, a finding to refute), which tells them apart where their shared type would not.
+ */
+const RoleAgents: ReadonlySet<string> = new Set([
+  'pr-finding-refuter',
+  'pr-lens-reviewer',
+  'pr-rule-reviewer',
+]);
+
+/**
+ * Returns whether a node only reads, so its rules fold into its own line.
+ */
+export const readsOnly = (node: TreeNode): boolean => {
+  switch (node.kind) {
+    case 'agent':
+      return ReaderAgents.has(node.name);
+    case 'session':
+    case 'skill':
+    case 'step':
+      return false;
+  }
+};
+
+/**
+ * Returns the name a node is drawn by: a review agent's role where the log names one, else its own
+ * name.
+ */
+export const shownName = (node: TreeNode): string => {
+  switch (node.kind) {
+    case 'agent':
+      /* The rules a slice holds are counted on the line itself, so the role keeps only its name
+         ("rules A"). */
+      return RoleAgents.has(node.name) && node.label !== null && node.label !== ''
+        ? (node.label.split(' · ')[0] ?? node.label)
+        : node.name;
+    case 'session':
+    case 'skill':
+    case 'step':
+      return node.name;
+  }
+};
+
+/**
+ * Counts how many rules a node loaded, across its topics.
+ */
+export const rulesLoaded = (node: TreeNode): number =>
+  Object.values(node.topics).reduce((sum, count) => sum + count, 0);
 
 /**
  * The developer a tab of the tree shows, or null for the All tab, which comes last.
@@ -89,8 +151,9 @@ const busiest = (tree: WorkTree): null | string => {
 const SteerSeconds = 3;
 
 /**
- * Moves the developer the tree follows, slowly: off one with nothing running at once, to a busier one only once they
- * have stayed busier for a few seconds, and never while the presenter has scrolled.
+ * Moves the developer the tree follows, slowly: off one with nothing running at once, to a busier
+ * one only once they have stayed busier for a few seconds, and never while the presenter has
+ * scrolled.
  */
 export const steerTree = (view: TreeView, tree: WorkTree, display: number): TreeView => {
   if (!view.follow) {
@@ -107,7 +170,9 @@ export const steerTree = (view: TreeView, tree: WorkTree, display: number): Tree
   const mine = runningAgents(tree, current);
   const theirs = runningAgents(tree, best);
   if (best === current || theirs <= mine) {
-    return view.auto?.challenger === null ? view : { ...view, auto: { challenger: null, login: current } };
+    return view.auto?.challenger === null
+      ? view
+      : { ...view, auto: { challenger: null, login: current } };
   }
   if (mine === 0) {
     return { ...view, auto: { challenger: null, login: best } };
@@ -116,7 +181,9 @@ export const steerTree = (view: TreeView, tree: WorkTree, display: number): Tree
   if (challenger?.login !== best) {
     return { ...view, auto: { challenger: { login: best, since: display }, login: current } };
   }
-  return display - challenger.since >= SteerSeconds ? { ...view, auto: { challenger: null, login: best } } : view;
+  return display - challenger.since >= SteerSeconds
+    ? { ...view, auto: { challenger: null, login: best } }
+    : view;
 };
 
 /**
@@ -130,12 +197,12 @@ export const treeTabs = (
   return [
     ...tree.developers.map(developer => {
       const running = runningAgents(tree, developer.login);
-      const root = tree.nodes[tree.roots[developer.login] ?? ''];
+      const root = nodeAt(tree, rootAt(tree, developer.login) ?? '');
       const first = developer.name.split(' ')[0] ?? developer.login;
       const finished =
         root !== undefined &&
         root.children.length > 0 &&
-        root.children.every(child => tree.nodes[child]?.ended !== null);
+        root.children.every(child => nodeAt(tree, child)?.ended !== null);
       const mark =
         running > 0
           ? ` ${spin}${running}`
@@ -155,13 +222,19 @@ export const treeTabs = (
 };
 
 export const spinner = (display: number): string =>
-  SpinnerFrames[Math.floor(display * 10) % SpinnerFrames.length]!;
+  SpinnerFrames.at(Math.floor(display * 10) % SpinnerFrames.length) ?? SpinnerFrames[0];
 
 /**
- * Whether a finished subtree may fold: it has children, it has not been opened again, nothing in it runs or waits, and
- * it finished a few seconds ago, so a subtree never folds the moment it ends.
+ * Returns whether a finished subtree may fold: it has children, it has not been opened again,
+ * nothing in it runs or waits, and it finished a few seconds ago, so a subtree never folds the
+ * moment it ends.
  */
-const mayFold = (tree: WorkTree, node: TreeNode, display: number, unfolded: readonly string[]): boolean =>
+const mayFold = (
+  tree: WorkTree,
+  node: TreeNode,
+  display: number,
+  unfolded: readonly string[],
+): boolean =>
   node.parent !== null &&
   node.kind !== 'step' &&
   node.children.length > 0 &&
@@ -173,21 +246,23 @@ const mayFold = (tree: WorkTree, node: TreeNode, display: number, unfolded: read
     : display - node.ended >= FoldSeconds || (tree.finished !== null && display >= tree.finished));
 
 /**
- * How a tree's lines are laid out: how deep they go, whether each node's rules line shows, and the rows they have.
+ * Defines how a tree's lines are laid out: how deep they go, whether each node's rules line shows,
+ * and the rows they have.
  */
 export interface TreeLayout {
   maxDepth?: number;
   /**
-   * The rows the lines have. Finished subtrees fold, oldest first, only while the lines would overflow them, so a
-   * sparse moment shows finished work in full and a busy one keeps to the live work.
+   * The rows the lines have. Finished subtrees fold, oldest first, only while the lines would
+   * overflow them, so a sparse moment shows finished work in full and a busy one keeps to the live
+   * work.
    */
   room: number;
   rules?: boolean;
 }
 
 /**
- * The lines of one developer's tree, with guide lines, no node not yet started, and as few finished subtrees folded as
- * fit the room.
+ * Returns the lines of one developer's tree, with guide lines, no node not yet started, and as few
+ * finished subtrees folded as fit the room.
  */
 export const treeLines = (
   tree: WorkTree,
@@ -202,7 +277,7 @@ export const treeLines = (
     const lines: TreeLine[] = [];
     const candidates: TreeNode[] = [];
     const visit = (id: string, guides: string, connector: string, depth: number): void => {
-      const node = tree.nodes[id];
+      const node = nodeAt(tree, id);
       if (node === undefined || node.started > display) {
         return;
       }
@@ -215,10 +290,22 @@ export const treeLines = (
       if (mayFold(tree, node, display, unfolded)) {
         candidates.push(node);
       }
-      const children = node.children.filter(child => (tree.nodes[child]?.started ?? Infinity) <= display);
-      const nested = depth === 0 ? '' : depth > GuideDepth ? guides : `${guides}${connector === '└─' ? '  ' : '│ '}`;
-      if (withRules && Object.keys(node.topics).length > 0) {
-        lines.push({ folded: false, node, prefix: `${nested}${children.length === 0 ? '└─' : '├─'}`, rules: true });
+      const children = node.children.filter(
+        child => (nodeAt(tree, child)?.started ?? Infinity) <= display,
+      );
+      const nested =
+        depth === 0
+          ? ''
+          : depth > GuideDepth
+            ? guides
+            : `${guides}${connector === '└─' ? '  ' : '│ '}`;
+      if (withRules && !readsOnly(node) && Object.keys(node.topics).length > 0) {
+        lines.push({
+          folded: false,
+          node,
+          prefix: `${nested}${children.length === 0 ? '└─' : '├─'}`,
+          rules: true,
+        });
       }
       children.forEach((child, index) =>
         visit(child, nested, index === children.length - 1 ? '└─' : '├─', depth + 1),
@@ -231,11 +318,13 @@ export const treeLines = (
   };
   const folded = new Set<string>();
   let shown = draw(folded);
-  // Folds the subtree that finished longest ago until the lines fit; one that still overflows when all are folded
-  // scrolls, as before.
+  /* Folds the subtree that finished longest ago until the lines fit; one that still overflows when
+     all are folded scrolls, as before. */
   while (shown.lines.length > layout.room && shown.candidates.length > 0) {
     const oldest = shown.candidates.reduce((best, node) =>
-      (node.ended ?? lastTouched(tree, node.id)) < (best.ended ?? lastTouched(tree, best.id)) ? node : best,
+      (node.ended ?? lastTouched(tree, node.id)) < (best.ended ?? lastTouched(tree, best.id))
+        ? node
+        : best,
     );
     folded.add(oldest.id);
     shown = draw(folded);
@@ -244,54 +333,159 @@ export const treeLines = (
 };
 
 /**
- * Where the panel's window sits on the lines, and which line the cursor is on. Following, the most recently active
- * node sits in the lower third; scrolled, the window stays where it was put and keeps the cursor in view.
+ * Defines the display seconds a finished branch stays followed, so its result is read before the
+ * next one.
+ */
+const HoldSeconds = 1.5;
+
+/**
+ * Defines the skills that do their work in the session itself, with no agent to follow.
+ */
+const WorkingSkills: ReadonlySet<string> = new Set([
+  'pr-fixing-ci',
+  'pr-merging',
+  'pr-rebasing',
+  'pr-watching-ci',
+]);
+
+const isFollowable = (node: TreeNode): boolean => {
+  switch (node.kind) {
+    case 'agent':
+      return !node.hollow;
+    case 'session':
+    case 'skill':
+    case 'step':
+      return WorkingSkills.has(node.name);
+  }
+};
+
+/**
+ * Picks the agent the tree and the flowchart follow: of those a developer runs, one that fanned out
+ * to agents of its own before one working alone, and the one that started first. It stays the one
+ * followed until it ends, so the view never hops between branches running at once.
+ */
+export const followedAgent = (
+  tree: WorkTree,
+  developer: string,
+  display: number,
+): TreeNode | undefined => {
+  const agents = Object.values(tree.nodes).filter(
+    node => isFollowable(node) && node.developer === developer && node.started <= display,
+  );
+
+  const fansOut = (node: TreeNode): boolean =>
+    node.children.some(child => {
+      switch (nodeAt(tree, child)?.kind) {
+        case 'agent':
+          return true;
+        case 'session':
+        case 'skill':
+        case 'step':
+        case undefined:
+          return false;
+      }
+    });
+  return (
+    agents
+      .filter(
+        node =>
+          tree.finished === null && (node.ended === null || display - node.ended < HoldSeconds),
+      )
+      .sort((a, b) => Number(fansOut(b)) - Number(fansOut(a)) || a.started - b.started)
+      .at(0) ??
+    /* With nothing running, the last work stays up; a finished run closes on its last review, the
+       fullest chart it has. */
+    [...agents]
+      .sort(
+        (a, b) =>
+          (tree.finished === null ? 0 : Number(fansOut(b)) - Number(fansOut(a))) ||
+          (b.ended ?? 0) - (a.ended ?? 0),
+      )
+      .at(0)
+  );
+};
+
+/**
+ * Finds the agent the panels follow for the developer whose tree is shown.
+ */
+export const followedIn = (ctx: TreeContext): TreeNode | undefined => {
+  const developer = treeDeveloper(ctx.state, treeTab(ctx));
+  return developer === null ? undefined : followedAgent(ctx.state.tree, developer, ctx.display);
+};
+
+/**
+ * Returns where the panel's window sits on the lines, and which line the cursor is on. Following,
+ * the most recently active node sits in the lower third; scrolled, the window stays where it was
+ * put and keeps the cursor in view.
  */
 export const treeViewport = (
   lines: readonly TreeLine[],
   view: TreeView,
   h: number,
+  followed?: TreeNode,
 ): { active: number; cursor: number; top: number } => {
-  const nodeLines = lines
+  const candidates = lines
     .map((line, index) => ({ index, line }))
     .filter(({ line }) => !line.rules && line.node.kind !== 'step');
-  const active = nodeLines.reduce<{ index: number; touched: number }>(
+  // Following stays inside the branch the flowchart draws, so the two never show different work.
+  const branch =
+    followed === undefined
+      ? []
+      : candidates.filter(
+          ({ line }) => line.node.id === followed.id || followed.children.includes(line.node.id),
+        );
+  const nodeLines = branch.length > 0 ? branch : candidates;
+  const { index: active } = nodeLines.reduce<{ index: number; touched: number }>(
     (best, { index, line }) =>
       line.node.touched >= best.touched ? { index, touched: line.node.touched } : best,
     { index: 0, touched: -Infinity },
-  ).index;
-  const most = Math.max(0, lines.length - h);
+  );
+  /* A tree taller than the panel gives its first row to the breadcrumb of the lines scrolled off
+     above. */
+  const rows = lines.length > h ? Math.max(1, h - 1) : h;
+  const most = Math.max(0, lines.length - rows);
   if (view.follow) {
-    const top = Math.max(0, Math.min(most, active - Math.floor((h * 2) / 3)));
-    return { active, cursor: active, top };
+    return {
+      active,
+      cursor: active,
+      top: Math.max(0, Math.min(most, active - Math.floor((rows * 2) / 3))),
+    };
   }
   const found = lines.findIndex(line => !line.rules && line.node.id === view.cursor);
   const cursor = found < 0 ? active : found;
   let top = Math.max(0, Math.min(most, view.top));
   if (cursor < top) {
     top = cursor;
-  } else if (cursor >= top + h) {
-    top = cursor - h + 1;
+  } else if (cursor >= top + rows) {
+    top = cursor - rows + 1;
   }
   return { active, cursor, top };
 };
 
 const MarkOf: Record<ShownState, { color: string; text: string }> = {
-  idle: { color: Palette.faint, text: '·' },
   done: { color: Palette.green, text: '✓' },
   failed: { color: Palette.red, text: '✗' },
   held: { color: Palette.amber, text: '⏸' },
+  idle: { color: Palette.faint, text: '·' },
   queued: { color: Palette.faint, text: '·' },
   retrying: { color: Palette.amber, text: '↺' },
   running: { color: Palette.amber, text: '⠋' },
 };
 
+const FinishedWord = {
+  done: 'done',
+  failed: 'failed',
+  held: 'done',
+  idle: 'done',
+  queued: 'done',
+  retrying: 'done',
+  running: 'done',
+} as const satisfies Record<ShownState, string>;
+
 export const markOf = (state: ShownState, display: number): Segment => {
   const mark = MarkOf[state];
   return { bold: true, fg: mark.color, text: state === 'running' ? spinner(display) : mark.text };
 };
-
-
 
 const elapsed = (node: TreeNode, runClock: number): string =>
   span((node.endedLog ?? runClock) - node.startedLog);
@@ -332,7 +526,7 @@ const lineSegments = (
   const nameStyle: Segment = {
     bold: fresh || cursor || node.parent === null,
     fg: cursor ? Palette.title : finished && !fresh ? Palette.muted : Palette.text,
-    text: node.name,
+    text: shownName(node),
   };
   const deep = node.depth > GuideDepth ? superscript(node.depth) : '';
   const left: Segment[] = [
@@ -345,17 +539,23 @@ const lineSegments = (
   if (node.model !== null) {
     left.push({ fg: Palette.muted, text: ` · ${node.model}` });
   }
+  const loaded = readsOnly(node) ? rulesLoaded(node) : 0;
+  if (loaded > 0) {
+    left.push({ fg: Palette.muted, text: ` · ${plural(loaded, 'rule')}` });
+  }
   if (line.folded) {
     const agents = agentCount(tree, node.id);
+    const outcome = node.ended === null && tree.finished === null ? 'idle' : FinishedWord[state];
     left.push({
       fg: Palette.muted,
-      text: ` · ${node.summary ?? (node.ended === null ? 'idle' : state === 'failed' ? 'failed' : 'done')}${agents > 0 ? ` · ${agents} agent${agents === 1 ? '' : 's'}` : ''}`,
+      text: ` · ${node.summary ?? outcome}${agents > 0 ? ` · ${plural(agents, 'agent')}` : ''}`,
     });
   } else if (
     node.label !== null &&
     node.kind !== 'agent' &&
     !(finished && node.kind === 'skill') &&
-    // A label the name already says ("Nick · orchestrator", labelled orchestrator) is not said twice.
+    /* A label the name already says ("Nick · orchestrator", labelled orchestrator) is not said
+       twice. */
     !node.name.endsWith(node.label)
   ) {
     left.push({ fg: Palette.muted, text: ` · ${node.label}` });
@@ -388,19 +588,22 @@ const drawLines = (
 ): void => {
   for (let row = 0; row < rect.h; row += 1) {
     const index = top + row;
-    const line = lines[index];
+    const line = lines.at(index);
     if (line === undefined) {
       break;
     }
     const y = rect.y + row;
     const here = index === cursor;
     const whole = lineSegments(ctx, line, here);
-    // A narrow column (the All tab's) keeps the name and drops the label and the time, so every line says what it is.
+    /* A narrow column (the All tab's) keeps the name and drops the label and the time, so every
+       line says what it is. */
     const narrow = rect.w < NarrowColumn && !line.rules;
     const left = narrow
       ? whole.left
           .slice(0, 5)
-          .map((part, at) => (at === 4 ? { ...part, text: part.text.replace(/^issue #\d+ → /, '') } : part))
+          .map((part, at) =>
+            at === 4 ? { ...part, text: part.text.replace(/^issue #\d+ → /, '') } : part,
+          )
       : whole.left;
     const right = narrow ? [] : whole.right;
     const rightW = segmentsWidth(right);
@@ -415,7 +618,8 @@ const drawLines = (
 };
 
 /**
- * Draws the one-column minimap: the whole tree's height, the visible window as a bar, and a dot where nodes run.
+ * Draws the one-column minimap: the whole tree's height, the visible window as a bar, and a dot
+ * where nodes run.
  */
 const drawMinimap = (
   grid: Grid,
@@ -450,7 +654,8 @@ const drawMinimap = (
 };
 
 /**
- * Draws the work tree panel's body: the selected developer's tree, or every developer's top levels side by side.
+ * Draws the work tree panel's body: the selected developer's tree, or every developer's top
+ * levels side by side.
  */
 export const drawTree = (grid: Grid, ctx: FrameContext, rect: Rect, selecting: boolean): void => {
   const { tree } = ctx.state;
@@ -469,29 +674,77 @@ export const drawTree = (grid: Grid, ctx: FrameContext, rect: Rect, selecting: b
     room: treeRoom(ctx),
   });
   const body: Rect = { ...rect, w: rect.w - 2 };
-  const { cursor, top } = treeViewport(lines, ctx.desk.tree, body.h);
-  drawLines(grid, ctx, body, lines, top, selecting ? cursor : null);
+  const { cursor, top } = treeViewport(lines, ctx.desk.tree, body.h, followedIn(ctx));
+  const first = lines.at(top);
+  if (top === 0 || first === undefined) {
+    drawLines(grid, ctx, body, lines, top, selecting ? cursor : null);
+  } else {
+    drawBreadcrumb(grid, ctx, { ...body, h: 1 }, first.node);
+    drawLines(
+      grid,
+      ctx,
+      { ...body, h: body.h - 1, y: body.y + 1 },
+      lines,
+      top,
+      selecting ? cursor : null,
+    );
+  }
   drawMinimap(grid, ctx, rect.x + rect.w - 1, body, lines, top);
 };
 
+const skillLabelOf = (node: TreeNode): Segment[] => {
+  switch (node.kind) {
+    case 'agent':
+    case 'session':
+    case 'step':
+      return [];
+    case 'skill':
+      return node.label === null ? [] : [{ fg: Palette.muted, text: ` ${node.label}` }];
+  }
+};
+
 /**
- * What the tree's lines depend on: the run, the desk, and the screen size that sets the tree's rows.
+ * Draws the path from the developer's root down to the first line in view, pinned over a tree
+ * scrolled past its top, so the work in view always says whose it is and what it sits under.
+ */
+const drawBreadcrumb = (grid: Grid, ctx: FrameContext, rect: Rect, first: TreeNode): void => {
+  const chain = ancestry(ctx.state.tree, first).slice(0, -1);
+  const path = chain.length === 0 ? [first] : chain;
+  const parts: Segment[] = [
+    { fg: Palette.faint, text: '↑ ' },
+    ...path.flatMap((node, index): Segment[] => [
+      ...(index > 0 ? [{ fg: Palette.faint, text: ' › ' }] : []),
+      { fg: Palette.muted, text: `${glyphOf(node)} ` },
+      { bold: index === 0, fg: Palette.title, text: shownName(node) },
+      ...skillLabelOf(node),
+    ]),
+  ];
+  grid.put(rect.x, rect.y, ' '.repeat(rect.w));
+  grid.segments(rect.x + 1, rect.y, squeeze(parts, rect.w - 1, 2), rect.w - 1);
+};
+
+/**
+ * Defines what the tree's lines depend on: the run, the desk, and the screen size that sets the
+ * tree's rows.
  */
 export type TreeContext = Pick<FrameContext, 'cols' | 'desk' | 'display' | 'rows' | 'state'>;
 
 /**
- * The rows a developer's tree has in the grid, which decide how much finished work folds. The keys and the drawing
- * use the same rows, so the cursor and the lines agree.
+ * Returns the rows a developer's tree has in the grid, which decide how much finished work folds.
+ * The keys and the drawing use the same rows, so the cursor and the lines agree.
  */
-const treeRoom = (ctx: Pick<FrameContext, 'cols' | 'rows'>): number => treeBodyHeight(ctx.cols, ctx.rows);
+const treeRoom = (ctx: Pick<FrameContext, 'cols' | 'rows'>): number =>
+  treeBodyHeight(ctx.cols, ctx.rows);
 
 /**
- * Defines the depths the All tab tries in turn, deepest first, down to the orchestrator and the two levels under it.
+ * Defines the depths the All tab tries in turn, deepest first, down to the orchestrator and the
+ * two levels under it.
  */
 const AllDepths: readonly number[] = [Number.POSITIVE_INFINITY, 5, 4, 3, 2];
 
 /**
- * Draws the All tab: each developer's tree in a column, as deep as the column has room for, two levels at least.
+ * Draws the All tab: each developer's tree in a column, as deep as the column has room for, two
+ * levels at least.
  */
 const drawAll = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const { tree } = ctx.state;
@@ -499,8 +752,8 @@ const drawAll = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const colW = Math.floor((rect.w - (count - 1)) / count);
   tree.developers.forEach((developer, index) => {
     const x = rect.x + index * (colW + 1);
-    // Each column goes as deep as its room allows, so a quiet moment shows agents and steps and a busy one keeps to
-    // the sessions and their skills.
+    /* Each column goes as deep as its room allows, so a quiet moment shows agents and steps and a
+       busy one keeps to the sessions and their skills. */
     const at = (maxDepth: number): TreeLine[] =>
       treeLines(tree, tree.roots[developer.login], ctx.display, ctx.desk.tree.unfolded, {
         maxDepth,
@@ -508,7 +761,7 @@ const drawAll = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
         rules: false,
       });
     const lines =
-      AllDepths.map(at).find(candidate => candidate.length <= rect.h) ?? at(AllDepths[AllDepths.length - 1]!);
+      AllDepths.map(at).find(candidate => candidate.length <= rect.h) ?? at(AllDepths.at(-1) ?? 0);
     const column: Rect = { h: rect.h, w: colW, x, y: rect.y };
     const top = Math.max(0, lines.length - rect.h);
     drawLines(grid, ctx, column, lines, top, null);
@@ -528,7 +781,9 @@ export const selectableLines = (ctx: TreeContext): TreeLine[] => {
   const developer = treeDeveloper(ctx.state, treeTab(ctx));
   return developer === null
     ? []
-    : treeLines(tree, tree.roots[developer], ctx.display, ctx.desk.tree.unfolded, { room: treeRoom(ctx) });
+    : treeLines(tree, tree.roots[developer], ctx.display, ctx.desk.tree.unfolded, {
+        room: treeRoom(ctx),
+      });
 };
 
 /**
@@ -536,11 +791,11 @@ export const selectableLines = (ctx: TreeContext): TreeLine[] => {
  */
 export const cursorNode = (ctx: TreeContext, h: number): TreeNode | undefined => {
   const lines = selectableLines(ctx);
-  const { cursor } = treeViewport(lines, ctx.desk.tree, h);
+  const { cursor } = treeViewport(lines, ctx.desk.tree, h, followedIn(ctx));
   return lines[cursor]?.node;
 };
 
-const ancestry = (tree: WorkTree, node: TreeNode): TreeNode[] => {
+export const ancestry = (tree: WorkTree, node: TreeNode): TreeNode[] => {
   const chain: TreeNode[] = [];
   let at: TreeNode | undefined = node;
   while (at !== undefined) {
@@ -551,8 +806,8 @@ const ancestry = (tree: WorkTree, node: TreeNode): TreeNode[] => {
 };
 
 /**
- * Draws a node's detail: where it sits, what it is, its rules, its steps and what it started, and for an agent the
- * agent's own record beside them.
+ * Draws a node's detail: where it sits, what it is, its rules, its steps and what it started, and
+ * for an agent the agent's own record beside them.
  */
 export const drawNodeDetail = (
   grid: Grid,
@@ -588,7 +843,7 @@ export const drawNodeDetail = (
       {
         bold: index === chain.length - 1,
         fg: index === chain.length - 1 ? Palette.title : Palette.muted,
-        text: step.name,
+        text: shownName(step),
       },
     ]),
   );
@@ -618,7 +873,7 @@ export const drawNodeDetail = (
     fact('rules', [{ fg: Palette.text, text: topicsText(node.topics) }]);
   }
   const children = node.children
-    .map(id => tree.nodes[id]!)
+    .flatMap(id => nodeAt(tree, id) ?? [])
     .filter(child => child.started <= ctx.display);
   const steps = children.filter(child => child.kind === 'step');
   const started = children.filter(child => child.kind !== 'step');
@@ -640,7 +895,7 @@ export const drawNodeDetail = (
       line([
         markOf(shownState(tree, child), ctx.display),
         { text: ` ${glyphOf(child)} ` },
-        { fg: Palette.text, text: child.name },
+        { fg: Palette.text, text: shownName(child) },
         ...(child.model === null ? [] : [{ fg: Palette.muted, text: ` · ${child.model}` }]),
         { fg: Palette.muted, text: ` · ${elapsed(child, ctx.runClock)}` },
       ]);
