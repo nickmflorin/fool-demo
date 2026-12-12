@@ -168,6 +168,8 @@ export const EngineKeys: readonly KeyHint[] = [
   ['space', 'pause and play'],
   ['+ -', 'speed: ×1, ×6, ×20, ×60'],
   ['p', 'switch between the autopilot and choosing each action'],
+  ['a  x', 'open or close the ACTION panel and its QUEUE'],
+  ['y a n', 'answer the ⏸ prompt: once, always, not now'],
   ['f', 'the work tree follows the most active node again'],
   ['m', 'mouse on or off (hold ⌥ to select text)'],
   ['q', 'home'],

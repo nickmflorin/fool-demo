@@ -7,6 +7,7 @@ import { liveFrameAt } from '../src/live.ts';
 import { lastIndexAtOrBefore } from '../src/player.ts';
 import { BuiltInProfiles } from '../src/profiles.ts';
 import { drawEngine, startEngine, stepEngine } from '../src/engine.ts';
+import { initialForm } from '../src/render/action.ts';
 import { initialDesk, initialTreeView, PanelIds } from '../src/render/context.ts';
 import { availableScenarios } from '../src/scenarios.ts';
 import { loadShow, renderScreen } from '../src/screens.ts';
@@ -204,6 +205,12 @@ for (const scenario of ['single', 'team'] as const) {
           cols,
           rows,
           `engine ${scenario} paused at ${run.clock.toFixed(1)}`,
+        );
+        check(
+          drawEngine(run, { cols, desk: initialDesk(), focused: false, form: initialForm(), paused: false, rows, selected: null }),
+          cols,
+          rows,
+          `engine ${scenario} action panel at ${run.clock.toFixed(1)}`,
         );
       }
       run = stepEngine(run, 0.5);

@@ -41,6 +41,21 @@ export const panel = (
   }
 };
 
+/**
+ * Defines what each engine speed is called in the header, so nobody watching is misled about the pace.
+ */
+const SpeedWords: Record<number, string> = { 1: ' · real time', 20: '', 6: ' · slowed down', 60: ' · sped up' };
+
+/**
+ * The header's tag for an engine run: MANUAL while the presenter chooses each action, then how fast it plays.
+ */
+export const speedTag = (mode: 'autonomous' | 'manual', speed: number): Segment[] => [
+  ...(mode === 'manual' ? [{ text: '  ' }, { bg: Palette.amber, bold: true, fg: Palette.ink, text: ' MANUAL ' }] : []),
+  { text: '  ' },
+  { bold: true, fg: Palette.amber, text: `×${speed}` },
+  { fg: Palette.muted, text: SpeedWords[speed] ?? (speed < 20 ? ' · slowed down' : ' · sped up') },
+];
+
 export const labelSegments = (ctx: FrameContext): Segment[] => {
   const run = ctx.state.run;
   const label = run === null ? 'REPLAY' : run.label;
@@ -80,8 +95,12 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
             ...profileSegments(ctx.profile),
             { fg: Palette.muted, text: ` ${product}  ` },
             ...labelSegments(ctx),
-            { fg: Palette.muted, text: '  TIME-LAPSE ' },
-            { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
+            ...(ctx.mode === undefined
+              ? [
+                  { fg: Palette.muted, text: '  TIME-LAPSE ' },
+                  { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
+                ]
+              : speedTag(ctx.mode, ctx.speed)),
             ...(ctx.syncing === true
               ? [{ fg: Palette.muted, text: '  syncing with GitHub' }]
               : [
@@ -107,7 +126,7 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
   const fits = (parts: Segment[], bar: Segment[]): boolean =>
     segmentsWidth(parts) + segmentsWidth(bar) + 1 <= ctx.cols;
   const lean = left.filter(
-    part => !/TIME-LAPSE|^x\d|following/.test(part.text) && part.text !== ` ${product}  `,
+    part => !/TIME-LAPSE|^x\d|following|^ · /.test(part.text) && part.text !== ` ${product}  `,
   );
   const [head, bar] = fits(left, long)
     ? [left, long]

@@ -5,9 +5,11 @@ import type { World, WorldOptions } from '../../sim/index.mts';
 
 import { createWorld } from '../../sim/index.mts';
 import type { Desk, ProfileBadge } from './render/context.ts';
+import type { ActionForm } from './render/action.ts';
 import type { Grid } from './render/grid.ts';
 
-import { renderShow } from './render/frame.ts';
+import { actionRect, drawActionPanel, promptSegments } from './render/action.ts';
+import { renderShow, tooSmall } from './render/frame.ts';
 import { initialState, reduce } from './state.ts';
 
 export type EngineScenario = WorldOptions['scenario'];
@@ -117,15 +119,20 @@ export interface EngineUi {
 
   paused: boolean;
   profile?: ProfileBadge;
+  /**
+   * The ACTION panel's form while it is open.
+   */
+  form?: ActionForm | null;
   rows: number;
   selected: null | string;
 }
 
 /**
- * One frame of an engine run, through the same screens the replay draws.
+ * One frame of an engine run, through the same screens the replay draws, with the ACTION panel over its corner when
+ * open, and otherwise the first ⏸ prompt waiting for an answer on the footer.
  */
-export const drawEngine = (run: EngineRun, ui: EngineUi): Grid =>
-  renderShow({
+export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
+  const grid = renderShow({
     cols: ui.cols,
     desk: ui.desk,
     display: run.clock,
@@ -133,6 +140,7 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid =>
     factor: 1,
     focused: ui.focused,
     halt: ui.halt ?? undefined,
+    mode: run.mode,
     paused: ui.paused,
     profile: ui.profile,
     rows: ui.rows,
@@ -151,6 +159,22 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid =>
     state: run.state,
     syncing: syncing(run),
   });
+  if (tooSmall(ui.cols, ui.rows)) {
+    return grid;
+  }
+  if (ui.form !== undefined && ui.form !== null) {
+    drawActionPanel(grid, run.world, ui.form, actionRect(ui.cols, ui.rows), run.clock);
+  } else if (ui.halt === undefined || ui.halt === null) {
+    const prompt = run.world.prompts()[0];
+    if (prompt !== undefined) {
+      const y = ui.rows - 1;
+      const room = (grid.footerRight ?? ui.cols) - 1;
+      grid.put(0, y, ' '.repeat(room));
+      grid.segments(1, y, promptSegments(run.world, prompt, true), room - 1);
+    }
+  }
+  return grid;
+};
 
 /**
  * The GitHub repository the engine mirrors to, as owner/name, where it names one.

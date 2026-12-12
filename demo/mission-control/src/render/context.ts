@@ -156,6 +156,10 @@ export interface FrameContext {
   profile?: ProfileBadge;
   rows: number;
   /**
+   * Who submits an engine run's actions; absent for a log.
+   */
+  mode?: 'autonomous' | 'manual';
+  /**
    * Set while the engine waits for a write to GitHub to land.
    */
   syncing?: boolean;

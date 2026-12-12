@@ -32,6 +32,8 @@ import { spawn } from 'node:child_process';
 
 import { steerTree } from './render/tree.ts';
 import { drawEngine, engineRepo, startEngine, stepEngine } from './engine.ts';
+import { formKey, initialForm } from './render/action.ts';
+import type { ActionForm } from './render/action.ts';
 import type { EngineRun } from './engine.ts';
 import { deskHelp, deskKey } from './render/nav.ts';
 import { recordedScenario } from './scenarios.ts';
@@ -126,6 +128,14 @@ const newWatcher = (file: string): Watcher => ({
  */
 interface EngineHost extends Halting {
   desk: Desk;
+  /**
+   * The ACTION panel's form, kept while the panel is closed so it opens where it was left.
+   */
+  form: ActionForm;
+  /**
+   * Whether the ACTION panel is open.
+   */
+  formOpen: boolean;
   focused: boolean;
   paused: boolean;
   run: EngineRun;
@@ -522,6 +532,8 @@ export const App = ({
         model.engine = {
           desk: initialDesk(),
           focused: false,
+          form: initialForm(),
+          formOpen: false,
           halt: null,
           seenPause: -1,
           paused: false,
@@ -1161,6 +1173,26 @@ export const App = ({
    * and the presenter choosing each action, and the rest move round the desk.
    */
   function engineKey(engine: EngineHost, input: string, key: Key, letter: string): void {
+    const { world } = engine.run;
+    const prompt = world.prompts()[0];
+    // A ⏸ prompt takes y, a and n first, panel open or not, so a stays "always" while one waits.
+    if (prompt !== undefined && (letter === 'y' || letter === 'a' || letter === 'n')) {
+      world.answer(prompt.id, letter === 'y' ? 'once' : letter === 'a' ? 'always' : 'no');
+      return;
+    }
+    if (letter === 'a' || letter === 'x') {
+      engine.formOpen = !engine.formOpen;
+      return;
+    }
+    const passes = letter === 'p' || input === '+' || input === '=' || input === '-' || input === '_';
+    if (engine.formOpen && !passes) {
+      const result = formKey(world, engine.form, input, key);
+      engine.form = result.form;
+      if (result.close === true) {
+        engine.formOpen = false;
+      }
+      return;
+    }
     if (letter === 'q') {
       goHome();
     } else if (input === ' ') {
@@ -1247,6 +1279,7 @@ export const App = ({
       cols,
       desk: engine.desk,
       focused: engine.focused,
+      form: engine.formOpen ? engine.form : null,
       halt: engine.halt,
       paused: engine.paused,
       profile: badge(),
