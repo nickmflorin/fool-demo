@@ -8,6 +8,7 @@ import type { RepositoryContent } from './run-content.mts';
 import type { IScenarioGitHub, PlanLine, ScenarioOptions, StatusLine } from './types.mts';
 import type {
   RepositoryBranch,
+  RepositoryComparison,
   RepositoryCoordinates,
   RepositoryIssue,
   RepositoryPullRequest,
@@ -443,9 +444,7 @@ export class Scenario {
     return { data: status.seeded ? 'The scenario is seeded.' : 'The scenario is not seeded.' };
   }
 
-  #aheadOfBase(
-    base: null | string,
-  ): Result<readonly { readonly sha: string; readonly subject: string }[], Error> {
+  #aheadOfBase(base: null | string): Result<RepositoryComparison['commits'], Error> {
     if (base === null) {
       return { data: [] };
     }
@@ -754,7 +753,7 @@ export class Scenario {
             pullRequests: run.closingPullRequests.map(({ number }) => number),
           },
           deletesBranches: run.deletingBranches,
-          discardsCommits: ahead.data,
+          discardsCommits: ahead.data.map(({ sha, subject }) => ({ sha, subject })),
           kind: 'plan',
           leavesAlone: run.leavesAlone,
           movesMain: main.sha === base.data ? null : { from: main.sha, to: base.data },

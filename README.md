@@ -2,104 +2,97 @@
 
 This repository is a working demo of a team of AI agents doing a software team's routine work. The
 agents pick up issues, write the change, open pull requests, review their own work and a teammate's,
-fix failing checks, rebase through conflicts and merge, with nobody at the keyboard. A library of
+fix failing checks, rebase through conflicts and merge, from a few typed requests. A library of
 written rules and a set of automatic guardrails keep that work safe and consistent.
 
-The workflow system is real: it was taken from a production monorepo with the company's product
-removed. In its place is a small made-up product, **Larder**, a pantry tracker, so the agents have
-real code to work on.
+The workflow system is real. This is a trimmed, adapted copy of it, placed in a made-up codebase:
+**Larder**, a small pantry tracker, gives the agents real code to work on.
 
 ## See It in 60 Seconds
-
-The planned final commands, once the `demo/` workspace lands on `main`:
 
 ```bash
 yarn install
 yarn workspace @larder/demo start
 ```
 
-`start` opens Mission Control, the terminal control room. Use a dark terminal of at least 150
-columns by 43 rows (it draws down to 118 by 35).
+`start` opens Mission Control, the terminal control room, on two conversations: one for each of two
+developers working with Claude. Type a request as either of them, answer `y` when Claude asks to
+start, and the panels show the work it sets off. Use a full-screen dark terminal, about 220 columns
+by 64 rows.
 
-| Screen       | Key         | Does                                                      |
-| ------------ | ----------- | --------------------------------------------------------- |
-| Home         | `s`         | Seed the demo on GitHub, as a checklist that fills in     |
-| Home         | `r`         | Reset the demo: shows what it removes, then waits for `y` |
-| Home         | `d`         | Run the demo                                              |
-| Home         | `q`         | Quit                                                      |
-| During a run | `space`     | Pause and resume                                          |
-| During a run | `←` `→`     | Seek five seconds back or forward                         |
-| During a run | `1` to `9`  | Set the speed (`1` is the 55-second show)                 |
-| During a run | `tab`       | Switch between the flow map and the table view            |
-| During a run | `↑` `↓` `⏎` | Pick one agent and zoom in on it; `esc` closes the zoom   |
-| During a run | `q`         | Back to Home                                              |
+To watch rehearsed requests instead of writing your own, add `--preset 1` or `--preset 2`. Any key
+then types the next one.
 
-### What touches GitHub and what does not
+| Key         | Does                                                            |
+| ----------- | --------------------------------------------------------------- |
+| `⏎`         | Send what you typed, as the developer in focus                  |
+| `y` `a` `n` | Answer a question from Claude: yes, always or no                |
+| `←` `→`     | Switch developer, while the input is empty                      |
+| `tab`       | Flip between the conversations and the panels                   |
+| `space`     | Pause and play, in the panels                                   |
+| `m`         | The menu: new conversations, seed, reset, DEV or LIVE, and quit |
+| `?`         | Every key that works on the current screen                      |
 
-| Action            | Touches GitHub | What it is                                                                      |
-| ----------------- | -------------- | ------------------------------------------------------------------------------- |
-| `d`, run the demo | No             | A replay of an event log as a 55-second time-lapse. Nothing reaches the network |
-| `s`, seed         | Yes            | Creates the demo's issues, with their labels and milestone                      |
-| `r`, reset        | Yes            | Closes and deletes what seed and a run created and moves `main` back            |
+### DEV and LIVE
 
-The header of every run says what is playing: `SIMULATED RUN` for a scripted scenario, or
-`TIME-LAPSE OF A RECORDED RUN` for a log recorded from a real run on this repository.
+The menu's `d` switches between the two modes, and the header of every screen names the one in use:
+
+| Mode | Header           | What runs                                                                            |
+| ---- | ---------------- | ------------------------------------------------------------------------------------ |
+| DEV  | SIMULATED GITHUB | A simulation, the agents' code included. Nothing reaches GitHub. This is the default |
+| LIVE | REAL GITHUB      | Real Claude sessions write the code and open real pull requests on this repository   |
+
+Both use a simulated CI in place of GitHub Actions. In LIVE it runs the real checks and plants one
+failure for the agents to fix.
+
+[demo/README.md](./demo/README.md) has the rest: the checklist for a live run, the local fake
+GitHub, the simulated CI and recording. Every key is in
+[demo/mission-control/README.md](./demo/mission-control/README.md).
 
 ### The scenario commands
 
-Mission Control runs these for you. They can also be run directly:
+Mission Control's menu runs seed and reset for you. The commands can also be run directly, and add
+`--profile live` to act on real GitHub:
 
 ```bash
 yarn workspace @larder/demo scenario status        # what is on GitHub now; changes nothing
-yarn workspace @larder/demo scenario seed          # create the scenario; refuses if already seeded
+yarn workspace @larder/demo scenario seed          # file the issues; refuses if already seeded
 yarn workspace @larder/demo scenario reset         # print what reset would remove, and stop
 yarn workspace @larder/demo scenario reset --yes   # do it
 yarn workspace @larder/demo scenario mark-base     # move the seed-base tag to the current main
 ```
 
-- **`seed`** creates the labels and issues of the scenario, and records the numbers GitHub assigned
-  in `scenario.lock.json` (gitignored). The scenario includes nine issues marked ready, five
-  assigned to you and four to a teammate, one marked `needs-design`, and one that depends on
-  another. It creates no branch and no pull request: agents write every change during the run, from
-  an issue's text.
-- **`reset --yes`** closes every open pull request and issue, deletes every branch but `main`, moves
-  `main` back to the `seed-base` tag, and clears local run state. No command deletes the repository.
+- **`seed`** files ten issues, with their labels and milestone: nine marked `ready` and one marked
+  `needs-design`. Five are assigned to you, four to a teammate and one to nobody, and one depends on
+  another. Agents write every change during the run, from an issue's text.
+- **`reset --yes`** closes the pull requests a run made and every issue filed since the seed, unless
+  labelled `keep`. It deletes the run's branches, leaves every other branch alone, and moves `main`
+  back to the `seed-base` tag.
 - **`mark-base`** is for maintenance after build work merges, never during a demo.
 
 ### Requirements
 
 - Node 24.15 or later
 - Yarn 4 (the repository pins its version in `package.json`)
-- The `gh` CLI, signed in to an account with write access to this repository
-- For the teammate's issues: a second GitHub account's personal access token in
+- For LIVE, the `gh` CLI, signed in to an account with write access to this repository
+- For the teammate's side of LIVE: a second GitHub account's personal access token in
   `~/.config/fool-demo/peer-token` (mode 600). It lives outside the repository and is never
   committed. Without it, seed creates everything else and reports the teammate's items as skipped.
 
 ## What You Are Watching
 
-A run is a whole working session of the agent fleet, compressed to 55 seconds and ending on a
-summary.
+Two developers' conversations, and a grid of panels that shows what they set off:
 
-- **The flow map.** Eight stations from left to right: Issues, Implement, Draft, Review, Fix, CI,
-  Rebase, Merged. Each agent is a dot that travels between them. Pull requests are tokens: red while
-  their tests fail, a spark when two collide, a burst when one merges.
-- **The system at work.** The largest panel. It narrates what the system does around the agents: an
-  agent blocked from writing a file until it has read the rules for it, checks running and what they
-  found, repairs made with nobody asking, guardrails refusing an unsafe action, rebases and
-  conflicts.
-- **The agent stream.** Every working agent, what it is working on, the line it is saying, its
-  latest action and a progress bar.
-- **The counters.** Rules read, context tokens, tool calls, hooks fired, guardrail stops, agents
-  working and pull requests merged.
-- **The team panel.** One row per developer, with what their agents are doing and how much the
-  person actually typed.
-- **The summary.** Pull requests merged, issues closed, reviews, fixes, guardrail stops, agents
-  launched, how long the real run took, and how many times a person stepped in.
+- **Work tree.** Each developer's session growing into the agents, skills and steps it starts.
+- **Story.** The same work as plain-English steps.
+- **Pull requests and CI.** Each pull request's stage, and its checks as they run.
+- **Rules loaded.** The written rules the agents have read, by topic.
+- **Code checks.** What the guardrails caught in an agent's code, and where it was fixed.
+- **Reviews.** Each review posted, with its comments and how each was answered.
 
 ### The everyday trouble built in
 
-The simulated run includes the problems a real team meets every week, so each one happens every
-time:
+The simulation includes the problems a real team meets every week:
 
 | Trouble                                          | What happens on screen                                        |
 | ------------------------------------------------ | ------------------------------------------------------------- |
@@ -112,7 +105,7 @@ time:
 | Review comments waiting on your pull request     | Each answered "fixed in" a commit and resolved                |
 | A review comment that is wrong                   | A reasoned decline                                            |
 | A design disagreement                            | Changes requested, and the pull request left open on purpose  |
-| An agent tries something unsafe                  | A guardrail refuses it, and the counter goes up               |
+| An agent tries something unsafe                  | A guardrail refuses it                                        |
 | Work that is not ready                           | The issue marked `needs-design` is left alone                 |
 
 A live run plants only the CI failure. Anything else in the table happens there only when the
@@ -184,8 +177,8 @@ git grep -n "<--- DEMO ONLY --->"
 
 ## Running the Real Workflow by Hand
 
-The demo replays a run, but the workflow itself is live. Start Claude Code at the repository root
-and invoke a skill:
+The same workflow runs without Mission Control. Start Claude Code at the repository root and invoke
+a skill:
 
 ```bash
 claude

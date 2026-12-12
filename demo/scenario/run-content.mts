@@ -26,7 +26,7 @@ const ClosingReference = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)
 
 const IssueBranch = /^feat\/(\d+)-(.+)$/;
 
-const RevertedPullRequest = /^Revert ".*\(#(\d+)\)"/;
+const RevertedSubject = /^Revert "(.*)"/;
 
 const MergedPullRequest = /(?:^Merge pull request #|\(#)(\d+)(?: from |\)$)/;
 
@@ -42,9 +42,28 @@ const slugOf = (title: string): string =>
     .replaceAll("'", '')
     .replaceAll(/[^a-z0-9]+/g, '-');
 
-const pullRequestNumberOf = (subject: string, pattern: RegExp): null | number => {
-  const number = pattern.exec(subject)?.at(1);
+const mergedNumberOf = (subject: string): null | number => {
+  const number = MergedPullRequest.exec(subject)?.at(1);
   return number === undefined ? null : Number(number);
+};
+
+/**
+ * Collects the listed commits that are reachable from the given ones, those included.
+ */
+const reachableFrom = (
+  commits: ReadonlyMap<string, Commit>,
+  shas: readonly string[],
+): Set<string> => {
+  const reached = new Set<string>();
+  const waiting = [...shas];
+  for (let sha = waiting.pop(); sha !== undefined; sha = waiting.pop()) {
+    const commit = commits.get(sha);
+    if (commit !== undefined && !reached.has(sha)) {
+      reached.add(sha);
+      waiting.push(...commit.parents);
+    }
+  }
+  return reached;
 };
 
 const byNumber = (left: { readonly number: number }, right: { readonly number: number }): number =>
@@ -164,7 +183,19 @@ export class RunContent {
    * Lists the commits that no pull request of a run brought in.
    */
   public commitsFromElsewhere(commits: readonly Commit[]): readonly Commit[] {
-    return commits.filter(({ subject }) => !this.#isMerge(subject));
+    const bySha = new Map(commits.map(commit => [commit.sha, commit]));
+    const broughtIn = new Set(
+      commits
+        .filter(({ subject }) => this.#isMerge(subject))
+        .flatMap(({ parents, sha }) => {
+          const onMain = reachableFrom(bySha, parents.slice(0, 1));
+          return [
+            sha,
+            ...[...reachableFrom(bySha, parents.slice(1))].filter(merged => !onMain.has(merged)),
+          ];
+        }),
+    );
+    return commits.filter(({ sha }) => !broughtIn.has(sha));
   }
 
   /**
@@ -172,16 +203,15 @@ export class RunContent {
    */
   public mergesOf(commits: readonly Commit[]): readonly Commit[] {
     const reverted = new Set(
-      commits.map(({ subject }) => pullRequestNumberOf(subject, RevertedPullRequest)),
+      commits.map(({ subject }) => mergedNumberOf(RevertedSubject.exec(subject)?.at(1) ?? '')),
     );
     return commits.filter(
-      ({ subject }) =>
-        this.#isMerge(subject) && !reverted.has(pullRequestNumberOf(subject, MergedPullRequest)),
+      ({ subject }) => this.#isMerge(subject) && !reverted.has(mergedNumberOf(subject)),
     );
   }
 
   #isMerge(subject: string): boolean {
-    const merged = pullRequestNumberOf(subject, MergedPullRequest);
+    const merged = mergedNumberOf(subject);
     return this.#pullRequests.some(({ number }) => number === merged);
   }
 
