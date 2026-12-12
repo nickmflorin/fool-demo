@@ -1020,6 +1020,10 @@ const chartFocus = (ctx: FrameContext): TreeNode | undefined => {
  * the stages it has been through and its test runs, beside the latest reviews.
  */
 const drawPullsOverview = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
+  if (pullRows(ctx).length === 0) {
+    drawPulls(grid, ctx, rect, 0);
+    return;
+  }
   const listW = Math.floor(rect.w * 0.42);
   // The board gives way to the lists, which hold what its cards say in full.
   const board = drawBoard(grid, ctx, { ...rect, h: Math.floor(rect.h / 2) });
