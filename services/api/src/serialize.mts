@@ -1,6 +1,6 @@
 import { format, formatQuantity } from '@larder/units';
-import type { PantryItem } from '@larder/pantry';
-import { needsReorder } from '@larder/pantry';
+import type { PantryItem, StockLevel } from '@larder/pantry';
+import { needsReorder, stockLevelOf } from '@larder/pantry';
 
 export interface SerializedItem {
   readonly caseSize: number;
@@ -9,6 +9,7 @@ export interface SerializedItem {
   readonly name: string;
   readonly needsReorder: boolean;
   readonly stock: string;
+  readonly stockStatus: StockLevel['status'];
   readonly threshold: string;
   readonly unitPrice: string;
 }
@@ -19,7 +20,8 @@ export const serializeItem = (item: PantryItem): SerializedItem => ({
   id: item.id,
   name: item.name,
   needsReorder: needsReorder(item),
-  stock: formatQuantity(item.stock),
+  stock: stockLevelOf(item).label,
+  stockStatus: stockLevelOf(item).status,
   threshold: formatQuantity(item.threshold),
   unitPrice: format(item.unitPrice),
 });
