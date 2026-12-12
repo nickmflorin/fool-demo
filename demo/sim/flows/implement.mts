@@ -232,6 +232,9 @@ function* openBelow(below: Below): Process {
 }
 
 function* issueSession(sim: Sim, plan: SessionPlan): Process {
+  if (plan.options.includes('mergeWhenReady')) {
+    sim.mergesToCome.set(plan.issue.number, plan.developer);
+  }
   yield wait(plan.delay);
   if (plan.below !== null) {
     yield* openBelow(plan.below);
@@ -324,6 +327,7 @@ function* issueSession(sim: Sim, plan: SessionPlan): Process {
   );
   if (opened.pr === null) {
     sim.freeIssue(plan.issue.number);
+    sim.mergesToCome.delete(plan.issue.number);
     sim.endNode(session, 'done', 'stopped before any code was written');
     sim.tell(
       plan.developer,
@@ -397,6 +401,10 @@ const openPr = (
     threads: [],
     title: work?.title ?? issue.title,
   };
+  if (!sim.mergesToCome.delete(issue.number)) {
+    // A merge asked for with the issue has been called off since.
+    pr.follow.delete('mergeWhenReady');
+  }
   sim.prs.set(number, pr);
   issue.pr = number;
   sim.emitIssue(issue);

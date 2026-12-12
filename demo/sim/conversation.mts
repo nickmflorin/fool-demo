@@ -13,7 +13,7 @@ import type {
 import { openPrsOf, refusalOf, textOf } from './actions.mts';
 import { needsReviewFrom } from './autopilot.mts';
 import { Narrator } from './narrator.mts';
-import { readPrompt, readReply, readYesAnd } from './phrases.mts';
+import { readPrompt, readReply, readYesAnd, refusedMergeIn } from './phrases.mts';
 import { Nick } from './scenario.mts';
 import { wait } from './scheduler.mts';
 
@@ -56,6 +56,7 @@ const WorkNotes = [
   ['stack', "I'll stack each pull request on the one before it"],
   ['draft', "I'll open it as a draft"],
   ['selfReview', "I'll review my own work before anyone else reads it"],
+  ['mergeWhenReady', "I'll merge it once it is approved and CI passes"],
 ] as const satisfies readonly (readonly [Option | WorkOption, string])[];
 
 const idOf = (name: string): DeveloperId => {
@@ -121,10 +122,6 @@ export class Conversation {
   /**
    * The prompts each developer has sent that Claude has not started on.
    */
-  /**
-   * The pull requests a developer asked to have merged once they are ready.
-   */
-  #merges: { developer: DeveloperId; pr: number }[] = [];
   readonly #replying = new Map<DeveloperId, number>();
   readonly #sim: Sim;
   readonly #turns = new Map<DeveloperId, 'working' | 'yours'>();
@@ -176,7 +173,12 @@ export class Conversation {
       case 'question':
       case 'words':
         if (prompt !== undefined && this.#sim.setAside(promptId, words)) {
-          this.#act(prompt.developer, words, prPromptOf(prompt.would));
+          this.#act(
+            prompt.developer,
+            words,
+            prPromptOf(prompt.would),
+            this.#callsOffMerge(prompt.developer, refusedMergeIn(words)),
+          );
         } else {
           this.#sim.answer(promptId, 'no');
         }
@@ -218,7 +220,6 @@ export class Conversation {
     }
     this.#sim.lapse(prompt => prompt.developer === id);
     this.#watches = this.#watches.filter(watch => watch.reviewer !== id);
-    this.#merges = this.#merges.filter(({ developer: by }) => by !== id);
     this.#sim.leave(id);
     this.#sim.emit('sessions', { developer: id, kind: 'developer.left' });
     return { ok: true };
@@ -236,9 +237,10 @@ export class Conversation {
 
   /**
    * Does what a developer typed, and says which parts of it could not be done. `about` is the pull
-   * request the words are on where they answer a question.
+   * request the words are on where they answer a question, and `heard` is true where something in
+   * them has been acted on already.
    */
-  #act(id: DeveloperId, text: string, about: null | number): void {
+  #act(id: DeveloperId, text: string, about: null | number, heard = false): void {
     const reading = readPrompt(text, {
       openOf: name => this.#openOf(this.#nameMeant(id, name)),
       own: about === null ? this.#openOf(this.#sim.nameOf(id)) : [about],
@@ -257,6 +259,9 @@ export class Conversation {
         }
         break;
       case 'unread':
+        if (heard) {
+          break;
+        }
         this.#sim.tell(
           id,
           about === null
@@ -310,6 +315,37 @@ export class Conversation {
     }
   }
 
+  /**
+   * Calls off the merges a developer asked for in advance, where their words turn one down. Says
+   * which, or returns false where there is none to call off.
+   */
+  #callsOffMerge(id: DeveloperId, numbers: null | readonly number[]): boolean {
+    if (numbers === null) {
+      return false;
+    }
+
+    const isMeant = (...named: (null | number)[]): boolean =>
+      numbers.length === 0 || named.some(number => number !== null && numbers.includes(number));
+
+    const { orders } = this.#sim.developer(id);
+    const called = openPrsOf(this.#sim)
+      .filter(pr => pr.author === id && isMeant(pr.number, pr.issue))
+      .filter(pr => pr.follow.delete('mergeWhenReady') || orders.has('mergeWhenReady'))
+      .map(({ number }) => `#${String(number)}`);
+    for (const [issue, by] of this.#sim.mergesToCome) {
+      if (by === id && isMeant(issue)) {
+        this.#sim.mergesToCome.delete(issue);
+        called.push(`the pull request for #${String(issue)}`);
+      }
+    }
+    if (called.length === 0) {
+      return false;
+    }
+    this.#sim.setOrder(id, 'mergeWhenReady', false);
+    this.#sim.tell(id, `Okay, I won't merge ${called.join(' or ')} unless you ask me to.`);
+    return true;
+  }
+
   #carryOut(developer: DeveloperId, said: SayAction): void {
     switch (said.kind) {
       case 'address-feedback':
@@ -360,6 +396,9 @@ export class Conversation {
         this.#sim.tell(id, `Okay. ${PlanWaits}`);
         return true;
       case 'words':
+        if (this.#callsOffMerge(id, refusedMergeIn(text))) {
+          return true;
+        }
         break;
       case 'yes':
         for (const plan of meant) {
@@ -386,32 +425,14 @@ export class Conversation {
   }
 
   /**
-   * Merges each pull request that was waiting for it as soon as it can be, and forgets those that
-   * are no longer open.
+   * Leaves a merge to the work that follows the pull request, as one asked for with its issue is.
    */
-  #mergeReady(): void {
-    this.#merges = this.#merges.filter(({ developer, pr }) => {
-      if (!openPrsOf(this.#sim).some(({ number }) => number === pr)) {
-        return false;
-      }
-      const action: Action = { developer, do: 'merge', pr };
-      if (refusalOf(this.#sim, action) !== null) {
-        return true;
-      }
-      this.#sim.tell(developer, `#${String(pr)} is ready: merging it now.`);
-      this.#sim.start(action, { by: 'presenter', under: null }, textOf(action));
-      return false;
-    });
-  }
-
   #mergeWhenReady(developer: DeveloperId, pr: number, refusal: string): void {
     if (!openPrsOf(this.#sim).some(({ author, number }) => number === pr && author === developer)) {
       this.#sim.tell(developer, `I can't merge #${String(pr)}: ${refusal}.`);
       return;
     }
-    if (!this.#merges.some(waiting => waiting.pr === pr)) {
-      this.#merges.push({ developer, pr });
-    }
+    this.#sim.pr(pr).follow.add('mergeWhenReady');
     this.#sim.tell(developer, `I'll merge #${String(pr)} as soon as it can be. Now: ${refusal}.`);
   }
 
@@ -449,7 +470,7 @@ export class Conversation {
         this.#carryOut(id, said);
       }
     } else if (!this.#heardOnPlan(id, text)) {
-      this.#act(id, text, null);
+      this.#act(id, text, null, this.#callsOffMerge(id, refusedMergeIn(text)));
     }
   }
 
@@ -545,7 +566,6 @@ export class Conversation {
             );
         }
       });
-      this.#mergeReady();
       for (const watch of this.#watches) {
         for (const pr of openPrsOf(this.#sim).filter(open => this.#watched(watch, open))) {
           const key = `${String(pr.number)}:${pr.head}:${watch.reviewer}`;

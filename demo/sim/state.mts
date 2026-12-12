@@ -246,6 +246,10 @@ const OriginOfMode = {
 export class Sim {
   public readonly developers = new Map<DeveloperId, DeveloperState>();
   public readonly issues = new Map<number, IssueState>();
+  /**
+   * Who asked for the merge of a pull request that is still to be opened, by its issue.
+   */
+  public readonly mergesToCome = new Map<number, DeveloperId>();
   public mode: 'autonomous' | 'manual';
   public readonly pace: Pace;
   public readonly prs = new Map<number, PrState>();
