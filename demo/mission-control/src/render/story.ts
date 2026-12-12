@@ -490,6 +490,32 @@ const drawLane = (grid: Grid, ctx: FrameContext, lane: StoryLane, rect: Rect): v
 };
 
 /**
+ * Draws one change's story step by step, and returns the rows it took, none where the change has
+ * no story yet.
+ */
+export const drawFlowStory = (
+  grid: Grid,
+  ctx: FrameContext,
+  rect: Rect,
+  pullRequest: number,
+): number => {
+  const flow = ctx.state.story.lanes
+    .flatMap(lane => lane.flows)
+    .find(other => other.pullRequest === pullRequest);
+  if (flow === undefined || rect.h < 3) {
+    return 0;
+  }
+  // Its name is already over it, so only its steps are told.
+  const named = titleLines(ctx, flow, rect.w).length;
+  const lines = fit(openLines(ctx, flow, rect.w, false).slice(named), rect.h - 1);
+  grid.put(rect.x, rect.y, 'THE STORY SO FAR', { bold: true, fg: Palette.title });
+  lines.forEach((line, index) =>
+    grid.segments(rect.x + line.indent, rect.y + 1 + index, line.parts, rect.w - line.indent),
+  );
+  return lines.length + 1;
+};
+
+/**
  * Renders the story: each developer's work as plain-English steps, one lane each, as columns where
  * the panel is wide enough and as bands one above the other where it is not.
  */

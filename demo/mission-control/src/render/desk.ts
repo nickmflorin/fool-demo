@@ -22,7 +22,7 @@ import { agentLabel } from './inspector.ts';
 import { drawOutcome } from './outcome.ts';
 import { drawRules } from './rules.ts';
 import { drawSkillFlow } from './skillflow.ts';
-import { drawStory } from './story.ts';
+import { drawFlowStory, drawStory } from './story.ts';
 import { developerColor, developerName, KindVerb, Palette, SeverityColor, span } from './theme.ts';
 import {
   cursorNode,
@@ -598,10 +598,10 @@ const CiRunLook = {
 } as const satisfies Record<CiRunState, { color: string; mark: string; text: string }>;
 
 /**
- * Lists the test runs of every pull request, newest first, in the rows left under the table.
+ * Lists test runs, newest first, as many as the rows hold.
  */
-const drawCiRuns = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
-  const runs = [...ctx.state.activity.ciRuns].sort((a, b) => b.startedLog - a.startedLog);
+const drawCiRuns = (grid: Grid, ctx: FrameContext, rect: Rect, all: readonly CiRunRow[]): void => {
+  const runs = [...all].sort((a, b) => b.startedLog - a.startedLog);
   if (runs.length === 0 || rect.h < 3) {
     return;
   }
@@ -703,7 +703,7 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
         },
       );
     }
-    drawCiRuns(grid, ctx, { h: last - y, w, x, y: y + 1 });
+    drawCiRuns(grid, ctx, { h: last - y, w, x, y: y + 1 }, ctx.state.activity.ciRuns);
     return;
   }
   const row = rows.at(tab - 1);
@@ -771,13 +771,28 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
   if (!isOpen(ctx.desk)) {
     return;
   }
-  for (const card of ctx.state.activity.reviewCards
-    .filter(({ pullRequest }) => pullRequest === row.number)
-    .reverse()) {
-    if (y + 2 > last) {
-      return;
+  // Opened, what happened to it and its test runs go on under the facts, its reviews beside them.
+  const listW = Math.floor(w * 0.42);
+  y += 1;
+  const told = drawFlowStory(grid, ctx, { h: last - y + 1, w: listW, x, y }, row.number);
+  y += told === 0 ? 0 : told + 1;
+  drawCiRuns(
+    grid,
+    ctx,
+    { h: last - y + 1, w: listW, x, y },
+    ctx.state.activity.ciRuns.filter(run => run.pullRequest === row.number),
+  );
+  const cards = ctx.state.activity.reviewCards.filter(card => card.pullRequest === row.number);
+  const beside: Rect = { h: rect.h - 2, w: w - listW - 4, x: x + listW + 4, y: rect.y + 2 };
+  if (cards.length === 0) {
+    grid.put(beside.x, beside.y, fit('No review yet', beside.w), { fg: Palette.muted });
+  }
+  let reviewY = beside.y;
+  for (const card of cards.reverse()) {
+    if (reviewY + 2 > last) {
+      break;
     }
-    y = drawReview(grid, ctx, { h: last - y, w, x, y: y + 1 }, card);
+    reviewY = drawReview(grid, ctx, { ...beside, h: last - reviewY + 1, y: reviewY }, card) + 1;
   }
 };
 
