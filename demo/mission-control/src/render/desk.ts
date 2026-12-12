@@ -926,7 +926,11 @@ const drawReview = (grid: Grid, ctx: FrameContext, rect: Rect, card: ReviewCard)
       if (y > last) {
         return y;
       }
-      grid.put(x + 2, y, fit(`│ ${code}`, w - 2), { fg: Palette.faint });
+      // Code is cut where the panel ends, since a cut at a word can leave a line nothing at all.
+      const line = `│ ${code}`;
+      grid.put(x + 2, y, width(line) > w - 2 ? `${line.slice(0, w - 3).trimEnd()}…` : line, {
+        fg: Palette.faint,
+      });
       y += 1;
     }
     for (const text of wrapTo(thread.body, w - 2, Math.min(2, last - y + 1))) {
