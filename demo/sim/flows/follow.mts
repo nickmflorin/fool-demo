@@ -38,6 +38,15 @@ const skillNode = (
   return id;
 };
 
+/**
+ * Returns a sentence as the rest of another one: its first letter lowered, unless it opens with a
+ * name from the code.
+ */
+const lowered = (sentence: string): string =>
+  /^[A-Z][a-z]*(?:['’]\w+)?(?:[\s,]|$)/.test(sentence)
+    ? sentence.charAt(0).toLowerCase() + sentence.slice(1)
+    : sentence;
+
 const replyOf = (thread: Thread, sha: string): { body: string; outcome: 'declined' | 'fixed' } => {
   if (thread.reply !== null) {
     switch (thread.reply.outcome) {
@@ -50,7 +59,7 @@ const replyOf = (thread: Thread, sha: string): { body: string; outcome: 'decline
     }
   }
   return {
-    body: `Fixed in ${sha}: ${thread.body.split('.')[0]?.toLowerCase() ?? 'done'}, as suggested.`,
+    body: `Fixed in ${sha}: ${lowered(thread.body.split('. ')[0]?.replace(/\.$/, '') ?? 'done')}, as suggested.`,
     outcome: 'fixed',
   };
 };
