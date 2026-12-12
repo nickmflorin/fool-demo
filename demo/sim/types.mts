@@ -157,9 +157,28 @@ export interface Pace {
   ruleRead: number;
 }
 
+/**
+ * Defines the moments a run can pause on, so the video cuts to GitHub: the first self-review
+ * posted, the planted CI failure, and the first merge that waits for the presenter.
+ */
+export type PauseTrigger = 'mergePrompt' | 'plantedCiFailure' | 'selfReviewPosted';
+
 export interface WorldOptions {
+  /**
+   * Whether every change the run makes to GitHub is also made on the repository the profile
+   * names, with the world waiting on each write.
+   */
+  mirror?: boolean;
   mode: 'autonomous' | 'manual';
   pace?: Partial<Pace>;
+  /**
+   * The pause points, in the order they fire. A named profile's own list takes their place.
+   */
+  pausePoints?: readonly PauseTrigger[];
+  /**
+   * The run profile in demo/profiles the world takes its pause points and GitHub target from.
+   */
+  profile?: string;
   scenario: 'single' | 'team';
   seed: number;
 }
@@ -183,11 +202,20 @@ export interface World {
   prompts(): Prompt[];
   queue(): QueueItem[];
   /**
+   * The GitHub repository the run's pull requests live on, as owner/name, or null where GitHub is
+   * simulated.
+   */
+  readonly repo: null | string;
+  /**
    * Switches who submits actions: the autopilot (`autonomous`) or the presenter (`manual`).
    */
   setMode(mode: 'autonomous' | 'manual'): void;
   standingOrders(developer: DeveloperId): StandingOrder[];
   submit(action: Action): SubmitResult;
+  /**
+   * True while a mirrored GitHub write is in flight; the caller holds the clock until it clears.
+   */
+  readonly syncing: boolean;
   tick(seconds: number): SimEvent[];
   readonly time: number;
 }

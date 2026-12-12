@@ -14,6 +14,7 @@ import type {
   DeveloperId,
   Option,
   Pace,
+  PauseTrigger,
   Pr,
   Prompt,
   QueueItem,
@@ -210,6 +211,8 @@ export class Sim {
   #nodeDeveloper = new Map<string, DeveloperId>();
   #nodeTopics = new Map<string, Record<string, number>>();
   #occurrences = new Set<string>();
+  #pausePlan: readonly PauseTrigger[];
+  #pausesReached = 0;
   #promptCount = 0;
   #prompts: PendingPrompt[] = [];
   #queue: QueueItem[] = [];
@@ -220,11 +223,13 @@ export class Sim {
   public constructor(options: {
     mode: 'autonomous' | 'manual';
     pace: Pace;
+    pausePlan: readonly PauseTrigger[];
     runner: ActionRunner;
     seed: ScenarioSeed;
     seedNumber: number;
   }) {
     this.mode = options.mode;
+    this.#pausePlan = options.pausePlan;
     this.pace = options.pace;
     this.rng = Rng.of(options.seedNumber);
     this.seed = options.seed;
@@ -614,6 +619,16 @@ export class Sim {
       text: `${text}?`,
       would,
     });
+    switch (kind) {
+      case 'ciFailed':
+      case 'conflict':
+      case 'feedback':
+      case 'opened':
+        break;
+      case 'mergeable':
+        this.reach('mergePrompt', `#${String(pr.number)} is ready to merge`, pr.number);
+        break;
+    }
   }
 
   /**
@@ -643,8 +658,6 @@ export class Sim {
     return this.#prompts.map(({ developer, id, text, would }) => ({ developer, id, text, would }));
   }
 
-  // Locks.
-
   public prStage(
     pr: PrState,
     operation: Stage,
@@ -667,8 +680,21 @@ export class Sim {
     });
   }
 
+  // Locks.
+
   public queue(): QueueItem[] {
     return this.#queue.map(item => ({ ...item }));
+  }
+
+  /**
+   * Emits the next pause point where the moment is the one the plan names next, so the pause
+   * points stop the run in the order the profile lists them and each at most once.
+   */
+  public reach(trigger: PauseTrigger, reason: string, pr: null | number): void {
+    if (this.#pausePlan[this.#pausesReached] === trigger) {
+      this.#pausesReached += 1;
+      this.emit('scenario', { kind: 'run.paused', pr, reason });
+    }
   }
 
   public release(pr: PrState): void {

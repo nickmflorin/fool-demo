@@ -74,6 +74,42 @@ const genericComment = (sim: Sim, pr: PrState, seed: FindingSeed): CommentSeed =
   };
 };
 
+const CountWords = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+
+const listOf = (items: readonly string[]): string =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`;
+
+const ClosingOfVerdict = {
+  APPROVE: (): string => 'None of it blocks the merge.',
+  COMMENT: (comments: readonly CommentSeed[]): string => {
+    const blocking = comments.find(comment => comment.severity === 'high');
+    return blocking === undefined
+      ? 'None of it blocks the merge; each one is fixed or answered in its thread.'
+      : `The ${blocking.title} should be fixed before a teammate reads it; the rest is tidying.`;
+  },
+  REQUEST_CHANGES: (): string => 'It can merge once those are fixed and CI is green again.',
+} as const satisfies Record<ReviewPlan['verdict'], (comments: readonly CommentSeed[]) => string>;
+
+/**
+ * Returns the review's body as GitHub shows it: the plan's lead, then what the inline comments
+ * say and whether they block the merge, unless the lead already runs to two sentences.
+ */
+const summaryOf = (plan: ReviewPlan): string => {
+  if (plan.summary.split(/(?<=[.!?])\s+/).length >= 2) {
+    return plan.summary;
+  }
+  if (plan.comments.length === 0) {
+    return `${plan.summary} No inline comments: it does what the issue asks, and specs pin it.`;
+  }
+  return [
+    plan.summary,
+    `${CountWords[plan.comments.length] ?? String(plan.comments.length)} inline ${
+      plan.comments.length === 1 ? 'comment' : 'comments'
+    }: ${listOf(plan.comments.map(comment => comment.title))}.`,
+    ClosingOfVerdict[plan.verdict](plan.comments),
+  ].join(' ');
+};
+
 const seedOfComment = (comment: CommentSeed): FindingSeed => ({
   body: comment.body,
   severity: comment.severity,
@@ -103,7 +139,7 @@ const planOf = (sim: Sim, reviewer: DeveloperId, pr: PrState): ReviewPlan => {
     const count = sim.rng.int(2, 3);
     return {
       comments: pool.slice(0, count).map(seed => genericComment(sim, pr, seed)),
-      summary: `A self-review before anyone else reads it: ${String(count)} things to tidy.`,
+      summary: 'A self-review before anyone else reads it.',
       verdict: 'COMMENT',
     };
   }
@@ -446,6 +482,7 @@ export const post = (
     pullRequest: pr.number,
     reviewer,
     reviewerKind: kind,
+    summary: summaryOf(plan),
     verdict: plan.verdict,
   });
   pr.holdUntil = sim.now + sim.pace.postHold;
@@ -462,4 +499,7 @@ export const post = (
     reviewer,
   );
   sim.emitPr(pr);
+  if (reviewer === pr.author) {
+    sim.reach('selfReviewPosted', `review posted on #${String(pr.number)}`, pr.number);
+  }
 };

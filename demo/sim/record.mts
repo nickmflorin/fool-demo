@@ -1,5 +1,5 @@
 import type { SimEvent } from './events.mts';
-import type { Pace } from './types.mts';
+import type { Pace, PauseTrigger } from './types.mts';
 
 import { createWorld } from './world.mts';
 
@@ -21,6 +21,7 @@ export interface Recording {
  */
 export const recordRun = (options: {
   pace?: Partial<Pace>;
+  pausePoints?: readonly PauseTrigger[];
   scenario: 'single' | 'team';
   seed: number;
 }): Recording => {

@@ -230,7 +230,7 @@ function* ciRun(sim: Sim, pr: PrState, run: CiRun): Process {
       kind: 'finding.raised',
       line: planted.line,
       message: `${planted.message}: expected ${planted.expected}, received ${planted.received}`,
-      rule: 'rounds a partial unit up',
+      rule: planted.rule,
       severity: 'error',
       stage: 'ci',
       tool: 'tests',
@@ -254,4 +254,11 @@ function* ciRun(sim: Sim, pr: PrState, run: CiRun): Process {
     );
   }
   sim.emitPr(pr);
+  if (!passed && pr.planted.length > 0) {
+    sim.reach(
+      'plantedCiFailure',
+      `CI failed on #${String(pr.number)}: ${pr.planted.map(entry => entry.name).join(', ')}`,
+      pr.number,
+    );
+  }
 }

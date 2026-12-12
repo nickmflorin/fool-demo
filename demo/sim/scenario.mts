@@ -25,6 +25,10 @@ export interface Planted {
   message: string;
   name: string;
   received: string;
+  /**
+   * The assertion's own words, as the failing test names what it checks.
+   */
+  rule: string;
   spec: string;
 }
 
@@ -141,6 +145,7 @@ const Work: Record<string, WorkSpec> = {
       message: 'rounds each line before summing',
       name: 'shopping list > totals the lines, then rounds once',
       received: '"$4.51"',
+      rule: 'rounds a partial unit up',
       spec: 'services/api/tests/handlers.test.mts',
     },
     slug: 'shopping-list',

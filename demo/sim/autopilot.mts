@@ -4,7 +4,7 @@ import type { Action, DeveloperId } from './types.mts';
 
 import { openPrsOf, textOf } from './actions.mts';
 import { Teammate } from './scenario.mts';
-import { wait } from './scheduler.mts';
+import { until, wait } from './scheduler.mts';
 import { StandingOrders } from './types.mts';
 
 /**
@@ -66,6 +66,7 @@ const needsReviewFrom = (sim: Sim, pr: PrState, reviewer: DeveloperId): boolean 
 
 /**
  * Plays every developer with every option and standing order on, so a run needs no presenter.
+ * While the world is manual it submits nothing, and the standing orders it set are off.
  */
 export class Autopilot {
   public done = false;
@@ -80,13 +81,20 @@ export class Autopilot {
     return new Autopilot(sim);
   }
 
+  public release(): void {
+    this.#setOrders(false);
+  }
+
+  public resume(): void {
+    this.#setOrders(true);
+  }
+
   public *run(): Process {
     const sim = this.#sim;
     yield wait(0.5);
+    yield until(() => this.#autonomous());
+    this.#setOrders(true);
     for (const state of sim.developers.values()) {
-      for (const order of StandingOrders) {
-        sim.setOrder(state.developer.id, order, true);
-      }
       const item = sim.enqueue(state.developer.id, 'every standing order on', 'autopilot');
       sim.setQueueState(item.id, 'done');
       sim.nodeStep(
@@ -102,6 +110,7 @@ export class Autopilot {
       'info',
     );
     yield wait(0.5);
+    yield until(() => this.#autonomous());
     for (const state of sim.developers.values()) {
       const backlog = sim.seed.backlog[state.developer.id] ?? [];
       switch (state.developer.works) {
@@ -120,6 +129,7 @@ export class Autopilot {
       }
     }
     yield wait(1.2);
+    yield until(() => this.#autonomous());
     const teammatePrs = openPrsOf(sim).filter(pr => pr.author === Teammate);
     const groups = new Map<DeveloperId, number[]>();
     for (const pr of teammatePrs) {
@@ -132,6 +142,7 @@ export class Autopilot {
     }
     for (;;) {
       yield wait(0.5);
+      yield until(() => this.#autonomous());
       for (const pr of sim.prs.values()) {
         const reviewer = reviewerOf(sim, pr);
         const key = `${String(pr.number)}:${pr.head}:${reviewer}`;
@@ -159,6 +170,23 @@ export class Autopilot {
       if ([...sim.prs.values()].every(pr => pr.state !== 'open') && !sim.busy) {
         this.done = true;
         return;
+      }
+    }
+  }
+
+  #autonomous(): boolean {
+    switch (this.#sim.mode) {
+      case 'autonomous':
+        return true;
+      case 'manual':
+        return false;
+    }
+  }
+
+  #setOrders(on: boolean): void {
+    for (const state of this.#sim.developers.values()) {
+      for (const order of StandingOrders) {
+        this.#sim.setOrder(state.developer.id, order, on);
       }
     }
   }

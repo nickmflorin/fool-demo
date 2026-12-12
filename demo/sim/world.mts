@@ -11,6 +11,7 @@ import { paceOf } from './pace.mts';
 import { Nick, seedOf, Teammate } from './scenario.mts';
 import { wait } from './scheduler.mts';
 import { Sim } from './state.mts';
+import { targetOf } from './target.mts';
 
 const WatchSeconds = 0.25;
 
@@ -131,7 +132,7 @@ const prOf = (sim: Sim, pr: PrState): Pr => ({
   unresolvedThreads: sim.unresolvedOf(pr),
 });
 
-const opening = (sim: Sim): void => {
+const opening = (sim: Sim, repo: null | string): void => {
   const developers = sim.seed.developers.map(developer => ({
     login: developer.id,
     name: developer.name,
@@ -142,6 +143,7 @@ const opening = (sim: Sim): void => {
     kind: 'run.started',
     label: 'SIMULATED RUN',
     product: 'larder',
+    ...(repo === null ? {} : { repo }),
     runDate: '2026-12-11',
     scenario: sim.seed.name,
     session: 'fleet-larder',
@@ -190,14 +192,16 @@ const opening = (sim: Sim): void => {
  * the actions in an autonomous run, and the presenter in a manual one.
  */
 export const createWorld = (options: WorldOptions): World => {
+  const target = targetOf(options.profile, options.pausePoints ?? [], process.cwd());
   const sim = new Sim({
     mode: options.mode,
     pace: paceOf(options.pace),
+    pausePlan: target.pausePoints,
     runner: runAction,
     seed: seedOf(options.scenario),
     seedNumber: options.seed,
   });
-  opening(sim);
+  opening(sim, target.repo);
   sim.spawn(watch(sim));
   let autopilot: Autopilot | null = null;
 
@@ -245,13 +249,16 @@ export const createWorld = (options: WorldOptions): World => {
     },
     prompts: () => sim.prompts(),
     queue: () => sim.queue(),
+    repo: target.repo,
     setMode: mode => {
       sim.mode = mode;
       switch (mode) {
         case 'autonomous':
+          autopilot?.resume();
           startAutopilot();
           break;
         case 'manual':
+          autopilot?.release();
           break;
       }
     },
@@ -263,6 +270,7 @@ export const createWorld = (options: WorldOptions): World => {
       }
       return { id: sim.start(action, { by: 'presenter', under: null }, textOf(action)), ok: true };
     },
+    syncing: false,
     tick: (seconds): SimEvent[] => {
       sim.scheduler.advance(sim.now + seconds);
       if (!ended && finished()) {

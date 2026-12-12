@@ -12,12 +12,31 @@ export const RunProfileSchema = z
     agents: z.enum(['scripted', 'live']),
     ci: z.enum(['simulated', 'actions']),
     description: z.string(),
+    /**
+     * The simulation engine's run, where the profile plays one: which scenario and seed, whether
+     * its GitHub actions are mirrored on the repository, and where the run pauses to show GitHub.
+     */
+    engine: z
+      .object({
+        mirror: z.boolean(),
+        pausePoints: z.array(z.enum(['mergePrompt', 'plantedCiFailure', 'selfReviewPosted'])),
+        scenario: z.enum(['single', 'team']),
+        seed: z.number().int(),
+      })
+      .strict()
+      .optional(),
     github: z.enum(['simulated', 'real']),
     name: z.string().regex(/^[a-z0-9-]+$/),
     pace: z.union([z.number().positive(), z.literal('instant')]),
     recording: z.string().optional(),
     teammate: z.boolean(),
-    trouble: z.object({ enabled: z.boolean(), rate: z.number().min(0).max(1), schedule: z.string().optional() }).strict(),
+    trouble: z
+      .object({
+        enabled: z.boolean(),
+        rate: z.number().min(0).max(1),
+        schedule: z.string().optional(),
+      })
+      .strict(),
   })
   .strict();
 
@@ -45,6 +64,9 @@ export class ProfileError extends Error {
  * uses when given no `--profile`.
  */
 export class RunProfiles {
+  public get activeName(): string {
+    return this.active().name;
+  }
   readonly #activeDirectory: string;
   readonly #directory: string;
 
@@ -57,12 +79,11 @@ export class RunProfiles {
    * Opens the profiles in `directory`, with the `active` pointer kept in `activeDirectory`: the
    * main checkout's `demo/profiles/`, so every worktree shares one choice.
    */
-  public static at(directory: string = ProfilesDirectory, activeDirectory: string = directory): RunProfiles {
+  public static at(
+    directory: string = ProfilesDirectory,
+    activeDirectory: string = directory,
+  ): RunProfiles {
     return new RunProfiles(directory, activeDirectory);
-  }
-
-  public get activeName(): string {
-    return this.active().name;
   }
 
   public active(): RunProfile {
@@ -72,7 +93,9 @@ export class RunProfiles {
       try {
         return this.read(name);
       } catch (error) {
-        if (!(error instanceof ProfileError) && !(error instanceof SyntaxError)) throw error;
+        if (!(error instanceof ProfileError) && !(error instanceof SyntaxError)) {
+          throw error;
+        }
       }
     }
     return this.read(DefaultProfileName);
@@ -92,10 +115,16 @@ export class RunProfiles {
     }
     const parsed = RunProfileSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
     if (!parsed.success) {
-      throw new ProfileError(`The run profile ${path} is invalid: ${parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
+      throw new ProfileError(
+        `The run profile ${path} is invalid: ${parsed.error.issues
+          .map(issue => `${issue.path.join('.')}: ${issue.message}`)
+          .join('; ')}`,
+      );
     }
     if (parsed.data.name !== name) {
-      throw new ProfileError(`The run profile ${path} is named "${parsed.data.name}", not "${name}".`);
+      throw new ProfileError(
+        `The run profile ${path} is named "${parsed.data.name}", not "${name}".`,
+      );
     }
     return parsed.data;
   }
@@ -122,7 +151,11 @@ export interface ResolvedRun {
   readonly profile: RunProfile;
 }
 
-const GitHubAliases: Readonly<Record<string, GitHubMode>> = { fake: 'simulated', real: 'real', simulated: 'simulated' };
+const GitHubAliases: Readonly<Partial<Record<string, GitHubMode>>> = {
+  fake: 'simulated',
+  real: 'real',
+  simulated: 'simulated',
+};
 
 /**
  * Resolves `--profile <name>` and `--github fake|simulated|real` from a command's arguments: an
@@ -134,13 +167,22 @@ export const resolveRun = (argv: readonly string[], profiles: RunProfiles): Reso
   let github: string | undefined;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index] ?? '';
-    const [flag, inline] = arg.includes('=') ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)] : [arg, undefined];
+    const [flag, inline] = arg.includes('=')
+      ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]
+      : [arg, undefined];
     if (flag === '--profile' || flag === '--github') {
-      const value = inline ?? argv[index + 1];
-      if (inline === undefined) index += 1;
-      if (value === undefined || value.startsWith('--')) throw new ProfileError(`${flag} takes a value.`);
-      if (flag === '--profile') profileName = value;
-      else github = value;
+      const value = inline ?? argv.at(index + 1);
+      if (inline === undefined) {
+        index += 1;
+      }
+      if (value === undefined || value.startsWith('--')) {
+        throw new ProfileError(`${flag} takes a value.`);
+      }
+      if (flag === '--profile') {
+        profileName = value;
+      } else {
+        github = value;
+      }
       continue;
     }
     rest.push(arg);
@@ -149,5 +191,10 @@ export const resolveRun = (argv: readonly string[], profiles: RunProfiles): Reso
   if (github !== undefined && GitHubAliases[github] === undefined) {
     throw new ProfileError(`--github takes fake, simulated or real, not "${github}".`);
   }
-  return { argv: rest, explicit: profileName !== undefined, github: github === undefined ? profile.github : (GitHubAliases[github] ?? 'real'), profile };
+  return {
+    argv: rest,
+    explicit: profileName !== undefined,
+    github: github === undefined ? profile.github : (GitHubAliases[github] ?? 'real'),
+    profile,
+  };
 };
