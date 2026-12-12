@@ -31,7 +31,8 @@ const OptionPhrases = {
     /\b(?:address|answer|respond to)\b.*?\b(?:review comments?|feedback|comments?|reviews?|them|it)\b/gi,
   draft: /\b(?:as )?(?:an? )?drafts?\b/gi,
   fixCi: /\bfix\b.*?\bci\b(?: failures?)?|\bget (?:it|them|ci) green\b/gi,
-  mergeWhenReady: /\b(?:merge|merging|land|landing)\b/gi,
+  mergeWhenReady:
+    /\b(?:merge|merging|land|landing|(?<!\b(?:is|are|was|were|been|gets?|already)\s+)(?:merged|landed))\b/gi,
   planFirst: /\b(?:plan|planning)\b/gi,
   selfReview: /\bself[- ]?review(?:s|ed|ing)?\b/gi,
   stack: /\bstack(?:ed|ing)?\b/gi,
@@ -73,7 +74,8 @@ const WorkVerbs = new RegExp(
  * Defines the words that turn down what follows them.
  */
 const Negative =
-  '(?:without|no|not|never|nobody|none|skip|except(?:ing)?|avoid|leave|hold|stop|cancel|forget|' +
+  '(?:without|no|not|never|nobody|neither|nor|none|skip|except(?:ing)?|avoid|leave|hold|stop|' +
+  'cancel|forget|' +
   "ignore|drop|(?:instead|rather|other|apart)\\s+(?:of|than|from)|besides|do\\s+not|\\w+n['’]t|" +
   '(?:do|did|does|should|wo|would|could|is|are|must|need)nt)';
 
@@ -81,7 +83,7 @@ const Negative =
  * Defines where one part of a prompt ends and the next begins. A refusal starts a part of its own.
  */
 const Joints = new RegExp(
-  `[,.;!?]+|\\b(?:and|but|then|also|plus|so)\\b|(?=\\b${Negative}(?!\\w))`,
+  `[,.;!?]+|\\b(?:and|but|then|also|plus|so)\\b|(?<!\\bon )(?=\\b${Negative}(?!\\w))`,
   'gi',
 );
 const Refusing = new RegExp(`^\\s*${Negative}(?!\\w)`, 'i');
@@ -95,11 +97,19 @@ const NotBefore = new RegExp(
 );
 
 /**
+ * Defines the words that keep the request right after them for the developer, or call it a mistake.
+ */
+const NotAsked =
+  /\b(?:let me|i['’]?ll|i will|(?:bad|wrong|unwise|a mistake|(?:bad|terrible|poor) idea) to)\s+(?:\w+\s+)?$/i;
+
+/**
  * Defines phrases that sound like a refusal and are none.
  */
 const Idioms = new RegExp(
   "\\b(?:why\\s+(?:don['’]?t\\s+(?:you|we)|not)|(?:can|could|would|wo)n?['’]t\\s+you|" +
-    "don['’]?t\\s+forget\\s+to|no\\s+(?:problem|worries|rush)|not\\s+a\\s+problem)\\b",
+    "don['’]?t\\s+forget\\s+to|no\\s+(?:problem|worries|rush)|not\\s+a\\s+problem|" +
+    "(?:let\\s+me|i['’]?ll|i\\s+(?:will|can|want\\s+to))\\s+" +
+    '(?:see|review|approve|read|check|look\\s+at)(?=\\s+(?:(?:the|a|your)\\s+)?plan))\\b',
   'gi',
 );
 const AllBut =
@@ -115,17 +125,70 @@ const AskingWhen = /^\s*when\b/i;
 /**
  * Defines a condition no part of a run waits for, so a part that sets one is not acted on.
  */
-const Conditional = /\b(?:unless|until)\b/i;
+const Conditional =
+  /\b(?:unless|until|later|tomorrow|maybe|perhaps|might|someday|only\s+(?:if|when|once|after))\b/i;
+
+/**
+ * Defines how a sentence that puts its condition first begins, which holds for all of it.
+ */
+const ConditionFirst =
+  /^\s*(?:(?:and|but|then|also|so|please)\s+)*(?:unless|until|if|once|when|after|before|as soon as)\b/i;
+
+/**
+ * Defines the words that set work aside, wherever in a part they stand.
+ */
+const SetAside =
+  /\b(?:on (?:hold|ice)|(?:bad|terrible|wrong|poor) idea|be (?:bad|wrong|a mistake|unwise)|no one)\b/i;
 
 /**
  * Defines the words that limit a merge in a way the engine does not follow.
  */
-const MergeLimits = /\b(?:only|just|after|before|once)\b/i;
+const MergeLimits = /\b(?:only|just|after|before|once|if|when)\b/i;
+
+const Whose = '(?:(?:the|all|all the|my|your)\\s+)?';
+const Waited =
+  `(?:(?:it|they|that|ci|${Whose}(?:checks?|tests?|prs?|pull\\s+requests?|teammate|colleague))` +
+  "(?:['’]s)?\\s+)?(?:(?:is|are|has|have|been|all|gets?|goes|turns?)\\s+)*" +
+  '(?:green|approved|approves?(?:\\s+it)?|ready|reviewed|pass(?:es|ed|ing)?)\\b';
+const When = '(?:once|when(?:ever)?|if|after|as\\s+soon\\s+as)\\s+';
+
+/**
+ * Defines the waits a merge makes by itself: for the approval, for CI and for its readiness.
+ */
+const MergeWaits = new RegExp(`\\b(?:only\\s+)?${When}${Waited}(?:\\s+and\\s+${Waited})*`, 'gi');
+
+/**
+ * Defines the conditions put before a request that a run waits for by itself.
+ */
+const WaitsFirst = new RegExp(
+  `\\b${When}(?:(?:pr|pull\\s+request)?\\s*#?\\d+(?:['’]s)?\\s+)?` +
+    `(?:${Waited}(?:\\s+and\\s+${Waited})*|` +
+    "there(?:\\s+(?:is|are)|['’]s)\\s+(?:(?:any|new|some)\\s+)?" +
+    '(?:review\\s+)?(?:comments?|feedback)|' +
+    "(?:it|you)(?:['’](?:s|re)|\\s+(?:is|are))\\s+(?:done|finished|open)" +
+    ')\\s*,',
+  'gi',
+);
+const FixWhenRed = /\bif\s+ci\s+(?:fails|breaks|is\s+red|goes\s+red)\s*,?\s*fix\s+(?:it|that)\b/gi;
+const NamedPr = /(?:(?:pr|pull\s+request)\s*)?#?\d+/gi;
+
+/**
+ * Defines what is said of an issue or a pull request rather than asked for it.
+ */
+const Statement = /^\s*(?:is|are|was|were|has|have)\b/i;
+const Finished = /\b(?:done|closed|finished|merged)\b/i;
+
+/**
+ * Defines the words with which a developer keeps a merge for themselves.
+ */
+const ByMe = /\b(?:me|myself|i(?!\s+(?:want|need|would\s+like)\s+(?:you|it|them|this|that)\b))\b/i;
 
 /**
  * Defines who else a part can give the work to, where they are named before it.
  */
-const SomeoneElse = /\b(?:teammate|colleague|nick|he|she|they|someone|somebody)\b/i;
+const SomeoneElse =
+  /\b(?:teammate|colleague|nick|he|she|they|someone|somebody|let me|i['’]?ll|i will|i['’]d (?:like|prefer) to)\b/i;
+const Myself = /\bmyself\b/i;
 
 /**
  * Defines how a part stacks the issue it names first on the one it names second.
@@ -201,14 +264,15 @@ const OnceOpenedReview = new RegExp(
  */
 const Filler = new Set(
   (
-    'a after again all alone also am an and any approve approved are as ask at be before ' +
-    'both build but by can check could create do does done each first for from get give ' +
-    'go going green have he her hey hi his i if implement in instead into is issue issues ' +
-    'it its just later let like make me my need needed new next now number of off ok okay ' +
-    'on once one only open opened or our out over own pick please pr prs pull put quickly ' +
-    'rather ready request requests same so spec specs start sure take test tests thank ' +
-    'thanks that the their them then there they this time to too top up us want we when ' +
-    'with work would write yeah yes you your yourself'
+    'a after again ahead all alone also am an and any approve approved are as ask at be ' +
+    'before both build but by can check claude could create do does done each first for ' +
+    'from get give go going green have he hello her hey hi his kindly i if implement in ' +
+    'instead into is issue issues it its just later let lets like make me mind my need ' +
+    'needed new next now number of off ok okay on once one only open opened or our out ' +
+    'over own pick please pr prs pull put quickly rather ready request requests same see ' +
+    'show so spec specs start sure take test tests thank thanks that the their them then ' +
+    'there they this time to too top up us want we when with work would write yeah yes ' +
+    'you your yourself'
   ).split(' '),
 );
 
@@ -234,6 +298,10 @@ interface Part {
    * True where its sentence asks about the work rather than for it.
    */
   asks: boolean;
+  /**
+   * True where its sentence opens with a condition nothing in a run waits for.
+   */
+  held: boolean;
   left: string;
   references: Reference[];
   refuses: boolean;
@@ -261,6 +329,24 @@ const isHarmless = ({ kind }: SayAction): boolean => {
       return true;
     case 'merge':
       return false;
+  }
+};
+
+/**
+ * Returns a merge as one that waits until its pull request is ready, and any other action as it is.
+ */
+const whenReady = (action: SayAction): SayAction => {
+  switch (action.kind) {
+    case 'address-feedback':
+    case 'fix-ci':
+    case 'mark-ready':
+    case 'rebase':
+    case 'review-pr':
+    case 'review-when-opened':
+    case 'work-on-issues':
+      return action;
+    case 'merge':
+      return { ...action, whenReady: true };
   }
 };
 
@@ -363,28 +449,38 @@ const partsOf = (source: string, masked: string): Part[] => {
   }
   const parts: Part[] = [];
   let start = 0;
-  let asks = AskingWhen.test(words) ? words.includes('?') : Asking.test(words);
+  let asks = false;
+  let held = false;
+
+  const opens = (): void => {
+    const rest = words.slice(start);
+    const opening = rest.split(/[,.;!?]/, 1).join('');
+    const named = /[\w#]/.test(source.slice(start, start + rest.search(/\S|$/)));
+    asks = !named && (AskingWhen.test(rest) ? /^[^.;!]*\?/.test(rest) : Asking.test(rest));
+    held = ConditionFirst.test(rest) && rest.charAt(opening.length) === ',';
+  };
 
   const close = (end: number): void => {
     const left = words.slice(start, end);
     parts.push({
       asks,
+      held,
       left,
       references: references
         .filter(reference => reference.start >= start && reference.start < end)
         .toSorted((one, other) => one.start - other.start),
-      refuses: Refusing.test(left),
+      refuses: Refusing.test(left) || SetAside.test(left),
       source: source.slice(start, end),
     });
   };
 
+  opens();
   for (const { 0: joint, index } of words.matchAll(Joints)) {
     if (index > start || joint.length > 0) {
       close(index);
       start = index + joint.length;
       if (/[.;!?]/.test(joint)) {
-        const rest = words.slice(start);
-        asks = AskingWhen.test(rest) ? rest.includes('?') : Asking.test(rest);
+        opens();
       }
     }
   }
@@ -413,6 +509,10 @@ class Reader {
   readonly #reviewed: { end: number; start: number }[] = [];
   readonly #source: string;
   #stops = false;
+  /**
+   * True where the merge asked for waits for an approval or for CI.
+   */
+  #waits = false;
   #which: null | string = null;
   /**
    * The issues to work on, each group with the pull request its first is stacked on.
@@ -435,6 +535,7 @@ class Reader {
   #colleagues(): string {
     let left = this.#source
       .replace(Idioms, words => ' '.repeat(words.length))
+      .replace(FixWhenRed, words => 'fix ci'.padEnd(words.length))
       .replace(AllBut, '$1not');
     for (const [phrase, later] of [
       [OnceOpenedReview, true],
@@ -442,7 +543,8 @@ class Reader {
       [ReviewOfColleague, false],
     ] as const) {
       for (const match of [...left.matchAll(phrase)]) {
-        if (NotBefore.test(left.slice(0, match.index))) {
+        const before = left.slice(0, match.index);
+        if (NotBefore.test(before) || NotAsked.test(before)) {
           continue;
         }
         this.#review(match, later);
@@ -500,7 +602,7 @@ class Reader {
    * True where a part gives the work it names to someone else.
    */
   #isSomeoneElses(part: Part): boolean {
-    const who = SomeoneElse.exec(part.left);
+    const who = Myself.test(part.left) ? { index: 0 } : SomeoneElse.exec(part.left);
     if (who === null) {
       return false;
     }
@@ -551,7 +653,7 @@ class Reader {
     ]) {
       took(rest, phrase);
     }
-    return MergeLimits.test(part.left) || contentOf(rest.left).length > 0;
+    return MergeLimits.test(part.left) || ByMe.test(part.left) || contentOf(rest.left).length > 0;
   }
 
   #miss(part: Part): void {
@@ -682,7 +784,7 @@ class Reader {
   }
 
   #read(): Reading {
-    const parts = partsOf(this.#source, this.#colleagues());
+    const parts = partsOf(this.#source, this.#waited(this.#colleagues()));
     const works = parts.some(
       part => !part.refuses && !part.asks && part.references.some(({ kind }) => kind !== 'pr'),
     );
@@ -693,9 +795,15 @@ class Reader {
       if (this.#reviewed.some(review => review.start >= at && review.start < start)) {
         this.#antecedent = this.#comingOf();
       }
+      if (!part.asks && part.references.length > 0 && Statement.test(part.left)) {
+        if (!Finished.test(part.left)) {
+          this.#missed.push(part.source.trim());
+        }
+        continue;
+      }
       if (part.refuses || this.#isSomeoneElses(part)) {
         this.#decline(part);
-      } else if (part.asks || Conditional.test(part.left) || this.#limitsMerge(part)) {
+      } else if (part.asks || part.held || this.#limitsMerge(part) || Conditional.test(part.left)) {
         this.#missed.push(part.source.trim());
       } else {
         this.#part(part, works);
@@ -710,7 +818,12 @@ class Reader {
       const wanted = [...new Set(issues)].filter(number => !this.#refusedIssues.has(number));
       return wanted.length === 0 ? [] : [this.#work(wanted, on)];
     });
-    const actions = [...asked, ...(merges ? this.#actions : this.#actions.filter(isHarmless))];
+    const actions = [
+      ...asked,
+      ...(merges
+        ? this.#actions.map(action => (this.#waits ? whenReady(action) : action))
+        : this.#actions.filter(isHarmless)),
+    ];
     if (actions.length > 0) {
       return {
         actions,
@@ -734,6 +847,24 @@ class Reader {
       this.#which ??= whyWhich(numbers);
       this.#missed.push(whole.trim());
     }
+  }
+
+  /**
+   * Takes out of a prompt the conditions a run waits for by itself, such as "once it is approved",
+   * and leaves the pull request one names. A merge then waits for what it was asked to.
+   */
+  #waited(words: string): string {
+    const left = words
+      .replace(WaitsFirst, clause =>
+        [...clause.matchAll(NamedPr)].reduce(
+          (blank, { 0: name, index }) =>
+            blank.slice(0, index) + name + blank.slice(index + name.length),
+          ' '.repeat(clause.length),
+        ),
+      )
+      .replace(MergeWaits, clause => ' '.repeat(clause.length));
+    this.#waits = left !== words;
+    return left;
   }
 
   #whyNothing(missed: readonly string[]): string {
@@ -773,11 +904,21 @@ const YesReply = new RegExp(
   'i',
 );
 const NoReply = new RegExp(
-  "^\\s*(?:n|no|nope|nah|not (?:now|yet|this)|don['’]?t|do not|never ?mind|" +
-    '(?:leave|skip|drop|forget|scrap|abandon|cancel|stop)(?: (?:it|that|this|about it))?|' +
-    'later|wait|hold(?: on| off)?)\\b',
+  "^\\s*(?:n|no|nope|nah|not this|don['’]?t|do not|never ?mind|" +
+    '(?:leave|skip|drop|forget|scrap|abandon|cancel|stop)(?: (?:it|that|this|about it))?)\\b',
   'i',
 );
+
+/**
+ * Defines the answers that put a decision off, or say something is wrong without saying what.
+ */
+const NotYet =
+  /^\s*(?:(?:please\s+)?(?:wait|hold(?: on| off)?|later|not (?:yet|now)|one (?:moment|sec(?:ond)?)|give me a (?:moment|minute|sec(?:ond)?))\b|(?:i (?:hate|dislike|don['’]?t (?:like|love)) (?:it|this|that|the plan)|not (?:good|great|happy))[\s.!]*$)/i;
+
+/**
+ * Defines the small words a reply can open with before it says no.
+ */
+const Hesitation = /^\s*(?:(?:ok|okay|hmm+|um+|uh|well|actually|sorry)\b[\s,.!-]*)+(?=\S)/i;
 const Agreement = new Set(
   (
     'ahead all and approve approved do for fine go good great is it let lgtm looks me now ' +
@@ -786,7 +927,7 @@ const Agreement = new Set(
   ).split(' '),
 );
 const Refusal = new Set(
-  'about alone don hold later leave mind never not off on skip stop t wait yet'.split(' '),
+  'about alone don hold later leave mind never not off on one skip stop t wait yet'.split(' '),
 );
 
 /**
@@ -795,15 +936,15 @@ const Refusal = new Set(
  */
 const Conditions = /\b(?:but|first|before|only|instead|if|unless|until|except)\b/i;
 
-export type Reply = 'no' | 'question' | 'words' | 'yes';
+export type Reply = 'no' | 'question' | 'wait' | 'words' | 'yes';
 
 /**
- * Reads a typed answer to a question: a plain yes or no, a question back, or words that ask for
- * something else.
+ * Reads a typed answer to a question: a plain yes or no, a question back, not yet, or words that
+ * ask for something else.
  */
 export const readReply = (text: string): Reply => {
-  const rest = (opening: RegExp): string[] =>
-    text
+  const rest = (opening: RegExp, from = text): string[] =>
+    from
       .replace(opening, ' ')
       .toLowerCase()
       .match(/[a-z]+/g) ?? [];
@@ -811,7 +952,14 @@ export const readReply = (text: string): Reply => {
   if (YesReply.test(text) && rest(YesReply).every(word => Agreement.has(word))) {
     return 'yes';
   }
-  if (NoReply.test(text) && rest(NoReply).every(word => Agreement.has(word) || Refusal.has(word))) {
+  const plain = text.replace(Hesitation, '');
+  if (NotYet.test(plain)) {
+    return 'wait';
+  }
+  if (
+    NoReply.test(plain) &&
+    rest(NoReply, plain).every(word => Agreement.has(word) || Refusal.has(word))
+  ) {
     return 'no';
   }
   return Asking.test(text) ? 'question' : 'words';

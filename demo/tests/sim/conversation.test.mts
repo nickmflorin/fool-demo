@@ -440,7 +440,9 @@ describe("Claude's side of a conversation", () => {
       expect.arrayContaining(['Commit hook', 'Edit', 'Read', 'Review', 'Stop hook', 'Write']),
     );
     expect(messagesOf(events, Nick)).toContainEqual(
-      expect.stringMatching(/^CI failed on #11:\n.*expected "\$4\.50", received "\$4\.51"/),
+      expect.stringMatching(
+        /^CI failed on #11:\n.*expected \[\], received \[\{ "name": "Rice", "quantity": 0 \}\]/,
+      ),
     );
   });
 
@@ -476,6 +478,39 @@ describe("Claude's side of a conversation", () => {
     expect(eventsOf(run(world, Minute), 'chat.answered')).toMatchObject([
       { answer: 'no longer needed', id: question.id },
     ]);
+  });
+});
+
+describe('a merge that waits', () => {
+  it('is made once the pull request is approved and green, and not before', () => {
+    const world = conversation();
+    world.say(Nick, 'pick up issue 1');
+    world.say(Teammate, "review Nick's pull request when he opens it");
+    runUntil(world, () => prOf(world, Nick) !== null, 60 * Minute);
+    world.say(Nick, 'merge my PR once it is approved');
+    const events = runUntil(
+      world,
+      () => {
+        for (const { id, text } of world.prompts()) {
+          world.answer(id, /merge/i.test(text) ? 'no' : 'once');
+        }
+        return false;
+      },
+      60 * Minute,
+    );
+    expect(messagesOf(events, Nick)).toContainEqual(
+      expect.stringMatching(/^I'll merge #11 as soon as it can be\. Now: /),
+    );
+    expect(eventsOf(events, 'review.posted').some(({ verdict }) => verdict === 'APPROVE')).toBe(
+      true,
+    );
+    const steps = [
+      'Teammate approved #11.',
+      '#11 is ready: merging it now.',
+      '#11 is merged into main.',
+    ].map(text => messagesOf(events, Nick).indexOf(text));
+    expect(steps).not.toContain(-1);
+    expect(steps).toStrictEqual(steps.toSorted((one, other) => one - other));
   });
 });
 
@@ -522,7 +557,12 @@ describe('readReply', () => {
     ['lgtm', 'yes'],
     ['yes, go ahead with the plan', 'yes'],
     ['the plan looks good', 'yes'],
-    ['not yet', 'no'],
+    ['not yet', 'wait'],
+    ['wait', 'wait'],
+    ['hold on', 'wait'],
+    ['I hate it', 'wait'],
+    ['ok no', 'no'],
+    ['not this one', 'no'],
     ['no, leave it', 'no'],
     ["don't", 'no'],
     ['leave it for now, thanks', 'no'],
@@ -638,6 +678,21 @@ describe('readPrompt', () => {
     ['merge it after lunch'],
     ['let my teammate merge it'],
     ['explain issue 3 to me'],
+    ['put issue 1 on hold'],
+    ['pick up neither issue 1 nor issue 2'],
+    ["unless it's hard, pick up issue 1"],
+    ["pick up issue 1 only if it's easy"],
+    ['after issue 1 is merged, pick up issue 2'],
+    ['maybe pick up issue 1 later'],
+    ['it would be bad to pick up issue 1'],
+    ['nobody should pick up issue 1'],
+    ["I'll pick up issue 1 myself"],
+    ['let me take issue 1'],
+    ['let me merge it'],
+    ['I want to merge it'],
+    ['merge it tomorrow'],
+    ['merge it if my lead says it is ready'],
+    ['merge PR 12 once PR 11 is merged'],
   ])('starts nothing for "%s"', text => {
     expect(readPrompt(text, open).kind).toBe('unread');
   });
@@ -673,6 +728,25 @@ describe('readPrompt', () => {
       [],
     ],
     ['leave issue 4 for my teammate and pick up issue 3', [work([3])], []],
+    ['pick up issue 1 and let me do the merge', [work([1])], []],
+    ['pick up issue 1 and let me handle merging', [work([1])], []],
+    ["pick up issue 1, I'll merge it myself", [work([1])], []],
+    ['pick up issue 1 and let me review the plan', [work([1], { planFirst: true })], []],
+    ['pick up issue 1 but show me the plan first', [work([1], { planFirst: true })], []],
+    ['pick up issue 1 and get it merged', [work([1], { mergeWhenReady: true })], []],
+    ["pick up issue 1 and merge it once it's approved", [work([1], { mergeWhenReady: true })], []],
+    [
+      'take issue 1 and have it reviewed and merged',
+      [work([1], { mergeWhenReady: true, selfReview: true })],
+      [],
+    ],
+    ['pick up issue 1, and if CI fails, fix it', [work([1], { fixCi: true })], []],
+    ['issue 1 is done, pick up issue 2', [work([2])], []],
+    ['hey Claude, would you mind picking up issue 1?', [work([1])], []],
+    ['merge my PR once it is approved', [{ kind: 'merge', pr: 22, whenReady: true }], []],
+    ['merge PR 12 when CI is green', [{ kind: 'merge', pr: 12, whenReady: true }], []],
+    ['after PR 12 is approved, merge it', [{ kind: 'merge', pr: 12, whenReady: true }], []],
+    ['merge PR 12', [{ kind: 'merge', pr: 12 }], []],
     ['pick up issue 1; close issue 2', [work([1])], ['close issue 2']],
     ['pick up issue 1 and never fix CI yourself', [work([1])], []],
     ['pick up issue 3 without a self review', [work([3])], []],
@@ -715,6 +789,10 @@ describe('readPrompt', () => {
       "we won't",
       'avoid having to',
       'no need to',
+      'it would be bad to',
+      'nobody should',
+      'let me',
+      "I'll",
     ];
     const requests = [
       'pick up issue 1',

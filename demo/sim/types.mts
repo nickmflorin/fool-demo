@@ -85,8 +85,16 @@ export type SayAction =
       options?: Partial<Record<Exclude<Option, 'refuteFindings'> | WorkOption, boolean>>;
     }
   | {
-      kind: 'address-feedback' | 'fix-ci' | 'mark-ready' | 'merge' | 'rebase' | 'review-pr';
+      kind: 'address-feedback' | 'fix-ci' | 'mark-ready' | 'rebase' | 'review-pr';
       pr: number;
+    }
+  | {
+      kind: 'merge';
+      pr: number;
+      /**
+       * True where the merge waits until the pull request is approved and its checks pass.
+       */
+      whenReady?: true;
     };
 
 /**
