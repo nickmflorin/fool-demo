@@ -29,7 +29,6 @@ import type {
 } from '../mission-control/src/events.ts';
 
 import { LibraryCounts } from './catalogue.mts';
-import { readReply } from './phrases.mts';
 import { Rng } from './rng.mts';
 import { codeAround } from './scenario.mts';
 import { Scheduler, until, wait } from './scheduler.mts';
@@ -163,25 +162,18 @@ export type PlanAnswer =
   | { verdict: 'approved' | 'dropped' };
 
 /**
- * Returns what a typed reply says to a plan; no words at all turn it down.
+ * Describes a plan an agent has written and waits on its developer's next words for.
  */
-const planAnswerOf = (reply: string): PlanAnswer => {
-  switch (reply === '' ? 'no' : readReply(reply)) {
-    case 'no':
-      return { verdict: 'dropped' };
-    case 'words':
-      return { change: reply, verdict: 'change' };
-    case 'yes':
-      return { verdict: 'approved' };
-  }
-};
-
-interface PlanPrompt extends Prompt {
+export interface WaitingPlan {
+  readonly agentId: string;
   answered: null | PlanAnswer;
-  kind: 'plan';
+  readonly developer: DeveloperId;
+  readonly issue: number;
+  /**
+   * The node of the action the agent works under.
+   */
+  readonly under: string;
 }
-
-type PendingPrompt = OccurrencePrompt | PlanPrompt;
 
 const SpokenAnswer = {
   always: 'always',
@@ -282,6 +274,10 @@ export class Sim {
     }
     return null;
   }
+  /**
+   * The agents still running, by the developer whose work they do.
+   */
+  #agents = new Map<string, DeveloperId>();
   #events: SimEvent[] = [];
   #hear: ((body: SimEventBody) => void) | null = null;
   #ids = new Map<string, number>();
@@ -297,8 +293,9 @@ export class Sim {
   #occurrences = new Set<string>();
   #pausePlan: readonly PauseTrigger[];
   #pausesReached = 0;
+  #plans: WaitingPlan[] = [];
   #promptCount = 0;
-  #prompts: PendingPrompt[] = [];
+  #prompts: OccurrencePrompt[] = [];
   #queue: QueueItem[] = [];
   #runner: ActionRunner;
   #seq = 0;
@@ -417,46 +414,26 @@ export class Sim {
     return thread;
   }
 
-  public answer(promptId: string, choice: 'always' | 'no' | 'once', text = ''): void {
+  public answer(promptId: string, choice: 'always' | 'no' | 'once'): void {
     const prompt = this.#prompts.find(entry => entry.id === promptId);
     if (prompt === undefined) {
       return;
     }
-    switch (prompt.kind) {
-      case 'ciFailed':
-      case 'conflict':
-      case 'feedback':
-      case 'mergeable':
-      case 'opened':
-      case 'ready':
-        this.#answered(prompt, SpokenAnswer[choice]);
-        this.#answerOccurrence(prompt, choice);
-        break;
-      case 'plan':
-        this.#answerPlan(prompt, choice, text.trim());
-    }
+    this.#answered(prompt, SpokenAnswer[choice]);
+    this.#answerOccurrence(prompt, choice);
   }
 
   /**
-   * Puts a plan to a developer and waits for what they say to it.
+   * Waits for what a developer says to the plan an agent has just written.
    */
-  public *ask(
-    developer: DeveloperId,
-    text: string,
-    would: Action,
+  public *awaitPlan(
+    plan: Omit<WaitingPlan, 'answered'>,
   ): Generator<ReturnType<typeof until>, PlanAnswer, void> {
-    const question: PlanPrompt = {
-      answered: null,
-      developer,
-      id: this.#nextPromptId(),
-      kind: 'plan',
-      text,
-      would,
-    };
-    this.#prompts.push(question);
-    this.#question(question, ['y', 'n']);
-    yield until(() => question.answered !== null);
-    return question.answered ?? { verdict: 'dropped' };
+    const waiting: WaitingPlan = { ...plan, answered: null };
+    this.#plans.push(waiting);
+    yield until(() => waiting.answered !== null);
+    this.#plans = this.#plans.filter(entry => entry !== waiting);
+    return waiting.answered ?? { verdict: 'dropped' };
   }
 
   public baseOf(pr: PrState): string {
@@ -583,6 +560,7 @@ export class Sim {
   }
 
   public endNode(id: string, state: 'done' | 'failed', summary?: string): void {
+    this.#agents.delete(id);
     this.emit('sessions', {
       id,
       kind: 'node.ended',
@@ -673,6 +651,17 @@ export class Sim {
 
   public *hold(pr: PrState): Process {
     yield until(() => this.now >= pr.holdUntil);
+  }
+
+  /**
+   * True while anything of a developer's is under way. A plan that waits on them is not, nor is
+   * the action it belongs to once nothing else in it runs.
+   */
+  public isWorking(id: DeveloperId): boolean {
+    const plans = this.plansOf(id);
+    const waiting = new Set(plans.map(({ agentId }) => agentId));
+    const running = [...this.#agents].some(([agent, owner]) => owner === id && !waiting.has(agent));
+    return running || this.developer(id).active > new Set(plans.map(({ under }) => under)).size;
   }
 
   /**
@@ -811,6 +800,13 @@ export class Sim {
     yield wait(seconds);
   }
 
+  /**
+   * Returns the plans that wait on a developer's next words.
+   */
+  public plansOf(developer: DeveloperId): WaitingPlan[] {
+    return this.#plans.filter(plan => plan.developer === developer && plan.answered === null);
+  }
+
   public pr(number: number): PrState {
     const pr = this.prs.get(number);
     if (pr === undefined) {
@@ -903,21 +899,11 @@ export class Sim {
     if (!on) {
       return;
     }
-    for (const prompt of [...this.#prompts]) {
-      switch (prompt.kind) {
-        case 'ciFailed':
-        case 'conflict':
-        case 'feedback':
-        case 'mergeable':
-        case 'opened':
-        case 'ready':
-          if (prompt.developer === developer && OrderOfOccurrence[prompt.kind] === order) {
-            this.#answered(prompt, 'always');
-            this.#resolvePrompt(prompt, true);
-          }
-          break;
-        case 'plan':
-      }
+    for (const prompt of this.#prompts.filter(
+      ({ developer: asked, kind }) => asked === developer && OrderOfOccurrence[kind] === order,
+    )) {
+      this.#answered(prompt, 'always');
+      this.#resolvePrompt(prompt, true);
     }
   }
 
@@ -984,6 +970,13 @@ export class Sim {
     const depth = options.parent === null ? 0 : (this.#nodeDepth.get(options.parent) ?? 0) + 1;
     this.#nodeDepth.set(id, depth);
     this.#nodeDeveloper.set(id, options.developer);
+    switch (options.kind) {
+      case 'agent':
+        this.#agents.set(id, options.developer);
+        break;
+      case 'session':
+      case 'skill':
+    }
     this.emit('sessions', {
       depth,
       developer: options.developer,
@@ -1039,7 +1032,7 @@ export class Sim {
     return name === 'Teammate' ? "the Teammate's" : `${name}'s`;
   }
 
-  #answered(prompt: PendingPrompt, answer: string): void {
+  #answered(prompt: OccurrencePrompt, answer: string): void {
     if (this.talks(prompt.developer)) {
       this.emit('sessions', {
         answer,
@@ -1078,20 +1071,6 @@ export class Sim {
     }
   }
 
-  #answerPlan(prompt: PlanPrompt, choice: 'always' | 'no' | 'once', change: string): void {
-    this.#prompts = this.#prompts.filter(entry => entry !== prompt);
-    switch (choice) {
-      case 'always':
-      case 'once':
-        this.#answered(prompt, 'yes');
-        prompt.answered = { verdict: 'approved' };
-        break;
-      case 'no':
-        this.#answered(prompt, change === '' ? 'no' : change);
-        prompt.answered = planAnswerOf(change);
-    }
-  }
-
   /**
    * Arms the merge pause point when a person first answers a failed CI run.
    */
@@ -1123,22 +1102,10 @@ export class Sim {
    * Closes each question `picked` chooses with an answer, and forgets it was asked.
    */
   #drop(picked: (prompt: OccurrencePrompt) => boolean, answer: string): void {
-    for (const prompt of [...this.#prompts]) {
-      switch (prompt.kind) {
-        case 'ciFailed':
-        case 'conflict':
-        case 'feedback':
-        case 'mergeable':
-        case 'opened':
-        case 'ready':
-          if (picked(prompt)) {
-            this.#prompts = this.#prompts.filter(entry => entry !== prompt);
-            this.#occurrences.delete(prompt.occurrence);
-            this.#answered(prompt, answer);
-          }
-          break;
-        case 'plan':
-      }
+    for (const prompt of this.#prompts.filter(picked)) {
+      this.#prompts = this.#prompts.filter(entry => entry !== prompt);
+      this.#occurrences.delete(prompt.occurrence);
+      this.#answered(prompt, answer);
     }
   }
 
@@ -1160,7 +1127,7 @@ export class Sim {
   /**
    * Asks a question in its developer's conversation, where the run is one.
    */
-  #question(prompt: PendingPrompt, choices: ('a' | 'n' | 'y')[]): void {
+  #question(prompt: OccurrencePrompt, choices: ('a' | 'n' | 'y')[]): void {
     if (this.talks(prompt.developer)) {
       this.emit('sessions', {
         choices,

@@ -193,7 +193,7 @@ const planOf = (issue: IssueState, work: WorkSpec, changes: readonly string[]): 
 function* approvePlan(
   sim: Sim,
   agentId: string,
-  { developer, issue, options }: SessionPlan,
+  { developer, issue, parent }: SessionPlan,
   work: WorkSpec,
 ): Generator<ReturnType<typeof until> | ReturnType<typeof wait>, boolean, void> {
   const changes: string[] = [];
@@ -201,15 +201,11 @@ function* approvePlan(
     sim.tell(
       developer,
       `${changes.length === 0 ? 'Plan' : 'Revised plan'} for #${String(issue.number)}\n` +
-        planOf(issue, work, changes),
+        planOf(issue, work, changes) +
+        '\nSay the word and I will start, or tell me what to change.',
     );
     sim.nodeState(agentId, 'held', 'waits for the plan to be approved');
-    const answer = yield* sim.ask(developer, `Approve the plan for #${String(issue.number)}?`, {
-      developer,
-      do: 'workOnIssues',
-      issues: [issue.number],
-      options: [...options],
-    });
+    const answer = yield* sim.awaitPlan({ agentId, developer, issue: issue.number, under: parent });
     sim.nodeState(agentId, 'running');
     switch (answer.verdict) {
       case 'approved':
