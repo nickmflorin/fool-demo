@@ -17,7 +17,7 @@ import { initialDesk } from './render/context.ts';
 import { renderControl } from './render/control.ts';
 import { panelTabs } from './render/desk.ts';
 import { renderHome } from './render/home.ts';
-import { availableScenarios, defaultLiveFile } from './scenarios.ts';
+import { availableScenarios, defaultLiveFile, defaultRecording } from './scenarios.ts';
 import { buildShow, showTimeOf } from './segments.ts';
 import { drawShow, stateAt } from './show.ts';
 
@@ -79,9 +79,13 @@ export interface ScreenOptions {
   timeline: TimelineOptions;
 }
 
-const [DefaultProfile] = BuiltInProfiles;
-
-const profileOf = (options: ScreenOptions): RunProfile => options.profile ?? DefaultProfile;
+const profileOf = (options: ScreenOptions): RunProfile => {
+  const profile = options.profile ?? BuiltInProfiles.at(0);
+  if (profile === undefined) {
+    throw new Error('demo/profiles holds no profile.');
+  }
+  return profile;
+};
 const badgeOf = (options: ScreenOptions) => ({
   agents: profileOf(options).agents,
   ci: profileOf(options).ci,
@@ -152,13 +156,7 @@ const deskOf = (name: string, options: ScreenOptions): Desk => {
 };
 
 const runScreen = (name: ScreenName, options: ScreenOptions): Grid => {
-  const file = options.file ?? availableScenarios().at(0)?.file;
-  if (file === undefined) {
-    throw new Error(
-      'No log to play: pass a .jsonl file, or run ' +
-        '`yarn workspace @larder/demo mission-control:scenario` first.',
-    );
-  }
+  const file = options.file ?? defaultRecording;
   const show = loadShow(file, options.timeline);
   // `end` is the run's last frame, where playback stops.
   const at = showTimeOf(show, options.at ?? (name === 'end' ? show.timeline.displayDuration : 30));
@@ -261,10 +259,7 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
       });
     case 'live':
     case 'live-board': {
-      const file = options.file ?? availableScenarios().at(0)?.file;
-      if (file === undefined) {
-        throw new Error('No log to follow: pass a .jsonl file.');
-      }
+      const file = options.file ?? defaultRecording;
       const show = loadShow(file, options.timeline);
       return liveFrameAt(show.timeline.entries, options.at ?? 30, {
         cols,
@@ -330,7 +325,7 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
         control: StandIn,
         endedAt: null,
         phase: 'confirm',
-        profile: { github: 'real', name: 'real-github' },
+        profile: { github: 'real', name: 'live' },
         rows,
         run: startRun(fakeExpectedSteps('seed')),
         time: at,

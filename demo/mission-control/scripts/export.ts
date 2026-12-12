@@ -62,10 +62,22 @@ const presetNamed = (name: string): Preset => {
   }
 };
 
-const scenarioNamed = (name: string | undefined): 'single' | 'team' | undefined =>
-  name === undefined || name === 'single' || name === 'team'
-    ? name
-    : fail(`No scenario named ${name}: single or team. A conversation is filmed with --preset.`);
+/**
+ * Returns the scenario a `--scenario` names, and ends the export on one it cannot film, so no other
+ * run is filmed in its place.
+ */
+const scenarioNamed = (name: string | undefined): 'single' | 'team' | undefined => {
+  switch (name) {
+    case 'single':
+    case 'team':
+    case undefined:
+      return name;
+    default:
+      return fail(
+        `--scenario ${name} cannot be filmed: single or team, or a conversation with --preset.`,
+      );
+  }
+};
 
 const out = value('out') ?? fail('--out is required.');
 const fps = Number(value('fps') ?? 30);

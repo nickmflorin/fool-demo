@@ -37,6 +37,7 @@ The manifest declares one script, `scenario`, which takes the command as its fir
 
 ```bash
 yarn workspace @larder/demo scenario status
+yarn workspace @larder/demo scenario issues
 yarn workspace @larder/demo scenario mark-base
 yarn workspace @larder/demo scenario seed
 yarn workspace @larder/demo scenario reset          # prints the plan and stops
@@ -46,6 +47,8 @@ yarn workspace @larder/demo scenario reset --yes
 Each command does one thing:
 
 - **`status`**: reads the repository and prints one `status` line. It changes nothing.
+- **`issues`**: prints each issue's stable key with the number the last seed filed it under. It
+  reads the lock file alone.
 - **`mark-base`**: moves the `seed-base` tag on GitHub to the head of `main`.
 - **`seed`**: creates the labels, the milestone and the issues, and writes the lock file. An issue
   that builds on another names it by number. It refuses while a lock file exists, and where no
@@ -66,7 +69,7 @@ Without `--json` a command prints text for a person. With `--json` it prints JSO
 else on standard output, and the last line is always a `done` or a `failed` line. The exit status is
 0 where the command succeeded, 1 where it failed and 2 where its arguments were invalid.
 
-A line is one of five kinds, declared as `Line` in `scenario/types.mts`:
+A line is one of six kinds, declared as `Line` in `scenario/types.mts`:
 
 - **`step`**: one thing the command does, with an `id`, a `label` a viewer can read, a `state` of
   `started`, `done`, `skipped` or `failed`, and an optional `detail`. A step that runs prints a
@@ -74,6 +77,8 @@ A line is one of five kinds, declared as `Line` in `scenario/types.mts`:
   `skipped` line whose `detail` is the reason.
 - **`status`**: what the repository holds, printed by `status`. Its `branches` member counts the
   branches other than `main`.
+- **`issues`**: every issue of the scenario, printed by `issues`, each with its `key`, `number`,
+  `title`, `assignee` and `dependsOn`. A number is null where no seed has filed the issue.
 - **`plan`**: what a reset would close, delete and discard, printed by `reset`.
 - **`done`**: the summary a successful command ends on.
 - **`failed`**: the error a failed command ends on.

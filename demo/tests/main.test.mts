@@ -107,6 +107,22 @@ describe('main', () => {
     expect(output.at(-1)).toBe('The scenario is not seeded.');
   });
 
+  it('lists each issue key with its number from the lock alone, before and after a seed', () => {
+    repository.tags.set('seed-base', BaseSha);
+
+    main(['issues', '--json'], environment());
+    const before = parsedOutput();
+    main(['seed', '--json'], environment());
+    output.length = 0;
+    main(['issues', '--json'], environment({ github: new FakeRepository().clientFor(Presenter) }));
+
+    expect(before.at(0)).toMatchObject({ kind: 'issues', seeded: false });
+    expect(parsedOutput().map(({ kind }) => kind)).toStrictEqual(['issues', 'done']);
+    expect(parsedOutput().at(0)).toMatchObject({ seeded: true });
+    expect(output.at(0)).toContain('"key":"low-stock-boundary","number":1,');
+    expect(output.at(0)).toContain('"key":"grams-to-ounces","number":null,');
+  });
+
   it('offers no command that answers as the teammate', () => {
     expect(main(['peer-respond', '--json'], environment())).toBe(2);
   });

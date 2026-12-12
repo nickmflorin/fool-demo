@@ -29,36 +29,6 @@ const SeedSteps: StepScript[] = [
     seconds: 0.9,
   },
   {
-    detail: '#11 #12 #13',
-    id: 'teammate',
-    label: 'Open three pull requests as the teammate',
-    seconds: 0.9,
-  },
-  {
-    detail: '#14 with #15 on top',
-    id: 'stack',
-    label: 'Open two pull requests of your own, one stacked on the other',
-    seconds: 0.8,
-  },
-  {
-    detail: '1 failing spec, 1 lint error',
-    id: 'break',
-    label: 'Break the tests on one of them, on purpose',
-    seconds: 0.6,
-  },
-  {
-    detail: '3 comments',
-    id: 'threads',
-    label: 'Leave review comments waiting for an answer',
-    seconds: 0.6,
-  },
-  {
-    detail: '4 green, 1 red',
-    id: 'ci',
-    label: 'Wait for the first test run to report',
-    seconds: 1.1,
-  },
-  {
     detail: 'everything in place',
     id: 'verify',
     label: 'Check the board matches the script',
@@ -68,23 +38,10 @@ const SeedSteps: StepScript[] = [
 
 const ResetSteps: StepScript[] = [
   {
-    detail: '5 closed',
-    id: 'close-prs',
-    label: 'Close every pull request the demo opened',
-    seconds: 0.8,
-  },
-  {
     detail: '10 closed',
     id: 'close-issues',
     label: 'Close every issue the demo filed',
     seconds: 0.7,
-  },
-  { detail: '5 deleted', id: 'branches', label: "Delete the demo's branches", seconds: 0.7 },
-  {
-    detail: '3 commits discarded',
-    id: 'main',
-    label: 'Put main back to where it was before the demo',
-    seconds: 0.8,
   },
   {
     detail: 'clean',
@@ -98,43 +55,28 @@ const Peer = { collaborator: true, login: 'nicksfriend-ai', tokenPresent: true }
 
 export const fakeStatus = (seeded: boolean): StatusLine => ({
   base: 'main',
-  branches: seeded ? 5 : 0,
-  ci: { lastConclusion: seeded ? 'failure' : null, workflowRegistered: true },
+  branches: 0,
+  ci: { lastConclusion: null, workflowRegistered: true },
   issues: { closed: 0, open: seeded ? 10 : 0 },
   kind: 'status',
-  mainAheadOfBase: seeded ? 3 : 0,
+  mainAheadOfBase: 0,
   peer: Peer,
-  pullRequests: { closed: 0, merged: 0, open: seeded ? 5 : 0 },
+  pullRequests: { closed: 0, merged: 0, open: 0 },
   seeded,
 });
 
 export const fakePlan = (seeded: boolean): PlanLine => ({
-  closes: seeded
-    ? { issues: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], pullRequests: [11, 12, 13, 14, 15] }
-    : { issues: [], pullRequests: [] },
-  deletesBranches: seeded
-    ? [
-        'nicksfriend-ai/money-minor-units',
-        'nicksfriend-ai/expiry-window',
-        'nicksfriend-ai/money-formatting-v2',
-        'nickmflorin/extract-stock-level',
-        'nickmflorin/use-stock-level-api',
-      ]
-    : [],
-  discardsCommits: seeded
-    ? [
-        { sha: 'e41b7a2', subject: 'seed: reorder quantity helper' },
-        { sha: '90c2d1f', subject: 'seed: stock level threshold' },
-        { sha: '5fa3c08', subject: 'seed: money formatting' },
-      ]
-    : [],
+  closes: { issues: seeded ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [], pullRequests: [] },
+  deletesBranches: [],
+  discardsCommits: [],
   kind: 'plan',
 });
 
 const expected: Record<Command, StepScript[]> = { reset: ResetSteps, seed: SeedSteps, status: [] };
 
 /**
- * The lines the stand-in prints for a command, with the second each one arrives. Pure, so a snapshot can replay it.
+ * Returns the lines the stand-in prints for a command, with the second each one arrives. Pure, so a
+ * snapshot can replay it.
  */
 export const fakeLines = (command: Command, seeded: boolean, yes: boolean): Timed[] => {
   const out: Timed[] = [];
@@ -152,7 +94,10 @@ export const fakeLines = (command: Command, seeded: boolean, yes: boolean): Time
       // The real command prints its plan and ends; only `reset --yes` carries it out.
       out.push({
         at: at + 0.05,
-        line: { kind: 'done', summary: 'Nothing was changed. Run reset --yes to carry out this plan.' },
+        line: {
+          kind: 'done',
+          summary: 'Nothing was changed. Run reset --yes to carry out this plan.',
+        },
       });
       return out;
     }
@@ -193,7 +138,7 @@ export const fakeLines = (command: Command, seeded: boolean, yes: boolean): Time
           ? 'The demo was already seeded, so nothing changed.'
           : 'There was nothing of the demo to remove.'
         : command === 'seed'
-          ? 'The demo is ready: 10 issues and 5 pull requests are waiting.'
+          ? 'The demo is ready: 10 issues are waiting.'
           : 'Everything the demo made is gone. The repository is back where it started.',
     },
   });
@@ -204,8 +149,8 @@ export const fakeExpectedSteps = (command: Command): { id: string; label: string
   expected[command].map(({ id, label }) => ({ id, label }));
 
 /**
- * The built-in stand-in: it prints the contract's lines on a timer and remembers only whether it has "seeded". It
- * touches no repository, no network and no file.
+ * Creates the built-in stand-in, which prints the contract's lines on a timer and remembers only
+ * whether it has "seeded". It touches no repository, no network and no file.
  */
 export const createFakeControl = (initial: { seeded?: boolean } = {}): ScenarioControl => {
   let seeded = initial.seeded ?? false;

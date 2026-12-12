@@ -67,21 +67,23 @@ Toasts appear at the foot of the story.
 ## Commands for Building It
 
 ```bash
-yarn workspace @larder/demo mission-control replay mission-control/recordings/scenario.jsonl
+yarn workspace @larder/demo mission-control replay mission-control/recordings/scenario-v2.jsonl
 yarn workspace @larder/demo mission-control live [<log.jsonl>]
 yarn workspace @larder/demo mission-control snapshot <screen> [<log.jsonl>] [--at 30] [--columns 150] [--rows 42]
 yarn workspace @larder/demo mission-control:simulate [<source.jsonl>] [<target.jsonl>]
 yarn workspace @larder/demo mission-control:scenario   # writes both scripted logs
-yarn workspace @larder/demo mission-control:check      # every screen at eight sizes, both logs
-yarn workspace @larder/demo mission-control:export --profile video --out <dir> [--speeds 0:20s@x20,...] [--keys 0:41s:x,...]
+yarn workspace @larder/demo mission-control:check      # a sample of every screen at ten sizes, in each log and engine run
+yarn workspace @larder/demo mission-control:export --profile dev --out <dir> [--speeds 0:20s@x20,...] [--keys 0:41s:x,...]
 yarn workspace @larder/demo mission-control:export --title-card --subtitle '<text>' --out <dir>
 ```
 
-`mission-control:export` films an engine run (or a recording, with `--log`) at 30 frames a second: to `run.mp4`
-where ffmpeg is installed, else to a PNG sequence, with a cue sheet (`cues.txt`) of each pause, key and speed
-change. `--on-pause '<command>'` runs at each pause point with `PAUSE_PR`, `PAUSE_REASON` and `PAUSE_URL` set, and
-the video waits for it. A profile's `engine` block gives the scenario, seed and mirroring, the same in the app's engine
-runs and the exporter; `--scenario`, `--seed`, `--mirror` and `--no-mirror` override it for one export. `--help`-style usage prints on any missing option.
+`mission-control:export` films an engine run (or a recording, with `--log`) at 30 frames a second:
+to `run.mp4` where ffmpeg is installed, else to a PNG sequence, with a cue sheet (`cues.txt`) of
+each pause, key and speed change. `--on-pause '<command>'` runs at each pause point with `PAUSE_PR`,
+`PAUSE_REASON` and `PAUSE_URL` set, and the video waits for it. A profile's `engine` block gives the
+scenario, seed and mirroring, the same in the app's engine runs and the exporter; `--scenario`,
+`--seed`, `--mirror` and `--no-mirror` override it for one export. `--help`-style usage prints on
+any missing option.
 
 `snapshot` prints one frame as text; `mission-control snapshot --help` lists the screens, among them
 `home`, `profiles`, `flow` (the grid), `max-<panel>`, `seed-confirm-real` and `live`.
@@ -89,7 +91,7 @@ runs and the exporter; `--scenario`, `--seed`, `--mirror` and `--no-mirror` over
 ## Run Profiles
 
 The profile picker reads and writes the JSON files in `demo/profiles/` and its `active` pointer, in
-the shape the demo's `profile` command uses. The built-in `scripted`, `offline`, `real-github` and
-`full-real` profiles apply where no file of that name exists. Every screen's header names the active
+the shape the demo's `profile` command uses. The built-in profiles are `dev`, where everything is
+simulated, and `live`, where real agents work on real GitHub. Every screen's header names the active
 profile with SIMULATED GITHUB or REAL GITHUB; under a real profile, Seed asks before it starts and
 the Reset confirmation says it closes real issues and pull requests.

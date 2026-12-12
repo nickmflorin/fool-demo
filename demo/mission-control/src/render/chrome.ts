@@ -112,6 +112,23 @@ const modeWord = (profile: ProfileBadge): 'DEV' | 'LIVE' => {
   }
 };
 
+/**
+ * Builds the key that opens a pull request, offered only where it is on github.com.
+ */
+const openKey = (github: ProfileBadge['github'] | undefined): Segment[] => {
+  switch (github) {
+    case 'real':
+      return [
+        { fg: Palette.faint, text: ' · ' },
+        { bold: true, fg: Palette.title, text: 'o' },
+        { fg: Palette.muted, text: ' open on GitHub' },
+      ];
+    case 'simulated':
+    case undefined:
+      return [];
+  }
+};
+
 const ciParts = (ci: ProfileBadge['ci']): Segment[] => {
   switch (ci) {
     case 'actions':
@@ -456,13 +473,7 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
   } else {
     // A pause point names the moment and how to show it on GitHub, in place of the trail.
     const keys: Segment[] = [
-      ...(ctx.halt.pr === null
-        ? []
-        : [
-            { fg: Palette.faint, text: ' · ' },
-            { bold: true, fg: Palette.title, text: 'o' },
-            { fg: Palette.muted, text: ' open on GitHub' },
-          ]),
+      ...(ctx.halt.pr === null ? [] : openKey(ctx.profile?.github)),
       { fg: Palette.faint, text: ' · ' },
       { bold: true, fg: Palette.title, text: 'space' },
       { fg: Palette.muted, text: ' resume' },

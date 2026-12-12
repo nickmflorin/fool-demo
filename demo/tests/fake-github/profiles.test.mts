@@ -48,7 +48,7 @@ describe('run profiles', () => {
     it.each(['dev', 'live'])('gives the engine its scenario, seed and pauses in %s', name => {
       expect(profiles.read(name).engine).toStrictEqual({
         pausePoints: ['selfReviewPosted', 'plantedCiFailure', 'mergePrompt'],
-        scenario: 'team',
+        scenario: 'single',
         seed: 7,
       });
     });

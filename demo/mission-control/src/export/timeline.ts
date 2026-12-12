@@ -58,23 +58,6 @@ export interface KeyCue {
 }
 
 /**
- * Reads key cues written `<time>:<key>`, as `0:41s:tab,0:43s:x`. The time is everything before the
- * last colon.
- */
-export const parseKeys = (text: string): KeyCue[] =>
-  text
-    .split(',')
-    .filter(part => part.trim() !== '')
-    .map(part => {
-      const split = part.lastIndexOf(':');
-      if (split <= 0 || split === part.length - 1) {
-        throw new Error(`a key cue is written <time>:<key>, as 0:41s:tab: ${part}`);
-      }
-      return { at: parseTime(part.slice(0, split)), key: part.slice(split + 1).trim() };
-    })
-    .sort((a, b) => a.at - b.at);
-
-/**
  * Defines the key names a cue may use beside a single character, as the terminal would send them.
  */
 export const NamedKeys: ReadonlyMap<string, { input: string; key: Key }> = new Map([
@@ -91,3 +74,24 @@ export const NamedKeys: ReadonlyMap<string, { input: string; key: Key }> = new M
   ['tab', { input: '', key: { ...NoKey, tab: true } }],
   ['up', { input: '', key: { ...NoKey, upArrow: true } }],
 ]);
+
+/**
+ * Reads key cues written `<time>:<key>`, as `0:41s:tab,0:43s:x`. The time is everything before the
+ * last colon.
+ */
+export const parseKeys = (text: string): KeyCue[] =>
+  text
+    .split(',')
+    .filter(part => part.trim() !== '')
+    .map(part => {
+      const split = part.lastIndexOf(':');
+      if (split <= 0 || split === part.length - 1) {
+        throw new Error(`a key cue is written <time>:<key>, as 0:41s:tab: ${part}`);
+      }
+      const key = part.slice(split + 1).trim();
+      if (key.length > 1 && !NamedKeys.has(key)) {
+        throw new Error(`no key is named ${key}: ${[...NamedKeys.keys()].join(', ')}`);
+      }
+      return { at: parseTime(part.slice(0, split)), key };
+    })
+    .sort((a, b) => a.at - b.at);
