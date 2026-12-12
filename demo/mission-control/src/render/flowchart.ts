@@ -401,8 +401,26 @@ const drawChain = (
 };
 
 /**
- * Draws a review: the reviewers it fans out to, the refuters that challenge what they found, and
- * the one set of findings and one posted review they come back together in.
+ * Defines the fewest reviewers of a review whose findings are expected to be challenged.
+ */
+const FullReview = 4;
+
+/**
+ * Tells whether a review has a stage that challenges its findings. A small review has none unless a
+ * refuter starts, so no stage is promised that never comes.
+ */
+const isChallenged = (
+  children: readonly TreeNode[],
+  readers: readonly TreeNode[],
+  refuters: readonly TreeNode[],
+): boolean => {
+  const [, told = '0'] = /(\d+) reviewers/.exec(findStep(children, 'prepare')?.name ?? '') ?? [];
+  return refuters.length > 0 || Math.max(readers.length, Number(told)) >= FullReview;
+};
+
+/**
+ * Draws a review: the reviewers it fans out to, the refuters that challenge what they found where
+ * it has any, and the one set of findings and one posted review they come back together in.
  */
 const drawReview = (
   grid: Grid,
@@ -417,30 +435,37 @@ const drawReview = (
   const merged = findStep(children, 'merged');
   const posted = findStep(children, 'posted');
   const wires = new Wires();
-  const free = area.w - 3 * Gap;
-  const chainW = Math.floor(free * 0.24);
-  const readerW = Math.floor(free * 0.27);
-  const endW = Math.floor(free * 0.21);
-  const refuterW = free - chainW - readerW - endW;
+  const challenged = isChallenged(children, readers, refuters);
+  const free = area.w - (challenged ? 3 : 2) * Gap;
+  const chainW = Math.floor((area.w - 3 * Gap) * 0.24);
+  const endW = Math.floor(free * (challenged ? 0.21 : 0.34));
+  const readerW = challenged ? Math.floor(free * 0.27) : free - chainW - endW;
+  const refuterW = challenged ? free - chainW - readerW - endW : 0;
   const from = drawChain(grid, ctx, { ...area, w: chainW }, chain, wires);
   const readerX = area.x + chainW + Gap;
   const refuterX = readerX + readerW + Gap;
-  const endX = refuterX + refuterW + Gap;
+  const endX = area.x + area.w - endW;
 
-  const readerBoxes =
+  const readerBoxes: readonly BoxSpec[] =
     readers.length > 0
       ? readers.map(node => workerBox(ctx, node))
-      : [pendingBox('readers', 'reviewers', 'reading the change first')];
-  const refuterBoxes =
-    refuters.length > 0
-      ? refuters.map(node => refuterBox(ctx, node))
       : [
-          pendingBox(
-            'refuters',
-            'challenge the findings',
-            merged === undefined ? 'waits for reviewers' : 'nothing to challenge',
-          ),
+          {
+            ...pendingBox('readers', 'read the change', 'the diff and the rules it touches'),
+            state: hub.ended === null && merged === undefined ? 'running' : 'done',
+          },
         ];
+  const pendingRefuters = challenged
+    ? [
+        pendingBox(
+          'refuters',
+          'challenge the findings',
+          merged === undefined ? 'waits for reviewers' : 'nothing to challenge',
+        ),
+      ]
+    : [];
+  const refuterBoxes =
+    refuters.length > 0 ? refuters.map(node => refuterBox(ctx, node)) : pendingRefuters;
 
   const place = (x: number, w: number, boxes: readonly BoxSpec[], rows: number): Rect[] => {
     const rects = stack(x, w, area, boxes.length, rows);
@@ -475,7 +500,7 @@ const drawReview = (
     /merged (\d+) findings? → (\d+) kept(?: \((.*)\))?/.exec(merged?.name ?? '') ?? [];
   // Two reviewers can report one problem, which is told once with how many found it.
   const found = new Map<string, { count: number; severity: string }>();
-  for (const { severity, title } of readers.flatMap(node => problemsFound(ctx, node))) {
+  for (const { severity, title } of [hub, ...readers].flatMap(node => problemsFound(ctx, node))) {
     found.set(title, { count: (found.get(title)?.count ?? 0) + 1, severity });
   }
 
@@ -556,7 +581,12 @@ const drawReview = (
     refuterRects,
     refuters.some(node => node.ended === null),
   );
-  joinStages(wires, refuterRects, [mergeRect], merged !== undefined && posted === undefined);
+  joinStages(
+    wires,
+    challenged ? refuterRects : readerRects,
+    [mergeRect],
+    merged !== undefined && posted === undefined,
+  );
   wires.down(
     mergeRect.x + Math.floor(mergeRect.w / 2),
     mergeRect.y + mergeRect.h,
