@@ -44,6 +44,8 @@ const questionOf = (world: World, words: string) =>
 const prOf = (world: World, developer: string): null | number =>
   world.available(developer).prs.find(({ author }) => author === developer)?.number ?? null;
 
+const isCiFailure = (text: string): boolean => text.startsWith('CI failed');
+
 /**
  * Returns whose move a developer's conversation last said it is.
  */
@@ -247,6 +249,59 @@ describe('preset 1', () => {
         ),
       ),
     );
+  });
+});
+
+describe("preset 1's timing, which the video's speeds are set against", () => {
+  it('reaches each main beat at the world-minute the video was tuned to', () => {
+    const world = conversation();
+    world.say(Nick, PresetOne.nick);
+    const at = new Map<string, number>();
+
+    const beat = (name: string): void => {
+      if (!at.has(name)) {
+        at.set(name, Math.round(world.time / 6) / 10);
+      }
+    };
+
+    const questions = new Map<string, number>();
+    let spoken = false;
+    let merged = 0;
+    while (world.time < 120 * Minute && merged < 3) {
+      if (!spoken && world.time >= 30) {
+        spoken = true;
+        world.say(Teammate, PresetOne.teammate);
+      }
+      const events = world.tick(1);
+      if (eventsOf(events, 'gate.held').length > 0) {
+        beat('first held write');
+      }
+      if (eventsOf(events, 'review.posted').length > 0) {
+        beat('first review posted');
+      }
+      if (messagesOf(events, Nick).concat(messagesOf(events, Teammate)).some(isCiFailure)) {
+        beat('first CI failure');
+      }
+      const merges = eventsOf(events, 'pr.state').filter(event => event.merged).length;
+      if (merges > 0) {
+        merged += merges;
+        beat('first merge');
+      }
+      for (const { id } of world.prompts()) {
+        questions.set(id, questions.get(id) ?? world.time);
+        if (world.time - (questions.get(id) ?? 0) >= 30) {
+          world.answer(id, 'once');
+        }
+      }
+    }
+    beat('end');
+    expect(Object.fromEntries(at)).toStrictEqual({
+      end: 79.5,
+      'first CI failure': 48.2,
+      'first held write': 1.6,
+      'first merge': 48.2,
+      'first review posted': 22.8,
+    });
   });
 });
 

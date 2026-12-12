@@ -199,7 +199,12 @@ const opening = (sim: Sim, repo: null | string, talks: boolean): void => {
       startCi(sim, pr);
     }
   }
-  sim.caption('A pantry app, a backlog of issues, and pull requests already open', 'info');
+  sim.caption(
+    sim.prs.size === 0
+      ? 'A pantry app and a backlog of issues, with nothing started yet'
+      : 'A pantry app, a backlog of issues, and pull requests already open',
+    'info',
+  );
 };
 
 /**
