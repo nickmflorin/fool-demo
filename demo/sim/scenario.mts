@@ -1,16 +1,10 @@
 import type { Developer, DeveloperId } from './types.mts';
 import type { Severity } from '../mission-control/src/events.ts';
 
-import {
-  Issues,
-  PeerLogin,
-  PreparedReplies,
-  PullRequests,
-  ReviewComments,
-} from '../scenario/content.mts';
+import { BoardIssues, BoardPullRequests } from './board.mts';
 
 export const Nick: DeveloperId = 'nickmflorin';
-export const Teammate: DeveloperId = PeerLogin;
+export const Teammate: DeveloperId = 'nicksfriend-ai';
 export const Maya: DeveloperId = 'maya';
 export const Jonas: DeveloperId = 'jonas';
 
@@ -278,8 +272,6 @@ const PrFiles: Record<string, string[]> = {
   'money-minor-units': ['packages/units/src/money.mts', 'packages/units/tests/money.test.mts'],
 };
 
-const reply = (pattern: number): string => PreparedReplies[pattern]?.body ?? 'Fixed.';
-
 const FirstReviews: Record<string, ReviewPlan> = {
   'expiry-window': {
     comments: [
@@ -289,7 +281,12 @@ const FirstReviews: Record<string, ReviewPlan> = {
           'A parse with no cast lets the compiler check the arithmetic.',
         file: 'packages/pantry/src/expiry.mts',
         line: 9,
-        reply: { body: reply(0), outcome: 'fixed' },
+        reply: {
+          body:
+            'Good catch. The date arithmetic goes through `Date.parse` now, so nothing is cast ' +
+            'and the compiler checks every step. Fixed in the commit I just pushed.',
+          outcome: 'fixed',
+        },
         severity: 'medium',
         title: 'date cast as unknown as number',
       },
@@ -299,7 +296,12 @@ const FirstReviews: Record<string, ReviewPlan> = {
           'so the last day of the window is never checked.',
         file: 'packages/pantry/tests/expiry.test.mts',
         line: 31,
-        reply: { body: reply(1), outcome: 'fixed' },
+        reply: {
+          body:
+            'You are right, I skipped it when it failed and meant to come back. It is back on ' +
+            'and passing now, in the commit I just pushed.',
+          outcome: 'fixed',
+        },
         severity: 'medium',
         title: 'spec for the last day is skipped',
       },
@@ -309,7 +311,13 @@ const FirstReviews: Record<string, ReviewPlan> = {
           'and the issue says it counts.',
         file: 'packages/pantry/src/expiry.mts',
         line: 14,
-        reply: { body: reply(2), outcome: 'fixed' },
+        reply: {
+          body:
+            'Yes, that was an off-by-one: the last day of the window was left out. The ' +
+            'comparison includes it now, and the spec for that day runs. Fixed in the commit ' +
+            'I just pushed.',
+          outcome: 'fixed',
+        },
         severity: 'high',
         title: 'last day of the window left out',
       },
@@ -368,8 +376,11 @@ const seededReviewOf = (key: string): PrSeed['seededReview'] => {
     plan: {
       comments: [
         {
-          body: ReviewComments[0].body,
-          file: ReviewComments[0].path,
+          body:
+            'Could we export `StockStatus` here as well? The API will want to type its new ' +
+            "field, and without the export it has to reach for `StockLevel['status']`, which " +
+            'reads worse and hides the name we gave the union.',
+          file: 'packages/pantry/src/index.mts',
           line: 4,
           reply: {
             body: 'Exported `StockStatus` beside `StockLevel`, so the API can name the union.',
@@ -379,8 +390,11 @@ const seededReviewOf = (key: string): PrSeed['seededReview'] => {
           title: 'export StockStatus too',
         },
         {
-          body: ReviewComments[1].body,
-          file: ReviewComments[1].path,
+          body:
+            'I think this branch is dead code. `quantity()` rejects an amount of zero, so ' +
+            "`item.stock.amount` can never be `0` here and `'out'` is unreachable. Can we " +
+            "drop the `'out'` status and this check, and keep the union to `'low' | 'ok'`?",
+          file: 'packages/pantry/src/stock-level.mts',
           line: 12,
           reply: {
             body:
@@ -419,12 +433,12 @@ const developersOf = (scenario: 'single' | 'team'): Developer[] => {
 const AuthorOf: Record<'peer' | 'presenter', DeveloperId> = { peer: Teammate, presenter: Nick };
 
 /**
- * Builds the seed of a scenario from the real scenario content: issues 1 to 10 in the order the
- * seed creates them, then the pull requests from 11, then the team's own issues. Issue 2 is in no
- * backlog, so a presenter in manual mode has a ready issue to hand an agent.
+ * Builds the seed of a scenario from the simulated board: issues 1 to 10, then the pull requests
+ * from 11, then the team's own issues. Issue 2 is in no backlog, so a presenter in manual mode has
+ * a ready issue to hand an agent.
  */
 export const seedOf = (scenario: 'single' | 'team'): ScenarioSeed => {
-  const issues: IssueSeed[] = Issues.map((issue, index) => ({
+  const issues: IssueSeed[] = BoardIssues.map((issue, index) => ({
     author: AuthorOf[issue.author],
     labels: [...issue.labels],
     number: index + 1,
@@ -433,12 +447,13 @@ export const seedOf = (scenario: 'single' | 'team'): ScenarioSeed => {
     work: Work[issue.key] ?? null,
   }));
 
-  const issueNumberOf = (key: string): number => Issues.findIndex(issue => issue.key === key) + 1;
+  const issueNumberOf = (key: string): number =>
+    BoardIssues.findIndex(issue => issue.key === key) + 1;
 
   const prNumberOf = (key: string): number =>
-    Issues.length + PullRequests.findIndex(spec => spec.key === key) + 1;
+    BoardIssues.length + BoardPullRequests.findIndex(spec => spec.key === key) + 1;
 
-  const prs: PrSeed[] = PullRequests.map(spec => ({
+  const prs: PrSeed[] = BoardPullRequests.map(spec => ({
     author: AuthorOf[spec.author],
     branch: spec.branch,
     files: PrFiles[spec.key] ?? [],
@@ -446,8 +461,8 @@ export const seedOf = (scenario: 'single' | 'team'): ScenarioSeed => {
     issue: issueNumberOf(spec.key),
     number: prNumberOf(spec.key),
     seededReview: seededReviewOf(spec.key),
-    short: Short[spec.key] ?? spec.name,
-    stackedOn: spec.base === null ? null : prNumberOf(spec.base.key),
+    short: Short[spec.key] ?? spec.title,
+    stackedOn: spec.stackedOn === null ? null : prNumberOf(spec.stackedOn),
     title: spec.title,
   }));
   switch (scenario) {
