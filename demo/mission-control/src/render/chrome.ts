@@ -170,6 +170,37 @@ export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
       ];
 
 /**
+ * Returns a header's words with the badges of a demo simulated in every part as one.
+ */
+const shortBadges = (
+  parts: readonly Segment[],
+  profile: ProfileBadge | undefined,
+): readonly Segment[] => {
+  const badges = parts.filter(({ text }) => /^ (?:REAL|SIMULATED) /.test(text));
+  return profile === undefined || badges.some(({ text }) => text.startsWith(' REAL'))
+    ? parts
+    : parts.flatMap(segment =>
+        segment === badges.at(0)
+          ? [{ ...segment, text: ' ALL SIMULATED ' }]
+          : badges.includes(segment)
+            ? []
+            : [segment],
+      );
+};
+
+/**
+ * Returns as many of the first segments as fit a width whole.
+ */
+const wholeParts = (parts: readonly Segment[], room: number): Segment[] => {
+  let used = 0;
+  const over = parts.findIndex(({ text }) => {
+    used += width(text);
+    return used > room;
+  });
+  return parts.slice(0, over === -1 ? parts.length : over);
+};
+
+/**
  * Draws the header row and returns the span it leaves blank between its words and the tab bar.
  */
 export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: number } => {
@@ -232,7 +263,7 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
       ? [lean, long]
       : fits(left, short)
         ? [left, short]
-        : [lean, short];
+        : [wholeParts(shortBadges(lean, ctx.profile), ctx.cols - segmentsWidth(short) - 1), short];
   grid.segments(0, 0, head, ctx.cols - segmentsWidth(bar));
   grid.segments(ctx.cols - segmentsWidth(bar), 0, bar, segmentsWidth(bar));
   const x = segmentsWidth(head) + 2;
@@ -381,7 +412,13 @@ const homeName = (ctx: FrameContext): 'Conversations' | 'Home' =>
  * Draws the footer's left part on the run and live screens: where the desk is, from Home down, and
  * the keys that work there. A click on the trail goes back one level.
  */
-const deskFooter = (grid: Grid, ctx: FrameContext, root: string, extra: KeyHint[]): number => {
+const deskFooter = (
+  grid: Grid,
+  ctx: FrameContext,
+  root: string,
+  extra: KeyHint[],
+  room = ctx.cols,
+): number => {
   const trailed = deskTrail(ctx, root);
   const { crumbs } = trailed;
   const cursor =
@@ -390,14 +427,17 @@ const deskFooter = (grid: Grid, ctx: FrameContext, root: string, extra: KeyHint[
       : trailed.cursor;
   const trail = [homeName(ctx), ...crumbs];
   const keys: KeyHint[] = [
-    ...deskKeys(ctx.desk, ctx.conversation),
+    ...deskKeys(ctx, ctx.conversation),
     ...extra,
     // Names the mouse's state, since m toggles it and the label alone would not say which way.
     ['m', ctx.desk.mouse === false ? 'mouse: off' : 'mouse: on'],
   ];
-  const parts = navSegments(trail, cursor, keys);
+  // The last keys give way whole where the row is short, so none is cut in the middle of a word.
+  const shown = keys.findLastIndex(
+    (_key, index) => segmentsWidth(navSegments(trail, cursor, keys.slice(0, index + 1))) <= room,
+  );
   const y = ctx.rows - 1;
-  const end = grid.segments(0, y, parts, ctx.cols);
+  const end = grid.segments(0, y, navSegments(trail, cursor, keys.slice(0, shown + 1)), room);
   const trailW = segmentsWidth(navSegments(trail, null, []));
   grid.hit(0, y, trailW, 1, { kind: 'back' }, 'back one level');
   return end;
@@ -459,51 +499,6 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
   const y = ctx.rows - 1;
   const wide = ctx.cols >= 140;
   const chipsFit = ctx.cols >= 180 || ctx.show.active !== 'run';
-  // A run with no known end (duration 0, as an engine run under way) never reads as finished.
-  if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
-    /* The run has played out and stays on its last frame; the footer says what can happen next.
-       An engine run plays once: it has no replay and no next demo to offer. */
-    const parts = navSegments([homeName(ctx), 'Run', 'Finished'], null, [
-      ['←', homeName(ctx).toLowerCase()],
-      ...(ctx.mode === undefined
-        ? ([
-            ['r', 'replay'],
-            ['n', 'next demo'],
-          ] as KeyHint[])
-        : []),
-      ['→', 'look closer'],
-      ['?', 'keys'],
-    ]);
-    grid.segments(0, y, parts, ctx.cols);
-    grid.hit(
-      0,
-      y,
-      segmentsWidth(navSegments([homeName(ctx), 'Run', 'Finished'], null, [])),
-      1,
-      { kind: 'back' },
-      `back to ${homeName(ctx)}`,
-    );
-  } else if (ctx.halt === undefined) {
-    deskFooter(grid, ctx, 'Run', [['space', ctx.paused ? 'play' : 'pause'], ...runKeys(ctx)]);
-  } else {
-    // A pause point names the moment and how to show it on GitHub, in place of the trail.
-    const keys: Segment[] = [
-      ...(ctx.halt.pr === null ? [] : openKey(ctx.profile?.github)),
-      { fg: Palette.faint, text: ' · ' },
-      { bold: true, fg: Palette.title, text: 'space' },
-      { fg: Palette.muted, text: ' resume' },
-    ];
-    grid.segments(
-      0,
-      y,
-      [{ bold: true, fg: Palette.amber, text: ` ⏸ Paused: ${ctx.halt.reason}` }, ...keys],
-      ctx.cols,
-    );
-    if (ctx.live !== undefined) {
-      return;
-    }
-  }
-
   const { show } = ctx;
   const chips: Segment[] = [];
   show.segments.forEach((segment, index) => {
@@ -533,6 +528,57 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
         ]
       : [{ fg: Palette.text, text: `${shortClock(show.at)} ` }]),
   ];
+  // A run with no known end (duration 0, as an engine run under way) never reads as finished.
+  if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
+    /* The run has played out and stays on its last frame; the footer says what can happen next.
+       An engine run plays once: it has no replay and no next demo to offer. */
+    const parts = navSegments([homeName(ctx), 'Run', 'Finished'], null, [
+      ['←', homeName(ctx).toLowerCase()],
+      ...(ctx.mode === undefined
+        ? ([
+            ['r', 'replay'],
+            ['n', 'next demo'],
+          ] as KeyHint[])
+        : []),
+      ['→', 'look closer'],
+      ['?', 'keys'],
+    ]);
+    grid.segments(0, y, parts, ctx.cols);
+    grid.hit(
+      0,
+      y,
+      segmentsWidth(navSegments([homeName(ctx), 'Run', 'Finished'], null, [])),
+      1,
+      { kind: 'back' },
+      `back to ${homeName(ctx)}`,
+    );
+  } else if (ctx.halt === undefined) {
+    deskFooter(
+      grid,
+      ctx,
+      'Run',
+      [['space', ctx.paused ? 'play' : 'pause'], ...runKeys(ctx)],
+      ctx.cols - segmentsWidth(right) - 1,
+    );
+  } else {
+    // A pause point names the moment and how to show it on GitHub, in place of the trail.
+    const keys: Segment[] = [
+      ...(ctx.halt.pr === null ? [] : openKey(ctx.profile?.github)),
+      { fg: Palette.faint, text: ' · ' },
+      { bold: true, fg: Palette.title, text: 'space' },
+      { fg: Palette.muted, text: ' resume' },
+    ];
+    grid.segments(
+      0,
+      y,
+      [{ bold: true, fg: Palette.amber, text: ` ⏸ Paused: ${ctx.halt.reason}` }, ...keys],
+      ctx.cols,
+    );
+    if (ctx.live !== undefined) {
+      return;
+    }
+  }
+
   const total = segmentsWidth(right);
   const x = ctx.cols - total;
   if (x > 0) {

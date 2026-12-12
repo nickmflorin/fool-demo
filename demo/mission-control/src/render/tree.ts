@@ -911,7 +911,7 @@ export const drawNodeDetail = (
       line([
         markOf(child.state, ctx.display),
         { text: ' ' },
-        { fg: Palette.text, text: child.name },
+        { fg: Palette.text, text: plainStep(child.name) },
       ]);
     }
   }

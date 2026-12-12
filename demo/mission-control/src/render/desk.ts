@@ -1063,7 +1063,7 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   grid.pullRequest = ctx.halt?.pr ?? focusedPullRequest(ctx);
   const map: DeskMap = { gap: { w: 0, x: 0 }, panels: [] };
   const focus = shownPanel(ctx.desk);
-  const open = isOpen(ctx.desk) && !(focus === 'tree' && ctx.desk.level === 'panel');
+  const open = isOpen(ctx.desk);
   // The pull requests' overview opens as the board, and CI as its run view.
   if (open && focus === 'pulls' && tabIndex('pulls', ctx) === 0) {
     /* Under the board, every pull request with the stages it has been through, and the latest

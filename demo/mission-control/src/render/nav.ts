@@ -81,6 +81,14 @@ export const hasDetail = (panel: PanelId): boolean => PanelSteps[panel].detail;
  */
 export const hasTabs = (panel: PanelId): boolean => PanelSteps[panel].tabs;
 
+/**
+ * Returns what the open panel offers now: nothing to pick or open while it has no row yet.
+ */
+const stepsOf = (ctx: NavContext): { detail: boolean; rows: boolean; tabs: boolean } =>
+  panelItems(ctx.desk.focus, ctx).length > 0
+    ? PanelSteps[ctx.desk.focus]
+    : { detail: false, rows: false, tabs: false };
+
 const itemAt = <Item>(items: readonly Item[], index: number): Item | undefined => items[index];
 
 /**
@@ -122,8 +130,9 @@ export type KeyHint = readonly [key: string, does: string];
 /**
  * The few keys that work where the desk is open, short, for the footer.
  */
-export const deskKeys = (desk: Desk, conversation = false): KeyHint[] => {
-  switch (desk.level) {
+export const deskKeys = (ctx: NavContext, conversation = false): KeyHint[] => {
+  const offered = stepsOf(ctx);
+  switch (ctx.desk.level) {
     case 'detail':
       return [
         ['↑↓', 'next'],
@@ -138,24 +147,33 @@ export const deskKeys = (desk: Desk, conversation = false): KeyHint[] => {
         ['?', 'keys'],
       ];
     case 'panel':
-      if (desk.focus === 'tree') {
-        return [
-          ['↑↓', 'move'],
-          ['→', 'open'],
-          [conversation ? '1–3' : '⇥', 'developer'],
-          desk.tree.follow ? ['▼', 'following'] : ['⏸', 'f to follow'],
-          ['←', 'back'],
-          ['?', 'keys'],
-        ];
+      switch (ctx.desk.focus) {
+        case 'chart':
+        case 'ci':
+        case 'code':
+        case 'flow':
+        case 'pulls':
+        case 'reviews':
+        case 'rules':
+        case 'story':
+          // A panel with no rows to pick from offers only the way back.
+          return [
+            ...(offered.rows ? [['↑↓', 'select'] as const] : []),
+            ...(offered.detail ? [['→', 'open'] as const] : []),
+            ...(offered.tabs ? [[conversation ? '1–9' : '⇥', 'tab'] as const] : []),
+            ['←', 'back'],
+            ['?', 'keys'],
+          ];
+        case 'tree':
+          return [
+            ['↑↓', 'move'],
+            ['→', 'open'],
+            [conversation ? '1–3' : '⇥', 'developer'],
+            ctx.desk.tree.follow ? ['▼', 'following'] : ['⏸', 'f to follow'],
+            ['←', 'back'],
+            ['?', 'keys'],
+          ];
       }
-      // A panel with no rows to pick from offers only the way back.
-      return [
-        ...(PanelSteps[desk.focus].rows ? [['↑↓', 'select'] as const] : []),
-        ...(hasDetail(desk.focus) ? [['→', 'open'] as const] : []),
-        ...(hasTabs(desk.focus) ? [[conversation ? '1–9' : '⇥', 'tab'] as const] : []),
-        ['←', 'back'],
-        ['?', 'keys'],
-      ];
   }
 };
 
@@ -173,9 +191,6 @@ export const PlaybackKeys: readonly KeyHint[] = [
   ['q', 'home'],
 ];
 
-/**
- * Every key at the desk's level, for the `?` overlay.
- */
 /**
  * Defines the keys of a run the engine plays in process.
  */
@@ -205,10 +220,11 @@ const ConversationKeys: readonly KeyHint[] = [
  * Returns the keys that work where the desk is, with a title naming the place.
  */
 export const deskHelp = (
-  desk: Desk,
+  ctx: NavContext,
   source: 'engine' | 'live' | 'log',
   conversation = false,
 ): { keys: KeyHint[]; title: string } => {
+  const offered = stepsOf(ctx);
   const playback =
     source === 'live'
       ? [
@@ -220,12 +236,12 @@ export const deskHelp = (
           ? ConversationKeys
           : EngineKeys
         : PlaybackKeys;
-  switch (desk.level) {
+  switch (ctx.desk.level) {
     case 'detail':
       return {
         keys: [
           ['↑↓', 'the next or previous row, still open'],
-          ...(hasTabs(desk.focus)
+          ...(hasTabs(ctx.desk.focus)
             ? [
                 [
                   conversation ? '1–9' : '⇥ ⇧⇥  1–9',
@@ -233,10 +249,10 @@ export const deskHelp = (
                 ] as const,
               ]
             : []),
-          ['←  esc', `back to ${PanelNames[desk.focus].name.toLowerCase()}`],
+          ['←  esc', `back to ${PanelNames[ctx.desk.focus].name.toLowerCase()}`],
           ...playback,
         ],
-        title: `${PanelNames[desk.focus].name}, one row`,
+        title: `${PanelNames[ctx.desk.focus].name}, one row`,
       };
     case 'grid':
       return {
@@ -250,40 +266,53 @@ export const deskHelp = (
         title: 'The run',
       };
     case 'panel':
-      if (desk.focus === 'tree') {
-        return {
-          keys: [
-            ['↑↓  PgUp PgDn', 'move through the tree; scrolling stops following'],
-            ['Home End', 'the top, or follow again'],
-            ['→  ⏎', "open a folded subtree, or a node's detail"],
-            conversation
-              ? ['1–9', 'a developer, or All']
-              : ['⇥ ⇧⇥  1–9', 'the next developer, or All'],
-            ['f', 'follow the most active node again'],
-            ['←  esc', 'back to the grid'],
-            ...playback,
-          ],
-          title: 'Work tree',
-        };
+      switch (ctx.desk.focus) {
+        case 'chart':
+        case 'ci':
+        case 'code':
+        case 'flow':
+        case 'pulls':
+        case 'reviews':
+        case 'rules':
+        case 'story':
+          return {
+            keys: [
+              ...(offered.rows
+                ? [
+                    ['↑↓', 'select a row'] as const,
+                    ['PgUp PgDn  Home End', 'first or last row'] as const,
+                  ]
+                : []),
+              ...(offered.detail ? [['→  ⏎', 'open the row'] as const] : []),
+              ...(offered.tabs
+                ? [
+                    [
+                      conversation ? '1–9' : '⇥ ⇧⇥  1–9',
+                      conversation ? 'a tab' : 'next or previous tab, or one by its place',
+                    ] as const,
+                  ]
+                : []),
+              ['←  esc', 'back to the grid'],
+              ...playback,
+            ],
+            title: PanelNames[ctx.desk.focus].name,
+          };
+        case 'tree':
+          return {
+            keys: [
+              ['↑↓  PgUp PgDn', 'move through the tree; scrolling stops following'],
+              ['Home End', 'the top, or follow again'],
+              ['→  ⏎', "open a folded subtree, or a node's detail"],
+              conversation
+                ? ['1–9', 'a developer, or All']
+                : ['⇥ ⇧⇥  1–9', 'the next developer, or All'],
+              ['f', 'follow the most active node again'],
+              ['←  esc', 'back to the grid'],
+              ...playback,
+            ],
+            title: 'Work tree',
+          };
       }
-      return {
-        keys: [
-          ['↑↓', 'select a row'],
-          ['PgUp PgDn  Home End', 'first or last row'],
-          ...(hasDetail(desk.focus) ? [['→  ⏎', 'open the row'] as const] : []),
-          ...(hasTabs(desk.focus)
-            ? [
-                [
-                  conversation ? '1–9' : '⇥ ⇧⇥  1–9',
-                  conversation ? 'a tab' : 'next or previous tab, or one by its place',
-                ] as const,
-              ]
-            : []),
-          ['←  esc', 'back to the grid'],
-          ...playback,
-        ],
-        title: PanelNames[desk.focus].name,
-      };
   }
 };
 

@@ -93,9 +93,34 @@ export interface Desk {
 }
 
 /**
- * Whether a panel fills the screen rather than the grid showing.
+ * Tells whether a panel fills the screen rather than the grid showing. The work tree stays in the
+ * grid while its rows are picked.
  */
-export const isOpen = (desk: Desk): boolean => desk.level !== 'grid';
+export const isOpen = (desk: Desk): boolean => {
+  switch (desk.level) {
+    case 'detail':
+      return true;
+    case 'grid':
+      return false;
+    case 'panel':
+      return !StaysInGrid[desk.focus];
+  }
+};
+
+/**
+ * Defines which panels stay in their place in the grid while their rows are picked.
+ */
+const StaysInGrid = {
+  chart: false,
+  ci: false,
+  code: false,
+  flow: false,
+  pulls: false,
+  reviews: false,
+  rules: false,
+  story: false,
+  tree: true,
+} as const satisfies Record<PanelId, boolean>;
 
 /**
  * The panel drawn filling the screen.

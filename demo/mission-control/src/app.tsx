@@ -1441,7 +1441,11 @@ export const App = ({
       grid,
       model.conversation?.entry.isPanelView === false
         ? EntryHelp
-        : deskHelp(shown.on.desk, HelpSources[model.screen], model.conversation !== null),
+        : deskHelp(
+            { cols, desk: shown.on.desk, display: shown.display, rows, state: shown.state },
+            HelpSources[model.screen],
+            model.conversation !== null,
+          ),
       model.helpNote,
     );
   }
