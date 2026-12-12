@@ -3,21 +3,34 @@ import type { BoardState } from '../state.ts';
 /**
  * The panels of the desk, in the order Tab moves focus through them.
  */
-export type PanelId = 'ci' | 'code' | 'pulls' | 'reviews' | 'rules' | 'story' | 'tree';
+export type PanelId =
+  | 'chart'
+  | 'ci'
+  | 'code'
+  | 'flow'
+  | 'pulls'
+  | 'reviews'
+  | 'rules'
+  | 'story'
+  | 'tree';
 
 export const PanelIds: readonly PanelId[] = [
   'tree',
+  'chart',
   'story',
   'pulls',
   'rules',
   'code',
   'reviews',
+  'flow',
   'ci',
 ];
 
 export const PanelNames: Record<PanelId, { name: string; short: string; title: string }> = {
+  chart: { name: 'Agent flowchart', short: 'Chart', title: 'AGENT FLOWCHART' },
   ci: { name: 'CI', short: 'CI', title: 'CI' },
   code: { name: 'Code checks', short: 'Checks', title: 'CODE CHECKS' },
+  flow: { name: 'Skill flow', short: 'Flow', title: 'SKILL FLOW' },
   pulls: { name: 'Pull requests', short: 'PRs', title: 'PULL REQUESTS & CI' },
   reviews: { name: 'Reviews', short: 'Reviews', title: 'REVIEWS' },
   rules: { name: 'Rules loaded', short: 'Rules', title: 'RULES LOADED' },
@@ -26,13 +39,13 @@ export const PanelNames: Record<PanelId, { name: string; short: string; title: s
 };
 
 /**
- * Describes where the work tree is scrolled: following the most active node, or held where the presenter scrolled,
- * with the node the cursor is on and the finished subtrees opened again.
+ * Describes where the work tree is scrolled: following the most active node, or held where the
+ * presenter scrolled, with the node the cursor is on and the finished subtrees opened again.
  */
 export interface TreeView {
   /**
-   * The developer the tree follows while the presenter has picked no tab, and one busier than them since a display
-   * second; null until the timer first steers it.
+   * The developer the tree follows while the presenter has picked no tab, and one busier than them
+   * since a display second; null until the timer first steers it.
    */
   auto: null | { challenger: null | { login: string; since: number }; login: string };
   cursor: null | string;
@@ -50,13 +63,14 @@ export const initialTreeView = (): TreeView => ({
 });
 
 /**
- * Defines how deep the desk is opened: the grid of panels, one panel filling the screen with its rows selectable, or
- * one row's detail.
+ * Defines how deep the desk is opened: the grid of panels, one panel filling the screen with its
+ * rows selectable, or one row's detail.
  */
 export type DeskLevel = 'detail' | 'grid' | 'panel';
 
 /**
- * What the desk shows: the focused panel, whether it fills the screen, and the tab each panel has open.
+ * Defines what the desk shows: the focused panel, whether it fills the screen, and the tab each
+ * panel has open.
  */
 export interface Desk {
   focus: PanelId;
@@ -106,7 +120,7 @@ export const nextPanel = (
 ): PanelId => {
   const list = present.length > 0 ? present : PanelIds;
   const index = Math.max(0, list.indexOf(focus));
-  return list[(index + step + list.length) % list.length]!;
+  return list.at((index + step + list.length) % list.length) ?? focus;
 };
 
 export interface ShowPosition {
@@ -157,20 +171,20 @@ export interface FrameContext {
    * Set when the frame follows a run as it happens rather than replaying a finished log.
    */
   live?: LiveInfo;
+  /**
+   * Who submits an engine run's actions; absent for a log.
+   */
+  mode?: 'autonomous' | 'manual';
   paused: boolean;
+  /**
+   * The engine run's speed before its last change, where it has changed.
+   */
+  previousSpeed?: null | number;
   /**
    * The active run profile, named in the header with its GitHub badge.
    */
   profile?: ProfileBadge;
   rows: number;
-  /**
-   * Who submits an engine run's actions; absent for a log.
-   */
-  mode?: 'autonomous' | 'manual';
-  /**
-   * Set while the engine waits for a write to GitHub to land.
-   */
-  syncing?: boolean;
   runClock: number;
   runDuration: number;
   /**
@@ -179,11 +193,11 @@ export interface FrameContext {
   selected: null | string;
   show: ShowPosition;
   speed: number;
-  /**
-   * The engine run's speed before its last change, where it has changed.
-   */
-  previousSpeed?: null | number;
   state: BoardState;
+  /**
+   * Set while the engine waits for a write to GitHub to land.
+   */
+  syncing?: boolean;
 }
 
 export interface LiveInfo {

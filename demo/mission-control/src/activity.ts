@@ -9,6 +9,8 @@ import type {
 import type { BoardState } from './state.ts';
 
 import { CodeStages } from './events.ts';
+import { lookup } from './lookup.ts';
+import { plural } from './words.ts';
 
 export type CiStepState = 'failed' | 'passed' | 'pending' | 'skipped' | 'started';
 export type CiJobState = 'cancelled' | 'failed' | 'passed' | 'queued' | 'started';
@@ -105,7 +107,8 @@ export interface LogLine {
 }
 
 /**
- * Work passing from one worker to another: a session dispatching an agent, or one agent's pull request going to the next.
+ * Defines work passing from one worker to another: a session dispatching an agent, or one agent's
+ * pull request going to the next.
  */
 export interface Handoff {
   display: number;
@@ -211,8 +214,6 @@ export const SkillOfStation: Record<string, string> = {
   rebase: 'pr-rebasing',
   review: 'pr-reviewing',
 };
-
-const stageIndex = (stage: CodeStage): number => CodeStages.indexOf(stage);
 
 export interface Activity {
   ciRuns: CiRunRow[];
@@ -327,13 +328,14 @@ const updateRun = (
   runId: string,
   change: (run: CiRunRow) => CiRunRow,
 ): Activity => {
-  const index = activity.ciRuns.findIndex(run => run.runId === runId);
-  if (index < 0) {
+  const found = activity.ciRuns.find(run => run.runId === runId);
+  if (found === undefined) {
     return activity;
   }
-  const ciRuns = activity.ciRuns.slice();
-  ciRuns[index] = change(ciRuns[index]!);
-  return { ...activity, ciRuns };
+  return {
+    ...activity,
+    ciRuns: activity.ciRuns.map(run => (run === found ? change(run) : run)),
+  };
 };
 
 const updateJob = (run: CiRunRow, id: string, change: (job: CiJobRow) => CiJobRow): CiRunRow => ({
@@ -352,7 +354,9 @@ export const failureLine = (failure: CiFailure): string => {
     case 'format':
       return `[warn] ${failure.file}: not formatted`;
     case 'lint':
-      return `${failure.file}:${failure.line}  error  ${failure.message}${failure.rule === null ? '' : `  ${failure.rule}`}`;
+      return `${failure.file}:${failure.line}  error  ${failure.message}${
+        failure.rule === null ? '' : `  ${failure.rule}`
+      }`;
     case 'spelling':
       return `${failure.file}:${failure.line} - Unknown word (${failure.word})`;
     case 'test':
@@ -367,8 +371,6 @@ export const failureLine = (failure: CiFailure): string => {
 };
 
 const shortSha = (sha: string): string => sha.slice(0, 7);
-
-const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 /**
  * The tab activity, the CI runs, the review cards, the toasts and the log line one event adds.
@@ -412,9 +414,9 @@ export const reduceActivity = (
     case 'agent.launched': {
       activity = dossier(activity, event.agentId, entry => ({
         ...entry,
-        currentSkill: event.skill ?? SkillOfType[event.agentType] ?? '',
+        currentSkill: event.skill ?? lookup(SkillOfType, event.agentType) ?? '',
         effort: event.effort ?? (event.model === 'opus' ? 'medium' : 'medium'),
-        skill: event.skill ?? SkillOfType[event.agentType] ?? 'pr-managing',
+        skill: event.skill ?? lookup(SkillOfType, event.agentType) ?? 'pr-managing',
       }));
       const previous = [...before.agents]
         .reverse()
@@ -454,7 +456,7 @@ export const reduceActivity = (
     case 'agent.moved':
       return dossier(activity, event.agentId, entry => ({
         ...entry,
-        currentSkill: event.skill ?? SkillOfStation[event.station] ?? entry.currentSkill,
+        currentSkill: event.skill ?? lookup(SkillOfStation, event.station) ?? entry.currentSkill,
       }));
     case 'agent.progress':
       return dossier(activity, event.agentId, entry =>
@@ -474,9 +476,25 @@ export const reduceActivity = (
         text: `"${event.text}"`,
         tone: 'info',
       });
+    case 'caption':
+    case 'issue.state':
+    case 'ledger':
+    case 'metrics':
+    case 'node.ended':
+    case 'node.rules':
+    case 'node.started':
+    case 'node.state':
+    case 'node.step':
+    case 'run.finished':
+    case 'run.paused':
+    case 'run.started':
+    case 'session.state':
+    case 'unattended':
+      return activity;
     case 'check.run': {
-      if (event.stage !== undefined && event.agentId !== null) {
-        activity = dossier(activity, event.agentId, entry => reach(entry, event.stage!, display));
+      const checkStage = event.stage;
+      if (checkStage !== undefined && event.agentId !== null) {
+        activity = dossier(activity, event.agentId, entry => reach(entry, checkStage, display));
       }
       if (event.check !== 'ci') {
         return line(touch(activity, 'agents', display), {
@@ -485,7 +503,9 @@ export const reduceActivity = (
           kind: 'agent',
           log,
           pullRequest: event.pullRequest ?? pullRequestOf(event.agentId),
-          text: `${event.check} ${event.state}${event.detail === undefined ? '' : `: ${event.detail}`}`,
+          text: `${event.check} ${event.state}${
+            event.detail === undefined ? '' : `: ${event.detail}`
+          }`,
           tone: event.state === 'failed' ? 'bad' : event.state === 'passed' ? 'good' : 'info',
         });
       }
@@ -575,7 +595,9 @@ export const reduceActivity = (
           kind: 'ci',
           log,
           pullRequest: event.pullRequest,
-          text: `CI run ${event.attempt > 1 ? `attempt ${event.attempt} ` : ''}started on ${shortSha(event.sha)}`,
+          text: `CI run ${
+            event.attempt > 1 ? `attempt ${event.attempt} ` : ''
+          }started on ${shortSha(event.sha)}`,
           tone: 'info',
         });
       }
@@ -591,7 +613,7 @@ export const reduceActivity = (
       const run = activity.ciRuns.find(entry => entry.runId === event.runId);
       const failures = run?.jobs.flatMap(job => job.steps.flatMap(step => step.failures)) ?? [];
       if (event.state === 'failed') {
-        const first = failures[0];
+        const first = failures.at(0);
         activity = toast(activity, {
           display,
           pullRequest: event.pullRequest,
@@ -639,20 +661,22 @@ export const reduceActivity = (
       if (event.state !== 'failed') {
         return activity;
       }
+      const firstFailure = event.failures.at(0);
       return line(activity, {
         agentId: null,
         display,
         kind: 'ci',
         log,
         pullRequest: event.pullRequest,
-        text: `${event.step} failed: ${event.failures[0] === undefined ? (event.output[0] ?? '') : failureLine(event.failures[0])}`,
+        text: `${event.step} failed: ${
+          firstFailure === undefined ? (event.output[0] ?? '') : failureLine(firstFailure)
+        }`,
         tone: 'bad',
       });
     }
     case 'code.written': {
       activity = dossier(activity, event.agentId, entry => {
-        const index = entry.writes.findIndex(write => write.file === event.file);
-        const previous = index < 0 ? null : entry.writes[index]!;
+        const previous = entry.writes.find(write => write.file === event.file);
         const row: WriteRow = {
           count: (previous?.count ?? 0) + (event.stage === 'written' ? 1 : 0),
           file: event.file,
@@ -662,9 +686,9 @@ export const reduceActivity = (
           writtenDisplay: event.stage === 'written' ? display : (previous?.writtenDisplay ?? null),
         };
         const writes =
-          index < 0
+          previous === undefined
             ? [...entry.writes, row]
-            : entry.writes.map((write, at) => (at === index ? row : write));
+            : entry.writes.map(write => (write === previous ? row : write));
         const next = { ...entry, filesWritten: addOnce(entry.filesWritten, event.file), writes };
         return event.stage === 'held'
           ? reach({ ...next, holds: next.holds + 1 }, 'write-gate', display)
@@ -679,7 +703,7 @@ export const reduceActivity = (
         text:
           event.stage === 'held'
             ? `${event.tool} of ${event.file.split('/').pop()} held by the write gate`
-            : `wrote ${event.file.split('/').pop()} (${event.lines} lines)`,
+            : `wrote ${event.file.split('/').pop()} (${plural(event.lines, 'line')})`,
         tone: event.stage === 'held' ? 'warn' : 'info',
       });
     }
@@ -694,7 +718,7 @@ export const reduceActivity = (
         tone: 'info',
       });
     case 'finding.fixed': {
-      const row = activity.findings[event.id];
+      const row = lookup(activity.findings, event.id);
       if (row === undefined) {
         return activity;
       }
@@ -722,7 +746,9 @@ export const reduceActivity = (
         kind: 'code',
         log,
         pullRequest: pullRequestOf(row.agentId),
-        text: `${ToolName[row.tool]} ${row.rule} in ${row.file.split('/').pop()} fixed by ${who} at ${StageName[event.stage]}`,
+        text: `${ToolName[row.tool]} ${row.rule} in ${row.file.split('/').pop()} fixed by ${
+          who
+        } at ${StageName[event.stage]}`,
         tone: 'good',
       });
     }
@@ -746,7 +772,9 @@ export const reduceActivity = (
         kind: 'code',
         log,
         pullRequest: pullRequestOf(event.agentId),
-        text: `${event.injected === true ? '⚑ planted · ' : ''}${ToolName[event.tool]} at ${StageName[event.stage]}: ${event.file.split('/').pop()}:${event.line} ${event.rule} ${event.message}`,
+        text: `${event.injected === true ? '⚑ planted · ' : ''}${ToolName[event.tool]} at ${
+          StageName[event.stage]
+        }: ${event.file.split('/').pop()}:${event.line} ${event.rule} ${event.message}`,
         tone: event.severity === 'error' ? 'bad' : 'warn',
       });
     }
@@ -767,7 +795,10 @@ export const reduceActivity = (
         kind: 'rules',
         log,
         pullRequest: pullRequestOf(event.agentId),
-        text: `write gate held ${event.file.split('/').pop()} until ${plural(event.rules.length, 'rule')} are read`,
+        text: `write gate held ${event.file.split('/').pop()} until ${plural(
+          event.rules.length,
+          'rule',
+        )} are read`,
         tone: 'warn',
       });
     case 'gate.released':
@@ -814,7 +845,7 @@ export const reduceActivity = (
     case 'pr.stage':
       return touch(activity, 'prs', display);
     case 'pr.state': {
-      const previous = before.pullRequests[event.pullRequest];
+      const previous = lookup(before.pullRequests, event.pullRequest);
       activity = touch(activity, 'prs', display);
       if (event.conflict !== '' && (previous === undefined || previous.conflict === '')) {
         const other = Object.values(after.pullRequests).find(
@@ -901,7 +932,7 @@ export const reduceActivity = (
         event.verdict === 'REQUEST_CHANGES',
       );
       if (event.verdict === 'REQUEST_CHANGES') {
-        const worst = comments.find(comment => comment.severity === 'high') ?? comments[0];
+        const worst = comments.find(comment => comment.severity === 'high') ?? comments.at(0);
         activity = toast(activity, {
           display,
           pullRequest: event.pullRequest,
@@ -925,7 +956,9 @@ export const reduceActivity = (
         kind: 'review',
         log,
         pullRequest: event.pullRequest,
-        text: `review ${verdict}${comments.length > 0 ? ` · ${plural(comments.length, 'comment')}` : ''}`,
+        text: `review ${verdict}${
+          comments.length > 0 ? ` · ${plural(comments.length, 'comment')}` : ''
+        }`,
         tone:
           event.verdict === 'APPROVE'
             ? 'good'
@@ -958,45 +991,48 @@ export const reduceActivity = (
             .filter(word => word.length > 3),
         );
       const wanted = words(event.text);
-      let target: null | { card: number; thread: number } = null;
+      let target: null | {
+        card: ReviewCard;
+        cardIndex: number;
+        thread: ReviewThread;
+        threadIndex: number;
+      } = null;
       let best = -1;
-      for (let c = cards.length - 1; c >= 0; c -= 1) {
-        const card = cards[c]!;
-        if (card.pullRequest !== event.pullRequest) {
+      for (let cardIndex = cards.length - 1; cardIndex >= 0; cardIndex -= 1) {
+        const card = cards.at(cardIndex);
+        if (card?.pullRequest !== event.pullRequest) {
           continue;
         }
-        card.threads.forEach((thread, index) => {
+        for (const [threadIndex, thread] of card.threads.entries()) {
           if (thread.outcome !== null && thread.outcome !== 'open') {
-            return;
+            continue;
           }
           if (event.commentId !== undefined) {
             if (thread.id === event.commentId) {
-              target = { card: c, thread: index };
+              target = { card, cardIndex, thread, threadIndex };
               best = 99;
             }
-            return;
+            continue;
           }
           const body = words(`${thread.body} ${thread.file}`);
           const score = [...wanted].filter(word => body.has(word)).length;
           if (score > best) {
             best = score;
-            target = { card: c, thread: index };
+            target = { card, cardIndex, thread, threadIndex };
           }
-        });
+        }
       }
       if (target !== null) {
-        const { card: c, thread: index } = target;
-        const card = cards[c]!;
-        const threads = card.threads.slice();
-        threads[index] = {
-          ...threads[index]!,
+        const threads = target.card.threads.slice();
+        threads[target.threadIndex] = {
+          ...target.thread,
           answeredDisplay: display,
           by: event.by ?? 'pr-writer',
           outcome: event.outcome,
           reply: event.reply ?? event.text,
           sha: event.sha,
         };
-        cards[c] = { ...card, changedDisplay: display, threads };
+        cards[target.cardIndex] = { ...target.card, changedDisplay: display, threads };
         activity = { ...activity, reviewCards: cards };
       }
       activity = touch(activity, 'reviews', display);
@@ -1015,8 +1051,6 @@ export const reduceActivity = (
         tone: event.outcome === 'fixed' ? 'good' : 'warn',
       });
     }
-    default:
-      return activity;
   }
 };
 

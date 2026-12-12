@@ -4,6 +4,7 @@ import type { Segment } from './grid.ts';
 import type { ControlRun, StepRow } from '../control/state.ts';
 
 import { finishedSteps } from '../control/state.ts';
+import { plural } from '../words.ts';
 
 import { centered, drawTooSmall, panel, profileSegments, segmentsWidth } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
@@ -15,19 +16,20 @@ export type ControlPhase = 'confirm' | 'done' | 'failed' | 'planning' | 'running
 
 export interface ControlModel {
   cols: number;
-  /**
-   * The key just pressed that does nothing here, named beside the keys that do.
-   */
-  idleKey?: null | string;
   command: 'reset' | 'seed';
   control: { name: string; standIn: boolean };
   /**
    * The second the command ended, for the end card's entrance.
    */
   endedAt: null | number;
+  /**
+   * The key just pressed that does nothing here, named beside the keys that do.
+   */
+  idleKey?: null | string;
   phase: ControlPhase;
   /**
-   * The active run profile; a real one makes Seed ask first and Reset say what it closes on github.com.
+   * The active run profile; a real one makes Seed ask first and Reset say what it closes on
+   * github.com.
    */
   profile?: ProfileBadge;
   rows: number;
@@ -62,7 +64,7 @@ const stepIcon = (step: StepRow, time: number): Segment => {
       return {
         bold: true,
         fg: Palette.accent,
-        text: SpinnerFrames[Math.floor(time * 12) % SpinnerFrames.length]!,
+        text: SpinnerFrames[Math.floor(time * 12) % SpinnerFrames.length],
       };
     case 'waiting':
       return { fg: Palette.faint, text: '·' };
@@ -131,9 +133,11 @@ const drawChecklist = (grid: Grid, model: ControlModel, rect: Rect): void => {
   const barW = w - 22;
   const active = run.steps.find(step => step.state === 'started');
   const partial = active === undefined ? 0 : Math.min(0.9, (time - active.changedAt) / 1.2);
-  // With no steps there is nothing to fill, so the bar stays empty rather than claiming everything done.
+  /* With no steps there is nothing to fill, so the bar stays empty rather than claiming everything
+     done. */
   if (total === null) {
-    // No total to measure against: a block sweeps the rail instead of a fill that would claim a share.
+    /* No total to measure against: a block sweeps the rail instead of a fill that would claim a
+       share. */
     const block = Math.max(4, Math.floor(barW / 6));
     const at = Math.floor(time * 20) % Math.max(1, barW - block + 1);
     grid.segments(
@@ -143,7 +147,7 @@ const drawChecklist = (grid: Grid, model: ControlModel, rect: Rect): void => {
         { fg: Palette.rail, text: '░'.repeat(at) },
         { fg: Palette.accent, text: '█'.repeat(block) },
         { fg: Palette.rail, text: '░'.repeat(Math.max(0, barW - at - block)) },
-        { bold: true, fg: Palette.text, text: `  ${finished} steps done` },
+        { bold: true, fg: Palette.text, text: `  ${plural(finished, 'step')} done` },
       ],
       w,
     );
@@ -162,7 +166,9 @@ const drawChecklist = (grid: Grid, model: ControlModel, rect: Rect): void => {
       {
         bold: true,
         fg: Palette.text,
-        text: `  ${String(Math.round(fraction * 100)).padStart(3)}%  ${finished} of ${total} steps`,
+        text:
+          `  ${String(Math.round(fraction * 100)).padStart(3)}%  ` +
+          `${finished} of ${plural(total, 'step')}`,
       },
     ],
     w,
@@ -254,7 +260,9 @@ const drawPlan = (grid: Grid, model: ControlModel, rect: Rect): void => {
         {
           bold: true,
           fg: Palette.white,
-          text: '  This closes real issues and pull requests on github.com, and deletes real branches.',
+          text:
+            '  This closes real issues and pull requests on github.com, ' +
+            'and deletes real branches.',
         },
       ],
       rect.x,
@@ -386,11 +394,11 @@ const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
     status === null
       ? []
       : [
-          { fg: Palette.text, text: `${status.issues.open} issues open` },
+          { fg: Palette.text, text: `${plural(status.issues.open, 'issue')} open` },
           { fg: Palette.faint, text: '   ·   ' },
           { fg: Palette.text, text: `${status.pullRequests.open} pull requests open` },
           { fg: Palette.faint, text: '   ·   ' },
-          { fg: Palette.text, text: `${status.branches} branches` },
+          { fg: Palette.text, text: plural(status.branches, 'branch', 'branches') },
           { fg: Palette.faint, text: '   ·   ' },
           {
             bold: true,
@@ -413,7 +421,8 @@ const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
 };
 
 /**
- * Seed and Reset: a checklist that fills in, a progress bar, the reset's plan and its confirmation, and a clear end.
+ * Seed and Reset: a checklist that fills in, a progress bar, the reset's plan and its confirmation,
+ * and a clear end.
  */
 export const renderControl = (model: ControlModel): Grid => {
   const { cols, rows } = model;

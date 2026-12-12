@@ -11,19 +11,26 @@ import { Palette } from './theme.ts';
 const ReadingSeconds = 3;
 
 /**
- * Draws the rules loaded across the run, by topic, as bars that only grow, with the agents reading each topic now.
+ * Draws the rules loaded across the run, by topic, as bars that only grow, with the agents reading
+ * each topic now.
  */
 export const drawRules = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const { tree } = ctx.state;
   const topics = Object.entries(tree.topics).sort(
     (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
   );
+  const short = rect.w < 42;
   let y = rect.y;
   if (rect.h >= 4) {
     grid.put(
       rect.x,
       y,
-      fit('Agents read rules for what they touch just before they write.', rect.w),
+      fit(
+        short
+          ? 'amber: being read now'
+          : 'Agents read rules for what they touch just before they write.',
+        rect.w,
+      ),
       {
         fg: Palette.muted,
       },
@@ -35,15 +42,18 @@ export const drawRules = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
     return;
   }
   const nameW = Math.min(18, Math.max(...topics.map(([topic]) => topic.length)) + 2);
-  const most = topics[0]![1];
-  const nowW = 22;
+  const most = topics[0][1];
+  const nowW = short ? 0 : 13;
   const barW = Math.max(4, rect.w - nameW - 5 - nowW);
   const room = rect.y + rect.h - y;
   const shown = topics.length > room ? topics.slice(0, room - 1) : topics;
   for (const [topic, count] of shown) {
     const readers = Object.entries(tree.reading[topic] ?? {}).filter(
       ([id, at]) =>
-        ctx.display - at < ReadingSeconds && ctx.display >= at && tree.nodes[id]?.ended === null,
+        ctx.display - at < ReadingSeconds &&
+        ctx.display >= at &&
+        Object.hasOwn(tree.nodes, id) &&
+        tree.nodes[id].ended === null,
     ).length;
     const filled = Math.max(1, Math.round((count / most) * barW));
     grid.segments(
@@ -53,11 +63,11 @@ export const drawRules = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
         { fg: Palette.text, text: fit(topic, nameW) },
         { fg: readers > 0 ? Palette.amber : Palette.text, text: '█'.repeat(filled) },
         { fg: Palette.text, text: ` ${count}` },
-        ...(readers > 0
+        ...(readers > 0 && !short
           ? [
               {
                 fg: Palette.amber,
-                text: `  ← ${readers} agent${readers === 1 ? '' : 's'} reading now`,
+                text: `  ← ${readers} reading`,
               },
             ]
           : []),

@@ -2,9 +2,10 @@ import type { Rect } from './effects.ts';
 import type { Segment } from './grid.ts';
 import type { StatusLine } from '../control/contract.ts';
 import type { EditorField, RunProfile } from '../profiles.ts';
+import type { Scenario } from '../scenarios.ts';
 
 import { EditorFields, fieldValue, profileChips } from '../profiles.ts';
-import type { Scenario } from '../scenarios.ts';
+import { plural } from '../words.ts';
 
 import { centered, drawTooSmall, panel, profileSegments, segmentsWidth } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
@@ -45,10 +46,6 @@ export interface HomeModel {
   mouse?: boolean | null;
   notice: string;
   /**
-   * Why the last status read failed; empty when it did not.
-   */
-  statusError?: string;
-  /**
    * Set while the profile picker is open, to the row the cursor is on.
    */
   picking: null | number;
@@ -61,6 +58,10 @@ export interface HomeModel {
   scenarios: Scenario[];
   selected: number;
   status: null | StatusLine;
+  /**
+   * Why the last status read failed; empty when it did not.
+   */
+  statusError?: string;
   /**
    * Seconds since the screen opened, for the animation.
    */
@@ -99,14 +100,17 @@ const chipLines = (profile: RunProfile, room: number): Segment[][] =>
       ];
       return used + size > room && lines.length > 0
         ? { lines: [...lines, parts], used: size }
-        : { lines: [...lines.slice(0, -1), [...(lines.at(-1) ?? []), ...parts]], used: used + size };
+        : {
+            lines: [...lines.slice(0, -1), [...(lines.at(-1) ?? []), ...parts]],
+            used: used + size,
+          };
     },
     { lines: [], used: 0 },
   ).lines;
 
 /**
- * How a profile lays out in the picker: its description and chip lines, two of each at most, and the rows it takes
- * with its name and the gap after it.
+ * Returns how a profile lays out in the picker: its description and chip lines, two of each at
+ * most, and the rows it takes with its name and the gap after it.
  */
 const profileShape = (
   profile: RunProfile,
@@ -153,11 +157,11 @@ const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
   let y = rect.y + 2;
   let index = from;
   for (; index < model.profiles.length; index += 1) {
-    const shape = shapes[index]!;
+    const shape = shapes[index];
     if (y + shape.rows - 1 > rect.y + 2 + room) {
       break;
     }
-    const profile = model.profiles[index]!;
+    const profile = model.profiles[index];
     const per = shape.rows;
     const on = index === cursor;
     const active = profile.name === model.profile.name;
@@ -218,8 +222,7 @@ const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
 /**
  * The editor for a new profile: a name, then each field stepped with ←→.
  */
-const drawEditor = (grid: Grid, model: HomeModel, rect: Rect): void => {
-  const draft = model.editing!;
+const drawEditor = (grid: Grid, draft: NonNullable<HomeModel['editing']>, rect: Rect): void => {
   panel(grid, rect, [{ bold: true, fg: Palette.title, text: 'NEW RUN PROFILE' }], {
     fg: Palette.accent,
   });
@@ -299,7 +302,13 @@ export const standInBadge = (control: { name: string; standIn: boolean }): Segme
  * Renders the title line.
  */
 const drawBanner = (grid: Grid, cols: number, y: number): number => {
-  centered(grid, y, [{ bold: true, fg: Palette.title, text: 'MOTLEY FOOL DEMO · MISSION CONTROL' }], 0, cols);
+  centered(
+    grid,
+    y,
+    [{ bold: true, fg: Palette.title, text: 'MOTLEY FOOL DEMO · MISSION CONTROL' }],
+    0,
+    cols,
+  );
   return 1;
 };
 
@@ -398,6 +407,53 @@ const drawScenarios = (grid: Grid, model: HomeModel, rect: Rect): void => {
   );
 };
 
+const AgentsNote: Record<RunProfile['agents'], string> = {
+  live: 'live Claude Code sessions',
+  scripted: 'scripted: a recorded run plays back',
+};
+
+const dot = (ok: boolean): Segment => ({
+  bold: true,
+  fg: ok ? Palette.green : Palette.faint,
+  text: ok ? '● ' : '○ ',
+});
+
+const teammateRows = (profile: RunProfile, status: StatusLine): [string, Segment[]][] => {
+  if (!profile.teammate) {
+    return [];
+  }
+  switch (profile.github) {
+    case 'real':
+      return [
+        [
+          'Teammate',
+          [
+            dot(status.peer.collaborator && status.peer.tokenPresent),
+            { bold: true, fg: Palette.teammate, text: status.peer.login },
+            {
+              fg: Palette.muted,
+              text:
+                ' · a second account run by a script · ' +
+                `${status.peer.collaborator ? 'collaborator' : 'not a collaborator'} · ` +
+                `${status.peer.tokenPresent ? 'token present' : 'token missing'}`,
+            },
+          ],
+        ],
+      ];
+    case 'simulated':
+      return [
+        [
+          'Teammate',
+          [
+            dot(true),
+            { bold: true, fg: Palette.teammate, text: status.peer.login },
+            { fg: Palette.muted, text: ' · scripted, on the stand-in GitHub' },
+          ],
+        ],
+      ];
+  }
+};
+
 const drawStatus = (grid: Grid, model: HomeModel, rect: Rect): void => {
   panel(grid, rect, [{ bold: true, fg: Palette.title, text: 'THE DEMO REPOSITORY' }]);
   const x = rect.x + 3;
@@ -405,14 +461,19 @@ const drawStatus = (grid: Grid, model: HomeModel, rect: Rect): void => {
   grid.segments(x, rect.y + 2, standInBadge(model.control), w);
   const status = model.status;
   if (status === null && !model.checking && (model.statusError ?? '') !== '') {
-    grid.segments(x, rect.y + 4, [{ bold: true, fg: Palette.fail, text: '✗ Could not read it' }], w);
+    grid.segments(
+      x,
+      rect.y + 4,
+      [{ bold: true, fg: Palette.fail, text: '✗ Could not read it' }],
+      w,
+    );
     wrapText(model.statusError ?? '', w)
       .slice(0, Math.max(1, rect.h - 7))
       .forEach((line, row) => grid.put(x, rect.y + 5 + row, fit(line, w), { fg: Palette.text }));
     return;
   }
   if (status === null) {
-    const frame = SpinnerFrames[Math.floor(model.time * 12) % SpinnerFrames.length]!;
+    const frame = SpinnerFrames[Math.floor(model.time * 12) % SpinnerFrames.length];
     grid.segments(
       x,
       rect.y + 4,
@@ -426,11 +487,6 @@ const drawStatus = (grid: Grid, model: HomeModel, rect: Rect): void => {
     );
     return;
   }
-  const dot = (ok: boolean): Segment => ({
-    bold: true,
-    fg: ok ? Palette.green : Palette.faint,
-    text: ok ? '● ' : '○ ',
-  });
   const rows: [string, Segment[]][] = [
     [
       'Seeded',
@@ -469,38 +525,13 @@ const drawStatus = (grid: Grid, model: HomeModel, rect: Rect): void => {
           text:
             status.mainAheadOfBase === 0
               ? 'at its starting commit'
-              : `${status.mainAheadOfBase} commits ahead of its start`,
+              : `${plural(status.mainAheadOfBase, 'commit')} ahead of its start`,
         },
       ],
     ],
-    // Each row below states only what the active profile actually uses, so the screen never claims a real part it
-    // simulates.
-    ...(!model.profile.teammate
-      ? []
-      : model.profile.github === 'simulated'
-        ? ([
-            [
-              'Teammate',
-              [
-                dot(true),
-                { bold: true, fg: Palette.teammate, text: status.peer.login },
-                { fg: Palette.muted, text: ' · scripted, on the stand-in GitHub' },
-              ],
-            ],
-          ] satisfies [string, Segment[]][])
-        : ([
-            [
-              'Teammate',
-              [
-                dot(status.peer.collaborator && status.peer.tokenPresent),
-                { bold: true, fg: Palette.teammate, text: status.peer.login },
-                {
-                  fg: Palette.muted,
-                  text: ` · a second account run by a script · ${status.peer.collaborator ? 'collaborator' : 'not a collaborator'} · ${status.peer.tokenPresent ? 'token present' : 'token missing'}`,
-                },
-              ],
-            ],
-          ] satisfies [string, Segment[]][])),
+    /* Each row below states only what the active profile actually uses, so the screen never claims
+       a real part it simulates. */
+    ...teammateRows(model.profile, status),
     [
       'CI',
       model.profile.ci === 'simulated'
@@ -518,12 +549,16 @@ const drawStatus = (grid: Grid, model: HomeModel, rect: Rect): void => {
             dot(status.ci.workflowRegistered),
             {
               fg: Palette.text,
-              text: status.ci.workflowRegistered ? 'GitHub Actions workflow registered' : 'no workflow',
+              text: status.ci.workflowRegistered
+                ? 'GitHub Actions workflow registered'
+                : 'no workflow',
             },
             {
               fg: Palette.muted,
               text:
-                status.ci.lastConclusion === null ? ' · no run yet' : ` · last run: ${status.ci.lastConclusion}`,
+                status.ci.lastConclusion === null
+                  ? ' · no run yet'
+                  : ` · last run: ${status.ci.lastConclusion}`,
             },
           ],
     ],
@@ -533,7 +568,7 @@ const drawStatus = (grid: Grid, model: HomeModel, rect: Rect): void => {
         dot(true),
         {
           fg: Palette.text,
-          text: model.profile.agents === 'scripted' ? 'scripted: a recorded run plays back' : 'live Claude Code sessions',
+          text: AgentsNote[model.profile.agents],
         },
       ],
     ],
@@ -547,13 +582,14 @@ const drawStatus = (grid: Grid, model: HomeModel, rect: Rect): void => {
     grid.segments(x + 16, y, parts, w - 16);
   });
   if (model.checking) {
-    const frame = SpinnerFrames[Math.floor(model.time * 12) % SpinnerFrames.length]!;
+    const frame = SpinnerFrames[Math.floor(model.time * 12) % SpinnerFrames.length];
     grid.put(rect.x + rect.w - 14, rect.y, ` ${frame} checking `, { fg: Palette.accent });
   }
 };
 
 /**
- * The control room's first screen: the title, what can be done, and the state of the demo repository.
+ * Draws the control room's first screen: the title, what can be done, and the state of the demo
+ * repository.
  */
 export const renderHome = (model: HomeModel): Grid => {
   const { cols, rows } = model;
@@ -563,8 +599,9 @@ export const renderHome = (model: HomeModel): Grid => {
   const grid = new Grid(cols, rows);
   const bannerRows = 1;
   const panelW = Math.min(72, Math.floor((cols - 6) / 2));
-  // Three rows an item, so the menu grows with it and its last item never meets the border. The picker grows further,
-  // as far as the screen allows, so every profile shows at once where it can.
+  /* Three rows an item, so the menu grows with it and its last item never meets the border. The
+     picker grows further, as far as the screen allows, so every profile shows at once where it
+     can. */
   const menuH = Math.max(15, MenuItems.length * 3 + 3);
   const panelH =
     model.picking === null
@@ -581,7 +618,7 @@ export const renderHome = (model: HomeModel): Grid => {
   const y = top + bannerRows + 4;
   const menuRect: Rect = { h: panelH, w: panelW, x: left, y };
   if (model.editing !== null) {
-    drawEditor(grid, model, menuRect);
+    drawEditor(grid, model.editing, menuRect);
   } else if (model.picking !== null) {
     drawProfiles(grid, model, menuRect);
   } else if (model.choosing === null) {
@@ -594,9 +631,7 @@ export const renderHome = (model: HomeModel): Grid => {
   drawStatus(grid, model, { h: panelH, w: panelW, x: left + panelW + 2, y });
 
   if (model.notice !== '') {
-    centered(grid, y + panelH + 1, [
-      { fg: Palette.text, text: model.notice },
-    ]);
+    centered(grid, y + panelH + 1, [{ fg: Palette.text, text: model.notice }]);
   }
   const pairs = (list: [string, string][]): Segment[] =>
     list.flatMap(([name, does], index): Segment[] => [
@@ -605,36 +640,39 @@ export const renderHome = (model: HomeModel): Grid => {
     ]);
   // The footer names the keys of whatever is open, not Home's.
   const keys: Segment[] =
-    model.editing !== null
-      ? pairs([
-          ['↑↓', 'field'],
-          ['←→', 'change'],
-          ['type', 'the name'],
-          ['⏎', 'save and use'],
-          ['esc', 'cancel'],
-        ])
-      : model.picking !== null
-        ? pairs([
-            ['↑↓', 'move'],
-            ['⏎', 'use'],
-            ['n', 'new profile'],
-            ['← or esc', 'back'],
-          ])
-        : model.choosing !== null
+    model.editing === null
+      ? model.picking === null
+        ? model.choosing === null
           ? pairs([
-              ['↑↓', 'move'],
-              ['⏎', 'play'],
-              ['← or esc', 'back'],
-            ])
-          : pairs([
               ['↑↓', 'move'],
               ['⏎', 'choose'],
               // Early in the line, so the badge at the footer's right never covers it.
               ...(model.mouse === undefined || model.mouse === null
                 ? []
                 : [['m', model.mouse ? 'mouse: on' : 'mouse: off'] as [string, string]]),
-              ...MenuItems.map((item): [string, string] => [item.key.toLowerCase(), item.label.toLowerCase()]),
-            ]);
+              ...MenuItems.map((item): [string, string] => [
+                item.key.toLowerCase(),
+                item.label.toLowerCase(),
+              ]),
+            ])
+          : pairs([
+              ['↑↓', 'move'],
+              ['⏎', 'play'],
+              ['← or esc', 'back'],
+            ])
+        : pairs([
+            ['↑↓', 'move'],
+            ['⏎', 'use'],
+            ['n', 'new profile'],
+            ['← or esc', 'back'],
+          ])
+      : pairs([
+          ['↑↓', 'field'],
+          ['←→', 'change'],
+          ['type', 'the name'],
+          ['⏎', 'save and use'],
+          ['esc', 'cancel'],
+        ]);
   grid.segments(0, rows - 1, keys, cols);
   const badge = standInBadge(model.control);
   grid.segments(cols - segmentsWidth(badge) - 1, rows - 1, badge, segmentsWidth(badge));

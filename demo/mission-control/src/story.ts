@@ -1,12 +1,15 @@
 import type { Actor, RunEvent, Stage, StageStatus } from './events.ts';
 
+import { plural, singularCounts } from './words.ts';
+
 /**
  * Defines where a step of a story stands: finished, under way, or stopped on a problem.
  */
 export type StoryMark = 'done' | 'failed' | 'now';
 
 /**
- * Defines the plain-English milestones a change passes through, in the order a change usually meets them.
+ * Defines the plain-English milestones a change passes through, in the order a change usually
+ * meets them.
  */
 export type StoryKey =
   | 'changes'
@@ -19,8 +22,8 @@ export type StoryKey =
   | 'open'
   | 'pickup'
   | 'rebase'
-  | 'rereview'
-  | 'review';
+  | 'review'
+  | 'reviewAgain';
 
 export interface StoryStep {
   detail: null | string;
@@ -75,7 +78,8 @@ export interface Story {
 export const initialStory = (): Story => ({ agents: {}, issueTitles: {}, lanes: [] });
 
 /**
- * Defines the milestones still ahead of a change, in order, for the dim "next" lines under the step under way.
+ * Defines the milestones still ahead of a change, in order, for the dim "next" lines under the step
+ * under way.
  */
 export const StoryAhead: readonly { key: StoryKey; text: string }[] = [
   { key: 'open', text: 'Opens a pull request' },
@@ -90,7 +94,7 @@ const AheadOrder: readonly StoryKey[] = [
   'checks',
   'open',
   'review',
-  'rereview',
+  'reviewAgain',
   'changes',
   'ci',
   'rebase',
@@ -112,8 +116,8 @@ export const aheadOf = (flow: StoryFlow): { key: StoryKey; text: string }[] => {
 const byHand = (actor: Actor): string => (actor === 'agent' ? '' : ' by hand');
 
 /**
- * Defines what each pull request stage, in each status, adds to a story: the step's milestone, its mark, its words
- * and its grey detail line. A row that returns null leaves the story as it is.
+ * Defines what each pull request stage, in each status, adds to a story: the step's milestone, its
+ * mark, its words and its grey detail line. A row that returns null leaves the story as it is.
  */
 const StageSteps: Record<
   Stage,
@@ -122,7 +126,7 @@ const StageSteps: Record<
     actor: Actor,
     text: string,
     flow: StoryFlow,
-  ) => (Omit<StoryStep, 'detail'> & { detail?: null | string }) | null
+  ) => null | (Omit<StoryStep, 'detail'> & { detail?: null | string })
 > = {
   address: (status, actor, text) =>
     status === 'skipped'
@@ -150,7 +154,7 @@ const StageSteps: Record<
   open: (status, actor, text) =>
     status === 'done'
       ? {
-          detail: /stacked/.test(text) ? text : null,
+          detail: text.includes('stacked') ? text : null,
           key: 'open',
           mark: 'done',
           text: `Opens a pull request${byHand(actor)}`,
@@ -179,7 +183,7 @@ const StageSteps: Record<
       : flow.byAgent
         ? 'Reviews its own work'
         : 'An agent reviews it';
-    const key = again ? 'rereview' : 'review';
+    const key = again ? 'reviewAgain' : 'review';
     switch (status) {
       case 'active':
         return { detail: null, key, mark: 'now', text: who };
@@ -188,14 +192,17 @@ const StageSteps: Record<
       case 'failed':
         return { detail: text, key: 'review', mark: 'done', text: 'Reviewer asks for changes' };
       case 'fixed':
-        return { detail: null, key: 'rereview', mark: 'done', text: 'Approved on a second look' };
-      default:
+        return {
+          detail: null,
+          key: 'reviewAgain',
+          mark: 'done',
+          text: 'Approved on a second look',
+        };
+      case 'skipped':
         return null;
     }
   },
 };
-
-const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 const checksText = (flow: StoryFlow): string =>
   flow.fixed >= flow.caught
@@ -206,14 +213,12 @@ const checksText = (flow: StoryFlow): string =>
  * The detail line in plain words: a log's "1 findings" reads "1 finding".
  */
 const tidy = (detail: null | string): null | string =>
-  detail === null || detail === ''
-    ? null
-    : detail.replace(/\b1 (finding|comment|thread|error|spec)s\b/g, '1 $1');
+  detail === null || detail === '' ? null : singularCounts(detail);
 
 /**
- * The flow with one step added. A milestone is told once: its new step replaces any earlier one, so a change that
- * waits in the merge queue twice, or fails its tests and then fixes them, reads as one line. The step under way before
- * it is finished.
+ * Returns the flow with one step added. A milestone is told once: its new step replaces any
+ * earlier one, so a change that waits in the merge queue twice, or fails its tests and then fixes
+ * them, reads as one line. The step under way before it is finished.
  */
 const withStep = (flow: StoryFlow, step: StoryStep, display: number): StoryFlow => {
   const kept = flow.steps
@@ -233,7 +238,8 @@ const laneOf = (story: Story, login: string): StoryLane => {
 };
 
 /**
- * Applies a change to the flow that matches, in whichever lane holds it, or to a new flow in the lane named.
+ * Applies a change to the flow that matches, in whichever lane holds it, or to a new flow in the
+ * lane named.
  */
 const update = (
   story: Story,
@@ -243,10 +249,9 @@ const update = (
   change: (flow: StoryFlow) => StoryFlow,
 ): Story => {
   for (const lane of story.lanes) {
-    const index = lane.flows.findIndex(match);
-    if (index >= 0) {
-      const flows = [...lane.flows];
-      flows[index] = change(flows[index]!);
+    const found = lane.flows.find(match);
+    if (found !== undefined) {
+      const flows = lane.flows.map(flow => (flow === found ? change(flow) : flow));
       return {
         ...story,
         lanes: story.lanes.map(other => (other === lane ? { ...lane, flows } : other)),
@@ -296,36 +301,41 @@ const ofAgent = (story: Story, agentId: null | string): ((flow: StoryFlow) => bo
 };
 
 /**
- * The story one event adds to. Every change a viewer can follow comes from this one table of events and the stage
- * table above.
+ * Returns the story one event adds to. Every change a viewer can follow comes from this one table
+ * of events and the stage table above.
  */
 export const reduceStory = (story: Story, event: RunEvent, display: number): Story => {
   switch (event.kind) {
-    case 'run.started':
-      return {
-        ...story,
-        lanes: (
-          event.developers ?? [
-            { login: event.you, name: 'You' },
-            { login: event.teammate, name: 'Teammate' },
-          ]
-        ).map(developer => ({ flows: [], login: developer.login, name: developer.name })),
-      };
-    case 'issue.state': {
-      const titled = {
-        ...story,
-        issueTitles: { ...story.issueTitles, [event.issue]: event.title },
-      };
-      return event.pullRequest === null
-        ? titled
-        : update(
-            titled,
-            flow => flow.issue === event.issue,
-            null,
-            null,
-            flow => ({ ...flow, pullRequest: event.pullRequest }),
-          );
-    }
+    case 'agent.activity':
+    case 'agent.finished':
+    case 'agent.moved':
+    case 'agent.progress':
+    case 'agent.said':
+    case 'caption':
+    case 'check.run':
+    case 'ci.job':
+    case 'ci.run':
+    case 'ci.step':
+    case 'code.written':
+    case 'decision':
+    case 'fix.applied':
+    case 'gate.released':
+    case 'guard':
+    case 'human.input':
+    case 'ledger':
+    case 'metrics':
+    case 'node.ended':
+    case 'node.rules':
+    case 'node.started':
+    case 'node.state':
+    case 'node.step':
+    case 'review.posted':
+    case 'rule.read':
+    case 'run.finished':
+    case 'run.paused':
+    case 'session.state':
+    case 'unattended':
+      return story;
     case 'agent.launched': {
       const developer = event.developer ?? null;
       const next = {
@@ -362,32 +372,15 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
           ),
       );
     }
-    case 'gate.held': {
-      const match = ofAgent(story, event.agentId);
-      return match === null
-        ? story
-        : update(story, match, null, null, flow => {
-            const last = flow.steps[flow.steps.length - 1];
-            return last?.key === 'code'
-              ? withStep(
-                  flow,
-                  {
-                    ...last,
-                    detail: `reads ${plural(event.rules.length, 'rule')} before its first write`,
-                  },
-                  display,
-                )
-              : flow;
-          });
-    }
-    case 'finding.raised':
-    case 'finding.fixed': {
+    case 'finding.fixed':
+    case 'finding.raised': {
       const match = ofAgent(story, event.agentId);
       if (match === null || event.stage === 'ci') {
         return story;
       }
       return update(story, match, null, null, flow => {
-        // Checks are told while the code is written; later findings belong to the steps that fix them.
+        /* Checks are told while the code is written; later findings belong to the steps that fix
+           them. */
         const last = flow.steps[flow.steps.length - 1]?.key;
         if (last !== 'code' && last !== 'checks') {
           return flow;
@@ -403,6 +396,62 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
           text: checksText(counted),
         };
         return withStep(counted, step, display);
+      });
+    }
+    case 'gate.held': {
+      const match = ofAgent(story, event.agentId);
+      return match === null
+        ? story
+        : update(story, match, null, null, flow => {
+            const last = flow.steps.at(-1);
+            switch (last?.key) {
+              case 'changes':
+              case 'checks':
+              case 'ci':
+              case 'land':
+              case 'left':
+              case 'merged':
+              case 'open':
+              case 'pickup':
+              case 'rebase':
+              case 'review':
+              case 'reviewAgain':
+              case undefined:
+                return flow;
+              case 'code':
+                return withStep(
+                  flow,
+                  {
+                    ...last,
+                    detail: `reads ${plural(event.rules.length, 'rule')} before its first write`,
+                  },
+                  display,
+                );
+            }
+          });
+    }
+    case 'issue.state': {
+      const titled = {
+        ...story,
+        issueTitles: { ...story.issueTitles, [event.issue]: event.title },
+      };
+      return event.pullRequest === null
+        ? titled
+        : update(
+            titled,
+            flow => flow.issue === event.issue,
+            null,
+            null,
+            flow => ({ ...flow, pullRequest: event.pullRequest }),
+          );
+    }
+    case 'pr.stage': {
+      return update(story, ofPull(event.pullRequest), null, null, flow => {
+        if (flow.merged) {
+          return flow;
+        }
+        const step = StageSteps[event.operation](event.status, event.actor, event.text, flow);
+        return step === null ? flow : withStep(flow, { detail: null, ...step }, display);
       });
     }
     case 'pr.state':
@@ -440,28 +489,35 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
           return named;
         },
       );
+    case 'run.started':
+      return {
+        ...story,
+        lanes: (
+          event.developers ?? [
+            { login: event.you, name: 'You' },
+            { login: event.teammate, name: 'Teammate' },
+          ]
+        ).map(developer => ({ flows: [], login: developer.login, name: developer.name })),
+      };
     case 'thread.replied':
-      // A reply means a review was posted, even one from before the run, so the story says so where it happened.
+      /* A reply means a review was posted, even one from before the run, so the story says so where
+         it happened. */
       return update(story, ofPull(event.pullRequest), null, null, flow => {
         if (flow.steps.some(step => step.key === 'review')) {
           return flow;
         }
         const at = flow.steps.findIndex(step => step.key !== 'open');
-        const reviewed: StoryStep = { detail: null, key: 'review', mark: 'done', text: 'Gets reviewed' };
+        const reviewed: StoryStep = {
+          detail: null,
+          key: 'review',
+          mark: 'done',
+          text: 'Gets reviewed',
+        };
         const steps =
-          at === -1 ? [...flow.steps, reviewed] : [...flow.steps.slice(0, at), reviewed, ...flow.steps.slice(at)];
+          at === -1
+            ? [...flow.steps, reviewed]
+            : [...flow.steps.slice(0, at), reviewed, ...flow.steps.slice(at)];
         return { ...flow, steps };
       });
-    case 'pr.stage': {
-      return update(story, ofPull(event.pullRequest), null, null, flow => {
-        if (flow.merged) {
-          return flow;
-        }
-        const step = StageSteps[event.operation](event.status, event.actor, event.text, flow);
-        return step === null ? flow : withStep(flow, { detail: null, ...step }, display);
-      });
-    }
-    default:
-      return story;
   }
 };

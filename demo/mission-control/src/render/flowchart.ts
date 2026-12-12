@@ -1,0 +1,733 @@
+import type { AgentRow } from '../state.ts';
+import type { FrameContext } from './context.ts';
+import type { Rect } from './effects.ts';
+import type { Grid, Segment, Style } from './grid.ts';
+import type { WorkStage } from '../stages.ts';
+import type { ShownState, TreeNode, WorkTree } from '../tree.ts';
+
+import { nodeAt } from '../flow.ts';
+import { lookup } from '../lookup.ts';
+import { flowKindOf, stagesOf } from '../stages.ts';
+import { shownState } from '../tree.ts';
+import { plural } from '../words.ts';
+
+import { fit, width } from './grid.ts';
+import { developerColor, Palette, span } from './theme.ts';
+import { ancestry, glyphOf, markOf, rulesLoaded, shownName } from './tree.ts';
+import { Wires } from './wires.ts';
+
+/**
+ * Defines the columns between two stages of the chart, where the connectors run.
+ */
+const Gap = 5;
+
+/**
+ * Describes one box of the chart before it is placed: its title line, the lines under it and the
+ * state its border and mark take.
+ */
+interface BoxSpec {
+  color?: string;
+  id: string;
+  lines: Segment[][];
+  state: ShownState;
+  time: string;
+  title: string;
+}
+
+const borderOf = (state: ShownState): Style => {
+  switch (state) {
+    case 'done':
+    case 'idle':
+    case 'queued':
+      return { fg: Palette.rail };
+    case 'failed':
+      return { fg: Palette.red };
+    case 'held':
+    case 'retrying':
+    case 'running':
+      return { bold: true, fg: Palette.amber };
+  }
+};
+
+const titleStyleOf = (state: ShownState, color: string | undefined): Style => {
+  switch (state) {
+    case 'done':
+    case 'failed':
+    case 'held':
+    case 'retrying':
+    case 'running':
+      return { bold: true, fg: color ?? Palette.text };
+    case 'idle':
+    case 'queued':
+      return { bold: false, fg: Palette.faint };
+  }
+};
+
+const drawBox = (grid: Grid, ctx: FrameContext, rect: Rect, box: BoxSpec): void => {
+  grid.box(rect.x, rect.y, rect.w, rect.h, borderOf(box.state));
+  const inside = rect.w - 4;
+  grid.segments(
+    rect.x + 2,
+    rect.y + 1,
+    [
+      markOf(box.state, ctx.display),
+      { text: ' ' },
+      {
+        ...titleStyleOf(box.state, box.color),
+        text: fit(box.title, inside - 2 - (box.time === '' ? 0 : box.time.length + 1)),
+      },
+      { fg: Palette.faint, text: box.time === '' ? '' : ` ${box.time}` },
+    ],
+    inside,
+  );
+  box.lines.slice(0, rect.h - 3).forEach((line, index) => {
+    grid.segments(rect.x + 2, rect.y + 2 + index, line, inside);
+  });
+};
+
+const RefuterType = 'pr-finding-refuter';
+
+const agentsWhere = (nodes: readonly TreeNode[], refuters: boolean): TreeNode[] =>
+  nodes.flatMap(node => {
+    switch (node.kind) {
+      case 'agent':
+        return node.name.includes(RefuterType) === refuters ? [node] : [];
+      case 'session':
+      case 'skill':
+      case 'step':
+        return [];
+    }
+  });
+
+const findStep = (nodes: readonly TreeNode[], start: string): TreeNode | undefined =>
+  nodes.find(node => {
+    switch (node.kind) {
+      case 'agent':
+      case 'session':
+      case 'skill':
+        return false;
+      case 'step':
+        return node.name.startsWith(start);
+    }
+  });
+
+const agentRunning = (node: TreeNode): number => {
+  switch (node.kind) {
+    case 'agent':
+      return node.ended === null ? 1 : 0;
+    case 'session':
+    case 'skill':
+    case 'step':
+      return 0;
+  }
+};
+
+interface NodeShape {
+  agent: boolean;
+  color: string | undefined;
+  first: string;
+  rules: number;
+}
+
+const shapeOf = (ctx: FrameContext, node: TreeNode): NodeShape => {
+  switch (node.kind) {
+    case 'agent':
+      return {
+        agent: true,
+        color: undefined,
+        first: node.model ?? 'agent',
+        rules: rulesLoaded(node),
+      };
+    case 'session':
+      return {
+        agent: false,
+        color: developerColor(ctx.state, node.developer),
+        first: 'session',
+        rules: 0,
+      };
+    case 'skill':
+      return { agent: false, color: undefined, first: 'skill', rules: 0 };
+    case 'step':
+      return { agent: false, color: undefined, first: 'step', rules: 0 };
+  }
+};
+
+const shownChildren = (tree: WorkTree, node: TreeNode, display: number): TreeNode[] =>
+  node.children.flatMap(id => {
+    const child = nodeAt(tree, id);
+    return child !== undefined && child.started <= display ? [child] : [];
+  });
+
+const timeOf = (ctx: FrameContext, node: TreeNode): string =>
+  span((node.endedLog ?? ctx.runClock) - node.startedLog);
+
+const barOf = (done: number, total: number, size: number): Segment[] => {
+  const filled = Math.round((done / total) * size);
+  return [
+    { fg: Palette.green, text: '━'.repeat(filled) },
+    { fg: Palette.rail, text: '━'.repeat(size - filled) },
+    { fg: Palette.muted, text: ` ${done}/${total}` },
+  ];
+};
+
+/**
+ * Builds a bar of an agent's own progress through its steps.
+ */
+const progressBar = ({ progress }: AgentRow, size: number): Segment[] => {
+  if (progress === null || progress.steps === 0) {
+    return [];
+  }
+  return barOf(progress.step, progress.steps, size);
+};
+
+/**
+ * Counts the agents running anywhere under a node.
+ */
+const runningBelow = (tree: WorkTree, node: TreeNode): number =>
+  node.children.reduce((sum, id) => {
+    const child = nodeAt(tree, id);
+    return child === undefined ? sum : sum + agentRunning(child) + runningBelow(tree, child);
+  }, 0);
+
+/**
+ * Builds a node's box: its name, what it is, and how far it is or how it ended.
+ */
+const nodeBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
+  const { tree } = ctx.state;
+  const agent = ctx.state.agents.find(row => row.id === node.id);
+  const steps = shownChildren(tree, node, ctx.display).filter(child => child.kind === 'step');
+  const lastStep = steps.at(-1);
+  const shape = shapeOf(ctx, node);
+  const [about = ''] = (node.label ?? '').split(' · ');
+  const isRoot = node.parent === null;
+  const working = runningBelow(tree, node);
+  const what = isRoot
+    ? 'orchestrator'
+    : [
+        shape.first,
+        ...(shape.agent || about === '' ? [] : [about]),
+        ...(shape.rules > 0 ? [plural(shape.rules, 'rule')] : []),
+      ].join(' · ');
+  const found = steps.filter(step => step.name.startsWith('found')).length;
+  const doing =
+    !shape.agent && node.ended === null && working > 0
+      ? `${plural(working, 'agent')} at work`
+      : (node.summary ??
+        (found > 0
+          ? `${found} found`
+          : (node.detail ??
+            lastStep?.name.replace(/^(?:fan out|compose|prepare): /, '') ??
+            (node.hollow ? 'reading' : ''))));
+  const readers = agentsWhere(shownChildren(tree, node, ctx.display), false);
+  const bar =
+    node.ended === null
+      ? shape.agent && readers.length > 0
+        ? barOf(readers.filter(child => child.ended !== null).length, readers.length, 12)
+        : agent === undefined
+          ? []
+          : progressBar(agent, 12)
+      : [];
+  return {
+    color: shape.color,
+    id: node.id,
+    lines: [
+      [{ fg: Palette.muted, text: what }],
+      ...(bar.length > 0 ? [bar] : []),
+      [{ fg: node.ended === null ? Palette.text : Palette.muted, text: doing }],
+    ],
+    state: shownState(tree, node),
+    time: timeOf(ctx, node),
+    title: `${glyphOf(node)} ${isRoot ? (shownName(node).split(' · ')[0] ?? '') : shownName(node)}`,
+  };
+};
+
+/**
+ * Builds a reviewer's, a lens's or a refuter's box, which has two lines: what it is, and what it
+ * found.
+ */
+const workerBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
+  const box = nodeBox(ctx, node);
+  return {
+    ...box,
+    lines: [
+      [...(box.lines.at(0) ?? []), { fg: Palette.faint, text: ' · ' }, ...(box.lines.at(1) ?? [])],
+    ],
+  };
+};
+
+/**
+ * Builds a refuter's box: its verdict, then the finding it challenged.
+ */
+const refuterBox = (ctx: FrameContext, node: TreeNode): BoxSpec => ({
+  ...nodeBox(ctx, node),
+  lines: [
+    [{ fg: Palette.text, text: shownName(node).replace(/^refute: /, '') }],
+    [{ fg: Palette.muted, text: node.model ?? '' }],
+  ],
+  title: `${glyphOf(node)} ${node.summary ?? 'refute it'}`,
+});
+
+const pendingBox = (id: string, title: string, text: string): BoxSpec => ({
+  id,
+  lines: [[{ fg: Palette.faint, text }]],
+  state: 'queued',
+  time: '',
+  title,
+});
+
+/**
+ * Stacks boxes of one height down a column, spread over the rows there are, and returns their
+ * places.
+ */
+const stack = (x: number, w: number, area: Rect, count: number, wanted: number): Rect[] => {
+  const h = Math.max(4, Math.min(wanted, Math.floor(area.h / Math.max(1, count))));
+  const room = Math.max(1, Math.floor(area.h / h));
+  const shown = Math.min(count, room);
+  const gap = shown > 1 ? Math.min(1, Math.floor((area.h - shown * h) / (shown - 1))) : 0;
+  const top = area.y + Math.max(0, Math.floor((area.h - (shown * h + (shown - 1) * gap)) / 2));
+  return Array.from({ length: shown }, (_item, index) => ({ h, w, x, y: top + index * (h + gap) }));
+};
+
+const middle = (rect: Rect): number => rect.y + Math.floor(rect.h / 2);
+
+const wireStyle = (live: boolean): Style => ({ fg: live ? Palette.amber : Palette.rail });
+
+const stateWire = (state: ShownState): Style => {
+  switch (state) {
+    case 'done':
+    case 'failed':
+    case 'idle':
+    case 'queued':
+    case 'retrying':
+      return wireStyle(false);
+    case 'held':
+    case 'running':
+      return wireStyle(true);
+  }
+};
+
+/**
+ * Joins every box of one stage to every box of the next through one trunk between them.
+ */
+const joinStages = (
+  wires: Wires,
+  from: readonly Rect[],
+  to: readonly Rect[],
+  live: boolean,
+): void => {
+  for (const source of from) {
+    for (const target of to) {
+      wires.join(
+        { x: source.x + source.w, y: middle(source) },
+        { x: target.x - 1, y: middle(target) },
+        source.x + source.w + 2,
+        wireStyle(live),
+      );
+    }
+  }
+};
+
+/**
+ * Draws the path from the developer's session down to the node the chart branches from, and
+ * returns that node's place.
+ */
+const drawChain = (
+  grid: Grid,
+  ctx: FrameContext,
+  area: Rect,
+  chain: readonly TreeNode[],
+  wires: Wires,
+): Rect => {
+  const h = chain.length <= 3 ? 6 : 5;
+  const most = Math.max(1, Math.floor((area.h + 1) / (h + 1)));
+  // A chain taller than the panel keeps its root and the nodes nearest the work.
+  const shown =
+    chain.length > most ? [...chain.slice(0, 1), ...chain.slice(chain.length - most + 1)] : chain;
+  const top = area.y + Math.max(0, Math.floor((area.h - (shown.length * (h + 1) - 1)) / 2));
+  const rects = shown.map(
+    (_node, index): Rect => ({ h, w: area.w, x: area.x, y: top + index * (h + 1) }),
+  );
+  shown.forEach((node, index) => {
+    const rect = rects.at(index);
+    if (rect === undefined) {
+      return;
+    }
+    drawBox(grid, ctx, rect, nodeBox(ctx, node));
+    if (index > 0) {
+      wires.down(
+        rect.x + Math.floor(rect.w / 2),
+        rect.y - 1,
+        rect.y - 1,
+        wireStyle(node.ended === null),
+      );
+    }
+  });
+  return rects[rects.length - 1] ?? area;
+};
+
+/**
+ * Draws a review: the reviewers it fans out to, the refuters that challenge what they found, and
+ * the one set of findings and one posted review they come back together in.
+ */
+const drawReview = (
+  grid: Grid,
+  ctx: FrameContext,
+  area: Rect,
+  chain: readonly TreeNode[],
+  hub: TreeNode,
+): void => {
+  const children = shownChildren(ctx.state.tree, hub, ctx.display);
+  const readers = agentsWhere(children, false);
+  const refuters = agentsWhere(children, true);
+  const merged = findStep(children, 'merged');
+  const posted = findStep(children, 'posted');
+  const wires = new Wires();
+  const free = area.w - 3 * Gap;
+  const chainW = Math.floor(free * 0.24);
+  const readerW = Math.floor(free * 0.27);
+  const endW = Math.floor(free * 0.21);
+  const refuterW = free - chainW - readerW - endW;
+  const from = drawChain(grid, ctx, { ...area, w: chainW }, chain, wires);
+  const readerX = area.x + chainW + Gap;
+  const refuterX = readerX + readerW + Gap;
+  const endX = refuterX + refuterW + Gap;
+
+  const readerBoxes =
+    readers.length > 0
+      ? readers.map(node => workerBox(ctx, node))
+      : [pendingBox('readers', 'reviewers', 'reading the change first')];
+  const refuterBoxes =
+    refuters.length > 0
+      ? refuters.map(node => refuterBox(ctx, node))
+      : [
+          pendingBox(
+            'refuters',
+            'challenge the findings',
+            merged === undefined ? 'waits for the reviewers' : 'nothing to challenge',
+          ),
+        ];
+
+  const place = (x: number, w: number, boxes: readonly BoxSpec[], rows: number): Rect[] => {
+    const rects = stack(x, w, area, boxes.length, rows);
+    rects.forEach((rect, index) => {
+      const box = boxes.at(index);
+      if (box !== undefined) {
+        drawBox(grid, ctx, rect, box);
+      }
+    });
+    if (rects.length < boxes.length) {
+      grid.put(x, area.y + area.h - 1, `+${boxes.length - rects.length} more`, {
+        fg: Palette.muted,
+      });
+    }
+    return rects;
+  };
+
+  const readerRects = place(readerX, readerW, readerBoxes, 4);
+  const refuterRects = place(refuterX, refuterW, refuterBoxes, 5);
+
+  const [, total = '?', kept = '?', dropped = ''] =
+    /merged (\d+) findings? → (\d+) kept(?: \((.*)\))?/.exec(merged?.name ?? '') ?? [];
+  const mergeBox: BoxSpec =
+    merged === undefined
+      ? pendingBox('merge', 'merge findings', 'waits for the reviewers')
+      : {
+          id: merged.id,
+          lines: [
+            [{ bold: true, fg: Palette.text, text: `${total} found → ${kept} kept` }],
+            [{ fg: Palette.muted, text: dropped }],
+          ],
+          state: 'done',
+          time: '',
+          title: 'merge findings',
+        };
+  const verdict = posted?.name.split(': ')[1] ?? '';
+  const postedBox: BoxSpec =
+    posted === undefined
+      ? pendingBox('posted', 'post the review', 'one review on GitHub')
+      : {
+          id: posted.id,
+          lines: [
+            [
+              {
+                bold: true,
+                fg: verdict.startsWith('changes')
+                  ? Palette.red
+                  : verdict.startsWith('approved')
+                    ? Palette.green
+                    : Palette.text,
+                text: verdict,
+              },
+            ],
+            [{ fg: Palette.muted, text: 'one review on GitHub' }],
+          ],
+          state: 'done',
+          time: '',
+          title: posted.name.split(': ')[0] ?? posted.name,
+        };
+  const mergeRect: Rect = { h: 5, w: endW, x: endX, y: area.y + Math.floor(area.h / 2) - 6 };
+  const postedRect: Rect = { ...mergeRect, y: mergeRect.y + 7 };
+  drawBox(grid, ctx, mergeRect, mergeBox);
+  drawBox(grid, ctx, postedRect, postedBox);
+  joinStages(
+    wires,
+    [from],
+    readerRects,
+    readers.some(node => node.ended === null),
+  );
+  joinStages(
+    wires,
+    readerRects,
+    refuterRects,
+    refuters.some(node => node.ended === null),
+  );
+  joinStages(wires, refuterRects, [mergeRect], merged !== undefined && posted === undefined);
+  wires.down(
+    mergeRect.x + Math.floor(mergeRect.w / 2),
+    mergeRect.y + mergeRect.h,
+    postedRect.y - 1,
+    wireStyle(merged !== undefined && posted === undefined),
+  );
+  wires.draw(grid);
+};
+
+/**
+ * Draws work that goes through stages: the path to it on the left, then each stage as a box
+ * holding what it did, three to a row, the second row running back under the first.
+ */
+const drawStages = (
+  grid: Grid,
+  ctx: FrameContext,
+  area: Rect,
+  chain: readonly TreeNode[],
+  stages: readonly WorkStage[],
+): void => {
+  const wires = new Wires();
+  const chainW = Math.floor((area.w - 3 * Gap) * 0.24);
+  const from = drawChain(grid, ctx, { ...area, w: chainW }, chain, wires);
+  const x = area.x + chainW + Gap;
+  const perRow = Math.min(3, stages.length);
+  const rows = Math.ceil(stages.length / perRow);
+  const w = Math.floor((area.x + area.w - x - (perRow - 1) * Gap) / perRow);
+  const between = 2;
+  const h = Math.min(11, Math.floor((area.h - (rows - 1) * between) / rows));
+  const top = area.y + Math.floor((area.h - rows * h - (rows - 1) * between) / 2);
+  const rects = stages.map((_stage, index): Rect => {
+    const row = Math.floor(index / perRow);
+    const column = row % 2 === 0 ? index % perRow : perRow - 1 - (index % perRow);
+    return { h, w, x: x + column * (w + Gap), y: top + row * (h + between) };
+  });
+  stages.forEach((stage, index) => {
+    const rect = rects.at(index);
+    if (rect === undefined) {
+      return;
+    }
+    const room = h - 3;
+    const lines = stage.lines.slice(-room);
+    drawBox(grid, ctx, rect, {
+      id: stage.id,
+      lines:
+        lines.length > 0
+          ? lines.map(line => [
+              markOf(line.state, ctx.display),
+              { fg: Palette.text, text: ` ${line.text}` },
+            ])
+          : [[{ fg: Palette.faint, text: stage.purpose }]],
+      state: stage.state,
+      time: '',
+      title: stage.title,
+    });
+    const wire = stateWire(stage.state);
+    const before = index > 0 ? rects.at(index - 1) : undefined;
+    if (before === undefined) {
+      wires.join(
+        { x: from.x + from.w, y: middle(from) },
+        { x: rect.x - 1, y: middle(rect) },
+        from.x + from.w + 2,
+        wire,
+      );
+    } else if (before.x === rect.x) {
+      wires.down(rect.x + Math.floor(w / 2), before.y + before.h, rect.y - 1, wire);
+    } else if (before.x < rect.x) {
+      wires.join(
+        { x: before.x + w, y: middle(before) },
+        { x: rect.x - 1, y: middle(rect) },
+        before.x + w + 2,
+        wire,
+      );
+    } else {
+      wires.back({ x: before.x - 1, y: middle(before) }, rect.x + w, wire);
+    }
+  });
+  wires.draw(grid);
+};
+
+/**
+ * Names the work a node belongs to: the session that carries it, or the pull request its skill is
+ * on.
+ */
+const workLabel = (path: readonly TreeNode[]): string => {
+  const holder = [...path].reverse().find(node => /#\d+/.test(`${node.name} ${node.label ?? ''}`));
+  return holder === undefined
+    ? ''
+    : (/#\d+/.exec(`${holder.label ?? ''} ${holder.name}`)?.[0] ?? '');
+};
+
+/**
+ * Defines what each kind of work is called where a box has room for a word.
+ */
+const ShortName = {
+  'code-fixer': 'fixes',
+  'issue-implementer': 'implements',
+  'pr-fixing-ci': 'fixes CI',
+  'pr-merging': 'merges',
+  'pr-rebasing': 'rebases',
+  'pr-reviewer': 'reviews',
+  'pr-watching-ci': 'watches CI',
+} as const satisfies Record<string, string>;
+
+/**
+ * Draws the developer's other work under way as one row of small boxes, so the chart never hides
+ * that more than one thing runs.
+ */
+const drawOthers = (
+  grid: Grid,
+  ctx: FrameContext,
+  area: Rect,
+  hub: TreeNode | undefined,
+  developer: string,
+): void => {
+  const { tree } = ctx.state;
+  const drawn = new Set(hub === undefined ? [] : ancestry(tree, hub).map(node => node.id));
+  const others = Object.values(tree.nodes)
+    .filter(
+      node =>
+        node.developer === developer &&
+        !drawn.has(node.id) &&
+        node.started <= ctx.display &&
+        node.ended === null &&
+        flowKindOf(node) !== null &&
+        // Work inside a flow already shown is part of that flow.
+        !ancestry(tree, node).some(above => above.id !== node.id && flowKindOf(above) !== null),
+    )
+    .sort((a, b) => a.started - b.started);
+  const lead = 13;
+  grid.put(area.x, area.y + 1, 'ALSO RUNNING', { bold: true, fg: Palette.muted });
+  if (others.length === 0) {
+    grid.put(area.x + lead, area.y + 1, 'nothing else right now', { fg: Palette.faint });
+    return;
+  }
+  const most = 4;
+  const gap = 2;
+  const shown = others.length > most ? others.slice(0, most - 1) : others;
+  const w = Math.floor((area.w - lead - (most - 1) * gap) / most);
+  shown.forEach((node, index) => {
+    const x = area.x + lead + index * (w + gap);
+    const state = shownState(tree, node);
+    const agent = ctx.state.agents.find(row => row.id === node.id);
+    const bar = agent === undefined ? [] : progressBar(agent, 4);
+    const barW = bar.reduce((sum, part) => sum + width(part.text), 0);
+    grid.box(x, area.y, w, 3, borderOf(state));
+    const label = [
+      workLabel(ancestry(tree, node)),
+      lookup<string, string>(ShortName, node.name) ?? shownName(node),
+    ].filter(text => text !== '');
+    grid.segments(
+      x + 2,
+      area.y + 1,
+      [
+        markOf(state, ctx.display),
+        { fg: Palette.text, text: ` ${fit(label.join(' '), w - 6 - barW - (barW > 0 ? 1 : 0))}` },
+        ...(barW > 0 ? [{ text: ' ' }, ...bar] : []),
+      ],
+      w - 4,
+    );
+  });
+  if (shown.length < others.length) {
+    grid.put(
+      area.x + lead + shown.length * (w + gap),
+      area.y + 1,
+      `+${others.length - shown.length} more`,
+      { fg: Palette.muted },
+    );
+  }
+};
+
+/**
+ * Finds the work to chart for a node: the flow the node is part of, else the newest one under it.
+ */
+const hubFor = (tree: WorkTree, focus: TreeNode, display: number): TreeNode | undefined => {
+  const above = ancestry(tree, focus).filter(node => flowKindOf(node) !== null);
+  const own = above.at(-1);
+  if (own !== undefined) {
+    // Watching CI is the last stage of fixing it.
+    return own.name === 'pr-watching-ci' ? (above.at(-2) ?? own) : own;
+  }
+
+  const below = (node: TreeNode): TreeNode[] =>
+    shownChildren(tree, node, display).flatMap(child => [child, ...below(child)]);
+  return below(focus)
+    .filter(node => flowKindOf(node) !== null)
+    .sort(
+      (a, b) => Number(a.ended !== null) - Number(b.ended !== null) || b.started - a.started,
+    )[0];
+};
+
+/**
+ * Draws the agents at work as a flowchart: the path to the work the tree follows, boxes joined by
+ * arrows, then a review's fan-out or the stages the work goes through, under a row of what else
+ * runs.
+ */
+export const drawFlowchart = (
+  grid: Grid,
+  ctx: FrameContext,
+  rect: Rect,
+  focus: TreeNode | undefined,
+): void => {
+  if (focus === undefined) {
+    grid.put(rect.x, rect.y, fit('The chart grows here as agents start.', rect.w), {
+      fg: Palette.muted,
+    });
+    return;
+  }
+  const { tree } = ctx.state;
+  const hub = hubFor(tree, focus, ctx.display);
+  drawOthers(grid, ctx, { ...rect, h: 3 }, hub, focus.developer);
+  const area: Rect = { ...rect, h: rect.h - 4, y: rect.y + 4 };
+  if (hub === undefined) {
+    const wires = new Wires();
+    const chainW = Math.floor((area.w - 3 * Gap) * 0.24);
+    const from = drawChain(grid, ctx, { ...area, w: chainW }, ancestry(tree, focus), wires);
+    grid.put(
+      from.x + from.w + Gap,
+      middle(from),
+      fit('Its agents appear here as soon as work starts.', area.w - chainW - Gap),
+      { fg: Palette.muted },
+    );
+    wires.draw(grid);
+    return;
+  }
+  const chain = ancestry(tree, hub);
+  switch (flowKindOf(hub)) {
+    case 'review':
+      drawReview(grid, ctx, area, chain, hub);
+      return;
+    case 'ci':
+    case 'merge':
+    case null:
+    case 'rebase':
+    case 'write':
+      drawStages(
+        grid,
+        ctx,
+        area,
+        chain,
+        stagesOf(
+          tree,
+          hub,
+          ctx.state.agents.find(row => row.id === hub.id),
+          ctx.display,
+        ),
+      );
+  }
+};

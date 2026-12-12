@@ -1,14 +1,15 @@
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
-import type { Dossier } from '../activity.ts';
+import type { Dossier, FindingRow } from '../activity.ts';
 import type { AgentRow } from '../state.ts';
 
 import { frontierOf, StageName, ToolName } from '../activity.ts';
 import { baseName } from '../state.ts';
+import { plural } from '../words.ts';
 
 import { fit, width } from './grid.ts';
-import { developerColor, developerName, KindGlyph, ModelColor, Palette, span, tokens } from './theme.ts';
+import { developerColor, developerName, KindGlyph, ModelColor, Palette, span } from './theme.ts';
 
 const StationSkill: Record<string, string> = {
   ci: 'pr-watching-ci',
@@ -20,6 +21,9 @@ const StationSkill: Record<string, string> = {
   rebase: 'pr-rebasing',
   review: 'pr-reviewing',
 };
+
+const dossierOf = (ctx: FrameContext, id: string): Dossier | undefined =>
+  ctx.state.activity.dossiers[id];
 
 /**
  * The skill an agent is working in now, read from the station it last moved to.
@@ -33,25 +37,21 @@ const nodeOf = (agent: AgentRow): string =>
 /**
  * A short name for an agent: its shape, then the pull request or issue it works on.
  */
-export const agentLabel = (agent: AgentRow, pulls: Record<number, { issue: null | number }> = {}): string => {
-  // An agent on an issue goes by its pull request once one is open, as every other panel counts by pull request.
+export const agentLabel = (
+  agent: AgentRow,
+  pulls: Record<number, { issue: null | number }> = {},
+): string => {
+  /* An agent on an issue goes by its pull request once one is open, as every other panel counts by
+     pull request. */
   const pull =
     agent.pullRequest ??
     (agent.issue === null
       ? null
       : (Object.entries(pulls).find(([, row]) => row.issue === agent.issue)?.[0] ?? null));
-  const target = pull === null ? (agent.issue === null ? agent.id : `issue #${agent.issue}`) : `#${pull}`;
+  const target =
+    pull === null ? (agent.issue === null ? agent.id : `issue #${agent.issue}`) : `#${pull}`;
   return `${KindGlyph[agent.kind]} ${target}`;
 };
-
-/**
- * The context an agent holds, estimated from what it has read: the log carries the total only when it finishes.
- */
-const contextTokens = (agent: AgentRow, dossier: Dossier | undefined): number =>
-  18_000 +
-  agent.toolCalls * 5_200 +
-  (dossier?.rules.length ?? 0) * 2_400 +
-  (dossier?.filesRead.length ?? 0) * 3_100;
 
 const row = (
   grid: Grid,
@@ -69,7 +69,7 @@ const list = (items: string[], room: number): string => {
   const names = items.map(baseName);
   let text = '';
   for (let index = 0; index < names.length; index += 1) {
-    const next = text === '' ? names[index]! : `${text} · ${names[index]}`;
+    const next = text === '' ? names[index] : `${text} · ${names[index]}`;
     const more = names.length - index - 1;
     if (next.length + (more > 0 ? ` +${more}`.length : 0) > room) {
       return `${text} +${names.length - index}`;
@@ -80,7 +80,8 @@ const list = (items: string[], room: number): string => {
 };
 
 /**
- * Renders everything under the hood of one agent: what it is, what launched it, what it read and wrote, and what it said last.
+ * Renders everything under the hood of one agent: what it is, what launched it, what it read and
+ * wrote, and what it said last.
  */
 export const drawInspector = (
   grid: Grid,
@@ -97,7 +98,7 @@ export const drawInspector = (
     });
     return;
   }
-  const dossier = ctx.state.activity.dossiers[agent.id];
+  const dossier = dossierOf(ctx, agent.id);
   const color = developerColor(ctx.state, agent.developer);
   const done = agent.finished !== null;
   grid.segments(
@@ -114,7 +115,7 @@ export const drawInspector = (
     w,
   );
   y += 1;
-  const elapsed = (done ? agent.finished!.log : ctx.runClock) - agent.launchedLog;
+  const elapsed = (agent.finished === null ? ctx.runClock : agent.finished.log) - agent.launchedLog;
   const launcher = dossier?.skill || 'pr-managing';
   const now = nodeOf(agent);
   row(grid, x, y, w, 'skill', [
@@ -188,12 +189,11 @@ export const drawInspector = (
     y += 1;
   }
   if (y <= last) {
-    const hooks = agent.toolCalls * 2 + (dossier?.rules.length ?? 0);
     const frontier = frontierOf(dossier);
     const parts = [
       {
         fg: Palette.muted,
-        text: `${dossier?.holds ?? 0} write${dossier?.holds === 1 ? '' : 's'} held`,
+        text: `${plural(dossier?.holds ?? 0, 'write')} held`,
       },
     ];
     const stage = frontier === null ? '' : ` · at ${StageName[frontier]}`;
@@ -211,11 +211,11 @@ export const drawInspector = (
   }
   if (y <= last && dossier !== undefined) {
     const open = dossier.findings
-      .map(id => ctx.state.activity.findings[id]!)
+      .map((id): FindingRow | undefined => ctx.state.activity.findings[id])
       .filter(finding => finding !== undefined);
     const fixed = open.filter(finding => finding.fixed !== null).length;
     if (open.length > 0) {
-      const latest = open[open.length - 1]!;
+      const latest = open[open.length - 1];
       row(grid, x, y, w, 'findings', [
         {
           bold: true,

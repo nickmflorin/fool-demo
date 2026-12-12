@@ -1,7 +1,7 @@
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
-import type { FindingRow } from '../activity.ts';
+import type { Dossier, FindingRow } from '../activity.ts';
 import type { CodeStage } from '../events.ts';
 import type { AgentRow } from '../state.ts';
 
@@ -46,6 +46,12 @@ const ToolShort: Record<string, string> = {
   TypeScript: 'tsc',
 };
 
+const dossierOf = (ctx: FrameContext, id: string): Dossier | undefined =>
+  ctx.state.activity.dossiers[id];
+
+const findingOf = (ctx: FrameContext, id: string): FindingRow | undefined =>
+  ctx.state.activity.findings[id];
+
 /**
  * The first of the wordings that fits the room, or the empty string.
  */
@@ -70,7 +76,72 @@ const ShortLabel: Record<CodeStage, { name: string; what: string }> = {
 const SlideSeconds = 0.6;
 
 /**
- * Renders one agent's writes passing left to right through the checks, each finding a badge at the stage that caught it, struck through once fixed.
+ * Draws the checks as a list, one stage a row with what it caught, then each finding on two rows:
+ * what caught it and where it stands, for a panel too narrow to set the stages side by side.
+ */
+const drawStageList = (
+  grid: Grid,
+  ctx: FrameContext,
+  rect: Rect,
+  findings: readonly FindingRow[],
+  reached: Partial<Record<CodeStage, number>>,
+): void => {
+  CodeStages.forEach((stage, index) => {
+    const here = findings.filter(finding => finding.stage === stage);
+    const open = here.filter(finding => finding.fixed === null).length;
+    const lit = reached[stage] !== undefined;
+    const tone = open > 0 ? Palette.amber : lit ? Palette.green : Palette.faint;
+    const result =
+      here.length === 0
+        ? lit
+          ? 'clean'
+          : 'waits'
+        : open > 0
+          ? `${here.length} caught, ${open} open`
+          : `${here.length} caught and fixed`;
+    grid.segments(
+      rect.x,
+      rect.y + index,
+      [
+        { bold: true, fg: tone, text: open > 0 ? '●' : lit ? '✓' : '·' },
+        { fg: lit ? Palette.title : Palette.faint, text: ` ${StageLabel[stage].name}`.padEnd(13) },
+        { fg: here.length > 0 ? Palette.text : Palette.faint, text: ` ${result}` },
+      ],
+      rect.w,
+    );
+  });
+  const first = rect.y + CodeStages.length + 1;
+  const room = rect.y + rect.h - first;
+  [...findings]
+    .reverse()
+    .slice(0, Math.max(0, room))
+    .forEach((finding, index) => {
+      grid.segments(
+        rect.x,
+        first + index,
+        [
+          finding.fixed === null
+            ? { bold: true, fg: Palette.amber, text: '● ' }
+            : { fg: Palette.green, text: '✓ ' },
+          { bold: true, fg: Palette.text, text: `${ToolName[finding.tool]} ` },
+          {
+            fg: Palette.muted,
+            text:
+              finding.fixed === null
+                ? ctx.state.finished
+                  ? 'left open'
+                  : finding.rule
+                : `fixed by ${FixedBy[finding.fixed.by] ?? finding.fixed.by}`,
+          },
+        ],
+        rect.w,
+      );
+    });
+};
+
+/**
+ * Renders one agent's writes passing left to right through the checks, each finding a badge at the
+ * stage that caught it, struck through once fixed.
  */
 export const drawCodePipeline = (
   grid: Grid,
@@ -85,12 +156,13 @@ export const drawCodePipeline = (
     return;
   }
   const { display } = ctx;
-  const dossier = ctx.state.activity.dossiers[agent.id];
+  const dossier = dossierOf(ctx, agent.id);
   const color = developerColor(ctx.state, agent.developer);
   const writes = dossier?.writes ?? [];
   const files = writes.map(
     write =>
-      `${baseName(write.file)}${write.count > 1 ? ` ×${write.count}` : ''}${write.writtenDisplay === null ? ' (held)' : ''}`,
+      `${baseName(write.file)}${write.count > 1 ? ` ×${write.count}` : ''}` +
+      `${write.writtenDisplay === null ? ' (held)' : ''}`,
   );
   grid.segments(
     x,
@@ -112,17 +184,25 @@ export const drawCodePipeline = (
   const cw = Math.max(6, Math.floor(w / CodeStages.length));
   const reached = dossier?.reached ?? {};
   let frontier = -1;
+  let frontierAt = 0;
   CodeStages.forEach((stage, index) => {
-    if (reached[stage] !== undefined) {
+    const reachedAt = reached[stage];
+    if (reachedAt !== undefined) {
       frontier = index;
+      frontierAt = reachedAt;
     }
   });
   const findings = (dossier?.findings ?? [])
-    .map(id => ctx.state.activity.findings[id])
+    .map(id => findingOf(ctx, id))
     .filter((row): row is FindingRow => row !== undefined);
+  if (w < 60 && rect.h >= 10) {
+    drawStageList(grid, ctx, { ...rect, h: rect.h - 2, y: top + 2 }, findings, reached);
+    return;
+  }
   const nameY = top + 1;
   const labels = cw - 3 >= 11 ? StageLabel : ShortLabel;
-  // Too narrow for a word a stage: the names take turns on two rows, each free to run over its neighbour's column.
+  /* Too narrow for a word a stage: the names take turns on two rows, each free to run over its
+     neighbour's column. */
   const stagger = cw - 3 < 6;
   CodeStages.forEach((stage, index) => {
     const cx = x + index * cw;
@@ -167,15 +247,15 @@ export const drawCodePipeline = (
   }
   grid.put(x, trackY, '─'.repeat(Math.max(0, cw * CodeStages.length - 1)), { fg: Palette.track });
   if (frontier >= 0) {
-    const stage = CodeStages[frontier]!;
     const previous = frontier === 0 ? 0 : frontier - 1;
-    const k = easeInOut(Math.min(1, (display - reached[stage]!) / SlideSeconds));
+    const k = easeInOut(Math.min(1, (display - frontierAt) / SlideSeconds));
     const position = Math.round((previous + (frontier - previous) * k) * cw + 1);
     grid.put(x, trackY, '━'.repeat(position), { fg: mix(color, Palette.background, 0.3) });
     grid.put(x + position, trackY, '▶', { bold: true, fg: color });
   }
 
-  // Each stage's findings, as badges under it: what caught them and how many, struck through once fixed.
+  /* Each stage's findings, as badges under it: what caught them and how many, struck through once
+     fixed. */
   let y = trackY + 1;
   const badgeRows = stagger ? 0 : Math.min(2, last - y + 1);
   CodeStages.forEach((stage, index) => {
@@ -235,15 +315,20 @@ export const drawCodePipeline = (
             bg: fresh ? mix(Palette.background, Palette.green, 0.3) : undefined,
             bold: fresh,
             fg: Palette.green,
-            text: `✓ ${FixedBy[fixed.by]}${fixed.stage === finding.stage ? '' : ` at ${StageName[fixed.stage]}`}`,
+            text:
+              `✓ ${FixedBy[fixed.by]}` +
+              `${fixed.stage === finding.stage ? '' : ` at ${StageName[fixed.stage]}`}`,
           },
     ];
-    // The rule's name, then the file, give way in the middle, so the result at the end always shows.
+    /* The rule's name, then the file, give way in the middle, so the result at the end always
+       shows. */
     const rule = parts.findIndex(part => part.text === `${finding.rule} `);
     const total = parts.reduce((sum, part) => sum + width(part.text), 0);
     const short =
       total > w && finding.rule.includes('/')
-        ? parts.map((part, at) => (at === rule ? { ...part, text: `${finding.rule.split('/').pop()} ` } : part))
+        ? parts.map((part, at) =>
+            at === rule ? { ...part, text: `${finding.rule.split('/').pop()} ` } : part,
+          )
         : parts;
     grid.segments(x, y, squeeze(squeeze(short, w, rule), w, rule + 1), w);
     y += 1;

@@ -6,7 +6,7 @@ import type { Key } from 'ink';
 import { nextPanel, PanelIds, PanelNames } from './context.ts';
 import { panelTabs, treeBodyHeight, writers } from './desk.ts';
 import { Palette } from './theme.ts';
-import { selectableLines, treeDeveloper, treeTab, treeViewport } from './tree.ts';
+import { followedIn, selectableLines, treeDeveloper, treeTab, treeViewport } from './tree.ts';
 
 /**
  * Describes what the navigation reads from a frame: the board, its clock and the desk.
@@ -22,7 +22,8 @@ const cursorIndex = (ctx: NavContext, items: readonly NavItem[]): number =>
   Math.min(ctx.desk.item, Math.max(0, items.length - 1));
 
 /**
- * Describes one selectable row of an open panel: the agent it selects, or the tab that is its detail.
+ * Describes one selectable row of an open panel: the agent it selects, or the tab that is its
+ * detail.
  */
 export interface NavItem {
   agent?: string;
@@ -64,8 +65,11 @@ export const hasDetail = (panel: PanelId): boolean => panel !== 'rules' && panel
  */
 export const hasTabs = (panel: PanelId): boolean => panel !== 'rules' && panel !== 'story';
 
+const itemAt = <Item>(items: readonly Item[], index: number): Item | undefined => items[index];
+
 /**
- * The trail from the top of the run to where the desk is open, and the row the cursor is on at the panel level.
+ * Returns the trail from the top of the run to where the desk is open, and the row the cursor is on
+ * at the panel level.
  */
 export const deskTrail = (
   ctx: NavContext,
@@ -79,14 +83,14 @@ export const deskTrail = (
     const developer = treeDeveloper(ctx.state, treeTab(ctx));
     const name = ctx.state.tree.developers.find(row => row.login === developer)?.name ?? 'All';
     const lines = selectableLines(ctx);
-    const node = lines[treeViewport(lines, desk.tree, 999).cursor]?.node;
+    const node = itemAt(lines, treeViewport(lines, desk.tree, 999, followedIn(ctx)).cursor)?.node;
     const base = [root, PanelNames.tree.name, name];
     return desk.level === 'detail' && node !== undefined
       ? { crumbs: [...base, node.name], cursor: null }
       : { crumbs: base, cursor: desk.tree.follow ? null : (node?.name ?? null) };
   }
   const items = panelItems(desk.focus, ctx);
-  const item = items[cursorIndex(ctx, items)];
+  const item = itemAt(items, cursorIndex(ctx, items));
   const base = [root, PanelNames[desk.focus].name];
   if (desk.level === 'detail' && item !== undefined) {
     return { crumbs: [...base, item.label], cursor: null };
@@ -128,7 +132,8 @@ export const deskKeys = (desk: Desk): KeyHint[] => {
           ['?', 'keys'],
         ];
       }
-      // The story and the rules are read, not picked from: they have no rows, so they offer only the way back.
+      /* The story and the rules are read, not picked from: they have no rows, so they offer only
+         the way back. */
       return desk.focus === 'story' || desk.focus === 'rules'
         ? [
             ['←', 'back'],
@@ -282,7 +287,7 @@ export interface DeskView {
  */
 const openRow = (view: DeskView, ctx: NavContext, index: number): void => {
   const items = panelItems(view.desk.focus, ctx);
-  const item = items[index];
+  const item = itemAt(items, index);
   view.desk.item = Math.max(0, Math.min(index, items.length - 1));
   if (item?.agent !== undefined) {
     view.selected = item.agent;
@@ -293,9 +298,9 @@ const openRow = (view: DeskView, ctx: NavContext, index: number): void => {
 };
 
 /**
- * Moves the desk for one key, one level at a time: at the grid ↑↓ and Tab move between panels and ⏎ or → open one;
- * in a panel ↑↓ select a row, Tab switches tabs and ⏎ or → open the row; ← or esc go out one level, and out of the
- * grid altogether.
+ * Moves the desk for one key, one level at a time: at the grid ↑↓ and Tab move between panels and ⏎
+ * or → open one; in a panel ↑↓ select a row, Tab switches tabs and ⏎ or → open the row; ← or esc go
+ * out one level, and out of the grid altogether.
  */
 export const deskKey = (
   view: DeskView,
@@ -322,7 +327,8 @@ export const deskKey = (
     return treeKey(desk, input, key, ctx, treeBodyHeight(cols, rows));
   }
   if (desk.level === 'grid') {
-    // Every panel is reachable, those with no room in the grid at this width included: → opens one full screen.
+    /* Every panel is reachable, those with no room in the grid at this width included: → opens one
+       full screen. */
     const panels = PanelIds;
     if (back) {
       return 'out';
@@ -388,19 +394,20 @@ export const deskKey = (
 };
 
 /**
- * Moves the work tree for one key: the cursor moves by node and stops the following, → opens a folded subtree or the
- * node's detail, Tab and the digits switch developer, and ← goes out one level.
+ * Moves the work tree for one key: the cursor moves by node and stops the following, → opens a
+ * folded subtree or the node's detail, Tab and the digits switch developer, and ← goes out one
+ * level.
  */
 const treeKey = (desk: Desk, input: string, key: Key, ctx: NavContext, h: number): DeskMove => {
   const lines = selectableLines(ctx);
-  const { cursor, top } = treeViewport(lines, desk.tree, h);
+  const { cursor, top } = treeViewport(lines, desk.tree, h, followedIn(ctx));
   const stops = lines.map((line, index) => ({ index, line })).filter(({ line }) => !line.rules);
   const at = Math.max(
     0,
     stops.findIndex(({ index }) => index === cursor),
   );
   const moveTo = (stop: number): void => {
-    const target = stops[Math.max(0, Math.min(stops.length - 1, stop))];
+    const target = itemAt(stops, Math.max(0, Math.min(stops.length - 1, stop)));
     if (target === undefined) {
       return;
     }
@@ -412,7 +419,7 @@ const treeKey = (desk: Desk, input: string, key: Key, ctx: NavContext, h: number
     return 'handled';
   }
   if (key.rightArrow || key.return) {
-    const line = lines[cursor];
+    const line = itemAt(lines, cursor);
     if (line === undefined) {
       return 'handled';
     }

@@ -1,9 +1,10 @@
 import type { FrameContext } from './context.ts';
-import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
+import type { Stage } from '../events.ts';
 import type { Lane, PullRequestRow } from '../state.ts';
 
 import { baseName, Lanes, shownRow } from '../state.ts';
+import { plural } from '../words.ts';
 
 import { drawCaption, drawFooter, drawHeader, segmentsWidth } from './chrome.ts';
 import { clip, fit, width, wrap } from './grid.ts';
@@ -27,11 +28,19 @@ const LaneStyle: Record<Lane, { color: string; short: string; title: string }> =
   review: { color: Palette.accent, short: 'REVIEW', title: 'IN REVIEW' },
 };
 
-const CardBg = Palette.panel;
+const DraftWork: Record<Stage, string> = {
+  address: 'fixing',
+  ci: 'working',
+  land: 'working',
+  open: 'working',
+  rebase: 'working',
+  review: 'self-review',
+};
 
 interface Placed {
   /**
-   * Rows the card is drawn in: 3 wraps the title onto two lines, 2 keeps the status line, 1 shows the title alone.
+   * Rows the card is drawn in: 3 wraps the title onto two lines, 2 keeps the status line, 1 shows
+   * the title alone.
    */
   lines: number;
   row: PullRequestRow;
@@ -69,7 +78,8 @@ const clashOf = (rows: PullRequestRow[], row: PullRequestRow): PullRequestRow | 
       );
 
 /**
- * The cards of one lane in reading order: the merge queue's order in Ready, merge order in Merged, each child under its parent.
+ * Returns the cards of one lane in reading order: the merge queue's order in Ready, merge order in
+ * Merged, each child under its parent.
  */
 const laneOrder = (rows: PullRequestRow[], lane: Lane): PullRequestRow[] => {
   const inLane = rows.filter(row => row.lane === lane);
@@ -92,7 +102,7 @@ const laneOrder = (rows: PullRequestRow[], lane: Lane): PullRequestRow[] => {
   };
   for (const row of sorted) {
     const parent = parentOf(rows, row);
-    if (parent === undefined || parent.lane !== lane) {
+    if (parent?.lane !== lane) {
       place(row);
     }
   }
@@ -138,7 +148,15 @@ const placeCards = (
 };
 
 const ordinal = (n: number): string =>
-  `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+  `${n}${
+    n % 10 === 1 && n !== 11
+      ? 'st'
+      : n % 10 === 2 && n !== 12
+        ? 'nd'
+        : n % 10 === 3 && n !== 13
+          ? 'rd'
+          : 'th'
+  }`;
 
 /**
  * The second line of a card: what is happening to the change right now, in a few plain words.
@@ -154,7 +172,7 @@ const statusOf = (ctx: FrameContext, rows: PullRequestRow[], row: PullRequestRow
   const parent = parentOf(rows, row);
   const stacked: Segment[] =
     parent === undefined ? [] : [{ bold: true, fg: Palette.accent, text: `⤴#${parent.number} ` }];
-  const spinner = SpinnerFrames[Math.floor(ctx.display * 10) % SpinnerFrames.length]!;
+  const spinner = SpinnerFrames[Math.floor(ctx.display * 10) % SpinnerFrames.length];
   switch (row.lane) {
     case 'changes':
       if (row.leftOpen) {
@@ -167,7 +185,7 @@ const statusOf = (ctx: FrameContext, rows: PullRequestRow[], row: PullRequestRow
           : row.unresolvedThreads > 0
             ? {
                 fg: Palette.amber,
-                text: `✎ ${row.unresolvedThreads} comment${row.unresolvedThreads === 1 ? '' : 's'} open`,
+                text: `✎ ${plural(row.unresolvedThreads, 'comment')} open`,
               }
             : { fg: Palette.amber, text: 'changes asked for' },
       ];
@@ -194,7 +212,7 @@ const statusOf = (ctx: FrameContext, rows: PullRequestRow[], row: PullRequestRow
           ? { fg: Palette.faint, text: 'draft' }
           : {
               fg: Palette.text,
-              text: `${spinner} ${row.activeOp === 'review' ? 'self-review' : row.activeOp === 'address' ? 'fixing' : 'working'}`,
+              text: `${spinner} ${DraftWork[row.activeOp]}`,
             },
       ];
     case 'merged':
@@ -217,8 +235,6 @@ const statusOf = (ctx: FrameContext, rows: PullRequestRow[], row: PullRequestRow
               text: row.review === 'approved' ? '✓ approved' : 'needs a review',
             },
       ];
-    default:
-      return [];
   }
 };
 
@@ -236,16 +252,16 @@ const drawCard = (
   const failing = row.checks === 'failing' && !row.merged;
   const flash = failing && row.ciFailedDisplay !== null ? ctx.display - row.ciFailedDisplay : 99;
   const clash = clashOf(rows, row) !== undefined;
-  let bg: string = mix(Palette.background, CardBg, enter);
+  let bg: string = mix(Palette.background, Palette.panel, enter);
   if (card.sliding < 1) {
-    bg = mix(CardBg, own, 0.22);
+    bg = mix(Palette.panel, own, 0.22);
   }
   if (flash < FlashSeconds) {
-    bg = mix(CardBg, Palette.fail, 0.5);
+    bg = mix(Palette.panel, Palette.fail, 0.5);
   } else if (failing) {
-    bg = mix(CardBg, Palette.fail, 0.16);
+    bg = mix(Palette.panel, Palette.fail, 0.16);
   } else if (clash) {
-    bg = mix(CardBg, Palette.red, 0.2);
+    bg = mix(Palette.panel, Palette.red, 0.2);
   }
   if (row.lane === 'merged') {
     bg = mix(Palette.background, Palette.green, 0.12);
@@ -266,7 +282,7 @@ const drawCard = (
   const titleRoom = Math.max(1, w - 1 - width(number) - width(mark));
   const titleColor = row.lane === 'merged' ? Palette.muted : Palette.title;
   const titleLines = card.lines === 3 ? wrap(row.title, titleRoom) : [];
-  const first = titleLines.length > 0 ? titleLines[0]! : clip(row.title, titleRoom);
+  const first = titleLines.length > 0 ? titleLines[0] : clip(row.title, titleRoom);
   const second = titleLines.length > 1 ? clip(titleLines.slice(1).join(' '), titleRoom) : '';
   grid.segments(
     x,
@@ -303,7 +319,8 @@ const drawCard = (
 };
 
 /**
- * An orthogonal line between two cards, run through the gutter beside the right-hand one, drawn under every card.
+ * Draws an orthogonal line between two cards, run through the gutter beside the right-hand one,
+ * drawn under every card.
  */
 const connect = (grid: Grid, a: Placed, b: Placed, w: number, style: Style, label = ''): void => {
   if (a.x === b.x) {
@@ -317,8 +334,8 @@ const connect = (grid: Grid, a: Placed, b: Placed, w: number, style: Style, labe
     return;
   }
   const [left, right] = a.x < b.x ? [a, b] : [b, a];
-  /* A line across a lane would run through that lane's cards and join cards it does not join; the card's own status
-     already names its parent or the change it clashes with. */
+  /* A line across a lane would run through that lane's cards and join cards it does not join; the
+     card's own status already names its parent or the change it clashes with. */
   if (right.x - (left.x + w) > Gutter) {
     return;
   }
@@ -342,14 +359,15 @@ const connect = (grid: Grid, a: Placed, b: Placed, w: number, style: Style, labe
 };
 
 /**
- * The merge queue as a train pulling into main: the front car lands first, and the train closes up as each one does.
+ * Draws the merge queue as a train pulling into main: the front car lands first, and the train
+ * closes up as each one does.
  */
 const drawTrain = (grid: Grid, ctx: FrameContext, y: number): void => {
   const rows = Object.values(ctx.state.pullRequests);
   const queued = rows.filter(row => row.queuePosition !== null);
   const waiting = queued
     .filter(row => !row.merged)
-    .sort((a, b) => a.queuePosition! - b.queuePosition!);
+    .sort((a, b) => (a.queuePosition ?? 0) - (b.queuePosition ?? 0));
   const landed = queued.filter(row => row.merged).length;
   const { cols } = ctx;
   const ruleStyle = { fg: Palette.rail };
@@ -358,7 +376,9 @@ const drawTrain = (grid: Grid, ctx: FrameContext, y: number): void => {
     { bold: true, fg: Palette.green, text: 'MERGE TRAIN' },
     {
       fg: Palette.muted,
-      text: `  ${landed} of ${queued.length} landed · each stack lands from the bottom up, parent before child `,
+      text:
+        `  ${landed} of ${queued.length} landed · ` +
+        'each stack lands from the bottom up, parent before child ',
     },
   ];
   grid.put(1, y, '─'.repeat(cols - 2), ruleStyle);
@@ -395,12 +415,7 @@ const drawTrain = (grid: Grid, ctx: FrameContext, y: number): void => {
     const glow = landing ? 1 : 0;
     const bg = front ? mix(Palette.panel, Palette.green, 0.2 + 0.35 * glow) : Palette.panel;
     const parent = parentOf(rows, row);
-    const coupling =
-      index === 0
-        ? ''
-        : parent !== undefined && waiting[index - 1]?.number === parent.number
-          ? '═'
-          : '─';
+    const coupling = index === 0 ? '' : waiting[index - 1]?.number === parent?.number ? '═' : '─';
     if (coupling !== '') {
       x = grid.put(x, y + 1, coupling, {
         bold: true,
@@ -433,7 +448,8 @@ const drawTrain = (grid: Grid, ctx: FrameContext, y: number): void => {
 };
 
 /**
- * The board view: every pull request as a card in its lane, sliding as it moves, with stacks, collisions and the merge train.
+ * Draws the board view: every pull request as a card in its lane, sliding as it moves, with stacks,
+ * collisions and the merge train.
  */
 export const drawBoard = (grid: Grid, ctx: FrameContext): { w: number; x: number } => {
   const { cols, rows: height } = ctx;
@@ -493,12 +509,6 @@ export const drawBoard = (grid: Grid, ctx: FrameContext): { w: number; x: number
 
   const { hidden, placed } = placeCards(ctx, layout, rows);
   const at = new Map(placed.map(card => [card.row.number, card]));
-  const area: Rect = {
-    h: layout.bottom - layout.top,
-    w: cols - layout.laneX('ready'),
-    x: layout.laneX('ready'),
-    y: layout.top,
-  };
   for (const card of placed) {
     const parent = parentOf(rows, card.row);
     const target = parent === undefined ? undefined : at.get(parent.number);

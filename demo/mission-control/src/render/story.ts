@@ -1,7 +1,12 @@
-import { aheadOf, type StoryFlow, type StoryLane, type StoryStep } from '../story.ts';
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
-import { type Grid, type Segment, width } from './grid.ts';
+import type { Grid, Segment } from './grid.ts';
+import type { StoryFlow, StoryLane, StoryStep } from '../story.ts';
+
+import { aheadOf } from '../story.ts';
+import { plural } from '../words.ts';
+
+import { width } from './grid.ts';
 import { developerColor, Palette, SpinnerFrames } from './theme.ts';
 
 /**
@@ -10,8 +15,9 @@ import { developerColor, Palette, SpinnerFrames } from './theme.ts';
 const LaneColumn = 34;
 
 /**
- * One line of a lane. Priority decides what gives way when the lane is short, 0 never and 3 first; `anchor` marks the
- * step under way, whose neighbours give way last; `detail` marks a grey line under a step, which may vanish unmarked.
+ * Defines one line of a lane. Priority decides what gives way when the lane is short, 0 never and 3
+ * first; `anchor` marks the step under way, whose neighbors give way last; `detail` marks a grey
+ * line under a step, which may vanish unmarked.
  */
 type Line = {
   anchor?: boolean;
@@ -22,7 +28,7 @@ type Line = {
 };
 
 const spinner = (display: number): string =>
-  SpinnerFrames[Math.floor(display * 10) % SpinnerFrames.length]!;
+  SpinnerFrames[Math.floor(display * 10) % SpinnerFrames.length];
 
 const isOpen = (flow: StoryFlow): boolean =>
   !flow.merged && !flow.leftOpen && flow.steps.length > 0;
@@ -35,7 +41,7 @@ const nameOf = (flow: StoryFlow): string =>
  */
 const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
   const name = nameOf(flow);
-  const now = flow.steps[flow.steps.length - 1];
+  const now = flow.steps.at(-1);
   const [mark, color, stage, priority] = flow.merged
     ? ['✓ ', Palette.green, ' · merged', 2]
     : flow.leftOpen
@@ -63,28 +69,29 @@ const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
  */
 const shortOf = (step: StoryStep, flow: StoryFlow): string => {
   switch (step.key) {
-    case 'pickup':
-      return 'picked up';
-    case 'code':
-      return 'wrote the code';
-    case 'checks':
-      return `${flow.caught} ${flow.caught === 1 ? 'problem' : 'problems'} fixed`;
-    case 'open':
-      return flow.pullRequest === null ? 'opened' : `opened #${flow.pullRequest}`;
-    case 'review':
-      return step.text === 'Reviewer asks for changes' ? 'changes asked' : 'reviewed';
-    case 'rereview':
-      return 'approved';
     case 'changes':
       return 'made the changes';
+    case 'checks':
+      return `${plural(flow.caught, 'problem')} fixed`;
     case 'ci':
       return step.text.includes('fail') ? 'tests fixed' : 'tests passed';
-    case 'rebase':
-      return 'caught up';
+    case 'code':
+      return 'wrote the code';
     case 'land':
       return 'queued';
-    default:
+    case 'left':
+    case 'merged':
       return step.text.toLowerCase();
+    case 'open':
+      return flow.pullRequest === null ? 'opened' : `opened #${flow.pullRequest}`;
+    case 'pickup':
+      return 'picked up';
+    case 'rebase':
+      return 'caught up';
+    case 'review':
+      return step.text === 'Reviewer asks for changes' ? 'changes asked' : 'reviewed';
+    case 'reviewAgain':
+      return 'approved';
   }
 };
 
@@ -93,7 +100,8 @@ const shortOf = (step: StoryStep, flow: StoryFlow): string => {
  */
 const titleLines = (flow: StoryFlow, w: number): Line[] =>
   wrapOnce(nameOf(flow), w).map((text, index) => ({
-    // The wrapped half of a title gives way before any step, and quietly, as the end of a line it continues.
+    /* The wrapped half of a title gives way before any step, and quietly, as the end of a line it
+       continues. */
     detail: index > 0,
     indent: 0,
     parts: [{ bold: true, fg: Palette.text, text }],
@@ -109,9 +117,10 @@ const wrapOnce = (text: string, w: number): string[] => {
 };
 
 /**
- * The lines of the change under way: its name, every step with its mark, the detail under a step, and what is ahead.
- * Compact, the finished steps before the last two fold into one summary line, so a short lane still tells the whole
- * story. Priority decides what gives way after that: 0 never, 3 first.
+ * Returns the lines of the change under way: its name, every step with its mark, the detail under a
+ * step, and what is ahead. Compact, the finished steps before the last two fold into one summary
+ * line, so a short lane still tells the whole story. Priority decides what gives way after that: 0
+ * never, 3 first.
  */
 const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean): Line[] => {
   const lines = titleLines(flow, w);
@@ -121,7 +130,7 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
     // The summary wraps between its parts, never inside one.
     const rows: string[] = [];
     for (const part of early.map(step => shortOf(step, flow))) {
-      const last = rows[rows.length - 1];
+      const last = rows.at(-1);
       if (last !== undefined && width(last) + 3 + width(part) <= w - 3) {
         rows[rows.length - 1] = `${last} · ${part}`;
       } else {
@@ -164,9 +173,9 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
     });
     if (step.detail !== null) {
       lines.push({
+        detail: true,
         indent: 3,
         parts: [{ fg: Palette.muted, text: step.detail }],
-        detail: true,
         priority: index === last ? 1 : 3,
       });
     }
@@ -178,9 +187,9 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
 };
 
 /**
- * The lines that fit a lane of `room` rows. The least needed give way first, and of those the farthest from the step
- * under way, so its neighbours stay; every run of steps that gave way leaves a "… N more" line where it was, so the
- * story never skips silently.
+ * Returns the lines that fit a lane of `room` rows. The least needed give way first, and of those
+ * the farthest from the step under way, so its neighbors stay; every run of steps that gave way
+ * leaves a "… N more" line where it was, so the story never skips silently.
  */
 const fit = (lines: Line[], room: number): Line[] => {
   const anchor = Math.max(
@@ -194,9 +203,13 @@ const fit = (lines: Line[], room: number): Line[] => {
     // One line that gave way is shown after all: its "… 1 more" would take the same row.
     const flush = (indent: number): void => {
       if (hidden.length === 1) {
-        out.push(hidden[0]!);
+        out.push(hidden[0]);
       } else if (hidden.length > 1) {
-        out.push({ indent, parts: [{ fg: Palette.muted, text: `… ${hidden.length} more` }], priority: 0 });
+        out.push({
+          indent,
+          parts: [{ fg: Palette.muted, text: `… ${hidden.length} more` }],
+          priority: 0,
+        });
       }
       hidden = [];
     };
@@ -225,17 +238,18 @@ const fit = (lines: Line[], room: number): Line[] => {
     }
     kept[index] = false;
   }
-  // Past every line that may give way, the lines before the step under way go first, so it is never the one cut.
+  /* Past every line that may give way, the lines before the step under way go first, so it is
+     never the one cut. */
   let out = layout();
   while (out.length > room && out.findIndex(line => line.anchor === true) > 0) {
-    out = [out[0]!, ...out.slice(2)];
+    out = [out[0], ...out.slice(2)];
   }
   return out.slice(0, Math.max(0, room));
 };
 
 /**
- * The lines a lane tells, before any give way: the change under way step by step, then the others under way, then the
- * finished ones.
+ * Returns the lines a lane tells, before any give way: the change under way step by step, then the
+ * others under way, then the finished ones.
  */
 const laneLines = (
   ctx: FrameContext,
@@ -245,8 +259,9 @@ const laneLines = (
 ): { finished: StoryFlow[]; lines: Line[]; open: StoryFlow[] } => {
   const open = lane.flows.filter(isOpen).sort((a, b) => b.since - a.since);
   const finished = lane.flows.filter(flow => !isOpen(flow) && flow.steps.length > 0);
-  // The newest change under way is told step by step, compact where the lane is short; the others are told too,
-  // newest first, while the lane has room, and fold to a line each once it has not.
+  /* The newest change under way is told step by step, compact where the lane is short; the others
+     are told too, newest first, while the lane has room, and fold to a line each once it has
+     not. */
   const folded = [...finished].reverse().map(flow => foldedLine(flow, ctx.display, w));
   const lines: Line[] = [];
   open.forEach((flow, index) => {
@@ -272,25 +287,25 @@ const laneLines = (
 };
 
 /**
- * Each band's rows: an even share, or fewer where a lane needs fewer, with the rows left over going to the lanes that
- * need more, in order.
+ * Returns each band's rows: an even share, or fewer where a lane needs fewer, with the rows left
+ * over going to the lanes that need more, in order.
  */
 const bandHeights = (needs: number[], h: number): number[] => {
   const share = Math.floor(h / needs.length);
   const heights = needs.map(need => Math.min(need, share));
   let spare = h - heights.reduce((sum, height) => sum + height, 0);
   needs.forEach((need, index) => {
-    const more = Math.min(spare, need - heights[index]!);
-    heights[index]! += more;
+    const more = Math.min(spare, need - heights[index]);
+    heights[index] += more;
     spare -= more;
   });
-  heights[heights.length - 1]! += spare;
+  heights[heights.length - 1] += spare;
   return heights;
 };
 
 /**
- * Renders one developer's lane: a header with their mark, the change under way told step by step, the other changes
- * under way on a line each, and the finished ones folded.
+ * Renders one developer's lane: a header with their mark, the change under way told step by step,
+ * the other changes under way on a line each, and the finished ones folded.
  */
 const drawLane = (grid: Grid, ctx: FrameContext, lane: StoryLane, rect: Rect): void => {
   const color = developerColor(ctx.state, lane.login);
@@ -314,8 +329,8 @@ const drawLane = (grid: Grid, ctx: FrameContext, lane: StoryLane, rect: Rect): v
 };
 
 /**
- * Renders the story: each developer's work as plain-English steps, one lane each, as columns where the panel is wide
- * enough and as bands one above the other where it is not.
+ * Renders the story: each developer's work as plain-English steps, one lane each, as columns where
+ * the panel is wide enough and as bands one above the other where it is not.
  */
 export const drawStory = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   grid.segments(
@@ -335,8 +350,8 @@ export const drawStory = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
     grid.put(rect.x, rect.y + 2, 'Waiting for the run to start', { fg: Palette.muted });
     return;
   }
-  // As many columns as the width holds, each a stack of bands, so four developers on a wide panel are two columns of
-  // two rather than four short bands.
+  /* As many columns as the width holds, each a stack of bands, so four developers on a wide panel
+     are two columns of two rather than four short bands. */
   const columns = Math.max(1, Math.min(lanes.length, Math.floor(rect.w / LaneColumn)));
   const perColumn = Math.ceil(lanes.length / columns);
   const w = Math.floor(rect.w / columns);
@@ -359,33 +374,35 @@ export const drawStory = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
 const drawBands = (grid: Grid, ctx: FrameContext, lanes: StoryLane[], rect: Rect): void => {
   const top = rect.y;
   const h = rect.h;
-  // A band holds its header, its lines and a blank row under them.
-  // Each lane first gets the rows its shortest telling needs; rows left over go to the lanes that can tell more.
+  /* A band holds its header, its lines and a blank row under them.
+     Each lane first gets the rows its shortest telling needs; rows left over go to the lanes that
+     can tell more. */
   const least = lanes.map(lane => laneLines(ctx, lane, rect.w, 0).lines.length + 2);
   const most = lanes.map(lane => laneLines(ctx, lane, rect.w).lines.length + 2);
   const heights = bandHeights(least, h);
   if (least.reduce((sum, rows) => sum + rows, 0) < h) {
-    // Rows left over go round the lanes one at a time, so every lane can tell more before any tells all.
+    /* Rows left over go round the lanes one at a time, so every lane can tell more before any tells
+       all. */
     let spare = h - least.reduce((sum, rows) => sum + rows, 0);
     lanes.forEach((_, index) => {
-      heights[index] = least[index]!;
+      heights[index] = least[index];
     });
     let wanting = true;
     while (spare > 0 && wanting) {
       wanting = false;
       lanes.forEach((_, index) => {
-        if (spare > 0 && heights[index]! < most[index]!) {
-          heights[index]! += 1;
+        if (spare > 0 && heights[index] < most[index]) {
+          heights[index] += 1;
           spare -= 1;
           wanting = true;
         }
       });
     }
-    heights[heights.length - 1]! += spare;
+    heights[heights.length - 1] += spare;
   }
   let y = top;
   lanes.forEach((lane, index) => {
-    const height = heights[index]!;
+    const height = heights[index];
     if (height >= 2) {
       drawLane(grid, ctx, lane, { h: height - 1, w: rect.w, x: rect.x, y });
     }
