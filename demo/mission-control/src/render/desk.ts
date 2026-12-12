@@ -273,7 +273,8 @@ const PostHoldSeconds = 6;
 
 /**
  * Returns the review the reader shows until the presenter picks one: one just posted, else the
- * newest with comments to read.
+ * newest with comments to read that is still the last word on an open pull request, else the
+ * newest.
  */
 const shownReview = (ctx: FrameContext): number => {
   const cards = ctx.state.activity.reviewCards;
@@ -282,7 +283,12 @@ const shownReview = (ctx: FrameContext): number => {
   if (latest === undefined || ctx.display - latest.postedDisplay < PostHoldSeconds) {
     return newest;
   }
-  const withComments = cards.findLastIndex(card => card.threads.length > 0);
+  const withComments = cards.findLastIndex(
+    (card, index) =>
+      card.threads.length > 0 &&
+      lookup(ctx.state.pullRequests, card.pullRequest)?.merged !== true &&
+      !cards.slice(index + 1).some(later => later.pullRequest === card.pullRequest),
+  );
   return withComments < 0 ? newest : withComments;
 };
 

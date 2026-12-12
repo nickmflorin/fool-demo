@@ -49,7 +49,8 @@ Each command does one thing:
 - **`status`**: reads the repository and prints one `status` line. It changes nothing.
 - **`issues`**: prints each issue's stable key with the number the last seed filed it under. It
   reads the lock file alone.
-- **`mark-base`**: moves the `seed-base` tag on GitHub to the head of `main`.
+- **`mark-base`**: moves the `seed-base` tag on GitHub to the head of `main`. It refuses while
+  `main` holds work a run merged, which every later reset would otherwise keep.
 - **`seed`**: creates the labels, the milestone and the issues, and writes the lock file. An issue
   that builds on another names it by number. It refuses while a lock file exists, and where no
   `seed-base` tag exists.
@@ -58,7 +59,7 @@ Each command does one thing:
   its issues, or where `main` holds a commit past `seed-base` that no run merged.
 - **`reset`**: prints its `plan` and stops. With `--yes` it closes the pull requests and issues the
   plan names, deletes the branches it names, moves `main` back to `seed-base`, and clears the local
-  run state.
+  run state. It refuses `--yes` while a run is being recorded.
 
 The seed assigns each issue to the presenter or to the teammate, apart from the one that needs a
 design, which it assigns to nobody.
@@ -118,10 +119,9 @@ still created. The command never authors a teammate issue as the presenter.
 Other sessions push branches and open pull requests for the demo's own code after a seed, so a reset
 never takes a branch or a pull request for a run's because it is new:
 
-- **Pull requests**: the open ones that close a seeded issue, whose branch carries a seeded issue's
-  number (`feat/<number>-...`), or that are stacked on one of those.
-- **Branches**: the heads of those pull requests, and any branch that carries a seeded issue's
-  number.
+- **Pull requests**: the open ones that close a seeded issue, whose branch is named for one
+  (`feat/<number>-<first words of its title>`), or that are stacked on one of those.
+- **Branches**: the heads of those pull requests, and any branch named for a seeded issue.
 - **Issues**: every open one filed since the seed.
 
 With no lock file it knows the seeded issues by their titles, closes no other issue and deletes the
