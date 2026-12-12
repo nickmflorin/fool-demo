@@ -111,12 +111,12 @@ const PlantedWord = {
 
 /**
  * Returns what is said of the stages a writer's own checks do not tell: the gate while it holds a
- * write for its rules, then the commit and the push its steps name, and the CI run of the pull
- * request its writes went out on.
+ * write for its rules, then what its log tells of the commit and the push, and the CI run of the
+ * pull request its writes went out on.
  */
 const stagesBeside = (
   ctx: FrameContext,
-  { id, isOver, passed, pushedTo }: Writer,
+  { id, isOver, pushedTo, told }: Writer,
 ): Partial<Record<CodeStage, keyof typeof WordLook>> => {
   if (!isOver && dossierOf(ctx, id)?.writes.some(write => write.writtenDisplay === null) === true) {
     return { 'write-gate': 'held' };
@@ -125,9 +125,9 @@ const stagesBeside = (
   /* A draft starts no CI run, and neither does a pull request stacked on another, so
      nothing is said of one until it is ready and sits on main. */
   return row === undefined
-    ? passed
+    ? told
     : {
-        ...passed,
+        ...told,
         ...(row.isDraft || row.base !== 'main' ? {} : { ci: CiWord[row.checks] }),
         push: 'clean',
       };
@@ -392,12 +392,11 @@ export const drawCodePipeline = (
   }
 
   const cw = Math.max(6, Math.floor(w / CodeStages.length));
-  const reached = dossier?.reached ?? {};
   const beside = stagesBeside(ctx, writer);
   let frontier = -1;
   let frontierAt = 0;
   CodeStages.forEach((stage, index) => {
-    const reachedAt = reached[stage];
+    const reachedAt = writer.reached[stage];
     if (reachedAt !== undefined) {
       frontier = index;
       frontierAt = reachedAt;
@@ -413,7 +412,7 @@ export const drawCodePipeline = (
       grid,
       { ...rect, h: rect.h - 2, y: top + 2 },
       findings,
-      reached,
+      writer.reached,
       beside,
       writer.isOver,
     );
@@ -426,7 +425,7 @@ export const drawCodePipeline = (
   const stagger = cw - 3 < 6;
   CodeStages.forEach((stage, index) => {
     const cx = x + index * cw;
-    const at = reached[stage];
+    const at = writer.reached[stage];
     const lit = at !== undefined || beside[stage] !== undefined;
     const here = findings.filter(finding => finding.stage === stage);
     const newest = at !== undefined && display - at < 1.2;

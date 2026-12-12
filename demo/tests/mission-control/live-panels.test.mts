@@ -52,6 +52,15 @@ const stepped = (step: 'check' | 'push', text: string): RunEventBody => ({
   text,
 });
 
+const checked = (state: 'failed' | 'passed'): RunEventBody => ({
+  agentId: Session,
+  check: 'lint',
+  kind: 'check.run',
+  pullRequest: null,
+  stage: 'commit',
+  state,
+});
+
 const Landed: readonly RunEventBody[] = [
   wrote('packages/units/src/quantity.mts'),
   stepped('check', 'committed: fix/1-reorder'),
@@ -144,6 +153,29 @@ describe('the panels of a live run', () => {
     expect(
       rowWith(panelsAfter([...Landed, wrote('packages/units/src/mass.mts')]), 'commit hook'),
     ).toMatch(/· commit hook +waits/);
+  });
+
+  it.each([
+    ['refuses a commit', [checked('failed')], '✗ commit hook failing'],
+    ['passes it on a second try', [checked('failed'), checked('passed')], '✓ commit hook clean'],
+    [
+      'lets it land without running again',
+      [checked('failed'), stepped('check', 'committed: fix/1-reorder')],
+      '✓ commit hook clean',
+    ],
+    ['refuses the one after it', [...Landed, checked('failed')], '✗ commit hook failing'],
+    [
+      'refused what has been rewritten since',
+      [checked('failed'), wrote('packages/units/src/mass.mts')],
+      '· commit hook waits',
+    ],
+  ])('say where a check %s', (_label, bodies, words) => {
+    expect(
+      rowWith(
+        panelsAfter([wrote('packages/units/src/quantity.mts'), ...bodies]),
+        'commit hook',
+      ).replaceAll(/ +/g, ' '),
+    ).toContain(words);
   });
 
   it('take no file outside the checkout for code', () => {
