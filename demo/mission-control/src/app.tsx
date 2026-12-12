@@ -27,7 +27,8 @@ import { EditorFields, stepField } from './profiles.ts';
 import { drawHover } from './render/chrome.ts';
 import { initialDesk, nextPanel } from './render/context.ts';
 import { renderControl } from './render/control.ts';
-import { panelTabs, shownPanels } from './render/desk.ts';
+import { deskKey } from './render/nav.ts';
+import { panelTabs } from './render/desk.ts';
 import { MenuItems, renderHome } from './render/home.ts';
 import { streamAgents } from './render/stream.ts';
 import { recordedScenario } from './scenarios.ts';
@@ -212,79 +213,6 @@ const SeekSeconds = 5;
 const SeekChipMs = 1200;
 
 const Speeds = [0.5, 1, 2, 3, 5, 8];
-
-/**
- * What one key does to the desk, shared by the replay and the live screen. Returns true when the key was the desk's.
- */
-const deskKey = (
-  view: { desk: Desk; focused: boolean; selected: null | string },
-  input: string,
-  key: {
-    downArrow: boolean;
-    escape: boolean;
-    leftArrow: boolean;
-    return: boolean;
-    rightArrow: boolean;
-    shift: boolean;
-    tab: boolean;
-    upArrow: boolean;
-  },
-  state: BoardState,
-  display: number,
-  cols: number,
-  rows: number,
-): boolean => {
-  const desk = view.desk;
-  const letter = input.toLowerCase();
-  if (key.tab) {
-    desk.focus = nextPanel(desk.focus, key.shift ? -1 : 1, shownPanels(cols, rows));
-    return true;
-  }
-  const count = panelTabs(desk.focus, { state } as Parameters<typeof panelTabs>[1]).length;
-  const current = Math.min(
-    Math.max(0, count - 1),
-    desk.tabs[desk.focus] ?? (desk.focus === 'reviews' ? count - 1 : 0),
-  );
-  if ((key.leftArrow || key.rightArrow) && count > 0) {
-    desk.tabs[desk.focus] = (current + (key.rightArrow ? 1 : -1) + count) % count;
-    return true;
-  }
-  if (/^[1-9]$/.test(input) && count > 0) {
-    desk.tabs[desk.focus] = Math.min(count - 1, Number.parseInt(input, 10) - 1);
-    return true;
-  }
-  if (letter === 'z' || key.return) {
-    desk.maximized = !desk.maximized;
-    return true;
-  }
-  if (letter === 'm') {
-    desk.mouse = desk.mouse === false;
-    return true;
-  }
-  if (key.escape) {
-    if (desk.maximized) {
-      desk.maximized = false;
-    } else {
-      view.selected = null;
-    }
-    return true;
-  }
-  if (key.upArrow || key.downArrow) {
-    const list = streamAgents({ display, state })
-      .filter(agent => agent.launchedDisplay <= display)
-      .map(agent => agent.id);
-    if (list.length === 0) {
-      return true;
-    }
-    const index = view.selected === null ? -1 : list.indexOf(view.selected);
-    const next = key.downArrow
-      ? (index + 1) % list.length
-      : (index + list.length - 1 + (index < 0 ? 1 : 0)) % list.length;
-    view.selected = list[next]!;
-    return true;
-  }
-  return false;
-};
 
 const Line = ({ segments }: { segments: Segment[] }) => (
   <Text wrap='truncate'>
@@ -756,30 +684,28 @@ export const App = ({
         return;
       }
       const id = panel.action.panel as PanelId;
+      // The wheel steps what is under it and never leaves a level: the agent over the flow or inspector, otherwise
+      // that panel's tabs.
       if (id === 'flow' || id === 'inspector') {
-        deskKey(
-          desk.on,
-          '',
-          { ...noKey, downArrow: event.button > 0, upArrow: event.button < 0 },
-          desk.state,
-          desk.display,
-          cols,
-          rows,
-        );
+        const list = streamAgents({ display: desk.display, state: desk.state })
+          .filter(agent => agent.launchedDisplay <= desk.display)
+          .map(agent => agent.id);
+        if (list.length > 0) {
+          const index = desk.on.selected === null ? -1 : list.indexOf(desk.on.selected);
+          desk.on.selected = list[(index + event.button + list.length) % list.length]!;
+        }
       } else {
-        const focus = desk.on.desk.focus;
-        desk.on.desk.focus = id;
-        deskKey(
-          desk.on,
-          '',
-          { ...noKey, leftArrow: event.button < 0, rightArrow: event.button > 0 },
-          desk.state,
-          desk.display,
-          cols,
-          rows,
-        );
-        desk.on.desk.focus = focus;
+        const count = panelTabs(id, { state: desk.state } as Parameters<typeof panelTabs>[1]).length;
+        if (count > 0) {
+          const current = desk.on.desk.tabs[id] ?? (id === 'reviews' ? count - 1 : 0);
+          desk.on.desk.tabs[id] = (current + event.button + count) % count;
+        }
       }
+      return;
+    }
+    // A right-click goes back one level, as ← does.
+    if (event.kind === 'down' && event.button === 2) {
+      onKey('', { ...noKey, leftArrow: true } as Key);
       return;
     }
     if (event.button !== 0 || target === undefined) {
@@ -827,12 +753,24 @@ export const App = ({
     if (desk === null) {
       return;
     }
+    const opened = desk.on.desk;
     if (action.kind === 'panel') {
-      desk.on.desk.focus = action.panel as PanelId;
+      // A click picks a panel on the grid; a second click opens it, as ⏎ does.
+      if (opened.level === 'grid') {
+        opened.focus = action.panel as PanelId;
+        if (double) {
+          opened.level = 'panel';
+          opened.item = 0;
+        }
+      }
     } else if (action.kind === 'title') {
-      desk.on.desk.focus = action.panel as PanelId;
-      if (double) {
-        desk.on.desk.maximized = !desk.on.desk.maximized;
+      // A panel's title opens it from the grid, and goes back to the grid from inside it.
+      if (opened.level === 'grid') {
+        opened.focus = action.panel as PanelId;
+        opened.level = 'panel';
+        opened.item = 0;
+      } else {
+        opened.level = 'grid';
       }
     } else if (action.kind === 'tab') {
       desk.on.desk.focus = action.panel as PanelId;
@@ -840,8 +778,9 @@ export const App = ({
     } else if (action.kind === 'agent') {
       desk.on.selected = action.id;
       if (double) {
-        desk.on.desk.focus = 'inspector';
-        desk.on.desk.maximized = true;
+        // Opens the agent's detail, which the inspector draws.
+        desk.on.desk.focus = 'flow';
+        desk.on.desk.level = 'detail';
       }
     }
   };
@@ -1002,33 +941,26 @@ export const App = ({
         }
         return;
       }
-      // Leaving a run this screen started asks first; esc still restores a zoomed panel before that.
-      if (
-        model.recording !== null &&
-        (letter === 'q' || (key.escape && !watcher.desk.maximized))
-      ) {
-        model.stoppingRun = true;
+      if (input === ' ') {
+        watcher.held = liveNow(watcher.run, Date.now());
+        watcher.paused = !watcher.paused;
         return;
       }
-      if (letter === 'q') {
-        if (directLive) {
+      const move =
+        letter === 'q'
+          ? 'out'
+          : deskKey(watcher, input, key, watcher.run.state, liveNow(watcher.run, Date.now()), cols, rows);
+      if (move === 'out') {
+        // Leaving a run this screen started asks first.
+        if (model.recording !== null) {
+          model.stoppingRun = true;
+        } else if (directLive) {
           exit();
         } else {
           goHome();
         }
-      } else if (input === ' ') {
-        watcher.held = liveNow(watcher.run, Date.now());
-        watcher.paused = !watcher.paused;
-      } else {
-        deskKey(
-          watcher,
-          input,
-          key,
-          watcher.run.state,
-          liveNow(watcher.run, Date.now()),
-          cols,
-          rows,
-        );
+      } else if (move === 'unhandled') {
+        model.notice = '';
       }
       return;
     }
@@ -1062,8 +994,13 @@ export const App = ({
         ),
       );
       player.speed = Speeds[next]!;
-    } else {
-      deskKey(player, input, key, player.fold.state, syncFold(player), cols, rows);
+    } else if (deskKey(player, input, key, player.fold.state, syncFold(player), cols, rows) === 'out') {
+      // ← out of the grid goes Home, as q does.
+      if (direct === null) {
+        goHome();
+      } else {
+        exit();
+      }
     }
   };
   useInput(onKey);

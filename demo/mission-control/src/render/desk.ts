@@ -10,7 +10,7 @@ import { drawBoard } from './board.ts';
 import { drawCaption, drawFooter, drawHeader } from './chrome.ts';
 import { ciFocus, drawCi, drawCiRun } from './ci.ts';
 import { drawCodePipeline } from './codepipe.ts';
-import { PanelIds, PanelNames } from './context.ts';
+import { isOpen, PanelIds, PanelNames, shownPanel } from './context.ts';
 import { drawCounters } from './counters.ts';
 import { fit, width } from './grid.ts';
 import { agentLabel, drawInspector } from './inspector.ts';
@@ -300,7 +300,7 @@ const drawFrame = (
     cursor - titleStart,
     1,
     { kind: 'title', panel: id },
-    ctx.desk.maximized ? 'double-click to restore the grid' : 'double-click to zoom this panel',
+    isOpen(ctx.desk) ? 'click to go back to the grid' : 'click to open this panel',
   );
   const spans: TabSpan[] = [];
   if (tabs.length === 0) {
@@ -720,12 +720,14 @@ export interface DeskMap {
 export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   const { cols, rows } = ctx;
   const map: DeskMap = { panels: [] };
-  const focus = ctx.desk.focus;
-  if (ctx.desk.maximized && focus === 'pulls') {
+  const open = isOpen(ctx.desk);
+  const focus = shownPanel(ctx.desk);
+  // The pull requests' overview opens as the board, and CI as its run view.
+  if (open && focus === 'pulls' && tabIndex('pulls', ctx) === 0) {
     drawBoard(grid, ctx);
     return map;
   }
-  if (ctx.desk.maximized && focus === 'ci') {
+  if (open && focus === 'ci') {
     drawCi(grid, ctx, chosenRun(ctx, tabIndex('ci', ctx)));
     return map;
   }
@@ -735,7 +737,7 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   }
   drawCounters(grid, ctx, tall(rows) ? 2 : 1, false);
   const layout = deskLayout(cols, rows);
-  if (ctx.desk.maximized) {
+  if (open) {
     const rect = { h: layout.bottom - layout.top, w: cols, x: 0, y: layout.top };
     map.panels.push({ id: focus, rect, tabs: drawPanel(grid, ctx, focus, rect) });
   } else {

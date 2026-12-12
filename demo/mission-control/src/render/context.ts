@@ -55,7 +55,6 @@ export interface Desk {
    */
   item: number;
   level: DeskLevel;
-  maximized: boolean;
   mouse?: boolean;
   /**
    * The last seek, shown for a moment as ⏪/⏩ beside the clock.
@@ -64,12 +63,22 @@ export interface Desk {
   tabs: Partial<Record<PanelId, number>>;
 }
 
+/**
+ * Whether a panel fills the screen rather than the grid showing.
+ */
+export const isOpen = (desk: Desk): boolean => desk.level !== 'grid';
+
+/**
+ * The panel drawn filling the screen: an agent's detail is the inspector, whichever panel it was opened from.
+ */
+export const shownPanel = (desk: Desk): PanelId =>
+  desk.level === 'detail' && desk.focus === 'flow' ? 'inspector' : desk.focus;
+
 export const initialDesk = (): Desk => ({
   focus: 'flow',
   hover: null,
   item: 0,
   level: 'grid',
-  maximized: false,
   mouse: true,
   seek: null,
   tabs: {},

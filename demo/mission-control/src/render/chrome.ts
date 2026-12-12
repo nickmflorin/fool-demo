@@ -6,7 +6,10 @@ import type { FrameContext, PanelId, ProfileBadge } from './context.ts';
 import { liveToasts, ToastSeconds } from '../activity.ts';
 import { baseName, currentCaption } from '../state.ts';
 
+import type { KeyHint } from './nav.ts';
+
 import { PanelIds, PanelNames } from './context.ts';
+import { deskKeys, deskTrail, navSegments } from './nav.ts';
 import { Grid, width } from './grid.ts';
 import { clock, easeOut, mix, Palette, pulse, shortClock } from './theme.ts';
 
@@ -248,27 +251,24 @@ const key = (name: string, what: string): Segment[] => [
 ];
 
 /**
- * The keys of the desk: focus, the focused panel's tabs, the agent, and zoom.
+ * The footer's left part on the run and live screens: where the desk is, from Home down, and the keys that work there.
+ * A click on the trail goes back one level.
  */
-const viewKeys = (ctx: FrameContext): Segment[] => {
-  if (ctx.show.active !== 'run') {
-    return [];
-  }
-  return [
-    ...key('⇥', 'panel'),
-    ...key('←→', 'tab'),
-    ...key('↑↓', 'agent'),
-    ...key('z', ctx.desk.maximized ? 'restore' : 'zoom'),
+const deskFooter = (grid: Grid, ctx: FrameContext, root: string, extra: KeyHint[]): number => {
+  const { crumbs, cursor } = deskTrail(ctx, root);
+  const trail = ['Home', ...crumbs];
+  const keys: KeyHint[] = [
+    ...deskKeys(ctx.desk),
+    ...extra,
     // Names the mouse's state, since m toggles it and the label alone would not say which way.
-    ...key(
-      'm',
-      ctx.desk.mouse === false
-        ? 'mouse: off'
-        : ctx.cols >= 140
-          ? 'mouse: on · ⌥ selects text'
-          : 'mouse: on',
-    ),
+    ['m', ctx.desk.mouse === false ? 'mouse: off' : 'mouse: on'],
   ];
+  const parts = navSegments(trail, cursor, keys);
+  const y = ctx.rows - 1;
+  const end = grid.segments(0, y, parts, ctx.cols);
+  const trailW = segmentsWidth(navSegments(trail, null, []));
+  grid.hit(0, y, trailW, 1, { kind: 'back' }, 'back one level');
+  return end;
 };
 
 /**
@@ -289,13 +289,10 @@ const seekChip = (ctx: FrameContext): Segment[] =>
 
 const drawLiveFooter = (grid: Grid, ctx: FrameContext): void => {
   const y = ctx.rows - 1;
-  const keys: Segment[] = [
-    { text: ' ' },
-    ...key('space', ctx.paused ? 'follow again' : 'hold the picture'),
-    ...viewKeys(ctx),
-    ...key('q', ctx.live?.recording === true ? 'stop the run' : 'home'),
-  ];
-  grid.segments(0, y, keys, ctx.cols);
+  const used = deskFooter(grid, ctx, 'Live', [
+    ['space', ctx.paused ? 'follow again' : 'hold'],
+    ...(ctx.live?.recording === true ? [['q', 'stop the run'] as const] : []),
+  ]);
   if (ctx.live?.stopping === true) {
     grid.paint(0, y - 2, ctx.cols, { bg: mix(Palette.background, Palette.amber, 0.3) });
     centered(grid, y - 2, [
@@ -311,7 +308,7 @@ const drawLiveFooter = (grid: Grid, ctx: FrameContext): void => {
     { fg: Palette.text, text: `${shortClock(ctx.display)} watched ` },
   ];
   const total = segmentsWidth(right);
-  if (ctx.cols - total > segmentsWidth(keys)) {
+  if (ctx.cols - total > used) {
     grid.segments(ctx.cols - total, y, right, total);
     // The pointer's hint stops short of the status, as it does on the replay's footer.
     grid.footerRight = ctx.cols - total;
@@ -326,16 +323,7 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
   const y = ctx.rows - 1;
   const wide = ctx.cols >= 140;
   const chipsFit = ctx.cols >= 180 || ctx.show.active !== 'run';
-  const keys: Segment[] = [
-    { text: ' ' },
-    ...key('space', ctx.paused ? 'play' : 'pause'),
-    ...(ctx.cols >= 170 || ctx.show.active !== 'run' ? key('r', 'restart') : []),
-    ...key('[ ]', 'seek'),
-    ...key('+-', 'speed'),
-    ...viewKeys(ctx),
-    ...key('q', 'home'),
-  ];
-  grid.segments(0, y, keys, ctx.cols);
+  deskFooter(grid, ctx, 'Run', [['space', ctx.paused ? 'play' : 'pause']]);
 
   const { show } = ctx;
   const chips: Segment[] = [];

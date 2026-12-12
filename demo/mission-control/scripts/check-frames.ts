@@ -109,9 +109,11 @@ for (const [cols, rows] of Sizes) {
         tabs: { ci: 3, code: 2, pulls: 1, reviews: 0, system: 1, team: 1 },
       },
     ],
+    // Every panel open, and every panel's first row open, so each level is drawn at every size.
+    ...PanelIds.map((id): [string, Desk] => [`max-${id}`, { ...initialDesk(), focus: id, level: 'panel' }]),
     ...PanelIds.map((id): [string, Desk] => [
-      `max-${id}`,
-      { ...initialDesk(), focus: id, maximized: true },
+      `open-${id}`,
+      { ...initialDesk(), focus: id, item: 0, level: 'detail', tabs: { [id]: 1 } },
     ]),
   ];
   for (const file of files) {

@@ -1,8 +1,11 @@
+import type { Key } from 'ink';
+
+import type { BoardState } from '../state.ts';
 import type { Desk, FrameContext, PanelId } from './context.ts';
 import type { Segment } from './grid.ts';
 
-import { PanelNames } from './context.ts';
-import { panelTabs, writers } from './desk.ts';
+import { nextPanel, PanelNames } from './context.ts';
+import { panelTabs, shownPanels, writers } from './desk.ts';
 import { agentLabel } from './inspector.ts';
 import { streamAgents } from './stream.ts';
 import { Palette } from './theme.ts';
@@ -64,12 +67,6 @@ export const hasDetail = (panel: PanelId): boolean => panel !== 'inspector' && p
  * Whether Tab switches the open panel's tabs.
  */
 export const hasTabs = (panel: PanelId): boolean => !AgentPanels.has(panel);
-
-/**
- * The panel drawn filling the screen: an agent's detail is the inspector, whichever panel it was opened from.
- */
-export const shownPanel = (desk: Desk): PanelId =>
-  desk.level === 'detail' && desk.focus === 'flow' ? 'inspector' : desk.focus;
 
 /**
  * The trail from the top of the run to where the desk is open, and the row the cursor is on at the panel level.
@@ -196,3 +193,116 @@ export const navSegments = (crumbs: readonly string[], cursor: null | string, ke
     { fg: Palette.muted, text: ` ${does}` },
   ]),
 ];
+
+/**
+ * Defines what a key did at the desk: moved within it, asked to leave it, or was not the desk's.
+ */
+export type DeskMove = 'handled' | 'out' | 'unhandled';
+
+/**
+ * Describes the view a key moves: the desk, and the agent the stream's cursor is on.
+ */
+export interface DeskView {
+  desk: Desk;
+  focused: boolean;
+  selected: null | string;
+}
+
+/**
+ * Opens a row: an agent row selects that agent, a tab row opens that tab.
+ */
+const openRow = (view: DeskView, ctx: NavContext, index: number): void => {
+  const items = panelItems(view.desk.focus, ctx);
+  const item = items[index];
+  view.desk.item = Math.max(0, Math.min(index, items.length - 1));
+  if (item?.agent !== undefined) {
+    view.selected = item.agent;
+  }
+  if (item?.tab !== undefined && view.desk.level === 'detail') {
+    view.desk.tabs[view.desk.focus] = item.tab;
+  }
+};
+
+/**
+ * Moves the desk for one key, one level at a time: at the grid ↑↓ and Tab move between panels and ⏎ or → open one;
+ * in a panel ↑↓ select a row, Tab switches tabs and ⏎ or → open the row; ← or esc go out one level, and out of the
+ * grid altogether.
+ */
+export const deskKey = (
+  view: DeskView,
+  input: string,
+  key: Key,
+  state: BoardState,
+  display: number,
+  cols: number,
+  rows: number,
+): DeskMove => {
+  const { desk } = view;
+  const ctx: NavContext = { desk, display, state };
+  const back = key.leftArrow || key.escape;
+  const enter = key.rightArrow || key.return;
+  if (input.toLowerCase() === 'm') {
+    desk.mouse = desk.mouse === false;
+    return 'handled';
+  }
+  if (desk.level === 'grid') {
+    const panels = shownPanels(cols, rows);
+    if (back) {
+      return 'out';
+    }
+    if (enter) {
+      desk.level = 'panel';
+      openRow(view, ctx, desk.item);
+      return 'handled';
+    }
+    if (key.upArrow || key.downArrow || key.tab) {
+      desk.focus = nextPanel(desk.focus, key.upArrow || (key.tab && key.shift) ? -1 : 1, panels);
+      desk.item = 0;
+      return 'handled';
+    }
+    if (key.pageUp || key.home || key.pageDown || key.end) {
+      desk.focus = (key.pageUp || key.home ? panels[0] : panels.at(-1)) ?? desk.focus;
+      desk.item = 0;
+      return 'handled';
+    }
+    return 'unhandled';
+  }
+  const items = panelItems(desk.focus, ctx);
+  const count = panelTabs(desk.focus, ctx as FrameContext).length;
+  if (back) {
+    if (desk.level === 'detail') {
+      desk.level = 'panel';
+      // An overview panel shows its overview again; the row stays selected.
+      if (OverviewPanels.has(desk.focus)) {
+        desk.tabs[desk.focus] = 0;
+      }
+    } else {
+      desk.level = 'grid';
+    }
+    return 'handled';
+  }
+  if (enter && desk.level === 'panel' && hasDetail(desk.focus) && items.length > 0) {
+    desk.level = 'detail';
+    openRow(view, ctx, desk.item);
+    return 'handled';
+  }
+  if ((key.upArrow || key.downArrow) && items.length > 0) {
+    const step = key.upArrow ? -1 : 1;
+    openRow(view, ctx, (desk.item + step + items.length) % items.length);
+    return 'handled';
+  }
+  if (key.pageUp || key.home || key.pageDown || key.end) {
+    openRow(view, ctx, key.pageUp || key.home ? 0 : items.length - 1);
+    return 'handled';
+  }
+  if (key.tab && hasTabs(desk.focus) && count > 0) {
+    const current = desk.tabs[desk.focus] ?? (desk.focus === 'reviews' ? count - 1 : 0);
+    desk.tabs[desk.focus] = (current + (key.shift ? -1 : 1) + count) % count;
+    return 'handled';
+  }
+  if (/^[1-9]$/.test(input) && count > 0) {
+    desk.tabs[desk.focus] = Math.min(count - 1, Number.parseInt(input, 10) - 1);
+    return 'handled';
+  }
+  return 'unhandled';
+};

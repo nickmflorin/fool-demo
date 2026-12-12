@@ -136,7 +136,7 @@ const deskOf = (name: string, options: ScreenOptions): Desk => {
   return {
     ...initialDesk(),
     focus,
-    maximized: max !== null,
+    level: max === null ? 'grid' : options.tab === undefined ? 'panel' : 'detail',
     tabs: options.tab === undefined ? {} : { [focus]: options.tab },
   };
 };
