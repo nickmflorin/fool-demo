@@ -52,7 +52,7 @@ const Changes: Change[] = [
     fixDrama: [],
     insight: 'Found it: the check uses > where it needs >=',
     issue: 1,
-    issueTitle: 'Low-stock threshold misses the boundary',
+    issueTitle: 'An item exactly at its threshold is not flagged for reorder',
     mergeAt: 43.8,
     number: 25,
     probe: 'Trying the alert just below, at, and above the line',
@@ -73,7 +73,7 @@ const Changes: Change[] = [
     fixDrama: ['tests'],
     insight: 'The reorder maths all lives in one function',
     issue: 2,
-    issueTitle: 'Round reorder quantity up to the case size',
+    issueTitle: 'Round the reorder quantity up to the case size',
     mergeAt: 45.3,
     number: 26,
     probe: 'Feeding the round-up a case size of zero',
@@ -101,13 +101,13 @@ const Changes: Change[] = [
     fixDrama: ['lint'],
     insight: 'The list is everything below its reorder level',
     issue: 3,
-    issueTitle: 'Shopping list endpoint',
+    issueTitle: 'Add a shopping list endpoint to the API',
     mergeAt: 47.0,
     number: 27,
     probe: 'Asking the new endpoint about an empty pantry',
     read: 'Reading the task: a shopping list for the pantry',
     reviewer: Maya,
-    title: 'Shopping list endpoint',
+    title: 'Add a shopping list endpoint to the API',
   },
   {
     branch: 'grams-to-ounces',
@@ -298,13 +298,13 @@ export const buildTeam = (output: string): void => {
     labels: ['needs-design'],
     pullRequest: null,
     state: 'open',
-    title: 'Multi-household pantries',
+    title: 'Support several households in one pantry',
   });
   const linked: [number, string, string, number][] = [
     [10, 'Expiry window', Maya, 21],
     [11, 'Extract stock level', Jonas, 22],
     [12, 'Use stock level in the API', Priya, 23],
-    [13, 'Money formatting v2', Theo, 24],
+    [13, 'Formatted money as parts', Theo, 24],
   ];
   linked.forEach(([number, title, author, pullRequest], index) =>
     issue(0.8 + index * 0.05, number, {
@@ -333,7 +333,7 @@ export const buildTeam = (output: string): void => {
     unresolvedThreads: 1,
   });
   stage(1.25, 23, 'open', 'done', 4, 'teammate', 'stacked on #22, waits for its parent');
-  openPr(1.3, 24, 'Money formatting v2', Theo, head(Theo, 'money-formatting-v2'), 13);
+  openPr(1.3, 24, 'Formatted money as parts', Theo, head(Theo, 'money-formatting-v2'), 13);
   stage(1.35, 21, 'open', 'done', 4, 'you', 'waiting for review');
   stage(1.4, 24, 'open', 'done', 4, 'teammate', 'waiting for review');
   caption(2.0, 'Four changes are already open. One of them is failing its tests', 'warn');

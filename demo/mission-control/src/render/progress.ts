@@ -185,9 +185,9 @@ export const drawProgress = (grid: Grid, ctx: FrameContext, y: number): void => 
       ? 0
       : Math.max(0, 1 - (ctx.display - state.lastMergeDisplay) / 1.2);
   const label = (text: string): Segment => ({ bold: true, fg: Palette.muted, text });
-  const count = (done: number, of: number): Segment[] => [
+  const count = (done: number, of: number, noun = ''): Segment[] => [
     { bold: true, fg: Palette.white, text: ` ${done}` },
-    { fg: Palette.muted, text: ` of ${of}` },
+    { fg: Palette.muted, text: ` of ${of}${noun}` },
   ];
   const left: Segment[] = [
     { text: '  ' },
@@ -206,7 +206,8 @@ export const drawProgress = (grid: Grid, ctx: FrameContext, y: number): void => 
       Palette.green,
       mergeGlow,
     ),
-    ...count(progress.merged, progress.opened),
+    // The total grows as the run opens pull requests, so it says what it counts.
+    ...count(progress.merged, progress.opened, ' opened'),
   ];
   const sparks: Segment[] = [
     label(wide ? 'TOKEN BURN ' : 'TOKENS '),

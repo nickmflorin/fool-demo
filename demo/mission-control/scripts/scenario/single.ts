@@ -56,11 +56,11 @@ export const buildSingle = (output: string): void => {
   caption(0.2, 'A week of ordinary work is waiting: tasks to build, and changes to review');
 
   const yourIssues: [number, string, string[]][] = [
-    [1, 'Low-stock threshold misses the boundary', ['ready', 'bug']],
-    [2, 'Round reorder quantity up to the case size', ['ready', 'feature']],
-    [3, 'Shopping list endpoint', ['ready', 'feature']],
+    [1, 'An item exactly at its threshold is not flagged for reorder', ['ready', 'bug']],
+    [2, 'Round the reorder quantity up to the case size', ['ready', 'feature']],
+    [3, 'Add a shopping list endpoint to the API', ['ready', 'feature']],
     [4, 'Convert grams to ounces', ['ready', 'feature']],
-    [5, 'Multi-household pantries', ['needs-design']],
+    [5, 'Support several households in one pantry', ['needs-design']],
   ];
   yourIssues.forEach(([number, title, labels], index) =>
     issue(0.2 + index * 0.1, number, {
@@ -72,11 +72,12 @@ export const buildSingle = (output: string): void => {
     }),
   );
   const linkedIssues: [number, string, string, number][] = [
-    [6, 'Money formatting with minor units', Teammate, 11],
-    [7, 'Expiry window', Teammate, 12],
-    [8, 'Money formatting v2', Teammate, 13],
-    [9, 'Extract stock level', You, 14],
-    [10, 'Use stock level in the API', You, 15],
+    // The titles Seed files the issues under, so the board matches the seeded repository.
+    [6, 'Format amounts under one major unit in minor units', Teammate, 11],
+    [7, 'List the items that expire within a number of days', Teammate, 12],
+    [8, 'Expose formatted money as its parts', Teammate, 13],
+    [9, "Extract an item's stock level into the pantry package", You, 14],
+    [10, 'Report the stock status from the API', You, 15],
   ];
   linkedIssues.forEach(([number, title, author, pullRequest], index) =>
     issue(0.7 + index * 0.1, number, {
@@ -91,13 +92,13 @@ export const buildSingle = (output: string): void => {
   openPr(
     1.0,
     11,
-    'Money formatting with minor units',
+    'Money in minor units',
     Teammate,
     'nicksfriend-ai/money-minor-units',
     6,
   );
   openPr(1.1, 12, 'Expiry window', Teammate, 'nicksfriend-ai/expiry-window', 7);
-  openPr(1.2, 13, 'Money formatting v2', Teammate, 'nicksfriend-ai/money-formatting-v2', 8);
+  openPr(1.2, 13, 'Formatted money as parts', Teammate, 'nicksfriend-ai/money-formatting-v2', 8);
   openPr(
     1.3,
     14,
@@ -308,7 +309,7 @@ export const buildSingle = (output: string): void => {
     [16, 4, 'Grams to ounces', 'nickmflorin/grams-to-ounces', 12.8, 'a41c9e2'],
     [17, 1, 'Low-stock threshold', 'nickmflorin/low-stock-threshold', 14.6, '3b7d0f5'],
     [18, 2, 'Round up to case size', 'nickmflorin/round-to-case-size', 15.8, '8e2a6c1'],
-    [19, 3, 'Shopping list endpoint', 'nickmflorin/shopping-list-endpoint', 17.6, '6c0f9d3'],
+    [19, 3, 'Add a shopping list endpoint to the API', 'nickmflorin/shopping-list-endpoint', 17.6, '6c0f9d3'],
   ];
   for (const [number, issueNumber, title, head, beat, sha] of drafts) {
     pushed(beat - 0.05, number, sha, 'issue-implementer');
