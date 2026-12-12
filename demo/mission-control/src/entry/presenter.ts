@@ -95,8 +95,27 @@ export const createPresenter = (
  * Tells whether a conversation has nothing left to show: every rehearsed prompt is sent, no
  * question is open, and no agent or check is still at work.
  */
-export const isSettled = ({ engine, entry, world }: ConversationSession): boolean =>
+const isSettled = ({ engine, entry, world }: ConversationSession): boolean =>
   entry.tiles.every(({ turns, typing }) => turns.length === 0 && typing === null) &&
   world.prompts().length === 0 &&
   runningAgents(engine.run.state.tree, null) === 0 &&
   Object.values(engine.run.state.pullRequests).every(({ checks }) => checks !== 'pending');
+
+/**
+ * Defines how long, on the run's clock, a conversation has nothing to show before it is over: twice
+ * the minute the engine can wait between one step and the question that follows it.
+ */
+const SettledSeconds = 120;
+
+/**
+ * Builds the check a film ends on, asked once a frame: whether the conversations are over.
+ */
+export const createEnding = (session: ConversationSession): (() => boolean) => {
+  let workedAt = 0;
+  return () => {
+    if (!isSettled(session)) {
+      workedAt = session.world.time;
+    }
+    return session.world.time - workedAt >= SettledSeconds;
+  };
+};

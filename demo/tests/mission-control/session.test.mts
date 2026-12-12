@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { ConversationSession } from '../../mission-control/src/entry/session.ts';
 
-import { stepEngine } from '../../mission-control/src/engine.ts';
+import { stepEngine, withSpeed } from '../../mission-control/src/engine.ts';
+import { createEnding, createPresenter } from '../../mission-control/src/entry/presenter.ts';
 import { loadPreset } from '../../mission-control/src/entry/presets.ts';
 import {
   conversationKey,
@@ -155,5 +156,22 @@ describe('flipping between the views', () => {
     const session = open();
     press(session, '', { tab: true });
     expect(press(session, 'x')).toBeNull();
+  });
+});
+
+describe('the end of a film', () => {
+  it('waits for the last pull request, however fast the run plays', () => {
+    const session = open('1');
+    session.engine.run = withSpeed(session.engine.run, 60);
+    const present = createPresenter(session, { answerAfter: 1 });
+    const isOver = createEnding(session);
+    for (let now = 0; !isOver() && now < 600; now += 0.1) {
+      present(now);
+      session.engine.run = stepEngine(session.engine.run, 0.1);
+      tickConversation(session, now);
+    }
+    expect(
+      Object.values(session.engine.run.state.pullRequests).map(({ merged }) => merged),
+    ).toStrictEqual([true, true, true]);
   });
 });

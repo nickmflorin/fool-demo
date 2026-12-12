@@ -21,7 +21,7 @@ import {
   syncing,
   withSpeed,
 } from '../engine.ts';
-import { createPresenter, isSettled } from '../entry/presenter.ts';
+import { createEnding, createPresenter } from '../entry/presenter.ts';
 import {
   conversationKey,
   drawConversation,
@@ -86,7 +86,7 @@ export interface ExportOptions {
    */
   typeAt: readonly number[];
   /**
-   * Where to stop, in video seconds, if before the run's end.
+   * Where to stop, in video seconds; past the run's end, its last frame stays until then.
    */
   until: null | number;
   width: number;
@@ -166,12 +166,6 @@ const frameKey = (grid: Grid): string =>
   createHash('sha1').update(JSON.stringify(grid.toLines())).digest('hex');
 
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
-
-/**
- * Defines how long, on the run's clock, a conversation stands idle before its film ends, since
- * an agent can start a moment after the one before it finishes.
- */
-const SettledSeconds = 60;
 
 /**
  * Defines one moment the cue sheet records, at its video time.
@@ -254,6 +248,7 @@ export const exportRun = async (
     selected: null,
   };
   const present = session === null ? null : createPresenter(session, options);
+  const isOver = session === null ? () => host.run.world.finished : createEnding(session);
   const cues: Cue[] = [];
   const dt = 1 / options.fps;
   let frame = 0;
@@ -262,27 +257,18 @@ export const exportRun = async (
   let wroteHeld = false;
   let speed = host.run.speed;
   let endedAt: null | number = null;
-  let unsettledAt = 0;
   for (;;) {
     const at = frame * dt;
     if (options.until !== null && at >= options.until) {
       break;
     }
-    /* A run ends three seconds after its world finishes, so the last state is on screen long enough
-       to read. */
-    if (session !== null && !isSettled(session)) {
-      unsettledAt = host.run.world.time;
-    }
-    if (
-      endedAt === null &&
-      (session === null
-        ? host.run.world.finished
-        : host.run.world.time - unsettledAt >= SettledSeconds)
-    ) {
+    /* The last state stays on screen for three seconds, or up to the time the film was asked to run
+       to. */
+    if (endedAt === null && isOver()) {
       endedAt = at;
       cues.push({ at, detail: 'the run finished', kind: 'end' });
     }
-    if (endedAt !== null && at >= endedAt + 3) {
+    if (options.until === null && endedAt !== null && at >= endedAt + 3) {
       break;
     }
     cues.push(...(present?.(at) ?? []));
@@ -311,7 +297,7 @@ export const exportRun = async (
       host.halt = null;
       host.paused = false;
     }
-    if (!host.paused) {
+    if (!host.paused && endedAt === null) {
       host.run = stepEngine(host.run, dt);
     }
     if (session !== null) {
