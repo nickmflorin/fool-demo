@@ -1,0 +1,403 @@
+import type { CheckName, FindingTool } from '../../mission-control/src/events.ts';
+import type { Rule } from '../catalogue.mts';
+import type { Model } from '../events.mts';
+import type { Process } from '../scheduler.mts';
+import type { PrState, Sim } from '../state.mts';
+import type { DeveloperId } from '../types.mts';
+
+import { RuleBook, WriteFindings } from '../catalogue.mts';
+import { wait } from '../scheduler.mts';
+
+import { startCi } from './ci.mts';
+
+const EffortOf = new Map(
+  Object.entries({
+    'code-fixer': 'medium',
+    'conflict-resolver': 'low',
+    'issue-implementer': 'high',
+    'pr-finding-refuter': 'low',
+    'pr-lens-reviewer': 'medium',
+    'pr-reviewer': 'medium',
+    'pr-rule-reviewer': 'medium',
+  } as const satisfies Record<string, 'high' | 'low' | 'medium'>),
+);
+
+export interface AgentOptions {
+  description: string;
+  developer: DeveloperId;
+  issue: null | number;
+  label?: string;
+  model: Model;
+  parent: string;
+  pr: null | number;
+  skill: string;
+  station: 'ci' | 'draft' | 'fix' | 'implement' | 'issues' | 'merged' | 'rebase' | 'review';
+  type: string;
+}
+
+/**
+ * Runs `body` as an agent: a node in the tree and the agent events Mission Control's panels read.
+ * The body returns the summary the node ends with.
+ */
+export function* agent(
+  sim: Sim,
+  options: AgentOptions,
+  body: (id: string) => Generator<ReturnType<typeof wait> | { until: () => boolean }, string, void>,
+): Process {
+  const id = sim.startNode({
+    developer: options.developer,
+    kind: 'agent',
+    ...(options.label === undefined ? {} : { label: options.label }),
+    model: options.model,
+    name: options.type,
+    parent: options.parent,
+  });
+  const started = sim.now;
+  sim.emit('hook', {
+    agentId: id,
+    agentType: options.type,
+    description: options.description,
+    developer: options.developer,
+    effort: EffortOf.get(options.type) ?? 'medium',
+    issue: options.issue,
+    kind: 'agent.launched',
+    model: options.model,
+    pullRequest: options.pr,
+    skill: options.skill,
+  });
+  sim.emit('hook', {
+    agentId: id,
+    issue: options.issue,
+    kind: 'agent.moved',
+    pullRequest: options.pr,
+    skill: options.skill,
+    station: options.station,
+  });
+  sim.nodeState(id, 'running');
+  const summary = yield* body(id);
+  sim.endNode(id, 'done', summary);
+  sim.emit('hook', {
+    agentId: id,
+    kind: 'agent.finished',
+    status: 'completed',
+    tokensRead: null,
+    wallSeconds: Math.round(sim.now - started),
+  });
+}
+
+export const say = (sim: Sim, agentId: string, text: string): void => {
+  sim.emit('hook', { agentId, kind: 'agent.said', text: text.slice(0, 120) });
+};
+
+export const progress = (
+  sim: Sim,
+  agentId: string,
+  state: string,
+  step: number,
+  steps: number,
+): void => {
+  sim.emit('hook', { agentId, kind: 'agent.progress', state, step, steps });
+};
+
+/**
+ * Picks `count` rules of a topic, never one this node has already read under it.
+ */
+const rulesOf = (sim: Sim, nodeId: string, topic: string, count: number): Rule[] => {
+  const book = RuleBook[topic] ?? [];
+  const already = sim.topicsOf(nodeId)[topic] ?? 0;
+  const available = Math.max(0, Math.min(count, book.length - already));
+  return Array.from({ length: available }, (_, index) => book[(already + index) % book.length]);
+};
+
+export function* readRules(
+  sim: Sim,
+  agentId: string,
+  topic: string,
+  count: number,
+): Generator<ReturnType<typeof wait>, Rule[], void> {
+  const rules = rulesOf(sim, agentId, topic, count);
+  for (const rule of rules) {
+    sim.emit('hook', { agentId, kind: 'rule.read', rule: rule.id, title: rule.title });
+    sim.nodeRules(agentId, rule.topic);
+    yield wait(sim.rng.around(sim.pace.ruleRead));
+  }
+  return rules;
+}
+
+const ToolCheck = {
+  cspell: 'spelling',
+  eslint: 'lint',
+  jsdoc: 'lint',
+  prettier: 'format',
+  rules: 'rules',
+  tests: 'tests',
+  typescript: 'types',
+} as const satisfies Record<FindingTool, CheckName>;
+
+const ProblemNounOf = {
+  ci: 'problem',
+  format: 'problem',
+  lint: 'problem',
+  rules: 'problem',
+  spelling: 'unknown word',
+  tests: 'problem',
+  types: 'problem',
+} as const satisfies Record<CheckName, string>;
+
+const PaceOfFixer = {
+  agent: 'codeWrite',
+  autofix: 'check',
+  formatter: 'check',
+} as const satisfies Record<(typeof WriteFindings)[number]['by'], 'check' | 'codeWrite'>;
+
+/**
+ * Raises one problem a check found, and its repair, at the stage the check runs.
+ */
+export function* finding(
+  sim: Sim,
+  agentId: string,
+  pr: null | number,
+  file: string,
+  shape: (typeof WriteFindings)[number],
+): Generator<ReturnType<typeof wait>, void, void> {
+  const id = sim.nextId('f');
+  const injected = shape.defect !== undefined && sim.rng.chance(0.35);
+  const marks = injected && shape.defect !== undefined ? { defect: shape.defect, injected } : {};
+  const check = ToolCheck[shape.tool];
+  sim.emit('hook', {
+    agentId,
+    check,
+    file,
+    kind: 'check.run',
+    pullRequest: pr,
+    stage: shape.stage,
+    state: 'started',
+  });
+  sim.emit('hook', {
+    agentId,
+    file,
+    id,
+    kind: 'finding.raised',
+    line: sim.rng.int(4, 60),
+    message: shape.message,
+    rule: shape.rule,
+    severity: 'error',
+    stage: shape.stage,
+    tool: shape.tool,
+    ...marks,
+  });
+  sim.emit('hook', {
+    agentId,
+    check,
+    detail: `1 ${ProblemNounOf[check]} in ${baseName(file)}`,
+    file,
+    kind: 'check.run',
+    pullRequest: pr,
+    stage: shape.stage,
+    state: 'failed',
+  });
+  sim.nodeStep(agentId, 'check', `${shape.tool} at ${shape.stage}: ${shape.message}`, 'failed');
+  yield wait(sim.rng.around(sim.pace[PaceOfFixer[shape.by]]));
+  sim.emit('hook', {
+    agentId,
+    by: shape.by,
+    id,
+    kind: 'finding.fixed',
+    stage: shape.stage,
+    ...marks,
+  });
+  sim.emit('hook', {
+    agentId,
+    check,
+    file,
+    kind: 'check.run',
+    pullRequest: pr,
+    stage: shape.stage,
+    state: 'passed',
+  });
+  sim.nodeStep(agentId, 'check', `fixed by the ${shape.by}: ${baseName(file)}`, 'done');
+}
+
+export const baseName = (path: string): string => path.split('/').pop() ?? path;
+
+/**
+ * Writes one file. The first write to a file whose rules are unread is held by the write gate
+ * until the agent reads them; Prettier then formats the file just written.
+ */
+export function* writeFile(
+  sim: Sim,
+  agentId: string,
+  pr: null | number,
+  file: string,
+  options: { gate: null | string; tool: 'Edit' | 'Write' },
+): Generator<ReturnType<typeof wait>, number, void> {
+  const lines = sim.rng.int(18, 140);
+  if (options.gate !== null) {
+    const preview = rulesOf(sim, agentId, options.gate, 2);
+    sim.emit('hook', {
+      agentId,
+      file,
+      kind: 'code.written',
+      lines,
+      stage: 'held',
+      tool: options.tool,
+    });
+    sim.emit('hook', {
+      agentId,
+      file,
+      kind: 'gate.held',
+      rules: preview.map(({ id, title }) => ({ id, title })),
+    });
+    sim.emit('hook', {
+      agentId,
+      check: 'rules',
+      file,
+      kind: 'check.run',
+      pullRequest: pr,
+      stage: 'write-gate',
+      state: 'started',
+    });
+    sim.nodeState(agentId, 'held', `write held: ${baseName(file)}`);
+    sim.nodeStep(
+      agentId,
+      'gate',
+      `write held: ${baseName(file)} touches ${options.gate.toLowerCase()} → ` +
+        `read ${String(preview.length)} rules`,
+      'held',
+    );
+    yield* readRules(sim, agentId, options.gate, preview.length);
+    sim.emit('hook', { agentId, file, kind: 'gate.released' });
+    sim.emit('hook', {
+      agentId,
+      check: 'rules',
+      file,
+      kind: 'check.run',
+      pullRequest: pr,
+      stage: 'write-gate',
+      state: 'passed',
+    });
+    sim.nodeStep(agentId, 'gate', `released: ${baseName(file)}`, 'done');
+    sim.nodeState(agentId, 'running');
+  }
+  sim.emit('hook', { agentId, kind: 'agent.activity', target: file, tool: options.tool });
+  yield wait(sim.rng.around(sim.pace.codeWrite));
+  sim.emit('hook', {
+    agentId,
+    file,
+    kind: 'code.written',
+    lines,
+    stage: 'written',
+    tool: options.tool,
+  });
+  return lines;
+}
+
+/**
+ * Runs the checks of the end of a turn over the files written: ESLint, CSpell and TypeScript,
+ * with the problems each finds fixed at that stage.
+ */
+export function* stopChecks(
+  sim: Sim,
+  agentId: string,
+  pr: null | number,
+  files: readonly string[],
+  problems: number,
+): Generator<ReturnType<typeof wait>, number, void> {
+  const shapes = sim.rng.shuffled(WriteFindings.filter(shape => shape.stage !== 'commit'));
+  let fixed = 0;
+  for (let index = 0; index < problems; index += 1) {
+    const shape = shapes.at(index % shapes.length);
+    const file = files.at(index % files.length);
+    if (shape === undefined || file === undefined) {
+      continue;
+    }
+    yield* finding(sim, agentId, pr, file, shape);
+    fixed += 1;
+  }
+  for (const check of ['lint', 'spelling', 'types'] as const) {
+    sim.emit('hook', {
+      agentId,
+      check,
+      kind: 'check.run',
+      pullRequest: pr,
+      stage: 'stop',
+      state: 'started',
+    });
+    yield wait(sim.rng.around(sim.pace.check / 2));
+    sim.emit('hook', {
+      agentId,
+      check,
+      kind: 'check.run',
+      pullRequest: pr,
+      stage: 'stop',
+      state: 'passed',
+    });
+  }
+  return fixed;
+}
+
+/**
+ * Commits the work: the commit hook runs the checks again and may refuse once.
+ */
+export function* commit(
+  sim: Sim,
+  agentId: string,
+  pr: null | number,
+  files: readonly string[],
+  refuse: boolean,
+): Generator<ReturnType<typeof wait>, number, void> {
+  let fixed = 0;
+  if (refuse) {
+    const shape = WriteFindings.find(entry => entry.stage === 'commit');
+    const file = files.find(entry => entry.includes('/tests/')) ?? files.at(0);
+    if (shape !== undefined && file !== undefined) {
+      sim.nodeStep(agentId, 'check', 'commit refused by the commit hook', 'failed');
+      yield* finding(sim, agentId, pr, file, shape);
+      fixed += 1;
+    }
+  }
+  sim.emit('hook', {
+    agentId,
+    check: 'format',
+    kind: 'check.run',
+    pullRequest: pr,
+    stage: 'commit',
+    state: 'passed',
+  });
+  sim.nodeStep(agentId, 'check', 'committed: format, lint, spelling and JSDoc pass', 'done');
+  yield wait(sim.rng.around(sim.pace.gitOp));
+  return fixed;
+}
+
+/**
+ * Pushes a new head to a pull request's branch, and starts CI where its base is `main`.
+ */
+export function* push(
+  sim: Sim,
+  nodeId: string,
+  pr: PrState,
+  text: string,
+  options: { force?: boolean; session?: string } = {},
+): Generator<ReturnType<typeof wait>, string, void> {
+  yield wait(sim.rng.around(sim.pace.gitOp));
+  pr.head = sim.rng.sha();
+  sim.nodeStep(
+    nodeId,
+    'push',
+    `${options.force === true ? 'force-pushed' : 'pushed'} ${pr.head}: ${text}`,
+  );
+  sim.emit('ledger', {
+    branch: pr.branch,
+    detail: { sha: pr.head },
+    event: 'pushed',
+    kind: 'ledger',
+    session: options.session ?? nodeId,
+  });
+  if (sim.baseOf(pr) === 'main') {
+    startCi(sim, pr);
+  } else {
+    pr.checks = 'none';
+  }
+  sim.emitPr(pr);
+  return pr.head;
+}

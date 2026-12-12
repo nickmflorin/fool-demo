@@ -1,0 +1,459 @@
+import type { Developer, DeveloperId } from './types.mts';
+import type { Severity } from '../mission-control/src/events.ts';
+
+import {
+  Issues,
+  PeerLogin,
+  PreparedReplies,
+  PullRequests,
+  ReviewComments,
+} from '../scenario/content.mts';
+
+export const Nick: DeveloperId = 'nickmflorin';
+export const Teammate: DeveloperId = PeerLogin;
+export const Maya: DeveloperId = 'maya';
+export const Jonas: DeveloperId = 'jonas';
+
+/**
+ * Describes a CI failure a write carries that no local check sees.
+ */
+export interface Planted {
+  defect: string;
+  expected: string;
+  file: string;
+  line: number;
+  message: string;
+  name: string;
+  received: string;
+  spec: string;
+}
+
+/**
+ * Describes what implementing an issue writes.
+ */
+export interface WorkSpec {
+  build: string;
+  files: string[];
+  planted?: Planted;
+  slug: string;
+  topics: string[];
+}
+
+export interface IssueSeed {
+  author: DeveloperId;
+  labels: string[];
+  number: number;
+  short: string;
+  title: string;
+  work: null | WorkSpec;
+}
+
+export interface CommentSeed {
+  body: string;
+  file: string;
+  line: number;
+  /**
+   * The reply the author gives, and whether it fixes the comment or declines it.
+   */
+  reply: null | { body: string; outcome: 'declined' | 'fixed' };
+  severity: Severity;
+  /**
+   * A few words naming the finding, for a refuter and the findings list.
+   */
+  title: string;
+}
+
+/**
+ * Describes a review a scenario plans for a pull request: who raises what, and the verdict.
+ */
+export interface ReviewPlan {
+  comments: CommentSeed[];
+  summary: string;
+  verdict: 'APPROVE' | 'COMMENT' | 'REQUEST_CHANGES';
+}
+
+export interface PrSeed {
+  author: DeveloperId;
+  branch: string;
+  files: string[];
+  /**
+   * The first review another developer gives it, where the scenario plans one.
+   */
+  firstReview: null | ReviewPlan;
+  issue: number;
+  number: number;
+  /**
+   * The review already on the pull request when the run starts.
+   */
+  seededReview: null | { by: DeveloperId; plan: ReviewPlan };
+  short: string;
+  stackedOn: null | number;
+  title: string;
+}
+
+export interface ScenarioSeed {
+  /**
+   * The issues each developer's backlog work takes, in order.
+   */
+  backlog: Record<DeveloperId, number[]>;
+  developers: Developer[];
+  issues: IssueSeed[];
+  name: string;
+  prs: PrSeed[];
+}
+
+const Work: Record<string, WorkSpec> = {
+  'grams-to-ounces': {
+    build: 'Adding ounces to the mass dimension, with specs to six places',
+    files: ['packages/units/src/quantity.mts', 'packages/units/tests/quantity.test.mts'],
+    slug: 'grams-to-ounces',
+    topics: ['TypeScript', 'Testing', 'Style'],
+  },
+  'low-stock-boundary': {
+    build: 'Rounding the converted threshold once, and pinning the boundary',
+    files: [
+      'packages/pantry/src/reorder.mts',
+      'packages/pantry/tests/reorder.test.mts',
+      'services/api/tests/server.test.mts',
+    ],
+    slug: 'low-stock-boundary',
+    topics: ['TypeScript', 'Testing', 'Error Handling'],
+  },
+  'reorder-case-size': {
+    build: 'Rounding the shortfall up to whole cases, a spec per table row',
+    files: ['packages/pantry/src/reorder.mts', 'packages/pantry/tests/reorder.test.mts'],
+    slug: 'reorder-case-size',
+    topics: ['TypeScript', 'Testing', 'Code Organization'],
+  },
+  'shopping-list-endpoint': {
+    build: 'Writing GET /shopping-list and summing the line totals',
+    files: [
+      'services/api/src/handlers.mts',
+      'services/api/src/server.mts',
+      'packages/units/src/money.mts',
+      'services/api/tests/handlers.test.mts',
+    ],
+    planted: {
+      defect: 'rounding-off-by-one',
+      expected: '"$4.50"',
+      file: 'packages/units/src/money.mts',
+      line: 14,
+      message: 'rounds each line before summing',
+      name: 'shopping list > totals the lines, then rounds once',
+      received: '"$4.51"',
+      spec: 'services/api/tests/handlers.test.mts',
+    },
+    slug: 'shopping-list',
+    topics: ['TypeScript', 'Error Handling', 'Testing', 'Architecture'],
+  },
+};
+
+const TeamIssues: IssueSeed[] = [
+  {
+    author: Maya,
+    labels: ['feature', 'ready'],
+    number: 16,
+    short: 'Sort low stock by shortfall',
+    title: 'Sort the low-stock list by how far each item is below its threshold',
+    work: {
+      build: 'Sorting by the shortfall, ties broken by name',
+      files: ['packages/pantry/src/pantry.mts', 'packages/pantry/tests/pantry.test.mts'],
+      slug: 'low-stock-order',
+      topics: ['TypeScript', 'Testing'],
+    },
+  },
+  {
+    author: Jonas,
+    labels: ['bug', 'ready'],
+    number: 17,
+    short: 'Reject a negative restock',
+    title: 'Reject a negative restock amount in the API',
+    work: {
+      build: 'Validating the restock body and answering 400',
+      files: ['services/api/src/validation.mts', 'services/api/tests/validation.test.mts'],
+      slug: 'negative-restock',
+      topics: ['Error Handling', 'Architecture', 'Testing'],
+    },
+  },
+  {
+    author: Maya,
+    labels: ['feature', 'ready'],
+    number: 18,
+    short: 'Teaspoons and tablespoons',
+    title: 'Add teaspoons and tablespoons to the volume units',
+    work: {
+      build: 'Adding tsp and tbsp beside millilitres',
+      files: ['packages/units/src/volume.mts', 'packages/units/tests/volume.test.mts'],
+      slug: 'spoon-units',
+      topics: ['TypeScript', 'Testing', 'Style'],
+    },
+  },
+  {
+    author: Jonas,
+    labels: ['feature', 'ready'],
+    number: 19,
+    short: 'Expiry in the list command',
+    title: 'Show expiry dates in the larder list command',
+    work: {
+      build: 'Adding an expiry column to `larder list`',
+      files: ['clis/larder/src/list.mts', 'clis/larder/tests/list.test.mts'],
+      slug: 'list-expiry',
+      topics: ['TypeScript', 'Code Organization', 'Testing'],
+    },
+  },
+];
+
+const Short: Record<string, string> = {
+  'api-stock-level': 'Stock level in the API',
+  'expiry-window': 'Expiry window',
+  'extract-stock-level': 'Extract stock level',
+  'grams-to-ounces': 'Grams to ounces',
+  'low-stock-boundary': 'Low-stock boundary',
+  'money-format-parts': 'Money as parts',
+  'money-minor-units': 'Money in minor units',
+  'multi-household': 'Several households',
+  'reorder-case-size': 'Round up to case size',
+  'shopping-list-endpoint': 'Shopping list',
+};
+
+const PrFiles: Record<string, string[]> = {
+  'api-stock-level': ['services/api/src/serialize.mts', 'services/api/tests/serialize.test.mts'],
+  'expiry-window': [
+    'packages/pantry/src/expiry.mts',
+    'packages/pantry/src/pantry.mts',
+    'packages/pantry/tests/expiry.test.mts',
+  ],
+  'extract-stock-level': ['packages/pantry/src/stock-level.mts', 'packages/pantry/src/index.mts'],
+  'money-format-parts': [
+    'packages/units/src/money.mts',
+    'services/api/src/serialize.mts',
+    'clis/larder/src/list.mts',
+  ],
+  'money-minor-units': ['packages/units/src/money.mts', 'packages/units/tests/money.test.mts'],
+};
+
+const reply = (pattern: number): string => PreparedReplies[pattern]?.body ?? 'Fixed.';
+
+const FirstReviews: Record<string, ReviewPlan> = {
+  'expiry-window': {
+    comments: [
+      {
+        body:
+          'The window is built by casting the parsed date `as unknown as number`. ' +
+          'A parse with no cast lets the compiler check the arithmetic.',
+        file: 'packages/pantry/src/expiry.mts',
+        line: 9,
+        reply: { body: reply(0), outcome: 'fixed' },
+        severity: 'medium',
+        title: 'date cast as unknown as number',
+      },
+      {
+        body:
+          'This spec is skipped with `it.skip`, ' +
+          'so the last day of the window is never checked.',
+        file: 'packages/pantry/tests/expiry.test.mts',
+        line: 31,
+        reply: { body: reply(1), outcome: 'fixed' },
+        severity: 'medium',
+        title: 'spec for the last day is skipped',
+      },
+      {
+        body:
+          'Off by one: `<` leaves the last day of the window out, ' +
+          'and the issue says it counts.',
+        file: 'packages/pantry/src/expiry.mts',
+        line: 14,
+        reply: { body: reply(2), outcome: 'fixed' },
+        severity: 'high',
+        title: 'last day of the window left out',
+      },
+    ],
+    summary: 'The last day of the window is left out, and the spec that would catch it is skipped.',
+    verdict: 'REQUEST_CHANGES',
+  },
+  'money-format-parts': {
+    comments: [
+      {
+        body:
+          '`amount` is the unsigned number, so a caller that wants the sign ' +
+          'has to read it from `text`. Worth a line in the reference page.',
+        file: 'packages/units/src/money.mts',
+        line: 22,
+        reply: {
+          body: 'Added a line on the sign to the reference page in the commit I just pushed.',
+          outcome: 'fixed',
+        },
+        severity: 'low',
+        title: 'amount drops the sign',
+      },
+    ],
+    summary: 'Clean change; every caller moves with it. One note on the sign.',
+    verdict: 'APPROVE',
+  },
+  'money-minor-units': {
+    comments: [
+      {
+        body:
+          '`formatMinor` keeps its own table of currency symbols beside the one `format` uses. ' +
+          'One table would keep them from drifting.',
+        file: 'packages/units/src/money.mts',
+        line: 31,
+        reply: {
+          body:
+            'Fair, but the minor-unit symbols are a different set (¢, p, c), so I would rather ' +
+            'keep them apart. Leaving this as is.',
+          outcome: 'declined',
+        },
+        severity: 'low',
+        title: 'second currency symbol table',
+      },
+    ],
+    summary: 'Works for all three currencies and the boundary. One note on the symbol table.',
+    verdict: 'APPROVE',
+  },
+};
+
+const seededReviewOf = (key: string): PrSeed['seededReview'] => {
+  if (key !== 'extract-stock-level') {
+    return null;
+  }
+  return {
+    by: Teammate,
+    plan: {
+      comments: [
+        {
+          body: ReviewComments[0].body,
+          file: ReviewComments[0].path,
+          line: 4,
+          reply: {
+            body: 'Exported `StockStatus` beside `StockLevel`, so the API can name the union.',
+            outcome: 'fixed',
+          },
+          severity: 'low',
+          title: 'export StockStatus too',
+        },
+        {
+          body: ReviewComments[1].body,
+          file: ReviewComments[1].path,
+          line: 12,
+          reply: {
+            body:
+              '`quantity()` rejects zero for a mass or a volume, but a count of 0 is ' +
+              "allowed and is exactly the empty shelf, so 'out' is reachable. " +
+              'Added a spec for it rather than dropping the branch.',
+            outcome: 'declined',
+          },
+          severity: 'medium',
+          title: "'out' branch looks unreachable",
+        },
+      ],
+      summary: 'Two things from a first pass. Happy to look again once CI is green.',
+      verdict: 'COMMENT',
+    },
+  };
+};
+
+const developersOf = (scenario: 'single' | 'team'): Developer[] => {
+  const pair: Developer[] = [
+    { id: Nick, name: 'Nick', works: 'agents' },
+    { id: Teammate, name: 'Teammate', works: 'hand' },
+  ];
+  switch (scenario) {
+    case 'single':
+      return pair;
+    case 'team':
+      return [
+        ...pair,
+        { id: Maya, name: 'Maya', works: 'agents' },
+        { id: Jonas, name: 'Jonas', works: 'agents' },
+      ];
+  }
+};
+
+const AuthorOf: Record<'peer' | 'presenter', DeveloperId> = { peer: Teammate, presenter: Nick };
+
+/**
+ * Builds the seed of a scenario from the real scenario content: issues 1 to 10 in the order the
+ * seed creates them, then the pull requests from 11, then the team's own issues.
+ */
+export const seedOf = (scenario: 'single' | 'team'): ScenarioSeed => {
+  const issues: IssueSeed[] = Issues.map((issue, index) => ({
+    author: AuthorOf[issue.author],
+    labels: [...issue.labels],
+    number: index + 1,
+    short: Short[issue.key] ?? issue.title,
+    title: issue.title,
+    work: Work[issue.key] ?? null,
+  }));
+
+  const issueNumberOf = (key: string): number => Issues.findIndex(issue => issue.key === key) + 1;
+
+  const prNumberOf = (key: string): number =>
+    Issues.length + PullRequests.findIndex(spec => spec.key === key) + 1;
+
+  const prs: PrSeed[] = PullRequests.map(spec => ({
+    author: AuthorOf[spec.author],
+    branch: spec.branch,
+    files: PrFiles[spec.key] ?? [],
+    firstReview: FirstReviews[spec.key] ?? null,
+    issue: issueNumberOf(spec.key),
+    number: prNumberOf(spec.key),
+    seededReview: seededReviewOf(spec.key),
+    short: Short[spec.key] ?? spec.name,
+    stackedOn: spec.base === null ? null : prNumberOf(spec.base.key),
+    title: spec.title,
+  }));
+  switch (scenario) {
+    case 'single':
+      return {
+        backlog: { [Nick]: [1, 2, 3, 4] },
+        developers: developersOf(scenario),
+        issues,
+        name: 'larder',
+        prs,
+      };
+    case 'team':
+      return {
+        backlog: { [Jonas]: [17, 19], [Maya]: [16, 18, 2], [Nick]: [1, 3, 4] },
+        developers: developersOf(scenario),
+        issues: [...issues, ...TeamIssues],
+        name: 'larder-team',
+        prs,
+      };
+  }
+};
+
+/**
+ * Defines a few lines of plausible code per file, for a review comment's excerpt.
+ */
+export const CodeOf: Record<string, string[]> = {
+  'packages/pantry/src/expiry.mts': [
+    'export const expiresWithin = (item: Item, today: string, days: number): boolean => {',
+    '  const start = Date.parse(today) as unknown as number;',
+    '  return item.expires !== undefined && dayOf(item.expires) < start + days * DayMs;',
+  ],
+  'packages/pantry/src/reorder.mts': [
+    'export const needsReorder = (item: Item): boolean =>',
+    '  compare(item.stock, roundedThreshold(item)) <= 0;',
+    'const roundedThreshold = (item: Item): Quantity => roundTo(convert(item.threshold), 6);',
+  ],
+  'packages/units/src/money.mts': [
+    'export const totalOf = (lines: readonly Money[]): Money =>',
+    '  lines.reduce((sum, line) =>',
+    '    add(sum, round(line)), zero(lines[0]?.currency));',
+  ],
+  'services/api/src/handlers.mts': [
+    'export const shoppingList: Handler = ({ pantry }) => {',
+    '  const lines = pantry.lowStock().map(toShoppingLine);',
+    '  return ok({ lines, total: format(totalOf(lines.map(lineTotal))) });',
+  ],
+};
+
+export const codeAround = (file: string, line: number): string[] => {
+  const code = CodeOf[file] ?? [
+    'export const resultOf = (input: Input): Result => {',
+    '  const value = parse(input);',
+    '  return value === undefined ? miss(input) : hit(value);',
+  ];
+  return code.map((text, index) => `${String(line - 1 + index).padStart(3)} │ ${text}`);
+};
