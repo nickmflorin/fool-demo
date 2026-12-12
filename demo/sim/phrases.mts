@@ -308,6 +308,39 @@ const readPrRequests = (text: Text, open: OpenPullRequests): Reading => {
   };
 };
 
+const YesReply = new RegExp(
+  '^\\s*(?:y|yes|yep|yeah|yup|sure|ok|okay|approved?|go ahead|go for it|do it|please do|' +
+    'sounds good|looks good|lgtm)\\b',
+  'i',
+);
+const NoReply = new RegExp(
+  "^\\s*(?:n|no|nope|nah|not (?:now|yet)|don['’]?t|do not|leave (?:it|that)|skip (?:it|that)|" +
+    'later|wait|hold(?: on| off)?|stop|cancel)\\b',
+  'i',
+);
+const Agreement = new Set(
+  (
+    'ahead all and approve approved do for fine go good great is it lgtm looks me now perfect ' +
+    'please sounds sure thank thanks that the this to very with yes you'
+  ).split(' '),
+);
+
+/**
+ * Reads a typed answer to a question: a plain yes or no, or words that ask for something else.
+ */
+export const readReply = (text: string): 'no' | 'words' | 'yes' => {
+  const rest = (opening: RegExp): string[] =>
+    text
+      .replace(opening, ' ')
+      .toLowerCase()
+      .match(/[a-z]+/g) ?? [];
+
+  if (YesReply.test(text) && rest(YesReply).every(word => Agreement.has(word))) {
+    return 'yes';
+  }
+  return NoReply.test(text) && rest(NoReply).every(word => Agreement.has(word)) ? 'no' : 'words';
+};
+
 /**
  * Reads a typed prompt for the requests the engine can simulate, and names the parts it could not
  * use, so nothing asked for is dropped without a word.

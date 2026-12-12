@@ -29,6 +29,7 @@ import type {
 } from '../mission-control/src/events.ts';
 
 import { LibraryCounts } from './catalogue.mts';
+import { readReply } from './phrases.mts';
 import { Rng } from './rng.mts';
 import { codeAround } from './scenario.mts';
 import { Scheduler, until, wait } from './scheduler.mts';
@@ -160,6 +161,20 @@ interface OccurrencePrompt extends Prompt {
 export type PlanAnswer =
   | { change: string; verdict: 'change' }
   | { verdict: 'approved' | 'dropped' };
+
+/**
+ * Returns what a typed reply says to a plan; no words at all turn it down.
+ */
+const planAnswerOf = (reply: string): PlanAnswer => {
+  switch (reply === '' ? 'no' : readReply(reply)) {
+    case 'no':
+      return { verdict: 'dropped' };
+    case 'words':
+      return { change: reply, verdict: 'change' };
+    case 'yes':
+      return { verdict: 'approved' };
+  }
+};
 
 interface PlanPrompt extends Prompt {
   answered: null | PlanAnswer;
@@ -685,23 +700,7 @@ export class Sim {
    * asked again if it comes back.
    */
   public lapse(stale: (prompt: Prompt & { kind: OccurrenceKind }) => boolean): void {
-    for (const prompt of [...this.#prompts]) {
-      switch (prompt.kind) {
-        case 'ciFailed':
-        case 'conflict':
-        case 'feedback':
-        case 'mergeable':
-        case 'opened':
-        case 'ready':
-          if (stale(prompt)) {
-            this.#prompts = this.#prompts.filter(entry => entry !== prompt);
-            this.#occurrences.delete(prompt.occurrence);
-            this.#answered(prompt, 'no longer needed');
-          }
-          break;
-        case 'plan':
-      }
-    }
+    this.#drop(stale, 'no longer needed');
   }
 
   public leave(id: DeveloperId): void {
@@ -723,11 +722,11 @@ export class Sim {
     pr.busy = true;
   }
 
-  // GitHub state.
-
   public nameOf(id: DeveloperId): string {
     return this.developers.get(id)?.developer.name ?? id;
   }
+
+  // GitHub state.
 
   public nextId(prefix: string): string {
     const next = (this.#ids.get(prefix) ?? 0) + 1;
@@ -857,8 +856,6 @@ export class Sim {
     return this.#queue.map(item => ({ ...item }));
   }
 
-  // Locks.
-
   /**
    * Emits the next pause point where the moment is the one the plan names next, so the pause
    * points stop the run in the order the profile lists them and each at most once.
@@ -869,6 +866,8 @@ export class Sim {
       this.emit('scenario', { kind: 'run.paused', pr, reason });
     }
   }
+
+  // Locks.
 
   public release(pr: PrState): void {
     pr.busy = false;
@@ -882,6 +881,16 @@ export class Sim {
       return 'approved';
     }
     return pr.commented ? 'commented' : 'none';
+  }
+
+  /**
+   * Closes a question with words that are neither yes nor no, and lets it be asked again while its
+   * matter still stands. Returns false where there is no such question.
+   */
+  public setAside(promptId: string, words: string): boolean {
+    const before = this.#prompts.length;
+    this.#drop(prompt => prompt.id === promptId, words);
+    return this.#prompts.length < before;
   }
 
   public setOrder(developer: DeveloperId, order: StandingOrder, on: boolean): void {
@@ -1079,7 +1088,7 @@ export class Sim {
         break;
       case 'no':
         this.#answered(prompt, change === '' ? 'no' : change);
-        prompt.answered = change === '' ? { verdict: 'dropped' } : { change, verdict: 'change' };
+        prompt.answered = planAnswerOf(change);
     }
   }
 
@@ -1106,6 +1115,29 @@ export class Sim {
     if (would.do === 'reviewPrs') {
       for (const number of would.prs) {
         this.pr(number).declinedSelfReview = true;
+      }
+    }
+  }
+
+  /**
+   * Closes each question `picked` chooses with an answer, and forgets it was asked.
+   */
+  #drop(picked: (prompt: OccurrencePrompt) => boolean, answer: string): void {
+    for (const prompt of [...this.#prompts]) {
+      switch (prompt.kind) {
+        case 'ciFailed':
+        case 'conflict':
+        case 'feedback':
+        case 'mergeable':
+        case 'opened':
+        case 'ready':
+          if (picked(prompt)) {
+            this.#prompts = this.#prompts.filter(entry => entry !== prompt);
+            this.#occurrences.delete(prompt.occurrence);
+            this.#answered(prompt, answer);
+          }
+          break;
+        case 'plan':
       }
     }
   }

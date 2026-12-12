@@ -275,7 +275,13 @@ export const createWorld = (options: WorldOptions): World => {
   };
   return {
     addDeveloper: name => conversing().join(name),
-    answer: (promptId, choice, text) => sim.answer(promptId, choice, text),
+    answer: (promptId, choice, text) => {
+      if (conversation === null) {
+        sim.answer(promptId, choice);
+      } else {
+        conversation.answer(promptId, choice, text);
+      }
+    },
     available: developer => ({
       actions: availableKinds(sim, developer),
       issues: [...sim.issues.keys()].map(number => issueOf(sim, number)),
