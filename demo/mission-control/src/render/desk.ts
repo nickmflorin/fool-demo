@@ -105,6 +105,15 @@ export const selectedAgent = (ctx: FrameContext): AgentRow | undefined => {
   );
 };
 
+/**
+ * The labels with a repeat numbered, so two writers on one pull request read "#17" and "#17 · 2".
+ */
+const distinctLabels = (labels: readonly string[]): string[] =>
+  labels.map((label, index) => {
+    const seen = labels.slice(0, index).filter(other => other === label).length;
+    return seen === 0 ? label : `${label} · ${seen + 1}`;
+  });
+
 const writers = (ctx: FrameContext): AgentRow[] =>
   ctx.state.agents.filter(agent => (ctx.state.activity.dossiers[agent.id]?.writes.length ?? 0) > 0);
 
@@ -150,7 +159,10 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
         })),
       ];
     case 'code':
-      return [{ label: 'selected' }, ...writers(ctx).map(agent => ({ label: agentLabel(agent) }))];
+      return [
+        { label: 'selected' },
+        ...distinctLabels(writers(ctx).map(agentLabel)).map(label => ({ label })),
+      ];
     case 'pulls':
       return [
         { label: 'All' },

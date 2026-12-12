@@ -20,7 +20,7 @@ import { Screen } from './screen.ts';
 import { renderScreen, ScreenNames } from './screens.ts';
 
 const usage = `Usage:
-  mission-control                          open the control room (the same as \`npm start\`)
+  mission-control                          open the control room (\`yarn workspace @larder/demo start\`)
   mission-control replay <file.jsonl>      play one log straight away; q quits
   mission-control live [file.jsonl]        follow a log as another process writes it (default recordings/live.jsonl)
   mission-control snapshot <screen> [file.jsonl] [--at <seconds>] [--columns 150] [--rows 42] [--focus <agent id>]

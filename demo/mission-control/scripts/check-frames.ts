@@ -48,7 +48,9 @@ const files =
     ? process.argv.slice(2)
     : availableScenarios().map(scenario => scenario.file);
 if (files.length === 0) {
-  process.stdout.write('No log to check: run `npm run scenario` first.\n');
+  process.stdout.write(
+    'No log to check: run `yarn workspace @larder/demo mission-control:scenario` first.\n',
+  );
   process.exit(1);
 }
 
