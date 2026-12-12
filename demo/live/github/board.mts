@@ -190,9 +190,17 @@ const commentOf = (comment: Comment): ReviewComment => ({
  * events a simulated run emits: issues, pull requests, their checks, reviews and replies.
  */
 export class LiveBoard {
+  public get answered(): Set<number> {
+    return this.#answered;
+  }
+
   public get verdicts(): Map<number, ReviewVerdict> {
     return this.#verdicts;
   }
+  /**
+   * The pull requests whose every comment of someone else's is resolved or has its author's answer.
+   */
+  readonly #answered = new Set<number>();
   readonly #options: LiveBoardOptions;
   /**
    * What each pull request looked like when its reviews were last read.
@@ -326,6 +334,15 @@ export class LiveBoard {
     const last = data.repository.pullRequest.reviews.nodes.findLast(
       ({ author, state }) => author?.login !== pr.author?.login && state in Deciding,
     );
+    const isAnswered = data.repository.pullRequest.reviewThreads.nodes.every(
+      ({ comments, isResolved }) =>
+        isResolved || comments.nodes.at(-1)?.author?.login === pr.author?.login,
+    );
+    if (isAnswered) {
+      this.#answered.add(pr.number);
+    } else {
+      this.#answered.delete(pr.number);
+    }
     const verdict = found(Verdicts, last?.state);
     if (verdict === null) {
       this.#verdicts.delete(pr.number);

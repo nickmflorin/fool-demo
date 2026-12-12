@@ -13,7 +13,7 @@ import type { AddressInfo } from 'node:net';
 import { serveRest } from '../api/rest.mts';
 import { executeGraphQL, GraphQLFieldError } from '../graphql/executor.mts';
 import { Graph } from '../graphql/schema.mts';
-import { fakePathsOf, FakeTokenPrefix } from '../paths.mts';
+import { FakeOwner, fakePathsOf, FakeRepositoryName, FakeTokenPrefix } from '../paths.mts';
 import { BareRemote } from '../store/remote.mts';
 import { FakeGitHub, FakeGitHubError } from '../store/service.mts';
 import { FakeStore } from '../store/store.mts';
@@ -45,6 +45,32 @@ const actorOf = (authorization = ''): null | string => {
  * statuses.
  */
 const WorkflowRuns = /\/actions\/workflows\/[^/]+\/runs$/;
+
+const OwnRepository = `${FakeOwner}/${FakeRepositoryName}`;
+
+/**
+ * Defines how the id of something in another repository is written here, where only one is held.
+ */
+export const ForeignId = /^\w+_other(?:_|$)/;
+
+const IdsSchema = z.object({ ids: z.array(z.string()) });
+
+/**
+ * Answers what each id belongs to, which the simulated GitHub's own nodes do not say.
+ */
+const ownersOf = (variables: unknown): GraphQLResponse => ({
+  data: {
+    nodes: IdsSchema.parse(variables).ids.map(id => {
+      if (id.startsWith('U_')) {
+        return { __typename: 'User' };
+      }
+      const nameWithOwner = ForeignId.test(id) ? 'other/place' : OwnRepository;
+      return id.startsWith('R_')
+        ? { __typename: 'Repository', nameWithOwner }
+        : { __typename: 'Issue', repository: { nameWithOwner } };
+    }),
+  },
+});
 
 const QuerySchema = z.object({
   query: z.string(),
@@ -234,6 +260,11 @@ export class HttpGitHub {
     const input: unknown = body.length === 0 ? undefined : JSON.parse(body.toString('utf8'));
     if (url.pathname === '/graphql') {
       const asked = QuerySchema.parse(input);
+      if (asked.query.startsWith('query Owners(')) {
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify(ownersOf(asked.variables)));
+        return;
+      }
       const graph = new Graph(context);
       const answer = executeGraphQL(asked.query, asked.variables ?? {}, {
         mutation: () => ({ ...graph.mutation(), createPullRequest: createPullRequest(context) }),

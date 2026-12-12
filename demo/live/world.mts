@@ -167,7 +167,7 @@ class LiveRun implements LiveWorld {
     this.#board = board;
     this.#snapshot = opening.snapshot;
     this.#notices = Notices.of(options.accounts);
-    this.#notices.after(opening.snapshot, [], board.verdicts);
+    this.#notices.after(opening.snapshot, [], board);
     this.#masker = Masker.of(options.accounts.map(({ token }) => token));
     this.#open(opening.changes);
     process.on('exit', this.#kill);
@@ -360,7 +360,10 @@ class LiveRun implements LiveWorld {
       you: this.#options.accounts[0].login,
     });
     for (const { login, name } of this.#options.accounts) {
-      for (const { body, source } of SessionView.of({ id: login, name }, '').open()) {
+      for (const { body, source } of SessionView.of(
+        { id: login, name },
+        { checkout: '', model: this.#options.level.model },
+      ).open()) {
         this.#tell(source, body);
       }
     }
@@ -385,11 +388,7 @@ class LiveRun implements LiveWorld {
       for (const body of changes) {
         this.#tell('github', body);
       }
-      for (const { login, note, text } of this.#notices.after(
-        snapshot,
-        changes,
-        this.#board.verdicts,
-      )) {
+      for (const { login, note, text } of this.#notices.after(snapshot, changes, this.#board)) {
         this.#developers.get(login)?.session?.notify(text, note);
       }
     } catch {

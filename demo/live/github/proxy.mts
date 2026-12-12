@@ -7,12 +7,14 @@ import { join } from 'node:path';
 import { TLSSocket } from 'node:tls';
 import { promisify } from 'node:util';
 
+import { z } from 'zod';
+
 import type { Refusal } from './policy.mts';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 
-import { apiRefusal, gitRefusal } from './policy.mts';
+import { gitRefusal, judgeApi } from './policy.mts';
 
 const run = promisify(execFile);
 
@@ -65,6 +67,42 @@ const Authorizations = {
  */
 const Certificate = 'github.com.pem';
 const CertificateKey = 'github.com.key';
+
+/**
+ * Defines what on GitHub belongs to a repository, so the id of one can be traced to it.
+ */
+const Belonging = [
+  'CheckRun',
+  'CheckSuite',
+  'Commit',
+  'Issue',
+  'IssueComment',
+  'Label',
+  'Milestone',
+  'PullRequest',
+  'PullRequestReview',
+  'PullRequestReviewComment',
+  'PullRequestReviewThread',
+  'Ref',
+] as const satisfies readonly string[];
+const OwnersQuery =
+  'query Owners($ids: [ID!]!) { nodes(ids: $ids) { __typename ... on Repository { nameWithOwner }' +
+  Belonging.map(type => ` ... on ${type} { repository { nameWithOwner } }`).join('') +
+  ' } }';
+const OwnersSchema = z.object({
+  data: z.object({
+    nodes: z.array(
+      z
+        .object({
+          __typename: z.string(),
+          nameWithOwner: z.string().nullish(),
+          repository: z.object({ nameWithOwner: z.string() }).nullish(),
+        })
+        .nullable(),
+    ),
+  }),
+});
+const People: ReadonlySet<string> = new Set(['Bot', 'Mannequin', 'User']);
 
 /**
  * Defines the most a request may carry, in bytes.
@@ -169,6 +207,10 @@ export class GitHubProxy {
    * The connections that signed in as the session's.
    */
   readonly #known = new WeakSet<object>();
+  /**
+   * The ids found to be of the repository.
+   */
+  readonly #knownIds = new Set<string>();
   readonly #options: GitHubProxyOptions;
 
   private constructor(options: GitHubProxyOptions) {
@@ -218,7 +260,7 @@ export class GitHubProxy {
     try {
       const body = await bodyOf(request);
       const path = this.#pathOf(request, side) ?? 'an unknown address';
-      const reason = body === null ? 'it is too large' : this.#refusalOf(request, body, side);
+      const reason = body === null ? 'it is too large' : await this.#refusalOf(request, body, side);
       if (reason !== null || body === null) {
         this.#options.onRefused?.(`${request.method ?? ''} ${path}`, reason ?? '');
         response.writeHead(403, { 'content-type': 'application/json' });
@@ -305,20 +347,57 @@ export class GitHubProxy {
     }
   }
 
-  #refusalOf(request: IncomingMessage, body: Buffer, side: Side): Refusal {
-    const { repository } = this.#options;
+  async #refusalOf(request: IncomingMessage, body: Buffer, side: Side): Promise<Refusal> {
     const url = this.#pathOf(request, side);
-    const method = request.method ?? '';
     if (url === null) {
       return 'it does not come from the session';
     }
+    const method = request.method ?? '';
     switch (side) {
-      case 'api':
-        return request.headers.host === 'api.github.com'
-          ? apiRefusal({ body: body.toString('utf8'), method, url }, repository)
-          : `${request.headers.host ?? 'it'} is not GitHub's API`;
+      case 'api': {
+        if (request.headers.host !== 'api.github.com') {
+          return `${request.headers.host ?? 'it'} is not GitHub's API`;
+        }
+        if (request.headers['content-encoding'] !== undefined) {
+          return 'its body is packed, so it cannot be read';
+        }
+        const { ids, refusal } = judgeApi(
+          { body: body.toString('utf8'), method, url },
+          this.#options.repository,
+        );
+        return refusal ?? (await this.#strangeIdIn(ids));
+      }
       case 'git':
-        return gitRefusal({ body, method, url }, repository);
+        return gitRefusal({ body, method, url }, this.#options.repository);
     }
+  }
+
+  /**
+   * Returns why a request may not name one of its ids, or null where each is of the repository or
+   * of a person. An id is asked after once.
+   */
+  async #strangeIdIn(ids: readonly string[]): Promise<Refusal> {
+    const unknown = ids.filter(id => !this.#knownIds.has(id));
+    if (unknown.length === 0) {
+      return null;
+    }
+    const { token, upstream } = this.#options;
+    const answer = await fetch(`${(upstream ?? GitHubItself).api}/graphql`, {
+      body: JSON.stringify({ query: OwnersQuery, variables: { ids: unknown } }),
+      headers: { authorization: Authorizations.api(token), 'content-type': 'application/json' },
+      method: 'POST',
+      redirect: 'manual',
+    });
+    const { data } = OwnersSchema.parse(await answer.json());
+    for (const [index, id] of unknown.entries()) {
+      const node = data.nodes.at(index) ?? null;
+      const owner = node?.nameWithOwner ?? node?.repository?.nameWithOwner ?? null;
+      const isOwn = owner?.toLowerCase() === this.#options.repository.toLowerCase();
+      if (!isOwn && !(owner === null && node !== null && People.has(node.__typename))) {
+        return `${id} is not of ${this.#options.repository}`;
+      }
+      this.#knownIds.add(id);
+    }
+    return null;
   }
 }

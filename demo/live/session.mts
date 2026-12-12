@@ -157,7 +157,10 @@ export class LiveSession {
 
   private constructor(options: LiveSessionOptions) {
     this.#options = options;
-    this.#view = SessionView.of(options.developer, options.checkout.path);
+    this.#view = SessionView.of(options.developer, {
+      checkout: options.checkout.path,
+      model: options.level.model,
+    });
   }
 
   public static start(options: LiveSessionOptions): LiveSession {

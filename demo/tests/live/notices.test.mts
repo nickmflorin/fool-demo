@@ -46,13 +46,13 @@ const opened = () => {
     changes: Partial<PullRequest>,
     verdict?: ReviewVerdict,
     events: RunEventBody[] = [],
+    isAnswered = false,
   ): [login: string, note: string][] =>
     notices
-      .after(
-        { issues: [], pullRequests: [pull(changes)], viewer: Nick },
-        events,
-        new Map(verdict === undefined ? [] : [[11, verdict]]),
-      )
+      .after({ issues: [], pullRequests: [pull(changes)], viewer: Nick }, events, {
+        answered: new Set(isAnswered ? [11] : []),
+        verdicts: new Map(verdict === undefined ? [] : [[11, verdict]]),
+      })
       .map(({ login, note }) => [login, note]);
   return { after, notices };
 };
@@ -85,9 +85,7 @@ describe('what a live session is told of GitHub', () => {
         reviewed('REQUEST_CHANGES'),
       ]),
     ).toStrictEqual([[Nick, 'Teammate reviewed #11']]);
-    expect(
-      after({ reviewThreads: { nodes: [{ isResolved: true }] } }, 'REQUEST_CHANGES'),
-    ).toStrictEqual([[Teammate, '#11 is answered']]);
+    expect(after({}, 'REQUEST_CHANGES', [], true)).toStrictEqual([[Teammate, '#11 is answered']]);
     expect(after({}, 'APPROVE', [reviewed('APPROVE')])).toStrictEqual([]);
   });
 

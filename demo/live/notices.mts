@@ -5,6 +5,15 @@ import { readPrompt } from '../sim/phrases.mts';
 
 export type ReviewVerdict = Extract<RunEventBody, { kind: 'review.posted' }>['verdict'];
 
+/**
+ * Defines what is known of the reviews: what another developer last said of each pull request, and
+ * those whose author has answered everything.
+ */
+export interface ReviewState {
+  answered: ReadonlySet<number>;
+  verdicts: ReadonlyMap<number, ReviewVerdict>;
+}
+
 type PullRequest = RunGitHubSnapshot['pullRequests'][number];
 
 /**
@@ -79,19 +88,18 @@ export class Notices {
   }
 
   /**
-   * Returns what the sessions have to hear after a read of GitHub. `verdicts` holds what another
-   * developer last said of each pull request they reviewed.
+   * Returns what the sessions have to hear after a read of GitHub.
    */
   public after(
     { pullRequests }: RunGitHubSnapshot,
     changes: readonly RunEventBody[],
-    verdicts: ReadonlyMap<number, ReviewVerdict>,
+    { answered, verdicts }: ReviewState,
   ): Notice[] {
     const notices = [...this.#onReviews(pullRequests, changes)];
     const standings = new Map<number, Standing>();
     for (const pr of pullRequests) {
       const before = this.#standings.get(pr.number) ?? Nowhere;
-      const now = standingOf(pr, verdicts.get(pr.number));
+      const now = standingOf(pr, verdicts.get(pr.number), answered.has(pr.number));
       standings.set(pr.number, now);
       notices.push(...this.#toAuthor(pr, before, now), ...this.#toReviewer(pr, before, now));
     }
@@ -202,7 +210,11 @@ export class Notices {
   }
 }
 
-const standingOf = (pr: PullRequest, verdict: ReviewVerdict | undefined): Standing => {
+const standingOf = (
+  pr: PullRequest,
+  verdict: ReviewVerdict | undefined,
+  isAnswered: boolean,
+): Standing => {
   switch (pr.state) {
     case 'CLOSED':
     case 'MERGED':
@@ -211,8 +223,7 @@ const standingOf = (pr: PullRequest, verdict: ReviewVerdict | undefined): Standi
       return {
         conflicts: pr.mergeable === 'CONFLICTING',
         failed: Failed.has(pr.checks),
-        isAnswered:
-          asksForChanges(verdict) && pr.reviewThreads.nodes.every(thread => thread.isResolved),
+        isAnswered: asksForChanges(verdict) && isAnswered,
         isOpen: true,
         isReviewable: !pr.isDraft,
         isStacked: pr.baseRefName !== 'main',

@@ -26,7 +26,10 @@ const recorded = (name: 'issue' | 'nested'): StreamMessage[] =>
     .map(line => JSON.parse(line) as StreamMessage);
 
 const open = (): { body: RunEventBody[]; view: SessionView } => {
-  const view = SessionView.of({ id: 'nick', name: 'Nick' }, '/checkout');
+  const view = SessionView.of(
+    { id: 'nick', name: 'Nick' },
+    { checkout: '/checkout', model: 'sonnet' },
+  );
   return { body: view.open().map(({ body }) => body), view };
 };
 
@@ -83,11 +86,11 @@ describe('the work tree of a live session', () => {
 
   it('puts an agent another agent launched under that agent', () => {
     expect(
-      of(played('nested'), 'node.started').map(({ depth, model, name }) => [depth, name, model]),
+      of(played('nested'), 'node.started').map(({ depth, name }) => [depth, name]),
     ).toStrictEqual([
-      [0, 'Nick · orchestrator', undefined],
-      [1, 'worker', 'sonnet'],
-      [2, 'Explore', 'haiku'],
+      [0, 'Nick · orchestrator'],
+      [1, 'worker'],
+      [2, 'Explore'],
     ]);
   });
 
@@ -211,6 +214,48 @@ describe('whose move it is in a live session', () => {
     expect(held.rules.length).toBeGreaterThan(0);
     expect(of(bodies, 'code.written').find(({ file }) => file === held.file)?.stage).toBe('held');
     expect(of(bodies, 'gate.released').map(({ file }) => file)).toContain(held.file);
+  });
+
+  it('names the model agents run on, whatever their launch asked for', () => {
+    expect(new Set(of(played('issue'), 'agent.launched').map(({ model }) => model))).toStrictEqual(
+      new Set(['sonnet']),
+    );
+  });
+
+  it('tells the checks a commit ran, and which found problems', () => {
+    const { view } = open();
+    view.prompt('commit it');
+    view.take({
+      message: {
+        content: [
+          { id: 'c1', input: { command: 'git commit -m x' }, name: 'Bash', type: 'tool_use' },
+        ],
+      },
+      type: 'assistant',
+    });
+    const told = view
+      .take({
+        message: {
+          content: [
+            {
+              content:
+                'check-runner timings: eslint-typed 1.4s, cspell 0.7s, validators 1.3s.\n' +
+                'eslint-typed: 2 finding(s).',
+              is_error: true,
+              tool_use_id: 'c1',
+              type: 'tool_result',
+            },
+          ],
+        },
+        type: 'user',
+      })
+      .map(({ body }) => body);
+    expect(
+      of(told, 'check.run').map(({ check, stage, state }) => [check, stage, state]),
+    ).toStrictEqual([
+      ['lint', 'commit', 'failed'],
+      ['spelling', 'commit', 'passed'],
+    ]);
   });
 
   it('counts an agent as running from its launch to its end', () => {

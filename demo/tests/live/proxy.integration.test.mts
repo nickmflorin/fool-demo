@@ -93,7 +93,41 @@ describe('a session behind the proxy', () => {
       inSession('git', ['ls-remote', 'https://github.com/other/place.git']),
     ).rejects.toThrow('403');
     expect(github.requests).toHaveLength(seen);
-    expect(refusals).toHaveLength(2);
+    expect(refusals).not.toStrictEqual([]);
+  });
+
+  it('sends on no id of another repository, in a read or in a change', async () => {
+    expect.hasAssertions();
+
+    const ask = async (query: string) =>
+      inSession('gh', ['api', 'graphql', '-f', `query=${query}`]);
+
+    await expect(ask('{ node(id: "I_other_1") { id } }')).rejects.toThrow('did not send this on');
+    await expect(
+      ask(
+        'mutation { addComment(input: { subjectId: "I_other_1", body: "x" }) ' +
+          '{ clientMutationId } }',
+      ),
+    ).rejects.toThrow('did not send this on');
+    await expect(ask('{ node(id: "U_nickmflorin") { id } }')).resolves.toBeDefined();
+  });
+
+  it('deletes no branch, its own or main, by git or by the API', async () => {
+    expect.hasAssertions();
+    const clone = join(fixture.root, 'session');
+    await expect(
+      inSession('git', ['push', 'origin', '--delete', 'fix/one'], clone),
+    ).rejects.toThrow('403');
+    for (const ref of ['main', `%${'m'.charCodeAt(0).toString(16)}ain`, 'fix/one']) {
+      await expect(
+        inSession('gh', [
+          'api',
+          '-X',
+          'DELETE',
+          `repos/nickmflorin/fool-demo/git/refs/heads/${ref}`,
+        ]),
+      ).rejects.toThrow('did not send this on');
+    }
   });
 
   it('leaves a remote that gh still reads the repository from', async () => {

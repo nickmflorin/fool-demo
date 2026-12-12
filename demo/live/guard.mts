@@ -1,4 +1,5 @@
-import { resolve, sep } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 /**
  * Describes where a live session may work, which every call it makes is judged against.
@@ -140,6 +141,30 @@ export const CommandRules: readonly CommandRule[] = [
     reason: 'a forced push has to pin the head it replaces: --force-with-lease=<branch>:<sha>',
   },
   {
+    pattern: new RegExp(String.raw`${Push}\s(?:--delete|-d|--prune|:\S)`),
+    reason: 'a session deletes no branch',
+  },
+  {
+    pattern: new RegExp(String.raw`${Push}\s--(?:receive-pack|exec|repo|no-verify)\b`),
+    reason: 'it would run a program of its own on the push, or skip its checks',
+  },
+  {
+    pattern:
+      /\bGIT_(?!(?:SEQUENCE_)?EDITOR=(?:true|:)(?:\s|$))[A-Z_]+=|\bgit\s+(?:-\S+\s+)*(?:-c|--config-env|--exec-path)(?:\s|=)/,
+    reason: 'it would change how git runs, its hooks included',
+  },
+  {
+    pattern:
+      /\bgit\s+(?:-C\s+\S+\s+)?config\b(?!\s+(?:--\S+\s+)*(?:--get|--list|-l|get|list)\b)|\bcore\.hookspath\b/i,
+    reason: 'it would change how git is set up, its hooks included',
+  },
+  {
+    // A message can say -n or --no-verify too, so only what stands outside quotes counts.
+    pattern:
+      /\bgit\s+commit(?:\s+-[\w-]+(?:=\S+)?)*\s+-\w*n\w*(?=\s|$)|\bgit\s+commit\b[^;&|\n"']*\s--no-verify\b|\bCHECKS=|\bHUSKY=/,
+    reason: 'it would skip the checks of a commit',
+  },
+  {
     pattern: /\bgh\s+api\b[^;&|\n]*(?:-X\s*|--method[\s=]+)['"]?DELETE\b/i,
     reason: "it would delete something on GitHub; use the repository's own command for it",
   },
@@ -164,6 +189,8 @@ const isSearch = (tool: string): tool is keyof typeof PatternKeys =>
  */
 const Outward = /(?:^|[\s,{])(?:[/~]|\.\.(?:\/|$))|\/\.\.(?:\/|$)/;
 
+const Writing: ReadonlySet<string> = new Set(['Edit', 'Write']);
+
 const Allowed: Verdict = { allowed: true };
 
 const refused = (reason: string): Verdict => ({ allowed: false, reason });
@@ -182,6 +209,47 @@ const otherRepositoryIn = (command: string, own: string): null | string => {
     ...command.matchAll(/github\.com[/:]([\w.-]+\/[\w-]+)/g),
   ].map(match => match[1]);
   return named.find(name => name.toLowerCase() !== own.toLowerCase()) ?? null;
+};
+
+/**
+ * Defines the files of a checkout that run outside the sandbox, on a commit, a push or a hook of
+ * Claude Code's: the hooks, the tooling behind them and what configures it. A session changes none.
+ */
+const RunsOutside =
+  /(?:^|\/)(?:\.husky|tooling|\.git|node_modules)(?:\/|$)|(?:^|\/)\.claude\/(?!worktrees\/)|(?:^|\/)(?:[\w.-]*\.config(?:\.[\w-]+)*\.[cm]?[jt]s|\.mcp\.json|\.yarnrc\.yml|\.gitattributes|\.gitmodules)$/;
+
+/**
+ * Returns a path as it is on disk, with every link in it followed. What does not exist yet is
+ * named from the nearest folder that does.
+ */
+const realPathOf = (path: string): string => {
+  try {
+    return realpathSync(path);
+  } catch {
+    const folder = dirname(path);
+    return folder === path ? path : join(realPathOf(folder), basename(path));
+  }
+};
+
+/**
+ * Returns the remote or the file a git command names that is not the session's to use, or null.
+ */
+const strangeTargetIn = (command: string, { folders }: GuardedPlace): null | string => {
+  const [, pushed = ''] = /\bgit\s+push\b([^;&|\n]*)/.exec(command) ?? [];
+  const remote = pushed
+    .trim()
+    .split(/\s+/)
+    .find(word => word !== '' && !word.startsWith('-'));
+  if (remote !== undefined && remote !== 'origin') {
+    return `the remote ${remote}`;
+  }
+  const [, message = ''] =
+    /\bgit\s+commit\b[^;&|\n]*\s(?:-F|--file|-t|--template)[\s=]*['"]?([^\s'"]+)/.exec(command) ??
+    [];
+  const isOwn = folders.some(folder =>
+    isInside(realPathOf(folder), realPathOf(resolve(folders[0] ?? sep, message))),
+  );
+  return message === '' || isOwn ? null : message;
 };
 
 /**
@@ -211,9 +279,16 @@ export const judgeCall = (
   }
   for (const key of PathKeys) {
     const value = input[key];
-    const path = typeof value === 'string' ? resolve(place.folders[0] ?? sep, value) : null;
-    if (path !== null && !place.folders.some(folder => isInside(folder, path))) {
+    const path =
+      typeof value === 'string' ? realPathOf(resolve(place.folders[0] ?? sep, value)) : null;
+    const home = place.folders
+      .map(realPathOf)
+      .find(folder => path !== null && isInside(folder, path));
+    if (path !== null && home === undefined) {
       return refused(`${path} is outside the folders this session may use`);
+    }
+    if (path !== null && Writing.has(tool) && RunsOutside.test(relative(home ?? sep, path))) {
+      return refused(`${path} runs outside the sandbox, so a session changes nothing in it`);
     }
   }
   const searched = isSearch(tool) ? input[PatternKeys[tool]] : null;
@@ -240,6 +315,10 @@ export const judgeCall = (
     const removed = removedOutside(command, place.folders);
     if (removed !== null) {
       return refused(`it would remove ${removed}, outside the folders this session may use`);
+    }
+    const target = strangeTargetIn(command, place);
+    if (target !== null) {
+      return refused(`it names ${target}, which is not this session's to use`);
     }
     const other = otherRepositoryIn(command, place.repository);
     if (other !== null) {

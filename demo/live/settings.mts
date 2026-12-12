@@ -41,12 +41,16 @@ This session is a live demo, and the developer wants it quick and light on usage
 
 ## Reviews
 
-Run a self-review with the pr-self-reviewing skill, and a review of the other developer's pull
-request with the pr-peer-reviewing skill, with --tests none and --no-verify. Two reviewers read it
-at once: one pr-reviewer agent, told to read the diff against the rules it was given, run no lens
-agents and return at most three findings, and the built-in code-review at low effort. Launch no
-pr-rule-reviewer and no feedback-triager. Compose the review from what the two return yourself, with
-these commands and no search for their format:
+Run a self-review with the pr-self-reviewing skill, with --tests none and --no-verify. Two reviewers
+read it at once: one pr-reviewer agent, told to read the diff against the rules it was given, run no
+lens agents and return at most three findings, and the built-in code-review at low effort.
+
+Run a review of the other developer's pull request with the pr-peer-reviewing skill, with the same
+flags. The built-in code-review at low effort is its only reviewer. To look at one again, read what
+changed yourself.
+
+Launch no pr-rule-reviewer and no feedback-triager, and skip the coverage check. Compose each review
+from what the reviewers return yourself, with these commands and no search for their format:
 
 1. Write one to three findings on changed lines to /tmp/review-<n>/requested.json. Where neither
    reviewer finds a defect, write the one improvement you would most like to see, such as a
@@ -70,8 +74,9 @@ these commands and no search for their format:
 
 A conversation comment is not a review.
 
-After a self-review, or when the developer asks you to answer a review, use pr-addressing --self:
-make each small fix, commit and push once, then reply on each thread with
+After a self-review, or when the developer asks you to answer a review, use pr-addressing --self.
+Make each small fix yourself in the pull request's worktree, and never through a pr-writer agent:
+commit and push once, then reply on each thread with
 yarn workspace @tooling/agents pr-feedback reply --pull-request <n> --comment <id> --body "<reply>"
 and resolve it.
 
@@ -131,6 +136,22 @@ const Credentials = [
 const OutsideSandbox = ['git add *', 'git commit *', 'git push *', 'git worktree *'];
 
 /**
+ * Defines what of a checkout runs outside the sandbox, on a commit, a push or a hook of Claude
+ * Code's, so no command of a session may change it.
+ */
+const RunOutside = [
+  '.claude/agents',
+  '.claude/settings.json',
+  '.claude/settings.local.json',
+  '.claude/skills',
+  '.husky',
+  '.yarnrc.yml',
+  '*.config.mjs',
+  '*.config.mts',
+  'tooling',
+] as const satisfies readonly string[];
+
+/**
  * Returns the sandbox every command of a session runs in: it writes to the session's own folders,
  * reads no credentials, and reaches the proxy and the package registry alone.
  */
@@ -153,6 +174,13 @@ export const sandboxOf = ({
   filesystem: {
     allowWrite: [...folders, join(homedir(), '.yarn')],
     denyRead: Credentials.map(path => join(homedir(), path)),
+    denyWrite: folders
+      .slice(0, 1)
+      .flatMap(checkout =>
+        ['', '.claude/worktrees/*/'].flatMap(tree =>
+          RunOutside.map(path => `${checkout}/${tree}${path}`),
+        ),
+      ),
   },
   network: {
     allowedDomains: ['registry.yarnpkg.com', 'registry.npmjs.org'],

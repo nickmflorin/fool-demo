@@ -1,12 +1,12 @@
 import { basename, isAbsolute, relative } from 'node:path';
 
 import type { SpokenMessage, StreamMessage, ToolResult, ToolUse } from './stream.mts';
-import type { RunEventBody, Source } from '../mission-control/src/events.ts';
+import type { CheckName, RunEventBody, Source } from '../mission-control/src/events.ts';
 
 import { topicOf } from '../mission-control/src/tree.ts';
 
 import { readStreamMessage } from './stream.mts';
-import { plain } from './text.mts';
+import { plain, shortHashes } from './text.mts';
 
 /**
  * Describes one event a session's stream is told as, and where it comes from.
@@ -145,10 +145,38 @@ const numberAfter = (pattern: RegExp, text: string): null | number => {
   return number === undefined ? null : Number(number);
 };
 
-const modelOf = (name: unknown): Model | undefined =>
-  (['haiku', 'opus', 'sonnet'] as const).find(
-    model => typeof name === 'string' && name.includes(model),
-  );
+/**
+ * Defines what each tool of the repository's commit hook checks, by the name it prints it under.
+ */
+const HookChecks = {
+  cspell: 'spelling',
+  eslint: 'lint',
+  'eslint-typed': 'lint',
+  jsdoc: 'rules',
+  prettier: 'format',
+  'rule-diff': 'rules',
+  test: 'tests',
+  typecheck: 'types',
+} as const satisfies Record<string, CheckName>;
+
+const isHookCheck = (tool: string): tool is keyof typeof HookChecks =>
+  Object.hasOwn(HookChecks, tool);
+
+/**
+ * Returns the checks a commit ran, as its hook reports them, with how many problems each found.
+ */
+const checksIn = (text: string): { check: CheckName; problems: number }[] => {
+  const timings = /^check-runner timings: (.+)$/m.exec(text)?.at(1) ?? '';
+  const problems = new Map<CheckName, number>();
+  for (const [, tool] of timings.matchAll(/([\w-]+) [\d.]+s/g)) {
+    if (isHookCheck(tool)) {
+      const found = new RegExp(`^${tool}: (\\d+) finding`, 'm').exec(text)?.at(1) ?? '0';
+      const check = HookChecks[tool];
+      problems.set(check, (problems.get(check) ?? 0) + Number(found));
+    }
+  }
+  return [...problems].map(([check, count]) => ({ check, problems: count }));
+};
 
 /**
  * Tells one developer's live session as the events a simulated one emits: the conversation, the
@@ -171,13 +199,13 @@ export class SessionView {
    */
   readonly #held = new Set<string>();
   /**
-   * What each launch asked for, by the tool call's id, until the agent starts.
-   */
-  readonly #launches = new Map<string, ToolUse>();
-  /**
    * The lines waiting on a tool's result, by the tool call's id.
    */
   readonly #lines = new Map<string, Line>();
+  /**
+   * The model the session and every agent under it runs on, whatever a launch asked for.
+   */
+  readonly #model: Model;
   readonly #name: string;
   readonly #root: string;
   /**
@@ -196,15 +224,19 @@ export class SessionView {
    */
   #turnOver = true;
 
-  private constructor(developer: { id: string; name: string }, checkout: string) {
+  private constructor(developer: { id: string; name: string }, checkout: string, model: Model) {
     this.#checkout = checkout;
+    this.#model = model;
     this.#developer = developer.id;
     this.#name = developer.name;
     this.#root = `${developer.id}/orchestrator`;
   }
 
-  public static of(developer: { id: string; name: string }, checkout: string): SessionView {
-    return new SessionView(developer, checkout);
+  public static of(
+    developer: { id: string; name: string },
+    { checkout, model }: { checkout: string; model: Model },
+  ): SessionView {
+    return new SessionView(developer, checkout, model);
   }
 
   /**
@@ -255,7 +287,7 @@ export class SessionView {
     switch (call.name) {
       case 'Agent':
       case 'Task':
-        this.#launches.set(call.id, call);
+        // It is told where the agent starts.
         return;
       case 'Skill':
         if (agentId === undefined) {
@@ -287,6 +319,23 @@ export class SessionView {
     };
     this.#lines.set(call.id, line);
     this.#show(line, 'running');
+  }
+
+  /**
+   * Tells the checks a commit ran, where a command's output reports them.
+   */
+  #checked({ node }: Line, text: string): void {
+    for (const { check, problems } of checksIn(text)) {
+      this.#tell({
+        agentId: node,
+        check,
+        detail: problems === 0 ? 'passed' : `${String(problems)} to fix`,
+        kind: 'check.run',
+        pullRequest: null,
+        stage: 'commit',
+        state: problems === 0 ? 'passed' : 'failed',
+      });
+    }
   }
 
   #endAgent(id: string, state: 'done' | 'failed', summary: string, seconds: number): void {
@@ -442,6 +491,7 @@ export class SessionView {
       return;
     }
     this.#lines.delete(result.tool_use_id);
+    this.#checked(line, textOf(result.content));
     if (result.is_error !== true) {
       if (line.file !== null && this.#held.delete(`${line.node}:${line.file}`)) {
         this.#step('gate', `released: ${basename(line.file)}`, line.node);
@@ -497,7 +547,7 @@ export class SessionView {
           this.#turnOver = false;
           for (const block of blocks) {
             if (block.type === 'text' && block.text.trim() !== '') {
-              this.#say(block.text.trim());
+              this.#say(shortHashes(block.text.trim()));
             }
           }
         }
@@ -525,14 +575,11 @@ export class SessionView {
     task_id: string;
     tool_use_id?: string | undefined;
   }): void {
-    const launch = this.#launches.get(task.tool_use_id ?? '');
-    this.#launches.delete(task.tool_use_id ?? '');
     const forked = this.#skills.find(skill => skill.line.id === task.tool_use_id);
     const parent = task.parent_task_id ?? forked?.id ?? this.#skills.at(-1)?.id ?? this.#root;
-    const model = modelOf(launch?.input.model);
     this.#startNode(task.task_id, parent, 'agent', task.subagent_type, {
       label: task.description,
-      ...(model === undefined ? {} : { model }),
+      model: this.#model,
     });
     this.#tell({
       agentId: task.task_id,
@@ -541,7 +588,7 @@ export class SessionView {
       developer: this.#developer,
       issue: numberAfter(/\bissue\s+#?(\d+)/i, task.description),
       kind: 'agent.launched',
-      model: model ?? 'sonnet',
+      model: this.#model,
       pullRequest: numberAfter(/\b(?:PR|pull request)\s+#?(\d+)/i, task.description),
     });
     this.#state(task.task_id, 'running');
