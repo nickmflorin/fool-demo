@@ -26,6 +26,7 @@ import {
 import { ScenarioError } from './errors.mts';
 import { clearRunState } from './local-state.mts';
 import { issueLockKey, ScenarioLock } from './lock.mts';
+import { seededIssuesOf } from './seeded-issues.mts';
 
 const CiWorkflowPath = '.github/workflows/ci.yml';
 
@@ -102,6 +103,16 @@ export class Scenario {
 
   public static of(options: ScenarioOptions): Scenario {
     return new Scenario(options);
+  }
+
+  /**
+   * Reports each issue's stable key with the number the last seed filed it under, from the lock
+   * file alone.
+   */
+  public issues(): Result<string, Error> {
+    const seeded = this.#lock.isComplete;
+    this.#options.report({ issues: seededIssuesOf(this.#lock.read()), kind: 'issues', seeded });
+    return { data: seeded ? 'The scenario is seeded.' : 'The scenario is not seeded.' };
   }
 
   public markBase(): Result<string, Error> {

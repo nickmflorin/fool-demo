@@ -5,12 +5,12 @@ working on the demo tick an item in the same pull request that lands it.
 
 ## The Demo
 
-A 60-second run in a terminal. One developer's fleet of AI agents works a seeded backlog unattended:
-it implements issues, opens draft pull requests, reviews its own and a teammate's pull requests,
-answers feedback, fixes failing CI, rebases a stack through a merge conflict and lands everything.
-Mission Control, the terminal dashboard in `demo/mission-control`, shows the run: agents moving
-through the flow, the system's own machinery (rule reads before writes, checks, self-repair,
-guardrails) in plain language, and live counters.
+A 60-second run in a terminal. Two developers, the presenter and the Teammate, each work a seeded
+backlog through a fleet of AI agents. The agents implement issues, open draft pull requests, review
+their developer's own pull requests and the other's, answer feedback, fix failing CI, rebase a stack
+through a merge conflict and land everything. Mission Control, the terminal dashboard in
+`demo/mission-control`, shows the run: agents moving through the flow, the system's own machinery
+(rule reads before writes, checks, self-repair, guardrails) in plain language, and live counters.
 
 The header always says what kind of run is playing: a scripted simulation, a time-lapse of a
 recorded real run, or a live run.

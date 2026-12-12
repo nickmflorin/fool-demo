@@ -43,6 +43,9 @@ const withStatusAfter = (
 
 const run = (scenario: Scenario, { command, yes }: ScenarioArguments): Result<string, Error> => {
   switch (command) {
+    case 'issues': {
+      return scenario.issues();
+    }
     case 'mark-base': {
       return scenario.markBase();
     }

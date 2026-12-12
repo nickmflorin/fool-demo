@@ -9,7 +9,7 @@
   "agents": "scripted",
   "recording": "scripted",
   "engine": {
-    "scenario": "team",
+    "scenario": "single",
     "seed": 7,
     "pausePoints": ["selfReviewPosted", "plantedCiFailure", "mergePrompt"]
   }

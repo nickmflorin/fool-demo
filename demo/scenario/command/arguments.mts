@@ -2,7 +2,7 @@ import type { ArgumentsError } from '@larder/node-lib/cli';
 import { Command, InvalidArgumentError } from '@larder/node-lib/cli';
 import type { Result } from '@larder/node-lib/errors';
 
-export const ScenarioCommands = ['mark-base', 'reset', 'seed', 'status'] as const;
+export const ScenarioCommands = ['issues', 'mark-base', 'reset', 'seed', 'status'] as const;
 
 export type ScenarioCommandName = (typeof ScenarioCommands)[number];
 
