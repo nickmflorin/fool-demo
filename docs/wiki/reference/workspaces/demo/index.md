@@ -47,13 +47,15 @@ Each command does one thing:
 
 - **`status`**: reads the repository and prints one `status` line. It changes nothing.
 - **`mark-base`**: moves the `seed-base` tag on GitHub to the head of `main`.
-- **`seed`**: creates the labels, the milestone and the issues, and writes the lock file. The
-  teammate's issues are assigned to the teammate, every other issue to nobody, and an issue that
-  builds on another names it by number. It refuses while a lock file exists, and where no
+- **`seed`**: creates the labels, the milestone and the issues, and writes the lock file. An issue
+  that builds on another names it by number. It refuses while a lock file exists, and where no
   `seed-base` tag exists.
 - **`reset`**: prints its `plan` and stops. With `--yes` it closes the pull requests and issues the
   plan names, deletes the branches it names, moves `main` back to `seed-base`, and clears the local
   run state.
+
+The seed assigns each issue to the presenter or to the teammate, apart from the one that needs a
+design, which it assigns to nobody.
 
 The workspace also declares the shared surface every workspace declares, plus `test`, `test:cov` and
 `typecheck`.

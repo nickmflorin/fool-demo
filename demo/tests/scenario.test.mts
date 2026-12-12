@@ -173,33 +173,62 @@ describe('Scenario', () => {
       const result = scenario().seed();
 
       expect(result.data).toBe(
-        "Seeded 7 issues. Skipped 3 issues of the teammate's: the token file is missing.",
+        "Seeded 6 issues. Skipped 4 issues of the teammate's: the token file is missing.",
       );
       expect(repository.issues.map(({ author }) => author)).toStrictEqual(
-        Array.from({ length: 7 }, () => Presenter.login),
+        Array.from({ length: 6 }, () => Presenter.login),
       );
       expect(statesOf(lines, 'issue:expiry-window')).toStrictEqual(['skipped']);
       expect(statesOf(lines, 'issue:api-stock-level')).toStrictEqual(['started', 'done']);
     });
 
-    it('files the teammate issues as the teammate and assigns them to the teammate alone', () => {
+    it('splits the ready issues between the two developers, each filing their own', () => {
       repository.tags.set('seed-base', BaseSha);
       repository.collaborators.push(Peer.login);
 
       scenario(peerAccess()).seed();
 
-      const assigned = repository.issues.filter(({ assignees }) => assignees.length > 0);
-      expect(assigned.map(({ title }) => title)).toStrictEqual([
+      const titlesOf = (login: string) =>
+        repository.issues
+          .filter(({ assignees, author }) => author === login && assignees.includes(login))
+          .map(({ title }) => title);
+
+      expect(titlesOf(Presenter.login)).toStrictEqual([
+        'An item exactly at its threshold is not flagged for reorder',
+        'Round the reorder quantity up to the case size',
+        'Add a shopping list endpoint to the API',
+        "Extract an item's stock level into the pantry package",
+        'Report the stock status from the API',
+      ]);
+      expect(titlesOf(Peer.login)).toStrictEqual([
+        'Convert grams to ounces',
         'Format amounts under one major unit in minor units',
         'List the items that expire within a number of days',
         'Expose formatted money as its parts',
       ]);
-      expect(assigned.map(({ assignees, author }) => [author, assignees])).toStrictEqual(
-        Array.from({ length: 3 }, () => [Peer.login, [Peer.login]]),
-      );
-      expect(repository.issues.filter(({ author }) => author === Peer.login)).toStrictEqual(
-        assigned,
-      );
+    });
+
+    it('assigns only the issue that needs a design to nobody, and none to two people', () => {
+      repository.tags.set('seed-base', BaseSha);
+      repository.collaborators.push(Peer.login);
+
+      scenario(peerAccess()).seed();
+
+      expect(
+        repository.issues
+          .filter(({ assignees }) => assignees.length !== 1)
+          .map(issue => issue.title),
+      ).toStrictEqual(['Support several households in one pantry']);
+    });
+
+    it('says what each issue wants and never where or how the code changes', () => {
+      repository.tags.set('seed-base', BaseSha);
+      repository.collaborators.push(Peer.login);
+
+      scenario(peerAccess()).seed();
+
+      const hints = /\.mts\b|## Approach|\bpackages\/|\bservices\/|\w+\(\)/;
+      expect(repository.issues.filter(({ body }) => hints.test(body))).toStrictEqual([]);
     });
 
     it('marks every issue but the one that needs a design ready to pick up', () => {
@@ -275,7 +304,7 @@ describe('Scenario', () => {
 
       scenario(peerAccess()).seed();
 
-      expect(repository.issues.filter(({ author }) => author === Peer.login)).toHaveLength(3);
+      expect(repository.issues.filter(({ author }) => author === Peer.login)).toHaveLength(4);
     });
 
     it('records what was open before it ran, and refuses to run twice', () => {
@@ -373,7 +402,7 @@ describe('Scenario', () => {
       });
       expect(lines).toStrictEqual([
         {
-          closes: { issues: [2, 3, 4, 5, 6, 7, 8], pullRequests: [9, 10] },
+          closes: { issues: [2, 3, 4, 5, 6, 7], pullRequests: [8, 9] },
           deletesBranches: [
             'feat/api-stock-level',
             'feat/extract-stock-level',
@@ -394,7 +423,7 @@ describe('Scenario', () => {
       scenario().reset(false);
 
       expect(lines.at(0)).toMatchObject({
-        closes: { pullRequests: [10] },
+        closes: { pullRequests: [9] },
         deletesBranches: ['feat/api-stock-level', 'feat/no-pull-request'],
       });
     });
@@ -411,13 +440,13 @@ describe('Scenario', () => {
 
       expect(result.data).toBe(
         [
-          'Reset: closed 2 pull requests and 7 issues,',
+          'Reset: closed 2 pull requests and 6 issues,',
           'deleted 3 branches, and main is at the base.',
         ].join(' '),
       );
       expect(
         repository.issues.filter(({ state }) => state === 'open').map(({ number }) => number),
-      ).toStrictEqual([1, 11]);
+      ).toStrictEqual([1, 10]);
       expect([...repository.branches.keys()]).toStrictEqual(['main', 'feat/someone-else']);
       expect(repository.branches.get('main')).toBe(BaseSha);
       expect(stepsOf(lines).findLast(({ id }) => id === 'move-main')).toMatchObject({

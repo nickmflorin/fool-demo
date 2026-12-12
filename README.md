@@ -58,9 +58,10 @@ yarn workspace @larder/demo scenario mark-base     # move the seed-base tag to t
 ```
 
 - **`seed`** creates the labels and issues of the scenario, and records the numbers GitHub assigned
-  in `scenario.lock.json` (gitignored). The scenario includes issues marked ready, one marked
-  `needs-design`, three assigned to a teammate, and one that depends on another. It creates no
-  branch and no pull request: agents write every change during the run, from an issue's text.
+  in `scenario.lock.json` (gitignored). The scenario includes nine issues marked ready, five
+  assigned to you and four to a teammate, one marked `needs-design`, and one that depends on
+  another. It creates no branch and no pull request: agents write every change during the run, from
+  an issue's text.
 - **`reset --yes`** closes every open pull request and issue, deletes every branch but `main`, moves
   `main` back to the `seed-base` tag, and clears local run state. No command deletes the repository.
 - **`mark-base`** is for maintenance after build work merges, never during a demo.

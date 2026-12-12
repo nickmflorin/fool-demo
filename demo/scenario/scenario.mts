@@ -55,15 +55,6 @@ const OwnerArticle = {
   presenter: 'the',
 } as const satisfies Record<Author, string>;
 
-/**
- * Defines who each author's issues are assigned to, so a run works the presenter's and leaves the
- * teammate's for the teammate's own agents.
- */
-const AssigneesOf = {
-  peer: [PeerLogin],
-  presenter: [],
-} as const satisfies Record<Author, readonly string[]>;
-
 const bodyOf = ({ body, dependsOn }: IssueSpec, dependency: LockItem | undefined): string =>
   dependsOn === undefined || dependency === undefined
     ? body
@@ -254,6 +245,14 @@ export class Scenario {
     if (peer.error !== undefined) {
       return peer;
     }
+    const presenter = this.#options.github.readViewer();
+    if (presenter.error !== undefined) {
+      return presenter;
+    }
+    const loginOf = { peer: PeerLogin, presenter: presenter.data.login } satisfies Record<
+      Author,
+      string
+    >;
     const open = existing.data.filter(({ state }) => state === 'open');
     const lock: LockData = {
       base: base.data,
@@ -311,7 +310,7 @@ export class Scenario {
         () =>
           client.createIssue({
             ...this.#repository,
-            assignees: AssigneesOf[issue.author],
+            assignees: issue.assignee === null ? [] : [loginOf[issue.assignee]],
             body: bodyOf(issue, dependency),
             labels: issue.labels,
             milestone: milestone.data,
