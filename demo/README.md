@@ -2,14 +2,15 @@
 
 The demo workspace collects everything that exists only to stage, fake, record or show the Larder
 agent demo. The repository's own tooling never imports it. The demo plan and task checklist live in
-[PLAN.md](./PLAN.md), which a later pull request adds.
+[PLAN.md](./PLAN.md).
 
 ## What Lives Here
 
 ```text
 demo/
-├── scenario/          the scenario command: seed, reset, status, mark-base
+├── scenario/          the scenario command: seed, reset, status, issues, mark-base
 │   └── command/       its entry point, argument parser and main
+├── mission-control/   the terminal dashboard that plays the demo
 ├── recorder/          the run recorder that feeds Mission Control
 │   ├── activity-log/  the activity-log hook, and the observer the hook runner hands each answer to
 │   ├── command/       the `record` command (run, stop, status)
@@ -27,13 +28,11 @@ demo/
 └── scenario.lock.json the seed's record of what it created (gitignored, main checkout only)
 ```
 
-Mission Control, the terminal dashboard that plays the demo, will move into `demo/mission-control/`
-in a later pull request. Until then it lives outside the repository.
-
 ## Commands
 
 ```bash
 yarn workspace @larder/demo scenario status --json
+yarn workspace @larder/demo scenario issues --json         # each issue's key and number
 yarn workspace @larder/demo scenario seed --json
 yarn workspace @larder/demo scenario reset --json          # prints the plan and stops
 yarn workspace @larder/demo scenario reset --yes --json
@@ -78,27 +77,40 @@ In `live` the agents do the work, and the demo adds one failing check:
 - **Who works on what**: every `ready` issue is assigned to one of the two developers, the presenter
   or the teammate, and an agent choosing issues by label takes only its own developer's.
 - **Stacking**: the presenter holds both the stock-level issue and the one that depends on it. The
-  second is stacked on the first only where the prompt asks for it.
+  second is stacked on the first only where the prompt asks for it, and it gets no CI, ready or not,
+  until the first one merges and its base becomes `main`.
+- **Issue numbers**: GitHub gives every reseed new ones, so a saved prompt names an issue by its
+  key, as in "pick up issue {{grams-to-ounces}}". `withIssueNumbers` in `scenario/seeded-issues.mts`
+  fills in the number, and `scenario issues` lists them.
 
 ### Live run checklist
 
-Run these in order from the main checkout, on an up-to-date `main`:
+Run these in order from the main checkout, on an up-to-date `main`. They start the presenter's
+session only:
 
 1. `yarn workspace @larder/demo profile use live`
 2. `yarn workspace @larder/demo trouble reset`, if an earlier run left trouble on. The profile
    already outranks it, so this only clears the old record.
 3. `gh auth status` must show the presenter's account as the active one. If not, run
-   `gh auth switch --user <presenter>`, or `gh auth login`.
+   `gh auth switch --user <presenter>`, or `gh auth login`. Then run
+   `export GITHUB_PAT="$(gh auth token)"` in the terminal of step 9, because the GitHub MCP server
+   opens pull requests as that token's account.
 4. The teammate's token must be in `~/.config/fool-demo/peer-token`, mode 600. Never print it. The
    seed skips the teammate's four issues without it.
 5. `yarn workspace @larder/demo scenario reset` prints what it would close and delete on real
    GitHub. Read that, then add `--yes`.
-6. `yarn workspace @larder/demo scenario seed`, then note the issue numbers it prints.
+6. `yarn workspace @larder/demo scenario seed`, then `yarn workspace @larder/demo scenario issues`
+   for the number of each issue.
 7. In a second terminal, left running: `yarn workspace @larder/demo ci watch --profile live`.
    Without it no pull request gets CI, and no failure is planted.
 8. In a third terminal: `yarn workspace @larder/demo start`, then `D` (Run the demo), which records
    the run and follows it.
 9. In a fourth terminal: `claude`, and give it the prompts.
+
+Nothing here starts the Teammate's session, so nobody works the Teammate's issues yet. Mission
+Control will start it in a live run, signed in through the teammate's token in that session's
+environment. It needs the token as both `GH_TOKEN`, for `gh`, and `GITHUB_PAT`, for the GitHub MCP
+server.
 
 Two things happen only when a prompt says so:
 
@@ -106,7 +118,8 @@ Two things happen only when a prompt says so:
 - **Stacking**: "Implement #<stock level> and #<stock status>, and stack #<stock status>
   on #<stock level>".
 
-The one CI failure lands by itself on the first pull request into `main` that is marked ready:
+The one CI failure lands by itself on the presenter's own first ready pull request into `main`,
+never on one the Teammate opened:
 
 - **Check it**: `yarn workspace @larder/demo ci status` names the pull request, the file and the
   line.
@@ -298,8 +311,9 @@ yarn workspace @larder/demo trouble reset
   `write` counts each agent's landed writes to product files (`lead` is the main session); an entry
   with no `defect` takes the next defect in rotation that fits the file.
 
-- **Precedence**: `trouble on|off|rate|schedule` state, then the active run profile's `trouble`
-  field (`demo/profiles/active` names it; `--profile <name>` picks another), then the defaults.
+- **Precedence**: an active run profile that turns trouble off, then `trouble on|off|rate|schedule`
+  state, then the profile's `trouble` field, then the defaults. `demo/profiles/active` names the
+  profile, and `--profile <name>` picks another.
 - **State**: `demo/.trouble/` in the main checkout, gitignored: `state.json` for the switches,
   `sessions/<id>.json` for each session's planted defects and open findings, `errors.log` for a tap
   that failed (the hook runner swallows observer errors).
