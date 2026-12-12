@@ -41,7 +41,8 @@ export type CheckName = 'ci' | 'format' | 'lint' | 'rules' | 'spelling' | 'tests
 export type CaptionTone = 'bad' | 'good' | 'info' | 'warn';
 
 /**
- * Defines the kinds of node a work tree holds, as the control contract's work tree events type them.
+ * Defines the kinds of node a work tree holds, as the control contract's work tree events type
+ * them.
  */
 export type NodeKind = 'agent' | 'session' | 'skill';
 
@@ -80,6 +81,11 @@ export type CiFailure =
   | { file: string; kind: 'type'; line: number; message: string }
   | { kind: 'error'; message: string }
   | { kind: 'forced'; message: string };
+
+/**
+ * Defines the single keys that answer a question: yes, always and no.
+ */
+export type ChatChoice = 'a' | 'n' | 'y';
 
 /**
  * The fields every CI line carries: which run of which head of which pull request.
@@ -177,6 +183,31 @@ export type RunEventBody =
       verdict: 'APPROVE' | 'COMMENT' | 'REQUEST_CHANGES';
     }
   | {
+      /**
+       * The single keys that answer it: yes, always and no. Absent, all three do.
+       */
+      choices?: ChatChoice[];
+      developer: string;
+      /**
+       * The id of the prompt the world waits on, so a tile and the queue answer the same one.
+       */
+      id: string;
+      kind: 'chat.question';
+      prompt: string;
+    }
+  | {
+      /**
+       * What the developer said, as the tile shows it under the question.
+       */
+      answer: string;
+      developer: string;
+      /**
+       * The question it closes, wherever it was answered.
+       */
+      id: string;
+      kind: 'chat.answered';
+    }
+  | {
       actor: Actor;
       kind: 'pr.stage';
       operation: Stage;
@@ -198,7 +229,8 @@ export type RunEventBody =
       label: RunLabel;
       product: string;
       /**
-       * The GitHub repository the run works on, as owner/name, where GitHub is real. Absent in older logs.
+       * The GitHub repository the run works on, as owner/name, where GitHub is real. Absent in
+       * older logs.
        */
       repo?: string;
       runDate: string;
@@ -206,17 +238,6 @@ export type RunEventBody =
       session: string;
       teammate: string;
       you: string;
-    }
-  | {
-      kind: 'run.paused';
-      /**
-       * The pull request the moment is about, to show on GitHub, or null.
-       */
-      pr: null | number;
-      /**
-       * What just happened, as the footer says it: "review posted on #27".
-       */
-      reason: string;
     }
   | {
       agentId: null | string;
@@ -389,6 +410,18 @@ export type RunEventBody =
       node: NodeKind;
       parent: null | string;
     }
+  | {
+      detail: string;
+      developer: string;
+      /**
+       * The call this line is about: a later event with the same id updates it.
+       */
+      id: string;
+      kind: 'chat.tool';
+      result?: string;
+      state?: 'done' | 'failed' | 'running';
+      tool: string;
+    }
   | { detail?: string; id: string; kind: 'node.state'; state: NodeState }
   | {
       developer: null | string;
@@ -399,6 +432,9 @@ export type RunEventBody =
       text: string;
       tone: CaptionTone;
     }
+  | { developer: string; kind: 'chat.message' | 'chat.prompt'; text: string }
+  | { developer: string; kind: 'developer.joined'; name: string }
+  | { developer: string; kind: 'developer.left' }
   | { id: string; kind: 'node.ended'; state: 'done' | 'failed'; summary?: string }
   | {
       id: string;
@@ -417,6 +453,17 @@ export type RunEventBody =
       text: string;
     }
   | { kind: 'run.finished' }
+  | {
+      kind: 'run.paused';
+      /**
+       * The pull request the moment is about, to show on GitHub, or null.
+       */
+      pr: null | number;
+      /**
+       * What just happened, as the footer says it, such as a review posted.
+       */
+      reason: string;
+    }
   | {
       kind: 'session.state';
       name: string;
