@@ -135,6 +135,10 @@ export interface FindingRow {
   injected: boolean;
   line: number;
   message: string;
+  /**
+   * The pull request whose failed CI run found it, where no agent's own checks did.
+   */
+  pullRequest: null | number;
   raisedDisplay: number;
   rule: string;
   severity: 'error' | 'warning';
@@ -218,6 +222,11 @@ export const SkillOfStation: Record<string, string> = {
 export interface Activity {
   ciRuns: CiRunRow[];
   dossiers: Record<string, Dossier>;
+  /**
+   * The pull request whose CI failed last. The log gives what CI found right after the failure, and
+   * names no pull request on it.
+   */
+  failedCi: null | number;
   findings: Record<string, FindingRow>;
   handoffs: Handoff[];
   logLines: LogLine[];
@@ -232,6 +241,7 @@ export interface Activity {
 export const initialActivity = (): Activity => ({
   ciRuns: [],
   dossiers: {},
+  failedCi: null,
   findings: {},
   handoffs: [],
   logLines: [],
@@ -517,6 +527,9 @@ export const reduceActivity = (
           tone: event.state === 'failed' ? 'bad' : event.state === 'passed' ? 'good' : 'info',
         });
       }
+      if (event.state === 'failed') {
+        activity = { ...activity, failedCi: event.pullRequest };
+      }
       const hasRuns = activity.ciRuns.some(run => run.pullRequest === event.pullRequest);
       if (hasRuns || event.state !== 'failed') {
         return activity;
@@ -766,6 +779,7 @@ export const reduceActivity = (
         defect: event.defect ?? null,
         fixed: null,
         injected: event.injected ?? false,
+        pullRequest: event.agentId === null && event.stage === 'ci' ? activity.failedCi : null,
         raisedDisplay: display,
       };
       activity = { ...activity, findings: { ...activity.findings, [event.id]: row } };
