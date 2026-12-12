@@ -73,6 +73,10 @@ export type SayAction =
        * The name of a developer, who may not have joined yet.
        */
       author: string;
+      /**
+       * The issues whose pull requests are meant, where the prompt says what they work on.
+       */
+      issues?: number[];
       kind: 'review-when-opened';
     }
   | {

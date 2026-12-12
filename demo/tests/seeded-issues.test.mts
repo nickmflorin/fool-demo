@@ -43,6 +43,16 @@ describe('seededIssuesOf', () => {
 });
 
 describe('withIssueNumbers', () => {
+  it('names each developer as given, and fails where no name was', () => {
+    const text = '{{teammate}} is working on it, and {{presenter}} reviews it';
+    expect(withIssueNumbers(text, [], { presenter: '@nick', teammate: '@friend' })).toStrictEqual({
+      data: '@friend is working on it, and @nick reviews it',
+    });
+    expect(withIssueNumbers(text, []).error?.message).toBe(
+      'The prompt names the teammate, and no name was given.',
+    );
+  });
+
   const issues = [
     { key: 'extract-stock-level', number: 89 },
     { key: 'api-stock-level', number: 90 },

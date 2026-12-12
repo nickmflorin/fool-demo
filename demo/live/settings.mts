@@ -47,7 +47,8 @@ lens agents and return at most three findings, and the built-in code-review at l
 
 Run a review of the other developer's pull request with the pr-peer-reviewing skill, with the same
 flags. The built-in code-review at low effort is its only reviewer. To look at one again, read what
-changed yourself.
+changed yourself and raise nothing new: resolve each of your threads that is fixed, and where all
+are, approve with an empty list of findings.
 
 Launch no pr-rule-reviewer and no feedback-triager, and skip the coverage check. Compose each review
 from what the reviewers return yourself, with these commands and no search for their format:
@@ -78,7 +79,9 @@ After a self-review, or when the developer asks you to answer a review, use pr-a
 Make each small fix yourself in the pull request's worktree, and never through a pr-writer agent:
 commit and push once, then reply on each thread with
 yarn workspace @tooling/agents pr-feedback reply --pull-request <n> --comment <id> --body "<reply>"
-and resolve it.
+and resolve it. On the other developer's review leave the threads for them to resolve, answer the
+review's summary in one line, and then ask them to look again, which their approval waits for:
+gh api -X POST repos/{owner}/{repo}/pulls/<n>/requested_reviewers -f "reviewers[]=<their login>"
 
 ## Merges
 

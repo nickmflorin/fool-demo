@@ -40,26 +40,44 @@ export const seededIssuesOf = (lock: LockData | null): readonly SeededIssue[] =>
 const IssuePlaceholder = /\{\{([^{}]*)\}\}/g;
 
 /**
+ * Defines what each developer is called in a prompt, which is the name their pull requests show.
+ */
+export interface PromptNames {
+  readonly presenter: string;
+  readonly teammate: string;
+}
+
+/**
  * Replaces each `{{<issue key>}}` of a text with the issue's bare number, so "issue {{<key>}}"
- * reads "issue 81", and fails on a key no issue has or an issue with no number.
+ * reads "issue 81", and `{{presenter}}` and `{{teammate}}` with the names given. Fails on a key no
+ * issue has, an issue with no number, and a developer with no name.
  */
 export const withIssueNumbers = (
   text: string,
   issues: readonly Pick<SeededIssue, 'key' | 'number'>[],
+  names?: PromptNames,
 ): Result<string, Error> => {
-  const numbers = new Map(issues.map(({ key, number }) => [key, number]));
+  const values = new Map<string, null | number | string>([
+    ...issues.map(({ key, number }) => [key, number] as const),
+    ['presenter', names?.presenter ?? null],
+    ['teammate', names?.teammate ?? null],
+  ]);
   const keys = [...text.matchAll(IssuePlaceholder)].map(match => match.at(1) ?? '');
-  const unknown = keys.find(key => !numbers.has(key));
+  const unknown = keys.find(key => !values.has(key));
   if (unknown !== undefined) {
     return { error: new Error(`No seeded issue has the key "${unknown}".`) };
   }
-  const missing = keys.find(key => numbers.get(key) === null);
+  const missing = keys.find(key => values.get(key) === null);
   if (missing !== undefined) {
-    return { error: new Error(`The issue "${missing}" has no number. Seed the scenario first.`) };
+    return {
+      error: new Error(
+        missing === 'presenter' || missing === 'teammate'
+          ? `The prompt names the ${missing}, and no name was given.`
+          : `The issue "${missing}" has no number. Seed the scenario first.`,
+      ),
+    };
   }
   return {
-    data: text.replaceAll(IssuePlaceholder, (_placeholder, key: string) =>
-      String(numbers.get(key)),
-    ),
+    data: text.replaceAll(IssuePlaceholder, (_placeholder, key: string) => String(values.get(key))),
   };
 };

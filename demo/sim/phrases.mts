@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import type { Option, SayAction, WorkOption } from './types.mts';
 
 /**
@@ -253,28 +255,65 @@ const PlainList = new RegExp(
 const LongestRange = 50;
 
 const Noun = '(?:prs?|pull\\s+requests?)';
+const Person = '(?<name>@[\\w-]+|[a-z]+)';
+const InQueue = '(?:in\\s+(?:the\\s+)?(?:review\\s+)?queue)';
+const Open = `(?:open|up|ready(?:\\s+for\\s+review)?|${InQueue})`;
+const ForIssue = '(?:\\s+(?:for|on)\\s+(?:issue\\s+#?|#)(?<issue>\\d+))?';
 const Later =
-  '(?:,?\\s*(?:once|when|as soon as|after)\\s+(?:it|they|he|she|that|[a-z]+)' +
-  "(?:['’]s|\\s+(?:is|are|has|have))?\\s+(?:opens?|opened|ready|up|there|in)" +
-  '(?:\\s+(?:it|them|one))?)';
+  '(?:,?\\s*(?:once|when|as soon as|after)\\s+(?:it|they|he|she|that|@[\\w-]+|[a-z]+)' +
+  "(?:['’]s|\\s+(?:is|are|has|have))?\\s+" +
+  `(?:opens?|opened|there|in(?!\\s+(?:the\\s+)?(?:review|queue))|${Open})` +
+  `(?:\\s+(?:it|them|one))?(?:\\s+and\\s+${Open})?)`;
 const ReviewOf = new RegExp(
-  `\\breview\\s+(?:(?:my|the)\\s+)?([a-z]+)['’]s\\s+` +
-    `(?:(?:draft|open|new)\\s+)?(${Noun})\\b(?!\\s*#?\\d)(${Later})?`,
+  `\\breview\\s+(?:(?:my|the)\\s+(?:(?:colleague|teammate)\\s+(?=@))?)?${Person}['’]s\\s+` +
+    `(?:(?:draft|open|new)\\s+)?(?<noun>${Noun})\\b(?!\\s*#?\\d)${ForIssue}(?<later>${Later})?`,
   'gi',
 );
 const ReviewOfColleague = new RegExp(
-  '\\breview\\s+(?:my|the)\\s+(colleague|teammate)s?\\s+' +
-    `(?:(?:draft|open|new)\\s+)?(${Noun})\\b(?!\\s*#?\\d)(${Later})?`,
+  '\\breview\\s+(?:my|the)\\s+(?<name>colleague|teammate)s?\\s+' +
+    `(?:(?:draft|open|new)\\s+)?(?<noun>${Noun})\\b(?!\\s*#?\\d)${ForIssue}(?<later>${Later})?`,
+  'gi',
+);
+const ReviewOfTheirs = new RegExp(
+  '\\breview\\s+(?<name>their|his|her)\\s+' +
+    `(?:(?:draft|open|new)\\s+)?(?<noun>${Noun})\\b(?!\\s*#?\\d)${ForIssue}(?<later>${Later})?`,
   'gi',
 );
 const OnceOpenedReview = new RegExp(
-  `\\b(?:once|when|as soon as|after)\\s+(?:(?:my|the)\\s+)?([a-z]+)(?:['’]s)?\\s+` +
-    `(?:(?:draft\\s+)?(${Noun})\\s+(?:is|are)\\s+(?:open|ready|up)|` +
+  '\\b(?:once|when|as soon as|after)\\s+' +
+    `(?:(?:my|the)\\s+(?:(?:colleague|teammate)\\s+(?=@))?)?${Person}(?:['’]s)?\\s+` +
+    `(?:(?:draft\\s+)?(?<noun>${Noun})${ForIssue}\\s+(?:is|are)\\s+${Open}|` +
     '(?:opens?|has\\s+opened|puts\\s+up)\\s+(?:(?:his|her|their|an?|the|its)\\s+)?' +
-    `(?:draft\\s+)?${Noun})` +
-    `,?\\s*(?:please\\s+)?review\\s+(?:it|them|that)\\b`,
+    `(?:draft\\s+)?${Noun}${ForIssue.replace('<issue>', '<opened>')})` +
+    `(?:\\s+and\\s+(?:is\\s+)?${Open})?` +
+    ',?\\s*(?:then\\s+)?(?:please\\s+)?review\\s+(?:it|them|that)\\b',
   'gi',
 );
+
+/**
+ * Defines how a prompt tells what someone else works on, which is said and not asked for. It ends
+ * with its sentence, or where the next thing is asked.
+ */
+const OthersWork = new RegExp(
+  '(?:\\b(?:meanwhile|while|in\\s+the\\s+meantime|at\\s+the\\s+same\\s+time)\\b[\\s,]*)?' +
+    '(?<![\\w@])(?:(?:my|the)\\s+(?<role>teammate|colleague)\\b,?\\s*)?' +
+    '(?<name>@[\\w-]+|(?:teammate|nick)\\b)?,?\\s*' +
+    "(?:is|['’]s)\\s+(?:(?:also|already|currently|now)\\s+)?" +
+    '(?:working\\s+on|fixing|doing|implementing|building|adding|writing|handling|taking|on|' +
+    'picking\\s+up)\\b[^.!?;\\n]*?\\bissues?\\s+#?\\d+\\b' +
+    '(?:,?\\s*and\\s+(?:\\w+ing\\b[^.!?;\\n]*?\\bissue\\s+|issue\\s+)?#?\\d+\\b)*' +
+    '(?:,\\s*\\w+(?:ing|ed)\\b(?:(?!\\b(?:and|but|so|then)\\b)[^.!?;,\\n])*)?',
+  'gi',
+);
+const Their = /^(?:their|his|her|the)$/i;
+
+/**
+ * Describes someone else's work a prompt tells of, which "their pull request" later stands for.
+ */
+interface OtherWork {
+  issues: number[];
+  name: string;
+}
 
 /**
  * Defines the words that carry no request of their own, so a part made only of them is not missed.
@@ -372,6 +411,19 @@ const whenReady = (action: SayAction): SayAction => {
       return { ...action, whenReady: true };
   }
 };
+
+const AskedReviewSchema = z.object({
+  issue: z.string().optional(),
+  later: z.string().optional(),
+  name: z.string(),
+  noun: z.string().optional(),
+  opened: z.string().optional(),
+});
+
+const TellingSchema = z.object({
+  name: z.string().optional(),
+  role: z.string().optional(),
+});
 
 const isOption = (name: string): name is IssueOption => Object.hasOwn(OptionPhrases, name);
 
@@ -526,6 +578,7 @@ class Reader {
   #on: null | number = null;
   readonly #open: OpenPullRequests;
   readonly #options = new Set<IssueOption>();
+  readonly #others: OtherWork[] = [];
   #refused = false;
   readonly #refusedIssues = new Set<number>();
   readonly #refusedMerges: number[] = [];
@@ -577,11 +630,13 @@ class Reader {
       .replace(ExceptIf, words => 'unless'.padEnd(words.length))
       .replace(Idioms, words => ' '.repeat(words.length))
       .replace(FixWhenRed, words => 'fix ci'.padEnd(words.length))
-      .replace(AllBut, '$1not');
+      .replace(AllBut, '$1not')
+      .replace(OthersWork, (words, ...rest) => this.#tellsOf(words, rest.at(-1)));
     for (const [phrase, later] of [
       [OnceOpenedReview, true],
       [ReviewOf, false],
       [ReviewOfColleague, false],
+      [ReviewOfTheirs, false],
     ] as const) {
       for (const match of [...left.matchAll(phrase)]) {
         const before = left.slice(0, match.index);
@@ -893,16 +948,41 @@ class Reader {
     };
   }
 
-  #review([whole, name, noun = '', condition = '']: RegExpExecArray, always: boolean): void {
-    const numbers = this.#open.openOf(name);
-    if (always || condition !== '' || numbers.length === 0) {
-      this.#actions.push({ author: name, kind: 'review-when-opened' });
-    } else if (numbers.length === 1 || noun.toLowerCase().endsWith('s')) {
+  #review(match: RegExpExecArray, always: boolean): void {
+    const asked = AskedReviewSchema.parse(match.groups);
+    const { author, issues } = this.#whoseIs(asked);
+    const numbers = issues === null ? this.#open.openOf(author) : [];
+    if (always || asked.later !== undefined || numbers.length === 0) {
+      this.#actions.push({
+        author,
+        kind: 'review-when-opened',
+        ...(issues === null ? {} : { issues }),
+      });
+    } else if (numbers.length === 1 || /s$/i.test(asked.noun ?? '')) {
       this.#actions.push(...numbers.map((pr): SayAction => ({ kind: 'review-pr', pr })));
     } else {
       this.#which ??= whyWhich(numbers);
-      this.#missed.push(whole.trim());
+      this.#missed.push(match[0].trim());
     }
+  }
+
+  /**
+   * Takes in what a prompt tells of someone else's work, and returns blanks in its place: nothing
+   * in it is asked for.
+   */
+  #tellsOf(words: string, groups: unknown): string {
+    const { name, role } = TellingSchema.parse(groups);
+    const who = name ?? role;
+    if (who === undefined) {
+      return words;
+    }
+    this.#others.push({
+      issues: [...words.matchAll(/(?:\bissues?\s+#?|\band\s+#?)(\d+)/gi)].map(([, number]) =>
+        Number(number),
+      ),
+      name: who,
+    });
+    return ' '.repeat(words.length);
   }
 
   /**
@@ -921,6 +1001,24 @@ class Reader {
       .replace(MergeWaits, clause => ' '.repeat(clause.length));
     this.#waits = left !== words;
     return left;
+  }
+
+  /**
+   * Returns whose pull request a request to review means and for which issue, where the prompt has
+   * told of their work.
+   */
+  #whoseIs({ issue, name, opened }: z.infer<typeof AskedReviewSchema>): {
+    author: string;
+    issues: null | number[];
+  } {
+    const told = Their.test(name)
+      ? this.#others.at(-1)
+      : this.#others.findLast(other => other.name.toLowerCase() === name.toLowerCase());
+    const named = issue ?? opened;
+    return {
+      author: Their.test(name) ? (told?.name ?? 'teammate') : name,
+      issues: named === undefined ? (told?.issues ?? null) : [Number(named)],
+    };
   }
 
   #whyNothing(missed: readonly string[]): string {

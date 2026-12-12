@@ -75,9 +75,10 @@ export class Notices {
   readonly #developers: readonly NoticeDeveloper[];
   #standings = new Map<number, Standing>();
   /**
-   * The developers who were asked to review the other's pull requests.
+   * The developers who were asked to review the other's work, each with the issues it is for, or
+   * null for whatever they open.
    */
-  readonly #watching = new Set<string>();
+  readonly #watching = new Map<string, null | readonly number[]>();
 
   private constructor(developers: readonly NoticeDeveloper[]) {
     this.#developers = developers;
@@ -114,8 +115,10 @@ export class Notices {
     const reading = readPrompt(text, { openOf: () => [], own: [] });
     switch (reading.kind) {
       case 'read':
-        if (reading.actions.some(({ kind }) => kind === 'review-when-opened')) {
-          this.#watching.add(login);
+        for (const action of reading.actions) {
+          if (action.kind === 'review-when-opened') {
+            this.#watching.set(login, action.issues ?? null);
+          }
         }
         break;
       case 'unread':
@@ -190,15 +193,24 @@ export class Notices {
     return notices;
   }
 
-  #toReviewer({ author, number }: PullRequest, before: Standing, now: Standing): Notice[] {
+  #toReviewer(
+    { author, closingIssuesReferences, number }: PullRequest,
+    before: Standing,
+    now: Standing,
+  ): Notice[] {
     const isNew = now.isReviewable && !before.isReviewable;
     if (!isNew && !(now.isAnswered && !before.isAnswered)) {
       return [];
     }
     const by = this.#nameOf(author?.login ?? '');
     return [...this.#watching]
-      .filter(login => login !== author?.login)
-      .map(login => ({
+      .filter(
+        ([login, issues]) =>
+          login !== author?.login &&
+          (issues === null ||
+            closingIssuesReferences.nodes.some(closed => issues.includes(closed.number))),
+      )
+      .map(([login]) => ({
         login,
         note: `#${String(number)} is ${isNew ? 'ready for review' : 'answered'}`,
         text: isNew

@@ -258,6 +258,45 @@ describe('whose move it is in a live session', () => {
     ]);
   });
 
+  it('tells the checks at the end of a turn that wrote code, and of no other turn', () => {
+    const { view } = open();
+
+    const ends = (stdout: string) =>
+      of(
+        view
+          .take({ hook_event: 'Stop', stdout, subtype: 'hook_response', type: 'system' })
+          .map(({ body }) => body),
+        'check.run',
+      ).map(({ check, stage, state }) => [check, stage, state]);
+
+    const write = (id: string): void => {
+      view.take({
+        message: {
+          content: [
+            { id, input: { content: 'x', file_path: 'a.mts' }, name: 'Write', type: 'tool_use' },
+          ],
+        },
+        type: 'assistant',
+      });
+      view.take({
+        message: { content: [{ content: 'ok', tool_use_id: id, type: 'tool_result' }] },
+        type: 'user',
+      });
+    };
+
+    expect(ends('')).toStrictEqual([]);
+    write('w1');
+    expect(ends('')).toStrictEqual([
+      ['lint', 'stop', 'passed'],
+      ['spelling', 'stop', 'passed'],
+    ]);
+    write('w2');
+    expect(ends('eslint: 2 finding(s).')).toStrictEqual([
+      ['lint', 'stop', 'failed'],
+      ['spelling', 'stop', 'passed'],
+    ]);
+  });
+
   it('counts an agent as running from its launch to its end', () => {
     const bodies = played('nested');
     const launched = of(bodies, 'agent.launched').map(({ agentId }) => agentId);

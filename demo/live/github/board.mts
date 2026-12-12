@@ -44,6 +44,7 @@ const CommentFields = 'databaseId path line originalLine diffHunk body author { 
 const ReviewsQuery = [
   'query($owner: String!, $repo: String!, $number: Int!)',
   '{ repository(owner: $owner, name: $repo) { pullRequest(number: $number) {',
+  'reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } } } }',
   'reviews(last: 20) { nodes { id author { login } body state',
   `comments(first: 30) { nodes { ${CommentFields} replyTo { databaseId } } } } }`,
   'reviewThreads(first: 100) { nodes { isResolved',
@@ -67,6 +68,11 @@ const ReviewsSchema = z.object({
   data: z.object({
     repository: z.object({
       pullRequest: z.object({
+        reviewRequests: z.object({
+          nodes: z.array(
+            z.object({ requestedReviewer: z.object({ login: z.string().optional() }).nullable() }),
+          ),
+        }),
         reviews: z.object({
           nodes: z.array(
             z.object({
@@ -198,7 +204,7 @@ export class LiveBoard {
     return this.#verdicts;
   }
   /**
-   * The pull requests whose every comment of someone else's is resolved or has its author's answer.
+   * The pull requests whose author asked the developer who wanted changes to look again.
    */
   readonly #answered = new Set<number>();
   readonly #options: LiveBoardOptions;
@@ -326,7 +332,10 @@ export class LiveBoard {
       pr.reviewThreads.nodes,
       pr.reviewDecision,
     ]);
-    if (pr.reviews.totalCount === 0 || this.#read.get(pr.number) === looks) {
+    if (
+      pr.reviews.totalCount === 0 ||
+      (this.#read.get(pr.number) === looks && !this.#waitsForAnother(pr.number))
+    ) {
       return [];
     }
     const { data } = ReviewsSchema.parse(await this.#ask(ReviewsQuery, { number: pr.number }));
@@ -334,11 +343,11 @@ export class LiveBoard {
     const last = data.repository.pullRequest.reviews.nodes.findLast(
       ({ author, state }) => author?.login !== pr.author?.login && state in Deciding,
     );
-    const isAnswered = data.repository.pullRequest.reviewThreads.nodes.every(
-      ({ comments, isResolved }) =>
-        isResolved || comments.nodes.at(-1)?.author?.login === pr.author?.login,
+    const isAskedAgain = data.repository.pullRequest.reviewRequests.nodes.some(
+      ({ requestedReviewer }) =>
+        requestedReviewer?.login !== undefined && requestedReviewer.login === last?.author?.login,
     );
-    if (isAnswered) {
+    if (isAskedAgain) {
       this.#answered.add(pr.number);
     } else {
       this.#answered.delete(pr.number);
@@ -380,5 +389,13 @@ export class LiveBoard {
         writer: null,
       },
     ];
+  }
+
+  /**
+   * True where the author still has to ask for another review, which changes nothing else that is
+   * read of a pull request.
+   */
+  #waitsForAnother(number: number): boolean {
+    return this.#verdicts.has(number) && !this.#answered.has(number);
   }
 }

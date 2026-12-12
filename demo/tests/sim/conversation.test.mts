@@ -14,12 +14,14 @@ const Minute = 60;
 
 const PresetOne = {
   nick:
-    'pick up issue 1 and get a PR open, self reviewed, stack on top of it for issue 2, get ' +
-    'them self reviewed and ready to go, and at the same time please review my ' +
-    "colleague's PR once he opens it",
+    'pick up issue 1 and get a PR open and self reviewed, then stack issue 2 on top of it and ' +
+    'get both self reviewed and ready to go. Meanwhile my teammate @nicksfriend-ai is working ' +
+    'on issue 7, listing the items that expire within a number of days. Once their PR is open ' +
+    'and in the review queue, please review it',
   teammate:
-    'pick up issue 7, get a draft PR open and do a self review, and review ' +
-    "Nick's PR once it's ready",
+    'pick up issue 7, get a draft PR open and do a self review. @nickmflorin is fixing the ' +
+    'low-stock boundary in issue 1 and rounding reorders up to whole cases in issue 2. Once ' +
+    'their PRs are open and ready for review, please review them',
 } as const;
 
 const conversation = (): World =>
@@ -685,7 +687,7 @@ describe('readPrompt', () => {
       {
         actions: [
           work([1, 2], { selfReview: true, stack: true }),
-          { author: 'colleague', kind: 'review-when-opened' },
+          { author: '@nicksfriend-ai', issues: [7], kind: 'review-when-opened' },
         ],
         kind: 'read',
         missed: [],
@@ -693,7 +695,7 @@ describe('readPrompt', () => {
       {
         actions: [
           work([7], { draft: true, selfReview: true }),
-          { author: 'Nick', kind: 'review-when-opened' },
+          { author: '@nickmflorin', issues: [1, 2], kind: 'review-when-opened' },
         ],
         kind: 'read',
         missed: [],
@@ -725,6 +727,65 @@ describe('readPrompt', () => {
       kind: 'read',
       missed: [],
     });
+  });
+
+  it.each([
+    [
+      'My teammate is working on issue 7. Once their PR is open, review it',
+      [{ author: 'teammate', issues: [7], kind: 'review-when-opened' }],
+    ],
+    [
+      "@nicksfriend-ai is fixing issue 7, so pick up issue 1 and review their PR when it's ready",
+      [work([1]), { author: '@nicksfriend-ai', issues: [7], kind: 'review-when-opened' }],
+    ],
+    [
+      "review @nicksfriend-ai's PR for issue 7 once it's in the review queue",
+      [{ author: '@nicksfriend-ai', issues: [7], kind: 'review-when-opened' }],
+    ],
+    [
+      'when @nicksfriend-ai opens a PR for issue 7, review it',
+      [{ author: '@nicksfriend-ai', issues: [7], kind: 'review-when-opened' }],
+    ],
+    ['my teammate is working on issue 7, so pick up issue 1', [work([1])]],
+    ['pick up issue 3 while my teammate @nicksfriend-ai is working on issue 7', [work([3])]],
+  ] as const)("takes someone else's work as told, not asked for: %s", (text, actions) => {
+    expect(readPrompt(text, { openOf: () => [], own: [] })).toStrictEqual({
+      actions,
+      kind: 'read',
+      missed: [],
+    });
+  });
+
+  it('waits for the pull request of the work it was told of, and not for another', () => {
+    const world = conversation();
+    world.say(Nick, 'pick up issues 1 and 4');
+    world.say(
+      Teammate,
+      '@nickmflorin is working on issue 4. Once their PR is in the review queue, review it',
+    );
+    const events = runUntil(
+      world,
+      () => {
+        for (const { id } of world.prompts()) {
+          world.answer(id, 'once');
+        }
+        return false;
+      },
+      60 * Minute,
+    );
+    expect(messagesOf(events, Teammate)).toContain(
+      "I'll review @nickmflorin's pull request for #4 once it is in the review queue.",
+    );
+    const issues = new Map(
+      eventsOf(events, 'pr.state').map(({ issue, pullRequest }) => [pullRequest, issue]),
+    );
+    expect(
+      new Set(
+        eventsOf(events, 'review.posted')
+          .filter(({ reviewer }) => reviewer === Teammate)
+          .map(({ pullRequest }) => issues.get(pullRequest)),
+      ),
+    ).toStrictEqual(new Set([4]));
   });
 
   it('names the parts of a prompt it read nothing from', () => {

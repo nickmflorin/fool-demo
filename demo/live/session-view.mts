@@ -159,6 +159,16 @@ const HookChecks = {
   typecheck: 'types',
 } as const satisfies Record<string, CheckName>;
 
+/**
+ * Defines what is checked at the end of every turn that wrote code, by the tool that checks it.
+ */
+const StopChecks = [
+  ['lint', 'eslint'],
+  ['spelling', 'cspell'],
+] as const satisfies readonly (readonly [CheckName, string])[];
+
+const Written = { written: true } as const;
+
 const isHookCheck = (tool: string): tool is keyof typeof HookChecks =>
   Object.hasOwn(HookChecks, tool);
 
@@ -198,6 +208,10 @@ export class SessionView {
    * The writes the write gate holds, by node and file.
    */
   readonly #held = new Set<string>();
+  /**
+   * Who wrote code since the last end of a turn, or null where nobody did.
+   */
+  #lastWriter: null | string = null;
   /**
    * The lines waiting on a tool's result, by the tool call's id.
    */
@@ -451,6 +465,9 @@ export class SessionView {
       case 'code_change_published':
         this.#step('note', `${message.action} pull request #${message.identifier}`);
         break;
+      case 'hook_response':
+        this.#stopped(message.stdout ?? '');
+        break;
       case 'task_notification':
         this.#endAgent(
           message.task_id,
@@ -667,6 +684,30 @@ export class SessionView {
     this.#tell({ id, kind: 'node.step', state, step, text });
   }
 
+  /**
+   * Tells the checks at the end of a turn that wrote code. They say what they found and are silent
+   * where they found nothing.
+   */
+  #stopped(said: string): void {
+    const agentId = this.#lastWriter;
+    if (agentId === null) {
+      return;
+    }
+    this.#lastWriter = null;
+    for (const [check, tool] of StopChecks) {
+      const problems = new RegExp(`\\b${tool}: (\\d+) finding`).exec(said)?.at(1) ?? '0';
+      this.#tell({
+        agentId,
+        check,
+        detail: problems === '0' ? 'passed' : `${problems} to fix`,
+        kind: 'check.run',
+        pullRequest: null,
+        stage: 'stop',
+        state: problems === '0' ? 'passed' : 'failed',
+      });
+    }
+  }
+
   #tell(body: RunEventBody): void {
     this.#told.push({ body, source: 'sessions' });
   }
@@ -683,6 +724,9 @@ export class SessionView {
   }
 
   #wrote({ file, lines, node, tool }: Line, stage: 'held' | 'written'): void {
+    if (stage in Written) {
+      this.#lastWriter = node;
+    }
     if (file !== null && isWriteTool(tool)) {
       this.#tell({ agentId: node, file, kind: 'code.written', lines, stage, tool });
     }
