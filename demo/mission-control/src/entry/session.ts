@@ -178,6 +178,7 @@ export const drawConversation = (
   renderEntry({
     ...size,
     host: entry,
+    previousSpeed: engine.run.previousSpeed,
     profile: engineBadge(size.profile, engine.run.mirror),
     runClock: engine.run.world.time,
     speed: engine.run.speed,
