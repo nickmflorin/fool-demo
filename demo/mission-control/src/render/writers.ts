@@ -22,13 +22,13 @@ export interface Writer {
    */
   label: string;
   /**
-   * The stages its own steps say its latest writes went through.
-   */
-  passed: Partial<Record<CodeStage, 'clean'>>;
-  /**
    * The pull request its writes went out on, once they have.
    */
   pushedTo: null | number;
+  /**
+   * The instant its writes first reached each stage that its findings speak for.
+   */
+  reached: Dossier['reached'];
   /**
    * What it is, in a word.
    */
@@ -37,6 +37,10 @@ export interface Writer {
    * The name its tab carries.
    */
   tab: string;
+  /**
+   * How each stage its latest writes went through ended, where its log says so outright.
+   */
+  told: Partial<Record<CodeStage, 'clean' | 'failing'>>;
 }
 
 const agentWriter = (state: BoardState, agent: AgentRow): Writer => {
@@ -47,24 +51,22 @@ const agentWriter = (state: BoardState, agent: AgentRow): Writer => {
     id: agent.id,
     isOver,
     label,
-    passed: {},
     pushedTo: isOver ? pullRequestOf(agent, state.pullRequests) : null,
+    reached: lookup(state.activity.dossiers, agent.id)?.reached ?? {},
     role: agent.type,
     /* The work it is on, then what it does there, so two agents on one pull request read apart. */
     tab: `${label.slice(2)} ${KindVerb[agent.kind]}`,
+    told: {},
   };
 };
 
 /**
- * Returns the steps a node took since it last wrote, newest last: an earlier change's commit says
- * nothing of the one being written.
+ * Returns the steps a node took since an instant, oldest first.
  */
-const stepsSinceWriting = (state: BoardState, node: TreeNode, { writes }: Dossier): TreeNode[] => {
-  const wrote = Math.max(...writes.map(write => write.writtenDisplay ?? write.heldDisplay ?? 0));
-  return node.children
+const stepsSince = (state: BoardState, node: TreeNode, since: number): TreeNode[] =>
+  node.children
     .flatMap(id => lookup(state.tree.nodes, id) ?? [])
-    .filter(child => child.started >= wrote);
-};
+    .filter(child => child.started >= since);
 
 /**
  * Returns the name a node goes by as a writer and what it is. A session is its developer's.
@@ -80,8 +82,33 @@ const nodeNames = (state: BoardState, node: TreeNode): { name: string; role: str
   }
 };
 
+/**
+ * Returns how the stages ended for what a node last wrote, from its checks and its steps: an
+ * earlier change's commit says nothing of the one being written, and a commit that landed
+ * outweighs a check that failed before it.
+ */
+const toldOf = (
+  steps: readonly TreeNode[],
+  { checked }: Dossier,
+  wrote: number,
+): Writer['told'] => {
+  const committed = steps.findLast(step => step.name.startsWith('committed'))?.started ?? -1;
+  return {
+    ...Object.fromEntries(
+      Object.entries(checked)
+        .filter(([, { display }]) => display >= wrote)
+        .map(([stage, { failing }]) => [stage, failing.length > 0 ? 'failing' : 'clean']),
+    ),
+    ...(committed >= (checked.commit?.display ?? 0) ? { commit: 'clean' } : {}),
+    ...(steps.some(step => step.name.startsWith('pushed')) ? { push: 'clean' } : {}),
+  };
+};
+
 const nodeWriter = (state: BoardState, node: TreeNode, dossier: Dossier): Writer => {
-  const steps = stepsSinceWriting(state, node, dossier);
+  const wrote = Math.max(
+    ...dossier.writes.map(write => write.writtenDisplay ?? write.heldDisplay ?? 0),
+  );
+  const steps = stepsSince(state, node, wrote);
   const branch = steps.flatMap(step => /^pushed (\S+)/.exec(step.name)?.[1] ?? []).at(-1);
   const { name, role } = nodeNames(state, node);
   return {
@@ -89,13 +116,15 @@ const nodeWriter = (state: BoardState, node: TreeNode, dossier: Dossier): Writer
     id: node.id,
     isOver: state.finished || node.ended !== null,
     label: `${glyphOf(node)} ${name}`,
-    passed: {
-      ...(steps.some(step => step.name.startsWith('committed')) ? { commit: 'clean' } : {}),
-      ...(branch === undefined ? {} : { push: 'clean' }),
-    },
     pushedTo: Object.values(state.pullRequests).find(pull => pull.head === branch)?.number ?? null,
+    // A session writes one change after another, so only the stages of every write stay reached.
+    reached: {
+      'after-write': dossier.reached['after-write'],
+      'write-gate': dossier.reached['write-gate'],
+    },
     role,
     tab: `${name} writes`,
+    told: toldOf(steps, dossier, wrote),
   };
 };
 

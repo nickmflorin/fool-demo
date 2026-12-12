@@ -1,4 +1,5 @@
 import type {
+  CheckName,
   CiFailure,
   CodeStage,
   FindingTool,
@@ -162,6 +163,10 @@ export interface WriteRow {
  * Everything under the hood of one agent, for the inspector and the code pipeline.
  */
 export interface Dossier {
+  /**
+   * What each stage's checks last said: the instant, and which of them still fail.
+   */
+  checked: Partial<Record<CodeStage, { display: number; failing: CheckName[] }>>;
   currentSkill: string;
   effort: string;
   filesRead: string[];
@@ -178,6 +183,7 @@ export interface Dossier {
 }
 
 const emptyDossier = (): Dossier => ({
+  checked: {},
   currentSkill: '',
   effort: 'medium',
   filesRead: [],
@@ -266,6 +272,30 @@ const reach = (entry: Dossier, stage: CodeStage, display: number): Dossier =>
   entry.reached[stage] === undefined
     ? { ...entry, reached: { ...entry.reached, [stage]: display } }
     : entry;
+
+/**
+ * Returns the dossier with what a check just said of a stage: a check that failed counts against
+ * the stage until it passes.
+ */
+const checked = (
+  entry: Dossier,
+  stage: CodeStage,
+  { check, state }: Extract<RunEvent, { kind: 'check.run' }>,
+  display: number,
+): Dossier => {
+  const others = (entry.checked[stage]?.failing ?? []).filter(name => name !== check);
+  switch (state) {
+    case 'failed':
+      return {
+        ...entry,
+        checked: { ...entry.checked, [stage]: { display, failing: [...others, check] } },
+      };
+    case 'passed':
+      return { ...entry, checked: { ...entry.checked, [stage]: { display, failing: others } } };
+    case 'started':
+      return entry;
+  }
+};
 
 const addOnce = (list: string[], value: string, limit = 60): string[] =>
   list.includes(value) ? list : [...list, value].slice(-limit);
@@ -512,7 +542,9 @@ export const reduceActivity = (
     case 'check.run': {
       const checkStage = event.stage;
       if (checkStage !== undefined && event.agentId !== null) {
-        activity = dossier(activity, event.agentId, entry => reach(entry, checkStage, display));
+        activity = dossier(activity, event.agentId, entry =>
+          checked(reach(entry, checkStage, display), checkStage, event, display),
+        );
       }
       if (event.check !== 'ci') {
         return line(touch(activity, 'agents', display), {
