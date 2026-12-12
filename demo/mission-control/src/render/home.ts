@@ -473,31 +473,67 @@ const drawStatus = (grid: Grid, model: HomeModel, rect: Rect): void => {
         },
       ],
     ],
-    [
-      'Teammate',
-      [
-        dot(status.peer.collaborator && status.peer.tokenPresent),
-        { bold: true, fg: Palette.teammate, text: status.peer.login },
-        {
-          fg: Palette.muted,
-          text: ` · ${status.peer.collaborator ? 'collaborator' : 'not a collaborator'} · ${status.peer.tokenPresent ? 'token present' : 'token missing'}`,
-        },
-      ],
-    ],
+    // Each row below states only what the active profile actually uses, so the screen never claims a real part it
+    // simulates.
+    ...(!model.profile.teammate
+      ? []
+      : model.profile.github === 'simulated'
+        ? ([
+            [
+              'Teammate',
+              [
+                dot(true),
+                { bold: true, fg: Palette.teammate, text: status.peer.login },
+                { fg: Palette.muted, text: ' · scripted, on the stand-in GitHub' },
+              ],
+            ],
+          ] satisfies [string, Segment[]][])
+        : ([
+            [
+              'Teammate',
+              [
+                dot(status.peer.collaborator && status.peer.tokenPresent),
+                { bold: true, fg: Palette.teammate, text: status.peer.login },
+                {
+                  fg: Palette.muted,
+                  text: ` · a second account run by a script · ${status.peer.collaborator ? 'collaborator' : 'not a collaborator'} · ${status.peer.tokenPresent ? 'token present' : 'token missing'}`,
+                },
+              ],
+            ],
+          ] satisfies [string, Segment[]][])),
     [
       'CI',
+      model.profile.ci === 'simulated'
+        ? [
+            dot(true),
+            {
+              fg: Palette.text,
+              text:
+                model.profile.github === 'real'
+                  ? 'simulated on this machine, reported to GitHub'
+                  : 'simulated on this machine',
+            },
+          ]
+        : [
+            dot(status.ci.workflowRegistered),
+            {
+              fg: Palette.text,
+              text: status.ci.workflowRegistered ? 'GitHub Actions workflow registered' : 'no workflow',
+            },
+            {
+              fg: Palette.muted,
+              text:
+                status.ci.lastConclusion === null ? ' · no run yet' : ` · last run: ${status.ci.lastConclusion}`,
+            },
+          ],
+    ],
+    [
+      'Agents',
       [
-        dot(status.ci.workflowRegistered),
+        dot(true),
         {
           fg: Palette.text,
-          text: status.ci.workflowRegistered ? 'workflow registered' : 'no workflow',
-        },
-        {
-          fg: Palette.muted,
-          text:
-            status.ci.lastConclusion === null
-              ? ' · no run yet'
-              : ` · last run: ${status.ci.lastConclusion}`,
+          text: model.profile.agents === 'scripted' ? 'scripted: a recorded run plays back' : 'live Claude Code sessions',
         },
       ],
     ],

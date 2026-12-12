@@ -127,6 +127,14 @@ export interface ShowPosition {
  * The active run profile as the header shows it.
  */
 export interface ProfileBadge {
+  /**
+   * Whether the agents are a recording or live sessions; absent where the screen does not say.
+   */
+  agents?: 'live' | 'scripted';
+  /**
+   * Whether CI is the local stand-in or GitHub Actions; absent where the screen does not say.
+   */
+  ci?: 'actions' | 'simulated';
   github: 'real' | 'simulated';
   name: string;
 }

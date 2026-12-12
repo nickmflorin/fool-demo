@@ -64,16 +64,26 @@ export const labelSegments = (ctx: FrameContext): Segment[] => {
 };
 
 /**
- * The active profile's name and, in its own color, whether GitHub is simulated or real.
+ * One part of the demo as a badge: real in the fail color, so it is never missed, simulated in violet.
+ */
+const part = (real: boolean, whenReal: string, whenSimulated: string): Segment =>
+  real
+    ? { bg: Palette.fail, bold: true, fg: Palette.white, text: ` ${whenReal} ` }
+    : { bg: Palette.violet, bold: true, fg: Palette.ink, text: ` ${whenSimulated} ` };
+
+/**
+ * The active profile's name, then a badge for each part of the demo saying whether it is real or simulated.
  */
 export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
   profile === undefined
     ? []
     : [
         { bg: Palette.panel, fg: Palette.text, text: ` ${profile.name} ` },
-        profile.github === 'real'
-          ? { bg: Palette.fail, bold: true, fg: Palette.white, text: ' REAL GITHUB ' }
-          : { bg: Palette.violet, bold: true, fg: Palette.ink, text: ' SIMULATED GITHUB ' },
+        part(profile.github === 'real', 'REAL GITHUB', 'SIMULATED GITHUB'),
+        ...(profile.ci === undefined ? [] : [{ text: ' ' }, part(profile.ci === 'actions', 'GITHUB ACTIONS', 'SIMULATED CI')]),
+        ...(profile.agents === undefined
+          ? []
+          : [{ text: ' ' }, part(profile.agents === 'live', 'LIVE AGENTS', 'SCRIPTED AGENTS')]),
         { text: ' ' },
       ];
 

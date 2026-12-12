@@ -9,7 +9,7 @@ import type { LiveRun } from './live.ts';
 import type { MouseEvent } from './mouse.ts';
 import type { TimelineOptions } from './player.ts';
 import type { ProfileStore, RunProfile } from './profiles.ts';
-import type { Desk, PanelId } from './render/context.ts';
+import type { Desk, PanelId, ProfileBadge } from './render/context.ts';
 import type { ControlPhase } from './render/control.ts';
 import type { Grid, Segment } from './render/grid.ts';
 import type { Scenario } from './scenarios.ts';
@@ -378,7 +378,9 @@ export const App = ({
     stoppingRun: false,
     watcher: directLive ? newWatcher(liveFile) : null,
   }).current;
-  const badge = (): { github: RunProfile['github']; name: string } => ({
+  const badge = (): ProfileBadge => ({
+    agents: model.profile.agents,
+    ci: model.profile.ci,
     github: model.profile.github,
     name: model.profile.name,
   });

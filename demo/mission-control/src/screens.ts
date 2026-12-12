@@ -76,6 +76,8 @@ export interface ScreenOptions {
 
 const profileOf = (options: ScreenOptions): RunProfile => options.profile ?? BuiltInProfiles[0]!;
 const badgeOf = (options: ScreenOptions) => ({
+  agents: profileOf(options).agents,
+  ci: profileOf(options).ci,
   github: profileOf(options).github,
   name: profileOf(options).name,
 });
