@@ -26,10 +26,11 @@ export type RunProfile = z.infer<typeof RunProfileSchema>;
 export type GitHubMode = RunProfile['github'];
 
 /**
- * The profile a command uses when no `active` pointer exists and none is named: real GitHub, so a
- * checkout that never chose a profile behaves as it did before profiles.
+ * The profile a command uses when none is named and the `active` pointer is missing, empty or names
+ * a profile that cannot be read: everything simulated, so a presenter who never picked a profile
+ * touches nothing on github.com.
  */
-export const DefaultProfileName = 'real-github';
+export const DefaultProfileName = 'scripted';
 
 export const ProfilesDirectory = fileURLToPath(new URL('./', import.meta.url));
 
@@ -61,14 +62,20 @@ export class RunProfiles {
   }
 
   public get activeName(): string {
-    const path = join(this.#activeDirectory, ActiveFileName);
-    if (!existsSync(path)) return DefaultProfileName;
-    const name = readFileSync(path, 'utf8').trim();
-    return name === '' ? DefaultProfileName : name;
+    return this.active().name;
   }
 
   public active(): RunProfile {
-    return this.read(this.activeName);
+    const path = join(this.#activeDirectory, ActiveFileName);
+    const name = existsSync(path) ? readFileSync(path, 'utf8').trim() : '';
+    if (name !== '') {
+      try {
+        return this.read(name);
+      } catch (error) {
+        if (!(error instanceof ProfileError) && !(error instanceof SyntaxError)) throw error;
+      }
+    }
+    return this.read(DefaultProfileName);
   }
 
   public list(): readonly RunProfile[] {

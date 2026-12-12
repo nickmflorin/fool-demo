@@ -66,10 +66,11 @@ profiles are JSON files in `profiles/`:
 
 `profile use <name>` writes the main checkout's `profiles/active` (gitignored). Every demo command
 (`scenario`, `ci`, `record`) reads it when given no flag, takes `--profile <name>` for one run, and
-takes `--github simulated|real` (`fake` is an alias) to override the profile's GitHub. With no
-active profile the default is `real-github`, so a checkout that never picked one behaves as before.
-The simulated CI takes a pace from a profile only when `--profile` names it; otherwise its stored
-pace (`ci pace`) applies.
+takes `--github simulated|real` (`fake` is an alias) to override the profile's GitHub. With no active
+profile, or one naming a profile that cannot be read, the fallback is `scripted`, so a run nobody
+configured touches nothing on github.com; real GitHub is always an explicit choice. The
+simulated CI takes a pace from a profile only when `--profile` names it; otherwise its stored pace
+(`ci pace`) applies.
 
 ### The fake GitHub
 
