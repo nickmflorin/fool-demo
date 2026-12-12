@@ -110,6 +110,7 @@ export const conversationKey = (
   session: ConversationSession,
   input: string,
   key: Key,
+  now: number,
   page: number,
 ): EntryMove | null => {
   if (key.tab && !key.shift) {
@@ -124,7 +125,7 @@ export const conversationKey = (
     session.engine.halt = null;
     return 'handled';
   }
-  return entryKey(session.entry, session.world, input, key, performance.now() / 1000, page);
+  return entryKey(session.entry, session.world, input, key, now, page);
 };
 
 /**
@@ -160,8 +161,11 @@ export const conversationMouse = (
 /**
  * Moves the tiles on to this moment, once the run's own step has played.
  */
-export const tickConversation = ({ engine, entry, world }: ConversationSession): void => {
-  tickEntry(entry, world, engine.run.entries, performance.now() / 1000);
+export const tickConversation = (
+  { engine, entry, world }: ConversationSession,
+  now: number,
+): void => {
+  tickEntry(entry, world, engine.run.entries, now);
 };
 
 /**
@@ -174,6 +178,7 @@ export const drawConversation = (
   renderEntry({
     ...size,
     host: entry,
+    previousSpeed: engine.run.previousSpeed,
     profile: engineBadge(size.profile, engine.run.mirror),
     runClock: engine.run.world.time,
     speed: engine.run.speed,

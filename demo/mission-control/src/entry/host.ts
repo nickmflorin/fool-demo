@@ -6,7 +6,7 @@ import type { Preset, PresetTurn } from './presets.ts';
 import type { Key } from 'ink';
 
 import { foldChat, initialChat, openQuestions } from './conversation.ts';
-import { typedPart, typingSeconds } from './typing.ts';
+import { promptSeconds, typedPart } from './typing.ts';
 
 /**
  * Defines one developer's tile: what is in its input, where it is scrolled, and the rehearsed
@@ -59,11 +59,6 @@ export interface EntryHost {
  * start with one.
  */
 const AnswerSeconds = 0.6;
-
-/**
- * Defines the seconds a typed-out prompt rests in the input before it is sent.
- */
-const SendSeconds = 0.5;
 
 export const focusedTile = (host: EntryHost): Tile | undefined => host.tiles[host.focus];
 
@@ -175,7 +170,7 @@ export const tickEntry = (
       const { since, turn } = tile.typing;
       tile.input = typedPart(turn.prompt, now - since);
       tile.cursor = Array.from(tile.input).length;
-      if (now - since >= typingSeconds(turn.prompt) + SendSeconds) {
+      if (now - since >= promptSeconds(turn.prompt)) {
         finishTyping(world, tile);
       }
     } else if (tile.sendAt !== null && now >= tile.sendAt) {

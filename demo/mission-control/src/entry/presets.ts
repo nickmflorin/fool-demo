@@ -30,7 +30,14 @@ const Action = z.discriminatedUnion('kind', [
   }),
 ]);
 
-const Turn = z.strictObject({ actions: z.array(Action), prompt: z.string().min(1) });
+const Turn = z.strictObject({
+  actions: z.array(Action),
+  /**
+   * The seconds a film waits before typing this prompt, from the moment the one before was sent.
+   */
+  delay: z.number().nonnegative().optional(),
+  prompt: z.string().min(1),
+});
 
 const PresetSchema = z.strictObject({
   developers: z

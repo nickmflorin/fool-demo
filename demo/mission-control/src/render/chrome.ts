@@ -57,6 +57,14 @@ const speedWords = (speed: number, previous: null | number): string =>
           ? ` · slowed from ×${previous}`
           : ` · sped up from ×${previous}`;
 
+/**
+ * Writes how fast an engine run plays, and what it was slowed or sped up from.
+ */
+export const speedSegments = (speed: number, previous: null | number): Segment[] => [
+  { bold: true, fg: Palette.amber, text: `×${speed}` },
+  { fg: Palette.muted, text: speedWords(speed, previous) },
+];
+
 const ModeTags: Record<'autonomous' | 'manual', Segment[]> = {
   autonomous: [],
   manual: [{ text: '  ' }, { bg: Palette.amber, bold: true, fg: Palette.ink, text: ' MANUAL ' }],
@@ -70,12 +78,7 @@ export const speedTag = (
   mode: 'autonomous' | 'manual',
   speed: number,
   previous: null | number,
-): Segment[] => [
-  ...ModeTags[mode],
-  { text: '  ' },
-  { bold: true, fg: Palette.amber, text: `×${speed}` },
-  { fg: Palette.muted, text: speedWords(speed, previous) },
-];
+): Segment[] => [...ModeTags[mode], { text: '  ' }, ...speedSegments(speed, previous)];
 
 export const labelSegments = (ctx: FrameContext): Segment[] => {
   const run = ctx.state.run;

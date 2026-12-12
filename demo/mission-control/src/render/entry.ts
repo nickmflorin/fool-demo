@@ -9,10 +9,10 @@ import type { Segment, Style } from './grid.ts';
 import { openQuestions } from '../entry/conversation.ts';
 import { runningAgents } from '../tree.ts';
 
-import { drawTooSmall, profileSegments, segmentsWidth } from './chrome.ts';
+import { drawTooSmall, profileSegments, segmentsWidth, speedSegments } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
 import { chars, Grid, width } from './grid.ts';
-import { DeveloperColors, Palette, span, SpinnerFrames } from './theme.ts';
+import { clock, DeveloperColors, Palette, span, SpinnerFrames } from './theme.ts';
 
 /**
  * Describes what one frame of the entry view is drawn from.
@@ -24,6 +24,10 @@ export interface EntryFrame {
    * Seconds since the app started, which the spinners and the cursor turn on.
    */
   now: number;
+  /**
+   * The speed before the last change, which the header names.
+   */
+  previousSpeed: null | number;
   profile: ProfileBadge;
   rows: number;
   /**
@@ -490,24 +494,24 @@ const drawTile = (
 };
 
 /**
- * Defines the one word the header names the mode by, which follows whether the agents are live.
+ * Draws the header in the panels' own words, so the two views read as one app.
  */
-const ModeWords = { live: 'LIVE', scripted: 'DEV' } as const satisfies Record<
-  NonNullable<ProfileBadge['agents']>,
-  string
->;
-
-const drawHeader = (grid: Grid, { cols, profile, speed, stopped }: EntryFrame): void => {
-  const right: Segment[] = [
-    ...(stopped === null ? [] : [{ bold: true, fg: Palette.amber, text: `${stopped}   ` }]),
-    { bold: true, fg: Palette.amber, text: `×${speed} ` },
-  ];
+const drawHeader = (
+  grid: Grid,
+  { cols, previousSpeed, profile, runClock, speed, stopped }: EntryFrame,
+): void => {
+  const right: Segment[] =
+    stopped === null ? [] : [{ bold: true, fg: Palette.amber, text: `⏸ ${stopped} ` }];
   grid.segments(
     0,
     0,
     [
       { bold: true, text: ' MOTLEY FOOL DEMO ' },
-      ...profileSegments({ ...profile, name: ModeWords[profile.agents ?? 'scripted'] }),
+      ...profileSegments(profile),
+      { text: '  ' },
+      ...speedSegments(speed, previousSpeed),
+      { ...Faint, text: '  run clock ' },
+      { bold: true, fg: Palette.title, text: clock(runClock) },
     ],
     cols - segmentsWidth(right) - 1,
   );
