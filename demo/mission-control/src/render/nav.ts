@@ -106,7 +106,7 @@ export type KeyHint = readonly [key: string, does: string];
 /**
  * The few keys that work where the desk is open, short, for the footer.
  */
-export const deskKeys = (desk: Desk): KeyHint[] => {
+export const deskKeys = (desk: Desk, conversation = false): KeyHint[] => {
   switch (desk.level) {
     case 'detail':
       return [
@@ -118,7 +118,7 @@ export const deskKeys = (desk: Desk): KeyHint[] => {
       return [
         ['↑↓', 'panel'],
         ['→', 'open'],
-        ['←', 'home'],
+        ...(conversation ? [['tab ←', 'conversations'] as const] : [['←', 'home'] as const]),
         ['?', 'keys'],
       ];
     case 'panel':
@@ -126,7 +126,7 @@ export const deskKeys = (desk: Desk): KeyHint[] => {
         return [
           ['↑↓', 'move'],
           ['→', 'open'],
-          ['⇥', 'developer'],
+          [conversation ? '1–3' : '⇥', 'developer'],
           desk.tree.follow ? ['▼', 'following'] : ['⏸', 'f to follow'],
           ['←', 'back'],
           ['?', 'keys'],
@@ -142,7 +142,7 @@ export const deskKeys = (desk: Desk): KeyHint[] => {
         : [
             ['↑↓', 'select'],
             ...(hasDetail(desk.focus) ? [['→', 'open'] as const] : []),
-            ...(hasTabs(desk.focus) ? [['⇥', 'tab'] as const] : []),
+            ...(hasTabs(desk.focus) ? [[conversation ? '1–9' : '⇥', 'tab'] as const] : []),
             ['←', 'back'],
             ['?', 'keys'],
           ];
@@ -183,6 +183,7 @@ export const EngineKeys: readonly KeyHint[] = [
 export const deskHelp = (
   desk: Desk,
   source: 'engine' | 'live' | 'log',
+  conversation = false,
 ): { keys: KeyHint[]; title: string } => {
   const playback =
     source === 'live'
@@ -198,7 +199,14 @@ export const deskHelp = (
       return {
         keys: [
           ['↑↓', 'the next or previous row, still open'],
-          ...(hasTabs(desk.focus) ? [['⇥ ⇧⇥', 'next or previous tab'] as const] : []),
+          ...(hasTabs(desk.focus)
+            ? [
+                [
+                  conversation ? '1–9' : '⇥ ⇧⇥  1–9',
+                  conversation ? 'a tab' : 'next or previous tab, or one by its place',
+                ] as const,
+              ]
+            : []),
           ['←  esc', `back to ${PanelNames[desk.focus].name.toLowerCase()}`],
           ...playback,
         ],
@@ -207,10 +215,10 @@ export const deskHelp = (
     case 'grid':
       return {
         keys: [
-          ['↑↓  ⇥ ⇧⇥', 'move between panels, in reading order'],
+          [conversation ? '↑↓' : '↑↓  ⇥ ⇧⇥', 'move between panels, in reading order'],
           ['PgUp PgDn  Home End', 'first or last panel'],
           ['→  ⏎', 'open the panel'],
-          ['←  esc', 'back to Home'],
+          conversation ? ['tab ←  esc', 'back to the conversations'] : ['←  esc', 'back to Home'],
           ...playback,
         ],
         title: 'The run',
@@ -222,7 +230,9 @@ export const deskHelp = (
             ['↑↓  PgUp PgDn', 'move through the tree; scrolling stops following'],
             ['Home End', 'the top, or follow again'],
             ['→  ⏎', "open a folded subtree, or a node's detail"],
-            ['⇥ ⇧⇥  1–9', 'the next developer, or All'],
+            conversation
+              ? ['1–9', 'a developer, or All']
+              : ['⇥ ⇧⇥  1–9', 'the next developer, or All'],
             ['f', 'follow the most active node again'],
             ['←  esc', 'back to the grid'],
             ...playback,
@@ -235,7 +245,14 @@ export const deskHelp = (
           ['↑↓', 'select a row'],
           ['PgUp PgDn  Home End', 'first or last row'],
           ...(hasDetail(desk.focus) ? [['→  ⏎', 'open the row'] as const] : []),
-          ...(hasTabs(desk.focus) ? [['⇥ ⇧⇥', 'next or previous tab'] as const] : []),
+          ...(hasTabs(desk.focus)
+            ? [
+                [
+                  conversation ? '1–9' : '⇥ ⇧⇥  1–9',
+                  conversation ? 'a tab' : 'next or previous tab, or one by its place',
+                ] as const,
+              ]
+            : []),
           ['←  esc', 'back to the grid'],
           ...playback,
         ],

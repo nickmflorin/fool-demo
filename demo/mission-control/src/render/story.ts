@@ -130,17 +130,25 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
         : step.mark === 'failed'
           ? { bold: true, fg: Palette.red, text: '✗ ' }
           : { bold: true, fg: Palette.amber, text: `▶ ${spinner(display)} ` };
-    const text: Segment = {
+    const style = {
       bold: step.mark !== 'done',
       fg: step.mark === 'failed' ? Palette.red : step.mark === 'now' ? Palette.amber : Palette.text,
-      text: step.text,
     };
+    const [first = '', ...rest] = wrapOnce(step.text, w - 1 - width(mark.text));
     lines.push({
       anchor: index === last,
       indent: 1,
-      parts: [mark, text],
+      parts: [mark, { ...style, text: first }],
       priority: index === last ? 0 : 2,
     });
+    rest.forEach(text =>
+      lines.push({
+        detail: true,
+        indent: 1 + width(mark.text),
+        parts: [{ ...style, text }],
+        priority: index === last ? 1 : 2,
+      }),
+    );
     // A detail too long for the lane is left out rather than cut.
     if (step.detail !== null && width(step.detail) <= w - 3) {
       lines.push({
@@ -249,14 +257,22 @@ const laneLines = (
   if (open.length === 0) {
     lines.push({
       indent: 1,
-      parts: [{ fg: Palette.muted, text: 'Nothing under way' }],
+      parts: [{ fg: Palette.muted, text: 'Nothing being done now' }],
       priority: 0,
     });
   }
   lines.push(...folded);
-  // Names cut to one row are wrapped instead where the lane has the rows for all of them.
-  const whole = lines.flatMap(line => line.whole ?? [line]);
-  return { finished, lines: whole.length <= room ? whole : lines, open };
+  // Names cut to one row are wrapped instead, from the top, while the lane has rows to spare.
+  let spare = room - lines.length;
+  const whole = lines.flatMap(line => {
+    const more = (line.whole?.length ?? 1) - 1;
+    if (line.whole === undefined || more > spare) {
+      return [line];
+    }
+    spare -= more;
+    return line.whole;
+  });
+  return { finished, lines: whole, open };
 };
 
 /**
@@ -282,7 +298,12 @@ const bandHeights = (needs: number[], h: number): number[] => {
  */
 const drawLane = (grid: Grid, ctx: FrameContext, lane: StoryLane, rect: Rect): void => {
   const color = developerColor(ctx.state, lane.login);
-  const { finished, lines, open } = laneLines(ctx, lane, rect.w, rect.h - 1);
+  const { lines, open } = laneLines(ctx, lane, rect.w, rect.h - 1);
+  /* Counted from the pull requests, so the ones open before the run began count too, with the
+     issues being worked on that have none yet. */
+  const own = Object.values(ctx.state.pullRequests).filter(row => row.author === lane.login);
+  const merged = own.filter(row => row.merged).length;
+  const opened = own.length - merged + open.filter(flow => flow.pullRequest === null).length;
   grid.segments(
     rect.x,
     rect.y,
@@ -291,7 +312,7 @@ const drawLane = (grid: Grid, ctx: FrameContext, lane: StoryLane, rect: Rect): v
       { bold: true, fg: Palette.title, text: lane.name.toUpperCase() },
       {
         fg: Palette.muted,
-        text: ` ${open.length} open ${finished.filter(flow => flow.merged).length} done`,
+        text: ` ${opened} open ${merged} ✓`,
       },
     ],
     rect.w,

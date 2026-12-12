@@ -155,6 +155,10 @@ export interface ProfileBadge {
 
 export interface FrameContext {
   cols: number;
+  /**
+   * Set where the developers' conversations drive the run, which tab and ← go back to.
+   */
+  conversation?: boolean;
   desk: Desk;
   /**
    * Seconds on the log's display clock: the position every event's `displayAt` is measured on.
