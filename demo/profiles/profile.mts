@@ -20,7 +20,7 @@ export const RunProfileSchema = z
       .object({
         mirror: z.boolean().optional(),
         pausePoints: z.array(z.enum(['mergePrompt', 'plantedCiFailure', 'selfReviewPosted'])),
-        scenario: z.enum(['single', 'team']),
+        scenario: z.enum(['conversation', 'single', 'team']),
         seed: z.number().int(),
       })
       .strict()
