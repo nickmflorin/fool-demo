@@ -6,7 +6,7 @@ export type JobState = 'cancelled' | 'failed' | 'passed' | 'queued' | 'started';
 
 export type Outcome = 'fail' | 'pass';
 
-export type Pace = number | 'instant';
+export type Pace = 'instant' | number;
 
 export interface WorkflowStep {
   readonly name: string;
@@ -27,19 +27,44 @@ export interface Workflow {
 }
 
 export interface OpenPullRequest {
+  readonly author: string;
   readonly baseRef: string;
   readonly headRef: string;
   readonly headSha: string;
+  readonly isCrossRepository: boolean;
   readonly isDraft: boolean;
   readonly number: number;
 }
 
 export type Failure =
-  | { readonly expected: null | string; readonly file: string; readonly kind: 'test'; readonly message: string; readonly name: string; readonly received: null | string }
+  | {
+      readonly expected: null | string;
+      readonly file: string;
+      readonly kind: 'test';
+      readonly message: string;
+      readonly name: string;
+      readonly received: null | string;
+    }
   | { readonly file: string; readonly kind: 'format' }
-  | { readonly file: string; readonly kind: 'lint'; readonly line: number; readonly message: string; readonly rule: null | string }
-  | { readonly file: string; readonly kind: 'spelling'; readonly line: number; readonly word: string }
-  | { readonly file: string; readonly kind: 'type'; readonly line: number; readonly message: string }
+  | {
+      readonly file: string;
+      readonly kind: 'lint';
+      readonly line: number;
+      readonly message: string;
+      readonly rule: null | string;
+    }
+  | {
+      readonly file: string;
+      readonly kind: 'spelling';
+      readonly line: number;
+      readonly word: string;
+    }
+  | {
+      readonly file: string;
+      readonly kind: 'type';
+      readonly line: number;
+      readonly message: string;
+    }
   | { readonly kind: 'error'; readonly message: string }
   | { readonly kind: 'forced'; readonly message: string };
 
@@ -71,9 +96,23 @@ export interface RunRecord {
   readonly state: StatusState;
 }
 
+/**
+ * Describes a failing check CI planted: the commit that carries it and where its defect sits.
+ */
+export interface PlantedFailure {
+  readonly commit: string;
+  readonly defect: string;
+  readonly file: string;
+  readonly line: number;
+}
+
 export interface CiState {
   readonly overrides: Readonly<Record<string, Override>>;
   readonly pace: Pace;
+  /**
+   * The failing checks CI planted, by pull request number.
+   */
+  readonly planted: Readonly<Record<string, PlantedFailure>>;
   readonly runs: Readonly<Record<string, RunRecord>>;
 }
 
@@ -85,18 +124,6 @@ export type CiEvent =
       readonly kind: 'check.run';
       readonly pullRequest: number;
       readonly state: 'failed' | 'passed' | 'started';
-    }
-  | {
-      readonly at: string;
-      readonly attempt: number;
-      readonly durationMs: null | number;
-      readonly job: string;
-      readonly kind: 'ci.job';
-      readonly needs: readonly string[];
-      readonly pullRequest: number;
-      readonly runId: string;
-      readonly sha: string;
-      readonly state: JobState;
     }
   | {
       readonly at: string;
@@ -116,7 +143,24 @@ export type CiEvent =
   | {
       readonly at: string;
       readonly attempt: number;
-      readonly jobs: readonly { readonly id: string; readonly name: string; readonly needs: readonly string[]; readonly steps: readonly string[] }[];
+      readonly durationMs: null | number;
+      readonly job: string;
+      readonly kind: 'ci.job';
+      readonly needs: readonly string[];
+      readonly pullRequest: number;
+      readonly runId: string;
+      readonly sha: string;
+      readonly state: JobState;
+    }
+  | {
+      readonly at: string;
+      readonly attempt: number;
+      readonly jobs: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly needs: readonly string[];
+        readonly steps: readonly string[];
+      }[];
       readonly kind: 'ci.run';
       readonly pullRequest: number;
       readonly runId: string;
@@ -150,4 +194,5 @@ export interface ICiGitHub {
     readonly state: StatusState;
     readonly targetUrl: null | string;
   }): Promise<void>;
+  viewer(): Promise<string>;
 }

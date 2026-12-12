@@ -25,6 +25,10 @@ export const fakeGhRunner =
 export interface DemoTarget {
   readonly argv: readonly string[];
   readonly checkoutRoot: string;
+  /**
+   * How many pull requests the simulated CI plants a failing check on, from the resolved profile.
+   */
+  readonly ciFailures: number;
   readonly github: GitHubMode;
   readonly mainCheckoutRoot: string;
   /**
@@ -51,10 +55,12 @@ export const resolveDemoTarget = (
     argv,
     RunProfiles.at(undefined, join(mainCheckoutRoot, 'demo', 'profiles')),
   );
+  const ciFailures = resolved.profile.trouble.ciFailures ?? 0;
   if (resolved.github === 'real') {
     return {
       argv: resolved.argv,
       checkoutRoot,
+      ciFailures,
       github: 'real',
       mainCheckoutRoot,
       pace: resolved.explicit ? resolved.profile.pace : null,
@@ -63,7 +69,8 @@ export const resolveDemoTarget = (
   const paths = fakePathsOf();
   if (!FakeEnvironment.at(paths).isUp) {
     throw new Error(
-      `Simulated GitHub is selected (profile "${resolved.profile.name}"), but the fake is not up. Run: yarn workspace @larder/demo github fake up`,
+      `Simulated GitHub is selected (profile "${resolved.profile.name}"), but the fake is not ` +
+        'up. Run: yarn workspace @larder/demo github fake up',
     );
   }
   const env = fakeEnvironmentOf(paths);
@@ -76,6 +83,7 @@ export const resolveDemoTarget = (
   return {
     argv: resolved.argv,
     checkoutRoot: paths.sandbox,
+    ciFailures,
     github: 'simulated',
     mainCheckoutRoot: paths.sandbox,
     pace: resolved.explicit ? resolved.profile.pace : null,

@@ -2,12 +2,9 @@ import type { Result } from '@tooling/lib/errors';
 
 import type {
   Account,
-  CreatedPullRequest,
-  NewCommentReviewOptions,
   NewIssueOptions,
   NewLabelOptions,
   NewMilestoneOptions,
-  NewPullRequestOptions,
   RepositoryBranch,
   RepositoryComparison,
   RepositoryIssue,
@@ -17,13 +14,9 @@ import type {
   RepositoryRef,
   RepositoryRefOptions,
   RepositoryRefWriteOptions,
-  RepositoryReview,
-  RepositoryReviewComment,
   RepositoryWorkflow,
   RepositoryWorkflowRun,
-  ReviewReplyOptions,
 } from '../clients/repository-content.mts';
-import type { CommitPushOptions, PatchCommitOptions } from '../clients/types.mts';
 import type { IScenarioGit, IScenarioGitHub } from '../scenario/types.mts';
 
 export const BaseSha = 'base000000000000000000000000000000000000';
@@ -33,6 +26,7 @@ export const Presenter: Account = { id: 1, login: 'presenter' };
 export const Peer: Account = { id: 2, login: 'nicksfriend-ai' };
 
 interface FakeIssue extends RepositoryIssue {
+  readonly assignees: readonly string[];
   readonly author: string;
   readonly body: string;
 }
@@ -52,10 +46,6 @@ export class FakeRepository {
   public readonly labels: string[] = ['bug'];
   public readonly milestones: RepositoryMilestone[] = [];
   public readonly pullRequests: FakePullRequest[] = [];
-  public readonly replies: (ReviewReplyOptions & { readonly author: string })[] = [];
-  public readonly reviewComments: RepositoryReviewComment[] = [];
-  public readonly reviews: (NewCommentReviewOptions & { readonly author: string })[] = [];
-  public readonly submittedReviews: RepositoryReview[] = [];
   public readonly tags = new Map<string, string>();
   public tokenScopes: null | readonly string[] = ['repo'];
   public readonly workflowRuns: RepositoryWorkflowRun[] = [];
@@ -68,6 +58,33 @@ export class FakeRepository {
   public addIssue(issue: Omit<FakeIssue, 'number'>): number {
     const number = this.nextNumber;
     this.issues.push({ ...issue, number });
+    return number;
+  }
+
+  /**
+   * Adds a branch and the pull request opened from it, as an agent leaves them during a run.
+   */
+  public addPullRequest({ base = 'main', branch }: { base?: string; branch: string }): number {
+    const headSha = `head-of-${branch}`;
+    this.branches.set(branch, headSha);
+    const shared = { body: '', labels: [], state: 'open', title: branch } as const;
+    const number = this.addIssue({
+      ...shared,
+      assignees: [],
+      author: Presenter.login,
+      isPullRequest: true,
+      labels: [],
+    });
+    this.pullRequests.push({
+      ...shared,
+      author: Presenter.login,
+      baseBranch: base,
+      headBranch: branch,
+      headSha,
+      isMerged: false,
+      labels: [],
+      number,
+    });
     return number;
   }
 
@@ -100,14 +117,10 @@ class FakeGitHub implements IScenarioGitHub {
     return { data: null };
   }
 
-  public createCommentReview(options: NewCommentReviewOptions): Result<number, Error> {
-    this.#repository.reviews.push({ ...options, author: this.#account.login });
-    return { data: this.#repository.reviews.length };
-  }
-
-  public createIssue({ body, labels, title }: NewIssueOptions): Result<number, Error> {
+  public createIssue({ assignees, body, labels, title }: NewIssueOptions): Result<number, Error> {
     return {
       data: this.#repository.addIssue({
+        assignees,
         author: this.#account.login,
         body,
         isPullRequest: false,
@@ -129,46 +142,8 @@ class FakeGitHub implements IScenarioGitHub {
     return { data: milestone };
   }
 
-  public createPullRequest({
-    base,
-    body,
-    head,
-    title,
-  }: NewPullRequestOptions): Result<CreatedPullRequest, Error> {
-    const headSha = this.#repository.branches.get(head);
-    if (headSha === undefined) {
-      return { error: new Error(`no branch ${head}`) };
-    }
-    const number = this.#repository.addIssue({
-      author: this.#account.login,
-      body,
-      isPullRequest: true,
-      labels: [],
-      state: 'open',
-      title,
-    });
-    this.#repository.pullRequests.push({
-      author: this.#account.login,
-      baseBranch: base,
-      body,
-      headBranch: head,
-      headSha,
-      isMerged: false,
-      labels: [],
-      number,
-      state: 'open',
-      title,
-    });
-    return { data: { headSha, number } };
-  }
-
   public createRef({ ref, sha }: RepositoryRefWriteOptions): Result<null, Error> {
     return this.forceRef({ owner: '', ref, repo: '', sha });
-  }
-
-  public createReviewReply(options: ReviewReplyOptions): Result<null, Error> {
-    this.#repository.replies.push({ ...options, author: this.#account.login });
-    return { data: null };
   }
 
   public deleteRef({ ref }: RepositoryRefOptions): Result<null, Error> {
@@ -228,14 +203,6 @@ class FakeGitHub implements IScenarioGitHub {
     return { data: this.#repository.pullRequests };
   }
 
-  public readReviewComments(): Result<readonly RepositoryReviewComment[], Error> {
-    return { data: this.#repository.reviewComments };
-  }
-
-  public readReviews(): Result<readonly RepositoryReview[], Error> {
-    return { data: this.#repository.submittedReviews };
-  }
-
   public readTokenScopes(): Result<null | readonly string[], Error> {
     return { data: this.#repository.tokenScopes };
   }
@@ -254,46 +221,14 @@ class FakeGitHub implements IScenarioGitHub {
 }
 
 /**
- * A git that records the commits and pushes asked of it and moves the invented repository's
- * branches, with no process run.
+ * A git that records the worktrees asked to be removed, with no process run.
  */
 export class FakeGit implements IScenarioGit {
-  public readonly commits: PatchCommitOptions[] = [];
-  public readonly pushes: CommitPushOptions[] = [];
   public readonly removedWorktrees: string[] = [];
   public readonly worktrees = new Map<string, string>();
-  readonly #repository: FakeRepository;
-
-  public constructor(repository: FakeRepository) {
-    this.#repository = repository;
-  }
-
-  public commitPatch(options: PatchCommitOptions): Result<string, Error> {
-    this.commits.push(options);
-    return { data: `commit${this.commits.length}`.padEnd(40, '0') };
-  }
-
-  public fetchOriginRefs(): Result<null, Error> {
-    return { data: null };
-  }
-
-  public getFileTextAt({ path }: { readonly path: string }): string {
-    return path.endsWith('index.mts')
-      ? [
-          'export { stockLevelOf } from "./x.mts";',
-          'export type { StockLevel } from "./x.mts";',
-        ].join('\n')
-      : "const statusOf = () => {\n  if (zero) {\n    return 'out';\n  }\n};\n";
-  }
 
   public getWorktreesByBranch(): Map<string, string> {
     return this.worktrees;
-  }
-
-  public pushCommitTo(options: CommitPushOptions): Result<true, Error> {
-    this.pushes.push(options);
-    this.#repository.branches.set(options.branch, options.commit);
-    return { data: true };
   }
 
   public removeWorktreeForcibly(path: string): Result<true, Error> {

@@ -9,50 +9,14 @@ export interface LabelSpec {
 export interface IssueSpec {
   readonly author: Author;
   readonly body: string;
+  /**
+   * The issue this one builds on, which the seed files first and names by its number in this one's
+   * text.
+   */
+  readonly dependsOn?: IssueSpec;
   readonly key: string;
   readonly labels: readonly string[];
   readonly title: string;
-}
-
-export interface PullRequestSpec {
-  readonly author: Author;
-  /**
-   * The pull request this one is stacked on, or null where its base is `main`.
-   */
-  readonly base: null | PullRequestSpec;
-  readonly body: string;
-  readonly branch: string;
-  /**
-   * The issue the pull request closes.
-   */
-  readonly issue: IssueSpec;
-  /**
-   * The key of the pull request, which is its issue's key as well.
-   */
-  readonly key: string;
-  /**
-   * The words a viewer knows the pull request by.
-   */
-  readonly name: string;
-  readonly patch: string;
-  readonly title: string;
-}
-
-export interface ReviewCommentSpec {
-  /**
-   * Text found on exactly the line the comment is anchored to.
-   */
-  readonly anchor: string;
-  readonly body: string;
-  readonly path: string;
-}
-
-export interface PreparedReply {
-  readonly body: string;
-  /**
-   * Matches the review comment the reply answers.
-   */
-  readonly pattern: RegExp;
 }
 
 export const ScenarioRepositoryName = 'fool-demo';
@@ -85,7 +49,34 @@ export const Labels: readonly LabelSpec[] = [
   { color: '1d76db', description: 'New behavior', name: 'feature' },
 ];
 
-const StandaloneIssues: readonly IssueSpec[] = [
+const ExtractStockLevel: IssueSpec = {
+  author: 'presenter',
+  body: `## Why
+
+Whether an item is out of stock, running low or fine is a rule about the pantry, but nothing in the
+pantry package answers it. Each client that wants to show it has to work it out for itself, and two
+clients can disagree about the same item.
+
+## Expected
+
+- The pantry package says what an item's stock level is: out of stock, running low, or fine.
+- An item with no stock at all is out of stock, whatever its threshold is, a threshold of zero
+  included.
+- An item that has stock and needs reordering is running low.
+- Any other item is fine.
+- The answer also carries the stock as the text people already see, such as \`1.5 kg\`.
+
+## Done when
+
+- Other packages can use it, and specs cover all three levels and an item with no stock and a
+  threshold of zero.
+- The package's reference page describes it.`,
+  key: 'extract-stock-level',
+  labels: ['feature', 'ready'],
+  title: "Extract an item's stock level into the pantry package",
+};
+
+const AllIssues: readonly IssueSpec[] = [
   {
     author: 'presenter',
     body: `## What happens
@@ -248,320 +239,118 @@ from it; nothing is built under this issue.`,
     labels: ['feature', 'needs-design'],
     title: 'Support several households in one pantry',
   },
-];
-
-const MoneyMinorUnits: PullRequestSpec = {
-  author: 'peer',
-  base: null,
-  body: `## Purpose
-
-Small amounts read badly as a fraction of a major unit on a label or a receipt line.
-
-## Impact
-
-Callers can render an amount under one major unit in the minor unit. Nothing that exists today
-changes, so no caller has to move.
-
-## Description
-
-A second money formatter sits beside the first and defers to it for anything of one major unit or
-more.
-
-1. A new formatter for amounts under one major unit, for all three currencies.
-2. Specs for every currency, the sign, zero and the boundary.
-3. The package's reference page lists the new function.`,
-  branch: 'feat/money-minor-units',
-  issue: {
+  {
     author: 'peer',
     body: `## Why
 
-\`format\` in \`@larder/units\` renders forty-five cents as \`$0.45\`. On a price label or a receipt
-line, an amount under one major unit reads better in the minor unit: \`45¢\`.
+Forty-five cents shows as \`$0.45\` everywhere. On a price label or a receipt line, an amount under
+one major unit reads better in the minor unit: \`45¢\`.
 
 ## Expected
 
-A new function, \`formatMinor\`, beside \`format\`:
-
-- An amount under one major unit renders in the currency's minor-unit form: \`45¢\` for US dollars,
-  \`99p\` for pounds and \`45c\` for euros.
-- A negative amount keeps its sign in front, and zero renders as \`0¢\`.
-- An amount of one major unit or more renders exactly as \`format\` renders it.
-- \`format\` itself does not change.
+- There is a way to show an amount of money that uses the minor unit for anything under one major
+  unit: \`45¢\` for US dollars, \`99p\` for pounds and \`45c\` for euros.
+- A negative amount keeps its sign in front, as in \`-45¢\`.
+- Zero shows in the minor unit: \`0¢\`, \`0p\` or \`0c\`.
+- An amount of one major unit or more, such as \`$1.00\` or \`-$12.50\`, looks exactly as it does
+  today.
+- Nothing that shows money today changes.
 
 ## Done when
 
-- The function is exported from the package and covered for every currency, the sign, zero and the
-  boundary at exactly one major unit.
-- The package's reference page lists it.`,
+- The API and the command-line tool could both use it, though neither has to yet.
+- Specs cover each currency, a negative amount, zero, and exactly one major unit.
+- The units package's reference page describes it.`,
     key: 'money-minor-units',
-    labels: ['feature'],
+    labels: ['feature', 'ready'],
     title: 'Format amounts under one major unit in minor units',
   },
-  key: 'money-minor-units',
-  name: 'Money in minor units',
-  patch: 'money-minor-units.patch',
-  title: 'feat(units): format small amounts in minor units',
-};
-
-const ExpiryWindow: PullRequestSpec = {
-  author: 'peer',
-  base: null,
-  body: `## Purpose
-
-Knowing what has expired comes too late to plan around. This adds the step before it: what is about
-to expire.
-
-## Impact
-
-The pantry can list the items that expire within a number of days. Nothing that exists today
-changes.
-
-## Description
-
-An expiry window on one item, and the pantry's list of the items inside it.
-
-1. A check for whether one item expires inside a window of days.
-2. The pantry's list of every item inside the window.
-3. Specs for both, and the reference page.`,
-  branch: 'feat/expiry-window',
-  issue: {
+  {
     author: 'peer',
     body: `## Why
 
-\`isExpired\` says what has already gone off. To plan meals we need the step before that: what is
+The pantry can say what has already expired. To plan meals we need the step before that: what is
 about to expire, so it gets used first.
 
 ## Expected
 
-- \`expiresWithin(item, today, days)\` in \`@larder/pantry\` is true when the item has an expiry
-  date on or after \`today\` and no later than \`days\` days after it. The last day of the
-  window counts: with \`today\` as \`2026-03-01\` and \`days\` as \`7\`, an item expiring on
-  \`2026-03-08\` is inside.
-- An item with no expiry date is outside every window, and so is one that has already expired.
-- \`Pantry.expiringWithin(today, days)\` lists the items inside the window, in the order \`list()\`
-  gives.
-- \`today\` is passed in as an ISO date, as it is for \`isExpired\`.
+- For a given day and a number of days, the pantry lists the items that expire within that window.
+- Both ends of the window count. From \`2026-03-01\` and for \`7\` days, an item that expires on
+  \`2026-03-01\` is listed, and so is one that expires on \`2026-03-08\`. One that expires on
+  \`2026-03-09\` is not.
+- An item with no expiry date is never listed, and neither is one that had already expired on the
+  given day.
+- The window is right across the end of a month and the end of a year.
+- The items come in the order the pantry already lists them in.
+- The same question can be asked about a single item.
 
 ## Done when
 
-- Both are exported and covered, the first and the last day of the window included.
-- The package's reference page lists them.`,
+- Specs cover the first and the last day of the window, the day after it, an item with no expiry
+  date, an expired item, and a window that crosses into the next month.
+- The pantry package's reference page describes it.`,
     key: 'expiry-window',
-    labels: ['feature'],
+    labels: ['feature', 'ready'],
     title: 'List the items that expire within a number of days',
   },
-  key: 'expiry-window',
-  name: 'Expiry window',
-  patch: 'expiry-window.patch',
-  title: 'feat(pantry): add an expiry window',
-};
-
-const MoneyFormatParts: PullRequestSpec = {
-  author: 'peer',
-  base: null,
-  body: `## Purpose
-
-Callers that lay money out in columns, or style the symbol apart from the number, take the formatted
-string apart again. This gives them the parts.
-
-## Impact
-
-The money formatter now returns the text together with its symbol and its number. Every caller in
-the API and the command-line tool is updated here, and any other caller has to read the text from
-the new result.
-
-## Description
-
-The formatter's result becomes a small record, and its callers read the text from it.
-
-1. The formatter returns the text, the symbol and the unsigned number.
-2. The API serializer and the command-line listing read the text.
-3. Specs and the reference page follow.`,
-  branch: 'feat/money-format-parts',
-  issue: {
+  {
     author: 'peer',
     body: `## Why
 
-The command-line tool right-aligns prices in a column, and a web client will want to style the
-currency symbol apart from the number. Both have to take the string \`format\` returns apart again.
+A client that lines prices up in a column, or styles the currency symbol apart from the number, has
+to take the formatted text apart again. The code that formats the money already knows the parts.
 
 ## Expected
 
-\`format\` in \`@larder/units\` returns the parts as well as the text:
-
-- \`text\`: what it returns today, sign included.
-- \`symbol\`: the currency symbol.
-- \`amount\`: the unsigned number text, such as \`12.50\`.
-
-Every caller in the API and the command-line tool is updated.
+- Formatting an amount of money gives back three things: the full text as it is today, the currency
+  symbol, and the number.
+- The full text keeps its sign, as in \`-$2.50\`. The number has no sign, as in \`2.50\`.
+- This replaces what formatting money gives back today, so there is one way to do it and not two.
+- What the API answers and what the command-line tool prints do not change.
 
 ## Done when
 
-- The new return type is exported and covered.
-- The package's reference page describes it.`,
+- Everything in the repository that formats money uses the new result.
+- Specs cover all three currencies, a negative amount and zero.
+- The units package's reference page describes the parts.`,
     key: 'money-format-parts',
-    labels: ['feature'],
+    labels: ['feature', 'ready'],
     title: 'Expose formatted money as its parts',
   },
-  key: 'money-format-parts',
-  name: 'Formatted money as parts',
-  patch: 'money-format-parts.patch',
-  title: 'feat(units): return formatted money as parts',
-};
-
-const ExtractStockLevel: PullRequestSpec = {
-  author: 'presenter',
-  base: null,
-  body: `## Purpose
-
-Whether an item is out, running low or fine is a pantry rule, and today each client works it out for
-itself.
-
-## Impact
-
-The pantry package answers an item's stock level in one place. Nothing uses it yet; the API moves
-onto it in the pull request stacked on this one.
-
-## Description
-
-One function that names an item's stock level and renders its stock.
-
-1. The stock level of an item: out, low or fine, with the stock as text.
-2. Specs for the three statuses.
-3. The reference page lists it.`,
-  branch: 'feat/extract-stock-level',
-  issue: {
+  ExtractStockLevel,
+  {
     author: 'presenter',
     body: `## Why
 
-The API decides how to describe an item's stock in its serializer, and the command-line tool
-decides again in its own formatter. "Out of stock", "running low" and "fine" are pantry rules, and
-they belong in \`@larder/pantry\`, beside \`needsReorder\`.
+A client of the API can see whether an item needs reordering. It cannot tell an item that is running
+low from one that has run out without reading the stock text.
 
 ## Expected
 
-- \`stockLevelOf(item)\` in \`@larder/pantry\` returns \`{ label, status }\`.
-- \`status\` is \`'out'\` when there is no stock at all, otherwise \`'low'\` when the item needs
-  reordering, otherwise \`'ok'\`.
-- \`label\` is the stock as \`formatQuantity\` renders it.
+- Every item the API returns also says its stock status, in a field named \`stockStatus\`: \`ok\`,
+  \`low\` or \`out\`.
+- The status always agrees with the pantry package's own answer. The API does not decide it a second
+  time.
+- Every field an item has today keeps its name and its value.
 
 ## Done when
 
-- The function and its return type are exported and covered for all three statuses.
-- The package's reference page lists it.`,
-    key: 'extract-stock-level',
-    labels: ['feature'],
-    title: "Extract an item's stock level into the pantry package",
-  },
-  key: 'extract-stock-level',
-  name: 'Extract stock level',
-  patch: 'extract-stock-level.patch',
-  title: 'feat(pantry): extract stock level',
-};
-
-const ApiStockLevel: PullRequestSpec = {
-  author: 'presenter',
-  base: ExtractStockLevel,
-  body: `## Purpose
-
-A client cannot tell an item that is running low from one that has run out without parsing text.
-
-## Impact
-
-Every item the API returns now carries its stock status. The existing fields keep their values.
-
-## Description
-
-The serializer takes an item's stock from the pantry package's stock level and adds the status
-beside it. This is stacked on the stock level extraction and merges after it.
-
-1. Every serialized item gains its stock status.
-2. The stock text comes from the same call.
-3. Specs and the reference page follow.`,
-  branch: 'feat/api-stock-level',
-  issue: {
-    author: 'presenter',
-    body: `## Why
-
-Clients of the API can read \`needsReorder\` on an item, but cannot tell an item that is running low
-from one that has run out without parsing the \`stock\` text.
-
-## Expected
-
-- Every serialized item gains \`stockStatus\`: \`'ok'\`, \`'low'\` or \`'out'\`, taken from
-  \`stockLevelOf\` in \`@larder/pantry\`.
-- \`stock\` keeps its current text, now taken from the same call.
-- No other field changes.
-
-## Depends on
-
-The stock level extraction, which adds \`stockLevelOf\`.
-
-## Done when
-
-- The serializer, handler and server specs pin the new field.
-- The service's reference page names it.`,
+- Specs cover an item of each status, in the list of items and on its own.
+- The API's reference page names the new field.`,
+    dependsOn: ExtractStockLevel,
     key: 'api-stock-level',
-    labels: ['feature'],
+    labels: ['feature', 'ready'],
     title: 'Report the stock status from the API',
   },
-  key: 'api-stock-level',
-  name: 'Use stock level in the API',
-  patch: 'api-stock-level.patch',
-  title: 'feat(api): use stock level in the API',
-};
-
-export const ReviewBody = 'Two things from a first pass. Happy to look again once CI is green.';
-
-const WrappedReviewComments: readonly ReviewCommentSpec[] = [
-  {
-    anchor: 'export type { StockLevel }',
-    body: `Could we export \`StockStatus\` here as well? The API will want to type its new field,
-and without the export it has to reach for \`StockLevel['status']\`, which reads worse and hides
-the name we gave the union.`,
-    path: 'packages/pantry/src/index.mts',
-  },
-  {
-    anchor: "return 'out';",
-    body: `I think this branch is dead code. \`quantity()\` rejects an amount of zero, so
-\`item.stock.amount\` can never be \`0\` here and \`'out'\` is unreachable. Can we drop the
-\`'out'\` status and this check, and keep the union to \`'low' | 'ok'\`?`,
-    path: 'packages/pantry/src/stock-level.mts',
-  },
 ];
-
-export const FixPatch = 'expiry-window-fix.patch';
-
-export const FixCommitMessage = 'fix(pantry): include the last day of the expiry window';
-
-const WrappedReplies: readonly PreparedReply[] = [
-  {
-    body: `Good catch. The date arithmetic goes through \`Date.parse\` now, so nothing is cast and
-the compiler checks every step. Fixed in the commit I just pushed.`,
-    pattern: /\bcast\b|as unknown|\bunsafe\b/i,
-  },
-  {
-    body: `You are right, I skipped it when it failed and meant to come back. It is back on and
-passing now, in the commit I just pushed.`,
-    pattern: /\bskip/i,
-  },
-  {
-    body: `Yes, that was an off-by-one: the last day of the window was left out. The comparison
-includes it now, and the spec for that day runs. Fixed in the commit I just pushed.`,
-    pattern: /off.by.one|\bboundary\b|last day|<=|\binclusive\b|left out/i,
-  },
-];
-
-export const FallbackReply =
-  'Thanks. I pushed a commit that addresses the review; tell me if this one still stands.';
 
 const BlockLine = /^(?:[-*] |\d+\. |\||#)/;
 
 /**
  * Joins the lines of each paragraph and list item of a markdown text into one.
  *
- * GitHub renders a line break inside a paragraph of an issue, a pull request or a comment as a
- * break, so text wrapped for this file would reach the page as ragged lines.
+ * GitHub renders a line break inside a paragraph of an issue as a break, so text wrapped for this
+ * file would reach the page as ragged lines.
  */
 const unwrapped = (markdown: string): string =>
   markdown
@@ -579,40 +368,7 @@ const unwrapped = (markdown: string): string =>
     )
     .join('\n\n');
 
-const withUnwrappedBody = <Spec extends { readonly body: string }>(spec: Spec): Spec => ({
-  ...spec,
-  body: unwrapped(spec.body),
-});
-
-const withUnwrappedBodies = (spec: PullRequestSpec): PullRequestSpec => ({
-  ...withUnwrappedBody(spec),
-  issue: withUnwrappedBody(spec.issue),
-});
-
-/**
- * Defines the presenter's pull request the teammate leaves review comments on.
- */
-export const ReviewedPullRequest = withUnwrappedBodies(ExtractStockLevel);
-
-/**
- * Defines the teammate's pull request `peer-respond` fixes and answers on.
- */
-export const RespondingPullRequest = withUnwrappedBodies(ExpiryWindow);
-
-export const PullRequests: readonly PullRequestSpec[] = [
-  withUnwrappedBodies(MoneyMinorUnits),
-  RespondingPullRequest,
-  withUnwrappedBodies(MoneyFormatParts),
-  ReviewedPullRequest,
-  withUnwrappedBodies(ApiStockLevel),
-];
-
-export const Issues: readonly IssueSpec[] = [
-  ...StandaloneIssues.map(withUnwrappedBody),
-  ...PullRequests.map(({ issue }) => issue),
-];
-
-export const ReviewComments: readonly ReviewCommentSpec[] =
-  WrappedReviewComments.map(withUnwrappedBody);
-
-export const PreparedReplies: readonly PreparedReply[] = WrappedReplies.map(withUnwrappedBody);
+export const Issues: readonly IssueSpec[] = AllIssues.map(issue => ({
+  ...issue,
+  body: unwrapped(issue.body),
+}));

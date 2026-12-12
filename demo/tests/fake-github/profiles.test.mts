@@ -26,83 +26,71 @@ describe('run profiles', () => {
   });
 
   describe('the shipped profiles', () => {
-    it('ships the five profiles, each valid and named for its file', () => {
-      expect(profiles.list().map(profile => profile.name)).toStrictEqual([
-        'full-real',
-        'offline',
-        'real-github',
-        'scripted',
-        'video',
-      ]);
+    it('ships the two modes, each valid and named for its file', () => {
+      expect(profiles.list().map(profile => profile.name)).toStrictEqual(['dev', 'live']);
     });
 
-    it('has the video profile play team seed 7, mirrored, with three pauses', () => {
-      expect(profiles.read('video')).toMatchObject({
-        agents: 'scripted',
-        ci: 'simulated',
-        engine: {
-          mirror: true,
-          pausePoints: ['selfReviewPosted', 'plantedCiFailure', 'mergePrompt'],
-          scenario: 'team',
-          seed: 7,
-        },
-        github: 'real',
-      });
+    it('simulates everything in dev, and reads no CI failure to plant from it', () => {
+      const dev = profiles.read('dev');
+      expect(dev).toMatchObject({ agents: 'scripted', ci: 'simulated', github: 'simulated' });
+      expect(dev.trouble.ciFailures).toBeUndefined();
     });
 
-    it('keeps simulated GitHub on the profiles that must not touch github.com', () => {
-      expect(profiles.read('scripted')).toMatchObject({
-        agents: 'scripted',
-        ci: 'simulated',
-        github: 'simulated',
-      });
-      expect(profiles.read('offline')).toMatchObject({
+    it('simulates only a CI failure in live, with nothing planted while agents write', () => {
+      expect(profiles.read('live')).toMatchObject({
         agents: 'live',
         ci: 'simulated',
-        github: 'simulated',
+        github: 'real',
+        trouble: { ciFailures: 1, enabled: false, rate: 0 },
       });
-      expect(profiles.read('real-github')).toMatchObject({ ci: 'simulated', github: 'real' });
-      expect(profiles.read('full-real')).toMatchObject({ ci: 'actions', github: 'real' });
+    });
+
+    it.each(['dev', 'live'])('gives the engine its scenario, seed and pauses in %s', name => {
+      expect(profiles.read(name).engine).toStrictEqual({
+        pausePoints: ['selfReviewPosted', 'plantedCiFailure', 'mergePrompt'],
+        scenario: 'team',
+        seed: 7,
+      });
     });
 
     it('rejects a profile that does not match the contract shape', () => {
-      expect(
-        RunProfileSchema.safeParse({ ...profiles.read('offline'), github: 'fake' }).success,
-      ).toBe(false);
-      expect(RunProfileSchema.safeParse({ ...profiles.read('offline'), extra: true }).success).toBe(
+      expect(RunProfileSchema.safeParse({ ...profiles.read('live'), github: 'fake' }).success).toBe(
+        false,
+      );
+      expect(RunProfileSchema.safeParse({ ...profiles.read('live'), extra: true }).success).toBe(
         false,
       );
     });
   });
 
   describe('resolveRun', () => {
-    it('falls back to scripted with no pointer or a broken one, and follows a set one', () => {
+    it('falls back to dev with no pointer or a broken one, and follows a set one', () => {
       expect(resolveRun([], profiles)).toMatchObject({
         explicit: false,
         github: 'simulated',
-        profile: { name: 'scripted' },
+        profile: { name: 'dev' },
       });
       mkdirSync(join(active, 'nested'), { recursive: true });
       writeFileSync(join(active, 'nested', 'active'), 'no-such-profile\n');
       expect(resolveRun([], profiles)).toMatchObject({
         github: 'simulated',
-        profile: { name: 'scripted' },
+        profile: { name: 'dev' },
       });
-      profiles.use('offline');
-      expect(readFileSync(join(active, 'nested', 'active'), 'utf8').trim()).toBe('offline');
-      expect(resolveRun(['seed'], profiles)).toMatchObject({ argv: ['seed'], github: 'simulated' });
+      profiles.use('live');
+      expect(readFileSync(join(active, 'nested', 'active'), 'utf8').trim()).toBe('live');
+      expect(resolveRun(['seed'], profiles)).toMatchObject({ argv: ['seed'], github: 'real' });
     });
 
     it('lets --github outrank the profile, takes fake as an alias, and strips both flags', () => {
       expect(
-        resolveRun(['seed', '--profile', 'full-real', '--github', 'fake', '--yes'], profiles),
+        resolveRun(['seed', '--profile', 'live', '--github', 'fake', '--yes'], profiles),
       ).toMatchObject({
         argv: ['seed', '--yes'],
         explicit: true,
         github: 'simulated',
-        profile: { name: 'full-real' },
+        profile: { name: 'live' },
       });
-      expect(resolveRun(['--github=real', '--profile=offline'], profiles).github).toBe('real');
+      expect(resolveRun(['--github=real', '--profile=dev'], profiles).github).toBe('real');
     });
 
     it('refuses an unknown profile or GitHub mode', () => {
@@ -125,7 +113,7 @@ describe('run profiles', () => {
         line => JSON.parse(line) as { active: boolean; profile: { name: string } },
       );
       expect(parsed.filter(line => line.active).map(line => line.profile.name)).toStrictEqual([
-        'scripted',
+        'dev',
       ]);
     });
 

@@ -2,12 +2,9 @@ import type { Result } from '@tooling/lib/errors';
 
 import type {
   Account,
-  CreatedPullRequest,
-  NewCommentReviewOptions,
   NewIssueOptions,
   NewLabelOptions,
   NewMilestoneOptions,
-  NewPullRequestOptions,
   RepositoryBranch,
   RepositoryComparison,
   RepositoryComparisonOptions,
@@ -19,13 +16,9 @@ import type {
   RepositoryRef,
   RepositoryRefOptions,
   RepositoryRefWriteOptions,
-  RepositoryReview,
-  RepositoryReviewComment,
   RepositoryWorkflow,
   RepositoryWorkflowRun,
-  ReviewReplyOptions,
 } from '../clients/repository-content.mts';
-import type { CommitPushOptions, PatchCommitOptions } from '../clients/types.mts';
 
 export type StepState = 'done' | 'failed' | 'skipped' | 'started';
 
@@ -85,13 +78,10 @@ export type Line = DoneLine | FailedLine | PlanLine | StatusLine | StepLine;
  */
 export interface IScenarioGitHub {
   closeIssue(options: RepositoryNumberOptions): Result<null, Error>;
-  createCommentReview(options: NewCommentReviewOptions): Result<number, Error>;
   createIssue(options: NewIssueOptions): Result<number, Error>;
   createLabel(options: NewLabelOptions): Result<null, Error>;
   createMilestone(options: NewMilestoneOptions): Result<RepositoryMilestone, Error>;
-  createPullRequest(options: NewPullRequestOptions): Result<CreatedPullRequest, Error>;
   createRef(options: RepositoryRefWriteOptions): Result<null, Error>;
-  createReviewReply(options: ReviewReplyOptions): Result<null, Error>;
   deleteRef(options: RepositoryRefOptions): Result<null, Error>;
   forceRef(options: RepositoryRefWriteOptions): Result<null, Error>;
   readAccount(login: string): Result<Account, Error>;
@@ -105,10 +95,6 @@ export interface IScenarioGitHub {
   readMatchingRefs(options: RepositoryRefOptions): Result<readonly RepositoryRef[], Error>;
   readMilestones(options: RepositoryCoordinates): Result<readonly RepositoryMilestone[], Error>;
   readPullRequests(options: RepositoryCoordinates): Result<readonly RepositoryPullRequest[], Error>;
-  readReviewComments(
-    options: RepositoryNumberOptions,
-  ): Result<readonly RepositoryReviewComment[], Error>;
-  readReviews(options: RepositoryNumberOptions): Result<readonly RepositoryReview[], Error>;
   readTokenScopes(): Result<null | readonly string[], Error>;
   readViewer(): Result<Account, Error>;
   readWorkflowRuns(options: RepositoryCoordinates): Result<readonly RepositoryWorkflowRun[], Error>;
@@ -119,21 +105,15 @@ export interface IScenarioGitHub {
  * Defines the git operations the scenario needs, which `GitClient` implements and a spec replaces.
  */
 export interface IScenarioGit {
-  commitPatch(options: PatchCommitOptions): Result<string, Error>;
-  fetchOriginRefs(refspecs: readonly string[]): Result<null, Error>;
-  getFileTextAt(options: { readonly path: string; readonly ref: string }): null | string;
   getWorktreesByBranch(): Map<string, string>;
-  pushCommitTo(options: CommitPushOptions): Result<true, Error>;
   removeWorktreeForcibly(path: string): Result<true, Error>;
 }
 
 /**
- * Defines the teammate's access: the client that acts as the teammate and the token its pushes
- * authenticate with, or the reason the teammate's steps are skipped.
+ * Defines the teammate's access: the client that acts as the teammate, or the reason the teammate's
+ * steps are skipped.
  */
-export type PeerAccess =
-  | { readonly github: IScenarioGitHub; readonly token: string }
-  | { readonly skipReason: string };
+export type PeerAccess = { readonly github: IScenarioGitHub } | { readonly skipReason: string };
 
 export interface ScenarioOptions {
   /**
@@ -147,10 +127,6 @@ export interface ScenarioOptions {
    */
   readonly mainCheckoutRoot: string;
   readonly now: () => Date;
-  /**
-   * The absolute path of the folder that holds the patch files.
-   */
-  readonly patchesDirectory: string;
   readonly peer: PeerAccess;
   readonly report: (line: Line) => void;
   readonly repository: RepositoryCoordinates;
@@ -158,10 +134,4 @@ export interface ScenarioOptions {
    * Whether the teammate's token file holds a token, whoever it turns out to belong to.
    */
   readonly tokenPresent: boolean;
-  readonly wait: (milliseconds: number) => Promise<void>;
-}
-
-export interface PeerRespondOptions {
-  readonly intervalSeconds: number;
-  readonly timeoutMinutes: number;
 }

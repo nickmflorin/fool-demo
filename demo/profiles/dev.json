@@ -1,16 +1,16 @@
 {
-  "name": "video",
-  "description": "The narrated video: the engine's autopilot on real GitHub, mirrored, with simulated CI and three pauses to show GitHub",
-  "github": "real",
+  "name": "dev",
+  "description": "Everything simulated: GitHub, CI, the agents and their code; no network",
+  "github": "simulated",
   "ci": "simulated",
   "trouble": { "enabled": true, "rate": 0.3 },
   "teammate": true,
-  "pace": 20,
+  "pace": "instant",
   "agents": "scripted",
+  "recording": "scripted",
   "engine": {
     "scenario": "team",
     "seed": 7,
-    "mirror": true,
     "pausePoints": ["selfReviewPosted", "plantedCiFailure", "mergePrompt"]
   }
 }

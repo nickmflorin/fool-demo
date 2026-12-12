@@ -5,11 +5,7 @@ import { z } from 'zod';
 
 export const LockFilePath = 'demo/scenario.lock.json';
 
-const LockItemSchema = z.object({
-  branch: z.string().optional(),
-  kind: z.enum(['issue', 'pullRequest']),
-  number: z.number(),
-});
+const LockItemSchema = z.object({ number: z.number() });
 
 const LockSchema = z.object({
   base: z.string(),
@@ -35,11 +31,6 @@ export type LockItem = z.infer<typeof LockItemSchema>;
 export type LockData = z.infer<typeof LockSchema>;
 
 export const issueLockKey = (key: string): string => `issue:${key}`;
-
-export const pullRequestLockKey = (key: string): string => `pullRequest:${key}`;
-
-export const lockItemOf = (data: LockData, key: string): LockItem | undefined =>
-  Object.hasOwn(data.items, key) ? data.items[key] : undefined;
 
 /**
  * Holds the record a seed keeps of what it created and of what was already open before it ran, at

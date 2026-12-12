@@ -47,9 +47,7 @@ export const ScheduleEntrySchema = z
   })
   .strict();
 
-export const ScheduleSchema = z
-  .object({ injections: z.array(ScheduleEntrySchema) })
-  .strict();
+export const ScheduleSchema = z.object({ injections: z.array(ScheduleEntrySchema) }).strict();
 
 export type Schedule = z.infer<typeof ScheduleSchema>;
 export type ScheduleEntry = z.infer<typeof ScheduleEntrySchema>;
@@ -81,7 +79,9 @@ export interface TroubleSettings {
   readonly rate: number;
   readonly schedule: null | Schedule;
   readonly schedulePath: null | string;
-  readonly sources: Readonly<Record<'enabled' | 'rate' | 'schedule', 'default' | 'profile' | 'state'>>;
+  readonly sources: Readonly<
+    Record<'enabled' | 'rate' | 'schedule', 'default' | 'profile' | 'state'>
+  >;
 }
 
 export const troubleDirectoryOf = (mainCheckoutRoot: string): string =>
@@ -131,7 +131,7 @@ export const readProfileTrouble = (
 ): null | { readonly name: string; readonly trouble: z.infer<typeof ProfileTroubleSchema> } => {
   const directory = join(mainCheckoutRoot, 'demo', 'profiles');
   const profiles = RunProfiles.at(directory);
-  // No pointer and no name leaves the injector on its defaults, rather than the loader's real-github.
+  // No pointer and no name leaves the injector on its defaults, rather than the loader's default.
   if (named === undefined && !existsSync(join(directory, ActiveFileName))) {
     return null;
   }
@@ -167,7 +167,12 @@ export const resolveSettings = (
     }
     return fromProfile === undefined ? [fallback, 'default'] : [fromProfile, 'profile'];
   };
-  const [enabled, enabledFrom] = pick(state.enabled, profile?.trouble.enabled, TroubleDefaults.enabled);
+
+  const [enabled, enabledFrom] = pick(
+    state.enabled,
+    profile?.trouble.enabled,
+    TroubleDefaults.enabled,
+  );
   const [rate, rateFrom] = pick(state.rate, profile?.trouble.rate, TroubleDefaults.rate);
   const [scheduleSetting, scheduleFrom] = pick<null | string>(
     state.schedule,

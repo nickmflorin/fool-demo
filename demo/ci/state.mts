@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 
 import { z } from 'zod';
 
-import type { CiState, Outcome, Override, Pace, RunRecord } from './types.mts';
+import type { CiState, Outcome, Override, Pace, PlantedFailure, RunRecord } from './types.mts';
 
 export const StateFileName = 'ci-state.json';
 
@@ -14,7 +14,7 @@ export const StateFileName = 'ci-state.json';
 export const ciStatePathOf = (mainCheckoutRoot: string): string =>
   join(mainCheckoutRoot, 'demo', '.ci', StateFileName);
 
-const EmptyState: CiState = { overrides: {}, pace: 'instant', runs: {} };
+const EmptyState: CiState = { overrides: {}, pace: 'instant', planted: {}, runs: {} };
 
 const StateSchema = z.object({
   overrides: z.record(
@@ -26,6 +26,17 @@ const StateSchema = z.object({
     }),
   ),
   pace: z.union([z.literal('instant'), z.number().positive()]),
+  planted: z
+    .record(
+      z.string(),
+      z.object({
+        commit: z.string(),
+        defect: z.string(),
+        file: z.string(),
+        line: z.number().int(),
+      }),
+    )
+    .default({}),
   runs: z.record(
     z.string(),
     z.object({
@@ -59,12 +70,12 @@ export class CiStateFile {
   }
 
   /**
-   * Forgets every override and every run, keeping the pace, so a demo starts with no outcome left
-   * over from a rehearsal.
+   * Forgets every override, planted failure and run, keeping the pace, so a demo starts with no
+   * outcome left over from a rehearsal.
    */
   public clearRuns(): void {
     if (existsSync(this.path)) {
-      this.update(state => ({ ...state, overrides: {}, runs: {} }));
+      this.update(state => ({ ...state, overrides: {}, planted: {}, runs: {} }));
     }
   }
 
@@ -92,6 +103,13 @@ export class CiStateFile {
     return parsed.success ? parsed.data : EmptyState;
   }
 
+  public recordPlanted(pullRequest: number, planted: PlantedFailure): void {
+    this.update(state => ({
+      ...state,
+      planted: { ...state.planted, [String(pullRequest)]: planted },
+    }));
+  }
+
   public recordRun(run: RunRecord): void {
     this.update(state => ({ ...state, runs: { ...state.runs, [String(run.pullRequest)]: run } }));
   }
@@ -115,10 +133,11 @@ export class CiStateFile {
   }
 
   public takeOverride(pullRequest: number): null | Override {
-    const override = this.read().overrides[String(pullRequest)] ?? null;
-    if (override !== null) {
-      this.clearOverride(pullRequest);
+    const override = new Map(Object.entries(this.read().overrides)).get(String(pullRequest));
+    if (override === undefined) {
+      return null;
     }
+    this.clearOverride(pullRequest);
     return override;
   }
 

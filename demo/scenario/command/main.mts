@@ -41,16 +41,10 @@ const withStatusAfter = (
   return result;
 };
 
-const run = async (
-  scenario: Scenario,
-  { command, intervalSeconds, timeoutMinutes, yes }: ScenarioArguments,
-): Promise<Result<string, Error>> => {
+const run = (scenario: Scenario, { command, yes }: ScenarioArguments): Result<string, Error> => {
   switch (command) {
     case 'mark-base': {
       return scenario.markBase();
-    }
-    case 'peer-respond': {
-      return scenario.peerRespond({ intervalSeconds, timeoutMinutes });
     }
     case 'reset': {
       return yes ? withStatusAfter(scenario, scenario.reset(true)) : scenario.reset(false);
@@ -64,12 +58,9 @@ const run = async (
   }
 };
 
-const attempt = async (
-  scenario: Scenario,
-  parsed: ScenarioArguments,
-): Promise<Result<string, Error>> => {
+const attempt = (scenario: Scenario, parsed: ScenarioArguments): Result<string, Error> => {
   try {
-    return await run(scenario, parsed);
+    return run(scenario, parsed);
   } catch (error) {
     return { error: error instanceof Error ? error : new Error(String(error)) };
   }
@@ -79,10 +70,10 @@ const attempt = async (
  * Runs one scenario command and returns its exit status: 0 where it succeeded, 1 where it failed
  * and 2 where its arguments were invalid.
  */
-export const main = async (
+export const main = (
   argv: readonly string[],
   { repository, secrets, writeError, writeOutput, ...options }: ScenarioEnvironment,
-): Promise<0 | 1 | 2> => {
+): 0 | 1 | 2 => {
   const parsed = parseScenarioArguments(argv);
   if (parsed.error !== undefined) {
     switch (parsed.error.kind) {
@@ -113,7 +104,7 @@ export const main = async (
     });
     return 1;
   }
-  const result = await attempt(Scenario.of({ ...options, report, repository }), parsed.data);
+  const result = attempt(Scenario.of({ ...options, report, repository }), parsed.data);
   if (result.error !== undefined) {
     report({ error: result.error.message, kind: 'failed' });
     return 1;

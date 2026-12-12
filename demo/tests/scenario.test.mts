@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Line, PeerAccess, PlanLine, StatusLine, StepLine } from '../scenario/types.mts';
 
@@ -35,22 +35,18 @@ describe('Scenario', () => {
       github: repository.clientFor(Presenter),
       mainCheckoutRoot: root,
       now: () => new Date('2026-12-10T12:00:00Z'),
-      patchesDirectory: '/patches',
       peer,
       report: line => {
         lines.push(line);
       },
       repository: { owner: 'presenter', repo: 'fool-demo' },
-      tokenPresent: 'token' in peer,
-      wait: async () => {
-        await Promise.resolve();
-      },
+      tokenPresent: 'github' in peer,
     });
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'scenario-'));
     repository = new FakeRepository();
-    git = new FakeGit(repository);
+    git = new FakeGit();
     lines = [];
   });
 
@@ -58,10 +54,7 @@ describe('Scenario', () => {
     rmSync(root, { force: true, recursive: true });
   });
 
-  const peerAccess = () => ({
-    github: repository.clientFor(Peer),
-    token: 'peer-token-value',
-  });
+  const peerAccess = (): PeerAccess => ({ github: repository.clientFor(Peer) });
 
   const lockOf = () => ScenarioLock.at(root).read();
 
@@ -107,13 +100,13 @@ describe('Scenario', () => {
       expect(lines).toStrictEqual([
         {
           base: BaseSha,
-          branches: 5,
+          branches: 0,
           ci: { lastConclusion: 'failure', workflowRegistered: true },
           issues: { closed: 0, open: 10 },
           kind: 'status',
           mainAheadOfBase: 1,
           peer: { collaborator: true, login: 'nicksfriend-ai', tokenPresent: true },
-          pullRequests: { closed: 0, merged: 0, open: 5 },
+          pullRequests: { closed: 0, merged: 0, open: 0 },
           seeded: true,
         } satisfies StatusLine,
       ]);
@@ -159,111 +152,100 @@ describe('Scenario', () => {
       expect(existsSync(join(root, LockFilePath))).toBe(false);
     });
 
-    it('creates only the presenter items and skips each teammate item without a token', () => {
-      repository.tags.set('seed-base', BaseSha);
+    const issueTitled = (title: string) => repository.issues.find(issue => issue.title === title);
 
-      const result = scenario().seed();
-
-      expect(result.data).toBe(
-        [
-          'Seeded 7 issues and 2 pull requests.',
-          "Skipped 10 steps of the teammate's: the token file is missing.",
-        ].join(' '),
-      );
-      expect(repository.issues.map(({ author }) => author)).toStrictEqual(
-        Array.from({ length: 9 }, () => Presenter.login),
-      );
-      expect(
-        repository.pullRequests.map(({ baseBranch, headBranch }) => [headBranch, baseBranch]),
-      ).toStrictEqual([
-        ['feat/extract-stock-level', 'main'],
-        ['feat/api-stock-level', 'feat/extract-stock-level'],
-      ]);
-      expect(git.pushes.map(({ remote, token }) => [remote, token])).toStrictEqual([
-        ['origin', undefined],
-        ['origin', undefined],
-      ]);
-      expect(repository.reviews).toStrictEqual([]);
-    });
-
-    it('reports each teammate step as skipped and each presenter step as a pair', () => {
-      repository.tags.set('seed-base', BaseSha);
-
-      scenario().seed();
-
-      expect(statesOf(lines, 'issue:expiry-window')).toStrictEqual(['skipped']);
-      expect(statesOf(lines, 'pullRequest:expiry-window')).toStrictEqual(['skipped']);
-      expect(statesOf(lines, 'review:extract-stock-level')).toStrictEqual(['skipped']);
-      expect(statesOf(lines, 'pullRequest:api-stock-level')).toStrictEqual(['started', 'done']);
-    });
-
-    it('stacks the second presenter pull request on the first one’s commit', () => {
-      repository.tags.set('seed-base', BaseSha);
-
-      scenario().seed();
-
-      expect(git.commits.map(({ parent, patchPath }) => [patchPath, parent])).toStrictEqual([
-        ['/patches/extract-stock-level.patch', BaseSha],
-        ['/patches/api-stock-level.patch', 'commit1'.padEnd(40, '0')],
-      ]);
-    });
-
-    it('authors every teammate item as the teammate when its token is present', () => {
+    it('creates issues only: no branch, no pull request, and main where it was', () => {
       repository.tags.set('seed-base', BaseSha);
       repository.collaborators.push(Peer.login);
 
       const result = scenario(peerAccess()).seed();
 
+      expect(result.data).toBe('Seeded 10 issues.');
+      expect(repository.issues).toHaveLength(10);
+      expect(repository.issues.every(({ isPullRequest }) => !isPullRequest)).toBe(true);
+      expect(repository.pullRequests).toStrictEqual([]);
+      expect([...repository.branches]).toStrictEqual([['main', BaseSha]]);
+    });
+
+    it('creates only the presenter issues and skips each teammate issue without a token', () => {
+      repository.tags.set('seed-base', BaseSha);
+
+      const result = scenario().seed();
+
       expect(result.data).toBe(
-        "Seeded 10 issues and 5 pull requests, with the teammate's review comments.",
+        "Seeded 7 issues. Skipped 3 issues of the teammate's: the token file is missing.",
       );
-      expect(repository.issues.filter(({ author }) => author === Peer.login)).toHaveLength(6);
-      expect(
-        repository.pullRequests
-          .filter(({ author }) => author === Peer.login)
-          .map(({ headBranch }) => headBranch),
-      ).toStrictEqual(['feat/money-minor-units', 'feat/expiry-window', 'feat/money-format-parts']);
-      expect(git.pushes.filter(({ token }) => token === 'peer-token-value')).toHaveLength(3);
-      expect(git.commits.at(0)?.author).toStrictEqual({
-        email: '2+nicksfriend-ai@users.noreply.github.com',
-        name: 'nicksfriend-ai',
-      });
+      expect(repository.issues.map(({ author }) => author)).toStrictEqual(
+        Array.from({ length: 7 }, () => Presenter.login),
+      );
+      expect(statesOf(lines, 'issue:expiry-window')).toStrictEqual(['skipped']);
+      expect(statesOf(lines, 'issue:api-stock-level')).toStrictEqual(['started', 'done']);
     });
 
-    it('posts the teammate review comments on the lines their anchors name', () => {
+    it('files the teammate issues as the teammate and assigns them to the teammate alone', () => {
       repository.tags.set('seed-base', BaseSha);
       repository.collaborators.push(Peer.login);
 
       scenario(peerAccess()).seed();
 
-      expect(repository.reviews).toHaveLength(1);
-      expect(repository.reviews.at(0)).toMatchObject({ author: Peer.login });
-      expect(
-        repository.reviews.at(0)?.comments.map(({ line, path }) => [path, line]),
-      ).toStrictEqual([
-        ['packages/pantry/src/index.mts', 2],
-        ['packages/pantry/src/stock-level.mts', 3],
+      const assigned = repository.issues.filter(({ assignees }) => assignees.length > 0);
+      expect(assigned.map(({ title }) => title)).toStrictEqual([
+        'Format amounts under one major unit in minor units',
+        'List the items that expire within a number of days',
+        'Expose formatted money as its parts',
       ]);
+      expect(assigned.map(({ assignees, author }) => [author, assignees])).toStrictEqual(
+        Array.from({ length: 3 }, () => [Peer.login, [Peer.login]]),
+      );
+      expect(repository.issues.filter(({ author }) => author === Peer.login)).toStrictEqual(
+        assigned,
+      );
     });
 
-    it('gives every pull request a closing keyword for its own issue', () => {
+    it('marks every issue but the one that needs a design ready to pick up', () => {
       repository.tags.set('seed-base', BaseSha);
       repository.collaborators.push(Peer.login);
 
       scenario(peerAccess()).seed();
 
-      const titles = new Map(repository.issues.map(({ number, title }) => [number, title]));
-      for (const { body, headBranch } of repository.pullRequests) {
-        const closed = Number(/^Closes #(?<number>\d+) /.exec(body)?.groups?.number);
-        expect(titles.has(closed), headBranch).toBe(true);
-      }
+      expect(
+        repository.issues
+          .filter(({ labels }) => !labels.includes('ready'))
+          .map(({ labels }) => labels),
+      ).toStrictEqual([['feature', 'needs-design']]);
+    });
+
+    it('states the number of the issue another one depends on, and only there', () => {
+      repository.tags.set('seed-base', BaseSha);
+      repository.addIssue({
+        assignees: [],
+        author: 'someone',
+        body: '',
+        isPullRequest: false,
+        labels: [],
+        state: 'open',
+        title: 'Already here',
+      });
+      repository.collaborators.push(Peer.login);
+
+      scenario(peerAccess()).seed();
+
+      const extract = issueTitled("Extract an item's stock level into the pantry package");
+      const api = issueTitled('Report the stock status from the API');
+      expect(extract?.number).toBe(10);
+      expect(api?.body).toContain(`Depends on #${extract?.number} (`);
+      expect(
+        repository.issues
+          .filter(({ body }) => body.includes('Depends on'))
+          .map(({ title }) => title),
+      ).toStrictEqual([api?.title]);
     });
 
     it('skips the teammate items where the token belongs to another account', () => {
       repository.tags.set('seed-base', BaseSha);
       repository.collaborators.push(Peer.login);
 
-      scenario({ github: repository.clientFor(Presenter), token: 'other' }).seed();
+      scenario({ github: repository.clientFor(Presenter) }).seed();
 
       expect(repository.issues.every(({ author }) => author === Presenter.login)).toBe(true);
       expect(stepsOf(lines).find(({ state }) => state === 'skipped')?.detail).toBe(
@@ -293,13 +275,14 @@ describe('Scenario', () => {
 
       scenario(peerAccess()).seed();
 
-      expect(repository.issues.filter(({ author }) => author === Peer.login)).toHaveLength(6);
+      expect(repository.issues.filter(({ author }) => author === Peer.login)).toHaveLength(3);
     });
 
     it('records what was open before it ran, and refuses to run twice', () => {
       repository.tags.set('seed-base', BaseSha);
       repository.branches.set('feat/someone-else', 'sha');
       repository.addIssue({
+        assignees: [],
         author: 'someone',
         body: '',
         isPullRequest: false,
@@ -326,7 +309,8 @@ describe('Scenario', () => {
       repository.tags.set('seed-base', BaseSha);
       scenario().seed();
       const partial = lockOf();
-      ScenarioLock.at(root).write({ ...partial!, incomplete: true });
+      assert(partial !== null);
+      ScenarioLock.at(root).write({ ...partial, incomplete: true });
       lines.length = 0;
 
       scenario().status();
@@ -338,7 +322,7 @@ describe('Scenario', () => {
       );
     });
 
-    it('leaves a finished lock with no incomplete marker, and reads a lock written before the marker as seeded', () => {
+    it('leaves a finished lock unmarked, and reads a lock older than the marker as seeded', () => {
       repository.tags.set('seed-base', BaseSha);
       scenario().seed();
 
@@ -352,6 +336,7 @@ describe('Scenario', () => {
       repository.tags.set('seed-base', BaseSha);
       repository.branches.set('feat/someone-else', 'sha');
       repository.addIssue({
+        assignees: [],
         author: 'someone',
         body: '',
         isPullRequest: false,
@@ -360,8 +345,14 @@ describe('Scenario', () => {
         title: 'Already here',
       });
       scenario().seed();
-      repository.branches.set('feat/kept', 'sha');
+      repository.addPullRequest({ branch: 'feat/extract-stock-level' });
+      repository.addPullRequest({
+        base: 'feat/extract-stock-level',
+        branch: 'feat/api-stock-level',
+      });
+      repository.branches.set('feat/no-pull-request', 'sha');
       repository.addIssue({
+        assignees: [],
         author: 'someone',
         body: '',
         isPullRequest: false,
@@ -372,7 +363,7 @@ describe('Scenario', () => {
       lines.length = 0;
     };
 
-    it('plans only what the seed made or what came after it, and changes nothing', () => {
+    it('plans the seeded issues and everything a run made after them, and changes nothing', () => {
       seeded();
 
       const result = scenario().reset(false);
@@ -383,7 +374,11 @@ describe('Scenario', () => {
       expect(lines).toStrictEqual([
         {
           closes: { issues: [2, 3, 4, 5, 6, 7, 8], pullRequests: [9, 10] },
-          deletesBranches: ['feat/api-stock-level', 'feat/extract-stock-level', 'feat/kept'],
+          deletesBranches: [
+            'feat/api-stock-level',
+            'feat/extract-stock-level',
+            'feat/no-pull-request',
+          ],
           discardsCommits: [],
           kind: 'plan',
         } satisfies PlanLine,
@@ -400,7 +395,7 @@ describe('Scenario', () => {
 
       expect(lines.at(0)).toMatchObject({
         closes: { pullRequests: [10] },
-        deletesBranches: ['feat/api-stock-level', 'feat/kept'],
+        deletesBranches: ['feat/api-stock-level', 'feat/no-pull-request'],
       });
     });
 
@@ -454,7 +449,7 @@ describe('Scenario', () => {
 
       scenario().reset(true);
 
-      expect(ci.read()).toStrictEqual({ overrides: {}, pace: 20, runs: {} });
+      expect(ci.read()).toStrictEqual({ overrides: {}, pace: 20, planted: {}, runs: {} });
     });
 
     it('lists the commits it would discard and moves main back to the base', () => {
@@ -470,114 +465,33 @@ describe('Scenario', () => {
       expect(repository.branches.get('main')).toBe(BaseSha);
     });
 
+    it('keeps what an older seed preserved, whose lock also recorded pull requests', () => {
+      seeded();
+      writeFileSync(
+        join(root, LockFilePath),
+        JSON.stringify({
+          ...lockOf(),
+          items: {
+            'issue:expiry-window': { kind: 'issue', number: 7 },
+            'pullRequest:expiry-window': {
+              branch: 'feat/expiry-window',
+              kind: 'pullRequest',
+              number: 12,
+            },
+          },
+        }),
+      );
+
+      scenario().reset(true);
+
+      expect(repository.issues.at(0)).toMatchObject({ state: 'open', title: 'Already here' });
+      expect(repository.branches.has('feat/someone-else')).toBe(true);
+    });
+
     it('refuses where no base is marked', () => {
       const result = scenario().reset(true);
 
       expect(result.error?.message).toBe('The seed-base tag does not exist. Run mark-base first.');
-    });
-  });
-
-  describe('peerRespond', () => {
-    it('reports the response as skipped without the token', async () => {
-      expect.hasAssertions();
-
-      const result = await scenario().peerRespond({ intervalSeconds: 1, timeoutMinutes: 1 });
-
-      expect(result).toStrictEqual({ data: 'Skipped: the token file is missing.' });
-      expect(statesOf(lines, 'peer-respond')).toStrictEqual(['skipped']);
-    });
-
-    it('pushes the fix and answers each open comment once changes are requested', async () => {
-      expect.hasAssertions();
-
-      repository.tags.set('seed-base', BaseSha);
-      repository.collaborators.push(Peer.login);
-      scenario(peerAccess()).seed();
-      repository.submittedReviews.push({
-        author: Presenter.login,
-        id: 1,
-        state: 'CHANGES_REQUESTED',
-        submittedAt: null,
-      });
-      repository.reviewComments.push(
-        {
-          author: Presenter.login,
-          body: 'This cast hides a real type error.',
-          id: 11,
-          inReplyTo: null,
-          path: 'packages/pantry/src/expiry.mts',
-          reviewId: 1,
-        },
-        {
-          author: Presenter.login,
-          body: 'Why is this test skipped?',
-          id: 12,
-          inReplyTo: null,
-          path: 'packages/pantry/tests/expiry.test.mts',
-          reviewId: 1,
-        },
-        {
-          author: Peer.login,
-          body: 'Answered already.',
-          id: 13,
-          inReplyTo: 12,
-          path: 'packages/pantry/tests/expiry.test.mts',
-          reviewId: null,
-        },
-      );
-
-      const result = await scenario(peerAccess()).peerRespond({
-        intervalSeconds: 1,
-        timeoutMinutes: 1,
-      });
-
-      expect(result).toStrictEqual({
-        data: 'The teammate pushed the fix and answered 1 review comment.',
-      });
-      expect(git.commits.at(-1)).toMatchObject({
-        message: 'fix(pantry): include the last day of the expiry window',
-        patchPath: '/patches/expiry-window-fix.patch',
-      });
-      expect(git.pushes.at(-1)).toMatchObject({
-        branch: 'feat/expiry-window',
-        token: 'peer-token-value',
-      });
-      expect(repository.replies.map(({ author, commentId }) => [author, commentId])).toStrictEqual([
-        [Peer.login, 11],
-      ]);
-      expect(repository.replies.at(0)?.body).toContain('nothing is cast');
-    });
-
-    it('fails when no review requests changes before the timeout', async () => {
-      expect.hasAssertions();
-
-      repository.tags.set('seed-base', BaseSha);
-      repository.collaborators.push(Peer.login);
-      scenario(peerAccess()).seed();
-      let now = Date.parse('2026-12-10T12:00:00Z');
-      const ticking = Scenario.of({
-        checkoutRoot: root,
-        git,
-        github: repository.clientFor(Presenter),
-        mainCheckoutRoot: root,
-        now: () => new Date(now),
-        patchesDirectory: '/patches',
-        peer: peerAccess(),
-        report: line => {
-          lines.push(line);
-        },
-        repository: { owner: 'presenter', repo: 'fool-demo' },
-        tokenPresent: true,
-        wait: async milliseconds => {
-          now += milliseconds;
-          await Promise.resolve();
-        },
-      });
-
-      const result = await ticking.peerRespond({ intervalSeconds: 30, timeoutMinutes: 1 });
-
-      expect(result.error?.message).toBe('no such review within 1 minutes');
-      expect(statesOf(lines, 'wait-review')).toStrictEqual(['started', 'failed']);
     });
   });
 });

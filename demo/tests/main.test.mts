@@ -21,18 +21,14 @@ describe('main', () => {
 
   const environment = (overrides: Partial<ScenarioEnvironment> = {}): ScenarioEnvironment => ({
     checkoutRoot: root,
-    git: new FakeGit(repository),
+    git: new FakeGit(),
     github: repository.clientFor(Presenter),
     mainCheckoutRoot: root,
     now: () => new Date('2026-12-10T12:00:00Z'),
-    patchesDirectory: '/patches',
     peer: { skipReason: 'the token file is missing' },
     repository: { owner: 'presenter', repo: 'fool-demo' },
     secrets: [],
     tokenPresent: false,
-    wait: async () => {
-      await Promise.resolve();
-    },
     writeError: text => {
       errors.push(text);
     },
@@ -55,12 +51,10 @@ describe('main', () => {
     rmSync(root, { force: true, recursive: true });
   });
 
-  it('writes JSON Lines only under --json and ends on the done line', async () => {
-    expect.hasAssertions();
-
+  it('writes JSON Lines only under --json and ends on the done line', () => {
     repository.tags.set('seed-base', BaseSha);
 
-    const status = await main(['seed', '--json'], environment());
+    const status = main(['seed', '--json'], environment());
 
     expect(status).toBe(0);
     expect(errors).toStrictEqual([]);
@@ -73,28 +67,24 @@ describe('main', () => {
     expect(parsedOutput().at(-1)).toMatchObject({ kind: 'done' });
   });
 
-  it('reports the status a seed and a reset leave, just before the done line', async () => {
-    expect.hasAssertions();
-
+  it('reports the status a seed and a reset leave, just before the done line', () => {
     repository.tags.set('seed-base', BaseSha);
 
-    await main(['seed', '--json'], environment());
+    main(['seed', '--json'], environment());
     const seeded = parsedOutput().at(-2);
     output.length = 0;
-    await main(['reset', '--json'], environment());
+    main(['reset', '--json'], environment());
     const planned = parsedOutput().map(line => line.kind);
     output.length = 0;
-    await main(['reset', '--yes', '--json'], environment());
+    main(['reset', '--yes', '--json'], environment());
 
     expect(seeded).toMatchObject({ kind: 'status', seeded: true });
     expect(planned).toStrictEqual(['plan', 'done']);
     expect(parsedOutput().at(-2)).toMatchObject({ kind: 'status', seeded: false });
   });
 
-  it('ends on the failed line and exits 1 when the command fails', async () => {
-    expect.hasAssertions();
-
-    const status = await main(['seed', '--json'], environment());
+  it('ends on the failed line and exits 1 when the command fails', () => {
+    const status = main(['seed', '--json'], environment());
 
     expect(status).toBe(1);
     expect(parsedOutput()).toStrictEqual([
@@ -102,29 +92,27 @@ describe('main', () => {
     ]);
   });
 
-  it('reports an unknown command as a failed line under --json and exits 2', async () => {
-    expect.hasAssertions();
-
-    const status = await main(['start', '--json'], environment());
+  it('reports an unknown command as a failed line under --json and exits 2', () => {
+    const status = main(['start', '--json'], environment());
 
     expect(status).toBe(2);
     expect(parsedOutput()).toMatchObject([{ kind: 'failed' }]);
   });
 
-  it('writes text a person reads without --json', async () => {
-    expect.hasAssertions();
-
-    const status = await main(['status'], environment());
+  it('writes text a person reads without --json', () => {
+    const status = main(['status'], environment());
 
     expect(status).toBe(0);
     expect(output.join('\n')).toContain('Seeded:            no');
     expect(output.at(-1)).toBe('The scenario is not seeded.');
   });
 
-  it('refuses a checkout whose origin is another repository', async () => {
-    expect.hasAssertions();
+  it('offers no command that answers as the teammate', () => {
+    expect(main(['peer-respond', '--json'], environment())).toBe(2);
+  });
 
-    const status = await main(
+  it('refuses a checkout whose origin is another repository', () => {
+    const status = main(
       ['status', '--json'],
       environment({ repository: { owner: 'presenter', repo: 'elsewhere' } }),
     );
@@ -135,14 +123,12 @@ describe('main', () => {
     ]);
   });
 
-  it('strikes the teammate token from every line it writes', async () => {
-    expect.hasAssertions();
-
+  it('strikes the teammate token from every line it writes', () => {
     repository.tags.set('seed-base', BaseSha);
     repository.collaborators.push(Peer.login);
     const leaking = repository.clientFor(Peer);
 
-    await main(
+    main(
       ['seed', '--json'],
       environment({
         peer: {
@@ -152,7 +138,6 @@ describe('main', () => {
             readTokenScopes: () => leaking.readTokenScopes(),
             readViewer: () => leaking.readViewer(),
           },
-          token: 'token-value-1234',
         },
         secrets: ['token-value-1234'],
         tokenPresent: true,

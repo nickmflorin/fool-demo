@@ -8,7 +8,7 @@ agent demo. The repository's own tooling never imports it. The demo plan and tas
 
 ```text
 demo/
-├── scenario/          the scenario command: seed, reset, status, mark-base, peer-respond
+├── scenario/          the scenario command: seed, reset, status, mark-base
 │   └── command/       its entry point, argument parser and main
 ├── recorder/          the run recorder that feeds Mission Control
 │   ├── activity-log/  the activity-log hook, and the observer the hook runner hands each answer to
@@ -19,11 +19,10 @@ demo/
 │   └── command/       the `ci` command (watch, run, fail, pass, clear, pace, status)
 ├── fake-github/       the local fake GitHub: the store, the gh stand-in, GraphQL and REST, SURFACE.md
 │   └── command/       the `github fake` command (up, reset, down, state)
-├── profiles/          the run profiles (scripted, offline, real-github, full-real) and their loader
+├── profiles/          the two run profiles (dev, live) and their loader
 │   └── command/       the `profile` command (list, show, use)
-├── clients/           demo-only GitHub and git clients, and the switch into fake mode
+├── clients/           the demo-only GitHub client, and the switch into fake mode
 ├── hooks/activity-log/exec.mts  the entry script `.claude/settings.json` calls for the demo's hook
-├── fixtures/patches/  the patch files each seeded branch is built from
 ├── tests/             the scenario specs and the fake GitHub and git they run against
 └── scenario.lock.json the seed's record of what it created (gitignored, main checkout only)
 ```
@@ -39,7 +38,6 @@ yarn workspace @larder/demo scenario seed --json
 yarn workspace @larder/demo scenario reset --json          # prints the plan and stops
 yarn workspace @larder/demo scenario reset --yes --json
 yarn workspace @larder/demo scenario mark-base
-yarn workspace @larder/demo scenario peer-respond
 yarn workspace @larder/demo record run --scenario <name> --session <id> [--out <log>]
 yarn workspace @larder/demo record status [--json]   # {"kind":"record.status","recording","log","startedAt"}
 yarn workspace @larder/demo record stop
@@ -54,29 +52,32 @@ yarn workspace @larder/demo test
 ## Run Profiles and the Fake GitHub
 
 A **run profile** says what a demo run touches: real GitHub or a local fake one, simulated CI or
-GitHub Actions, live or scripted agents, the teammate, the pace and the trouble. The four shipped
-profiles are JSON files in `profiles/`:
+GitHub Actions, live or scripted agents, the teammate, the pace and the trouble. There are two, one
+for each way to run the demo, as JSON files in `profiles/`:
 
-| Profile       | GitHub    | CI        | Agents   | What it is for                                      |
-| ------------- | --------- | --------- | -------- | --------------------------------------------------- |
-| `scripted`    | simulated | simulated | scripted | Plays the scripted log; no network                  |
-| `offline`     | simulated | simulated | live     | Live agents on the fake; nothing touches github.com |
-| `real-github` | real      | simulated | live     | Live agents on real GitHub with the simulated CI    |
-| `full-real`   | real      | actions   | live     | Real GitHub and GitHub Actions                      |
+| Profile | GitHub    | CI        | Agents   | What it is for                                                     |
+| ------- | --------- | --------- | -------- | ------------------------------------------------------------------ |
+| `dev`   | simulated | simulated | scripted | Everything is simulated, the agents' code included; no network     |
+| `live`  | real      | simulated | live     | Real agents write every issue's code; only a CI failure is planted |
+
+In `live` nothing is planted while agents write: its `trouble` is off, and `trouble.ciFailures`
+gives the number of pull requests the simulated CI plants a failing check on. A `trouble on` left
+over from an earlier run still outranks the profile, so run `trouble reset` before a live run. An
+optional `engine` block gives the simulation engine its scenario, seed and pause points.
 
 `profile use <name>` writes the main checkout's `profiles/active` (gitignored). Every demo command
 (`scenario`, `ci`, `record`) reads it when given no flag, takes `--profile <name>` for one run, and
-takes `--github simulated|real` (`fake` is an alias) to override the profile's GitHub. With no active
-profile, or one naming a profile that cannot be read, the fallback is `scripted`, so a run nobody
-configured touches nothing on github.com; real GitHub is always an explicit choice. The
-simulated CI takes a pace from a profile only when `--profile` names it; otherwise its stored pace
-(`ci pace`) applies.
+takes `--github simulated|real` (`fake` is an alias) to override the profile's GitHub. With no
+active profile, or one naming a profile that cannot be read, the fallback is `dev`, so a run nobody
+configured touches nothing on github.com; real GitHub is always an explicit choice. The simulated CI
+takes a pace from a profile only when `--profile` names it; otherwise its stored pace (`ci pace`)
+applies.
 
 ### The fake GitHub
 
 ```bash
 yarn workspace @larder/demo github fake up        # once: bare remote, sandbox clone, store, yarn install
-yarn workspace @larder/demo profile use offline   # or pass --github fake to each command
+yarn workspace @larder/demo profile use dev       # or pass --github fake to each command
 yarn workspace @larder/demo scenario seed --yes   # about 3 seconds
 yarn workspace @larder/demo ci run 14 --pace instant
 cd ~/.local/share/fool-demo/fake-github/sandbox/fool-demo && claude
@@ -92,8 +93,8 @@ Everything lives in `$FAKE_GITHUB_ROOT`, by default `~/.local/share/fool-demo/fa
 - `sandbox/fool-demo`: a clone whose origin is still `git@github.com:nickmflorin/fool-demo.git`, so
   every origin parser reads the same repository. Its git config sends ssh to `bin/ssh`, which serves
   only the bare remote, and its `.claude/settings.local.json` puts `bin/gh` first on PATH, clears
-  every GitHub token, sets `LARDER_DEMO=1` so the trouble injector may act, and turns the GitHub
-  MCP server off. A Claude Code session started there runs the skills unchanged. `github fake up`
+  every GitHub token, sets `LARDER_DEMO=1` so the trouble injector may act, and turns the GitHub MCP
+  server off. A Claude Code session started there runs the skills unchanged. `github fake up`
   rewrites these settings every time it runs.
 - `store/state.json`: issues, labels, milestones, pull requests, reviews, threads, comments,
   statuses, users and an event log. `merge`, `close`, `reopen`, thread resolution, review requests,
@@ -119,6 +120,7 @@ yarn workspace @larder/demo ci watch [--interval 5] [--pace 20|instant] [--json]
 yarn workspace @larder/demo ci run <pull request> [--pace 20|instant] [--json]
 yarn workspace @larder/demo ci fail <pull request> --reason "Flaky network in the payments spec"
 yarn workspace @larder/demo ci pass <pull request>
+yarn workspace @larder/demo ci plant <pull request>
 yarn workspace @larder/demo ci clear <pull request>
 yarn workspace @larder/demo ci pace 20            # or instant
 yarn workspace @larder/demo ci status [--json]
@@ -152,8 +154,24 @@ yarn workspace @larder/demo ci status [--json]
 - **Overrides**: `ci fail <n> --reason <text>` makes the next run of that pull request fail with the
   reason as its description, and `ci pass <n>` makes it pass. The checks still run; the override
   replaces their outcome and is used up by that run. The next run is the next push, or `ci run <n>`.
-- **State**: the pace, the overrides and each pull request's last run live in `demo/.ci/` in the
-  main checkout, gitignored, so `ci fail` from another terminal reaches a running `watch`.
+- **State**: the pace, the overrides, the planted failures and each pull request's last run live in
+  `demo/.ci/` in the main checkout, gitignored, so `ci fail` from another terminal reaches a running
+  `watch`.
+
+### A planted failure
+
+Under a profile whose `trouble.ciFailures` is above zero, `watch` plants a failing check on that
+many pull requests, each before its first run:
+
+- **What is planted**: one commit on the branch, `test: plant a failing check (simulated CI)`. It
+  turns an assertion wrong in a spec the pull request changed, or adds a type error to its source
+  where no changed spec takes one.
+- **How it is fixed**: CI fails for real, and an agent reads the failure and fixes it on the branch.
+- **Which pull requests**: only one the signed-in account opened from this repository, into `main`.
+- **When**: once the pull request is marked ready for review. CI never runs on a draft, agents open
+  drafts, and none is marked ready without the developer's word.
+- **By hand**: `ci plant <n>` does the same under any profile.
+- **Starting over**: `scenario reset --yes` clears the count.
 
 ### What the dashboard reads
 
@@ -238,7 +256,7 @@ yarn workspace @larder/demo trouble reset
   `sessions/<id>.json` for each session's planted defects and open findings, `errors.log` for a tap
   that failed (the hook runner swallows observer errors).
 
-### Into seeded code
+### Into a branch
 
 `trouble plant <branch> --defects <ids>` reads the branch's tip, plants each defect in the first
 product file that has a place for it (the branch's own changed files first), and commits the result
@@ -345,8 +363,6 @@ planning session after the relocation started.
 
 - **`GitHubClient`'s REST reads and writes, `readRunSnapshot` and the `token` option**: only the
   scenario and the recorder called them. They are now `clients/github.mts`.
-- **`GitClient.commitPatch` and `pushCommitTo`**: only the scenario called them. They are now
-  `clients/git.mts`, which delegates the shared reads to the repository's own `GitClient`.
 - **`BranchCoordination.branchesAt`**: only the recorder called it. It is now a function in
   `recorder/command/main.mts`.
 - **`readLinesFrom`**: only the recorder read with it. It is now `recorder/read-lines-from.mts`.
@@ -357,5 +373,5 @@ planning session after the relocation started.
 ### Stays as the codebase the demo works on (bucket d)
 
 - **`packages/units`, `packages/pantry`, `services/api`, `clis/larder`**: the dummy product the
-  agents change during the demo. The patches in `fixtures/patches/` and the planted defects address
-  these paths, so they stay at the paths a real monorepo would use.
+  agents change during the demo. The planted defects address these paths, so they stay at the paths
+  a real monorepo would use.
