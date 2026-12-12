@@ -1,4 +1,4 @@
-import type { Line, PlanLine, StatusLine, StepLine } from './types.mts';
+import type { IssuesLine, Line, PlanLine, StatusLine, StepLine } from './types.mts';
 
 const StepMarks = Object.freeze({
   done: 'done',
@@ -56,6 +56,11 @@ const planTextOf = (plan: PlanLine): string =>
     'Run it again with --yes to do this.',
   ].join('\n');
 
+const issuesTextOf = ({ issues }: IssuesLine): string =>
+  issues
+    .map(({ key, number, title }) => `${number === null ? '-' : `#${number}`}  ${key}  ${title}`)
+    .join('\n');
+
 const textOf = (line: Line): string => {
   switch (line.kind) {
     case 'done': {
@@ -63,6 +68,9 @@ const textOf = (line: Line): string => {
     }
     case 'failed': {
       return `Failed: ${line.error}`;
+    }
+    case 'issues': {
+      return issuesTextOf(line);
     }
     case 'plan': {
       return planTextOf(line);

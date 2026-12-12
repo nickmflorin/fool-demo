@@ -1,0 +1,202 @@
+import type { EngineHost } from '../host.ts';
+import type { MouseEvent } from '../mouse.ts';
+import type { RunProfile } from '../profiles.ts';
+import type { EntryHost, EntryMove } from './host.ts';
+import type { Preset } from './presets.ts';
+import type { World } from '../../../sim/types.mts';
+import type { ProfileBadge } from '../render/context.ts';
+import type { Grid, HitAction } from '../render/grid.ts';
+import type { KeyHint } from '../render/nav.ts';
+import type { Key } from 'ink';
+
+import { engineBadge, startProfileRun } from '../engine.ts';
+import { initialForm } from '../render/action.ts';
+import { initialDesk } from '../render/context.ts';
+import { renderEntry } from '../render/entry.ts';
+import { treeDeveloper, treeTab } from '../render/tree.ts';
+
+import { createEntry, entryKey, focusDeveloper, tickEntry } from './host.ts';
+
+/**
+ * Defines how many run seconds a conversation's run moves per second on screen as it opens.
+ */
+export const ConversationSpeed = 6;
+
+/**
+ * Defines how many lines of a conversation one notch of the wheel scrolls.
+ */
+const WheelLines = 3;
+
+/**
+ * Defines a run driven from the entry view: the engine run the panels show, the tiles, and the
+ * world both act on.
+ */
+export interface ConversationSession {
+  engine: EngineHost;
+  entry: EntryHost;
+  world: World;
+}
+
+/**
+ * Opens a run with both developers present and nothing asked of them yet, or returns null where the
+ * profile's agents are live, whose runs write their own log.
+ */
+export const startConversation = (
+  profile: Pick<RunProfile, 'agents' | 'engine' | 'name'>,
+  preset: null | Preset,
+): ConversationSession | null => {
+  switch (profile.agents) {
+    case 'live':
+      return null;
+    case 'scripted': {
+      const run = startProfileRun(profile, {
+        mode: 'manual',
+        scenario: 'conversation',
+        seed: preset?.seed,
+        speed: ConversationSpeed,
+      });
+      return {
+        engine: {
+          desk: initialDesk(),
+          focused: false,
+          form: initialForm(),
+          formOpen: false,
+          halt: null,
+          paused: false,
+          run,
+          seenPause: -1,
+          selected: null,
+        },
+        entry: createEntry(run.world, preset),
+        world: run.world,
+      };
+    }
+  }
+};
+
+/**
+ * Flips between the tiles and the panels, with the developer focused in one focused in the other.
+ */
+export const flipView = ({
+  engine: { desk, run },
+  entry,
+}: Pick<ConversationSession, 'engine' | 'entry'>): void => {
+  if (entry.isPanelView) {
+    const login =
+      (desk.tabs.tree ?? null) === entry.panelTab
+        ? null
+        : treeDeveloper(run.state, treeTab({ desk, state: run.state }));
+    if (login !== null) {
+      focusDeveloper(entry, login);
+    }
+    entry.isPanelView = false;
+    return;
+  }
+  const login = entry.tiles.at(entry.focus)?.login;
+  const tab = run.state.tree.developers.findIndex(developer => developer.login === login);
+  if (tab >= 0) {
+    desk.tabs = { ...desk.tabs, tree: tab };
+  }
+  entry.panelTab = desk.tabs.tree ?? null;
+  entry.isPanelView = true;
+};
+
+/**
+ * Takes a key while the conversations are open: tab flips the view, and the tiles take the rest
+ * while they show. Returns what is left for the screen around it, or null where the panels show and
+ * take the key themselves.
+ */
+export const conversationKey = (
+  session: ConversationSession,
+  input: string,
+  key: Key,
+  page: number,
+): EntryMove | null => {
+  if (key.tab && !key.shift) {
+    flipView(session);
+    return 'handled';
+  }
+  if (session.entry.isPanelView) {
+    return null;
+  }
+  if (session.engine.paused && input === ' ') {
+    session.engine.paused = false;
+    session.engine.halt = null;
+    return 'handled';
+  }
+  return entryKey(session.entry, session.world, input, key, performance.now() / 1000, page);
+};
+
+/**
+ * Takes the mouse over the tiles: a click picks a developer or flips the view, and the wheel
+ * scrolls the conversation under it.
+ */
+export const conversationMouse = (
+  session: ConversationSession,
+  event: MouseEvent,
+  action: HitAction | undefined,
+): void => {
+  switch (event.kind) {
+    case 'down':
+      if (event.button === 0 && action?.kind === 'developer') {
+        focusDeveloper(session.entry, action.login);
+      } else if (event.button === 0 && action?.kind === 'flip-view') {
+        flipView(session);
+      }
+      return;
+    case 'move':
+    case 'up':
+      return;
+    case 'wheel': {
+      const login = action?.kind === 'developer' ? action.login : null;
+      const tile = session.entry.tiles.find(entry => entry.login === login);
+      if (tile !== undefined) {
+        tile.scroll = Math.max(0, tile.scroll - event.button * WheelLines);
+      }
+    }
+  }
+};
+
+/**
+ * Moves the tiles on to this moment, once the run's own step has played.
+ */
+export const tickConversation = ({ engine, entry, world }: ConversationSession): void => {
+  tickEntry(entry, world, engine.run.entries, performance.now() / 1000);
+};
+
+/**
+ * Draws the tiles of a run, whose panels are drawn as any engine run's are.
+ */
+export const drawConversation = (
+  { engine, entry }: Pick<ConversationSession, 'engine' | 'entry'>,
+  size: { cols: number; now: number; profile: ProfileBadge; rows: number },
+): Grid =>
+  renderEntry({
+    ...size,
+    host: entry,
+    profile: engineBadge(size.profile, engine.run.mirror),
+    runClock: engine.run.world.time,
+    speed: engine.run.speed,
+    state: engine.run.state,
+    stopped: engine.paused
+      ? `paused${engine.halt === null ? '' : `: ${engine.halt.reason}`} · space resumes`
+      : null,
+  });
+
+/**
+ * Defines the entry view's keys, as the list of keys shows them.
+ */
+export const EntryHelp: { keys: KeyHint[]; title: string } = {
+  keys: [
+    ['type', 'ask Claude for something, as the developer in focus'],
+    ['⏎', 'send it'],
+    ['y a n', 'answer a ⏸ question: yes, always or no; or type a reply'],
+    ['← →', 'the other developer, while the input is empty'],
+    ['↑ ↓', 'scroll the conversation; PgUp and PgDn by the page'],
+    ['+ -', 'run faster or slower'],
+    ['esc', 'clear the input'],
+    ['tab', 'the panels: what the conversations set off'],
+    ['ctrl+c', 'quit'],
+  ],
+  title: 'developers',
+};

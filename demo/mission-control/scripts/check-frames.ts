@@ -107,6 +107,12 @@ for (const [cols, rows] of Sizes) {
   for (let at = 0; at <= 2; at += 0.5) {
     still('live-waiting', { at }, `live-waiting at ${at}`);
   }
+  // The conversations, as prompts type, questions wait and work runs.
+  for (const name of ['entry', 'entry-panels', 'entry-plan'] as const) {
+    for (const at of [0, 3, 14, 20, 60]) {
+      still(name, { at }, `${name} at ${at}`);
+    }
+  }
 }
 
 const desks: [string, Desk][] = [

@@ -8,7 +8,7 @@
   "pace": 20,
   "agents": "live",
   "engine": {
-    "scenario": "team",
+    "scenario": "single",
     "seed": 7,
     "pausePoints": ["selfReviewPosted", "plantedCiFailure", "mergePrompt"]
   }

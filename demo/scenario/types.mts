@@ -1,5 +1,6 @@
 import type { Result } from '@tooling/lib/errors';
 
+import type { SeededIssue } from './seeded-issues.mts';
 import type {
   Account,
   NewIssueOptions,
@@ -50,6 +51,12 @@ export interface StatusLine {
   readonly seeded: boolean;
 }
 
+export interface IssuesLine {
+  readonly issues: readonly SeededIssue[];
+  readonly kind: 'issues';
+  readonly seeded: boolean;
+}
+
 export interface PlanLine {
   readonly closes: { readonly issues: readonly number[]; readonly pullRequests: readonly number[] };
   readonly deletesBranches: readonly string[];
@@ -70,7 +77,7 @@ export interface FailedLine {
 /**
  * Defines one line of a scenario command's output, as the control contract fixes it.
  */
-export type Line = DoneLine | FailedLine | PlanLine | StatusLine | StepLine;
+export type Line = DoneLine | FailedLine | IssuesLine | PlanLine | StatusLine | StepLine;
 
 /**
  * Defines the GitHub operations the scenario needs, which `GitHubClient` implements and a spec

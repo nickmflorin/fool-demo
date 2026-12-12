@@ -9,6 +9,7 @@ import type { Show } from './segments.ts';
 
 import { fakeExpectedSteps, fakeLines, fakeStatus } from './control/fake.ts';
 import { applyLine, startRun } from './control/state.ts';
+import { entryFrameAt } from './entry/frames.ts';
 import { drawLive, liveFrameAt, startLive } from './live.ts';
 import { buildTimeline, loadLog } from './player.ts';
 import { BuiltInProfiles } from './profiles.ts';
@@ -42,6 +43,9 @@ export const ScreenNames = [
   'live',
   'live-board',
   'live-waiting',
+  'entry',
+  'entry-plan',
+  'entry-panels',
 ] as const;
 
 export type ScreenName = (typeof ScreenNames)[number];
@@ -186,9 +190,21 @@ const runScreen = (name: ScreenName, options: ScreenOptions): Grid => {
   });
 };
 
+const entryScreen = (
+  preset: string,
+  options: ScreenOptions,
+  view: 'panels' | 'tiles' = 'tiles',
+): Grid =>
+  entryFrameAt(
+    preset,
+    options.at ?? 30,
+    { cols: options.cols, profile: badgeOf(options), rows: options.rows },
+    view,
+  );
+
 /**
- * Draws any screen of the app at a given moment, as a grid. The snapshot command and the frame
- * check both draw through it.
+ * Draws any screen of the app at a given moment. The snapshot command and the frame check both
+ * draw through it.
  */
 export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => {
   const { cols, rows } = options;
@@ -204,6 +220,12 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
     case 'max-story':
     case 'max-tree':
       return runScreen(name, options);
+    case 'entry':
+      return entryScreen('1', options);
+    case 'entry-panels':
+      return entryScreen('1', options, 'panels');
+    case 'entry-plan':
+      return entryScreen('2', options);
     case 'home':
     case 'profile-new':
     case 'profiles':
