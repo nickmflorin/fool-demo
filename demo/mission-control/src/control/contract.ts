@@ -27,6 +27,7 @@ export type Line =
   | StatusLine
   | { detail?: string; id: string; kind: 'step'; label: string; state: StepState }
   | { error: string; kind: 'failed' }
+  | { kind: 'steps'; total: number }
   | { kind: 'done'; summary: string };
 
 export type Command = 'reset' | 'seed' | 'status';

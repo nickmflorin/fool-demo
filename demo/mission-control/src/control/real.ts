@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunProfile } from '../profiles.ts';
@@ -29,6 +29,72 @@ export const profileArgs = (repoRoot: string, profile: RunProfile): string[] =>
     : ['--github', profile.github];
 
 /**
+ * A run of live agents this process started with `record run`.
+ */
+export interface Recording {
+  /**
+   * Settles when the recorder exits, with its exit code and the last of its error output.
+   */
+  ended: Promise<{ code: null | number; errors: string[] }>;
+  /**
+   * The log the recorder writes, which the live screen follows.
+   */
+  file: string;
+  stop: () => void;
+}
+
+/**
+ * Starting and finding the runs live agents record, for the active profile.
+ */
+export interface LiveRuns {
+  /**
+   * The log a recording in progress is writing, wherever it was started; null when nothing is recording.
+   */
+  find: () => Promise<null | string>;
+  start: () => Recording;
+}
+
+/**
+ * Live runs through the demo's `record` commands, each log written under `runsDir`.
+ */
+export const createLiveRuns = (
+  repoRoot: string,
+  profile: () => RunProfile,
+  runsDir: string,
+): LiveRuns => ({
+  find: () => recordedLog(repoRoot, profile()),
+  start: () => {
+    mkdirSync(runsDir, { recursive: true });
+    const file = join(runsDir, `${new Date().toISOString().replaceAll(':', '-')}.jsonl`);
+    const child = spawn(
+      'yarn',
+      [
+        'workspace',
+        '@larder/demo',
+        'record',
+        'run',
+        ...profileArgs(repoRoot, profile()),
+        '--out',
+        file,
+      ],
+      { cwd: repoRoot, stdio: ['ignore', 'ignore', 'pipe'] },
+    );
+    const errors: string[] = [];
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk: string) => {
+      errors.push(...chunk.split('\n').filter(text => text.trim() !== ''));
+      errors.splice(0, Math.max(0, errors.length - StderrLines));
+    });
+    const ended = new Promise<{ code: null | number; errors: string[] }>(resolve => {
+      child.on('error', error => resolve({ code: 1, errors: [`Error: ${error.message}`] }));
+      child.on('close', code => resolve({ code, errors }));
+    });
+    // The recorder closes its log on SIGTERM.
+    return { ended, file, stop: () => child.kill('SIGTERM') };
+  },
+});
+
+/**
  * The log `record run` is writing for a profile, from `record status --json`; null where nothing is recording or the
  * command cannot say.
  */
@@ -50,7 +116,8 @@ export const recordedLog = (repoRoot: string, profile: RunProfile): Promise<null
         try {
           const value = JSON.parse(text) as { kind?: unknown; log?: unknown };
           if (value.kind === 'record.status') {
-            resolve(typeof value.log === 'string' ? value.log : null);
+            const { log, recording } = value as { log?: unknown; recording?: unknown };
+            resolve(recording === true && typeof log === 'string' ? log : null);
             return;
           }
         } catch {
@@ -67,7 +134,12 @@ const isLine = (value: unknown): value is Line => {
   }
   const kind = (value as { kind?: unknown }).kind;
   return (
-    kind === 'step' || kind === 'status' || kind === 'plan' || kind === 'done' || kind === 'failed'
+    kind === 'step' ||
+    kind === 'steps' ||
+    kind === 'status' ||
+    kind === 'plan' ||
+    kind === 'done' ||
+    kind === 'failed'
   );
 };
 

@@ -11,7 +11,7 @@ import type { ScreenName } from './screens.ts';
 
 import { App } from './app.tsx';
 import { createFakeControl } from './control/fake.ts';
-import { createScenarioControl, recordedLog } from './control/real.ts';
+import { createLiveRuns, createScenarioControl } from './control/real.ts';
 import { mouseStdin } from './mouse.ts';
 import { BuiltInProfiles, fileProfiles } from './profiles.ts';
 import { PanelIds } from './render/context.ts';
@@ -168,10 +168,15 @@ if (args.switches.has('help') || command === 'help') {
         control={control}
         direct={command === 'replay' ? scenarioFor(rest[0]!) : null}
         directLive={command === 'live'}
-        findLiveLog={
-          command === 'live' && rest[0] !== undefined
+        liveRuns={
+          // The stand-in starts nothing, and `live <file>` follows only the file it names.
+          args.switches.has('fake') || (command === 'live' && rest[0] !== undefined)
             ? null
-            : () => recordedLog(repoRoot, profiles.active())
+            : createLiveRuns(
+                repoRoot,
+                () => profiles.active(),
+                join(repoRoot, '.store', '.data.local', 'mission-control', 'runs'),
+              )
         }
         liveFile={liveFile}
         mouse={stdin === null ? null : mouse}

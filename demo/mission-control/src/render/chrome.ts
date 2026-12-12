@@ -259,13 +259,14 @@ const viewKeys = (ctx: FrameContext): Segment[] => {
     ...key('←→', 'tab'),
     ...key('↑↓', 'agent'),
     ...key('z', ctx.desk.maximized ? 'restore' : 'zoom'),
+    // Names the mouse's state, since m toggles it and the label alone would not say which way.
     ...key(
       'm',
       ctx.desk.mouse === false
-        ? 'mouse off'
+        ? 'mouse: off'
         : ctx.cols >= 140
-          ? 'mouse on · ⌥ selects text'
-          : 'mouse',
+          ? 'mouse: on · ⌥ selects text'
+          : 'mouse: on',
     ),
   ];
 };
@@ -292,9 +293,17 @@ const drawLiveFooter = (grid: Grid, ctx: FrameContext): void => {
     { text: ' ' },
     ...key('space', ctx.paused ? 'follow again' : 'hold the picture'),
     ...viewKeys(ctx),
-    ...key('q', 'home'),
+    ...key('q', ctx.live?.recording === true ? 'stop the run' : 'home'),
   ];
   grid.segments(0, y, keys, ctx.cols);
+  if (ctx.live?.stopping === true) {
+    grid.paint(0, y - 2, ctx.cols, { bg: mix(Palette.background, Palette.amber, 0.3) });
+    centered(grid, y - 2, [
+      { bold: true, fg: Palette.amber, text: '⚠  ' },
+      { bold: true, fg: Palette.white, text: 'Stop the run? The agents stop where they are.' },
+      { fg: Palette.muted, text: '   y stops it · any other key keeps it running' },
+    ]);
+  }
   const right: Segment[] = [
     ctx.paused
       ? { bold: true, fg: Palette.amber, text: ' ❚❚ HELD, still reading the log ' }
@@ -304,6 +313,8 @@ const drawLiveFooter = (grid: Grid, ctx: FrameContext): void => {
   const total = segmentsWidth(right);
   if (ctx.cols - total > segmentsWidth(keys)) {
     grid.segments(ctx.cols - total, y, right, total);
+    // The pointer's hint stops short of the status, as it does on the replay's footer.
+    grid.footerRight = ctx.cols - total;
   }
 };
 

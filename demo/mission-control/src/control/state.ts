@@ -21,6 +21,10 @@ export interface ControlRun {
   plan: null | PlanLine;
   status: null | StatusLine;
   steps: StepRow[];
+  /**
+   * How many steps the command will take; null until it says, when only the steps seen so far are known.
+   */
+  total: null | number;
 }
 
 export const startRun = (expected: { id: string; label: string }[]): ControlRun => ({
@@ -30,6 +34,7 @@ export const startRun = (expected: { id: string; label: string }[]): ControlRun 
   plan: null,
   status: null,
   steps: expected.map(step => ({ ...step, changedAt: 0, detail: '', state: 'waiting' })),
+  total: expected.length > 0 ? expected.length : null,
 });
 
 export const applyLine = (run: ControlRun, line: Line, at: number): ControlRun => {
@@ -49,6 +54,8 @@ export const applyLine = (run: ControlRun, line: Line, at: number): ControlRun =
       return { ...next, plan: line };
     case 'status':
       return { ...next, status: line };
+    case 'steps':
+      return { ...next, total: line.total };
     case 'step': {
       const row: StepRow = {
         changedAt: at,

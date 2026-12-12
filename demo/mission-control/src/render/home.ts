@@ -41,6 +41,10 @@ export interface HomeModel {
    * Set while a new profile is being written.
    */
   editing: null | { field: number; profile: RunProfile };
+  /**
+   * Whether the mouse is on; null where the terminal reports no mouse.
+   */
+  mouse?: boolean | null;
   notice: string;
   /**
    * Why the last status read failed; empty when it did not.
@@ -103,6 +107,35 @@ const chipLines = (profile: RunProfile, room: number): Segment[][] =>
   ).lines;
 
 /**
+ * How a profile lays out in the picker: its description and chip lines, two of each at most, and the rows it takes
+ * with its name and the gap after it.
+ */
+const profileShape = (
+  profile: RunProfile,
+  room: number,
+): { chips: Segment[][]; description: string[]; rows: number } => {
+  const description = wrapText(profile.description, room).slice(0, 2);
+  const chips = chipLines(profile, room).slice(0, 2);
+  return { chips, description, rows: 2 + description.length + chips.length };
+};
+
+/**
+ * The rows the picker needs to draw profiles `from` through `to`, the last one's gap left out.
+ */
+const rowsFrom = (shapes: readonly { rows: number }[], from: number, to: number): number =>
+  shapes.slice(from, to + 1).reduce((sum, shape) => sum + shape.rows, 0) - 1;
+
+/**
+ * The height the picker would take to show every profile, from its own border to the key line.
+ */
+export const pickerHeight = (profiles: readonly RunProfile[], panelW: number): number =>
+  rowsFrom(
+    profiles.map(profile => profileShape(profile, panelW - 8)),
+    0,
+    profiles.length - 1,
+  ) + 4;
+
+/**
  * The profile picker: each profile with its chips, the active one marked.
  */
 const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
@@ -111,14 +144,23 @@ const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
   });
   const x = rect.x + 3;
   const w = rect.w - 6;
-  // A name, two lines of description, two lines of chips and a gap.
-  const per = 6;
-  const room = Math.max(1, Math.floor((rect.h - 4) / per));
   const cursor = model.picking ?? 0;
-  const from = Math.max(0, Math.min(cursor - room + 1, model.profiles.length - room));
-  model.profiles.slice(from, from + room).forEach((profile, offset) => {
-    const index = from + offset;
-    const y = rect.y + 2 + offset * per;
+  const shapes = model.profiles.map(profile => profileShape(profile, w - 2));
+  const room = rect.h - 4;
+  // The window starts as early as it can while still holding the cursor's profile whole.
+  let from = 0;
+  while (from < cursor && rowsFrom(shapes, from, cursor) > room) {
+    from += 1;
+  }
+  let y = rect.y + 2;
+  let index = from;
+  for (; index < model.profiles.length; index += 1) {
+    const shape = shapes[index]!;
+    if (y + shape.rows - 1 > rect.y + 2 + room) {
+      break;
+    }
+    const profile = model.profiles[index]!;
+    const per = shape.rows;
     const on = index === cursor;
     const active = profile.name === model.profile.name;
     grid.hit(
@@ -130,7 +172,7 @@ const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
       `use the ${profile.name} profile`,
     );
     if (on) {
-      for (let row = y; row <= y + 4; row += 1) {
+      for (let row = y; row < y + per - 1; row += 1) {
         grid.paint(rect.x + 1, row, rect.w - 2, { bg: Palette.panel });
       }
       grid.put(rect.x + 1, y, '▌', { bg: Palette.panel, fg: Palette.accent });
@@ -145,15 +187,21 @@ const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
       ],
       w,
     );
-    wrapText(profile.description, w - 2)
-      .slice(0, 2)
-      .forEach((line, row) =>
-        grid.put(x + 2, y + 1 + row, fit(line, w - 2), { fg: on ? Palette.text : Palette.faint }),
-      );
-    chipLines(profile, w - 2)
-      .slice(0, 2)
-      .forEach((line, row) => grid.segments(x + 2, y + 3 + row, line, w - 2));
-  });
+    shape.description.forEach((line, row) =>
+      grid.put(x + 2, y + 1 + row, fit(line, w - 2), { fg: on ? Palette.text : Palette.faint }),
+    );
+    shape.chips.forEach((line, row) =>
+      grid.segments(x + 2, y + 1 + shape.description.length + row, line, w - 2),
+    );
+    y += per;
+  }
+  // Markers say the list goes on past the panel's edge, in either direction.
+  if (from > 0) {
+    grid.put(rect.x + rect.w - 12, rect.y + 1, '▲ more above', { fg: Palette.accent });
+  }
+  if (index < model.profiles.length) {
+    grid.put(rect.x + rect.w - 12, rect.y + rect.h - 3, '▼ more below', { fg: Palette.accent });
+  }
   grid.segments(
     x,
     rect.y + rect.h - 2,
@@ -479,9 +527,15 @@ export const renderHome = (model: HomeModel): Grid => {
     return drawTooSmall(cols, rows, MinColumns, MinRows);
   }
   const grid = new Grid(cols, rows);
-  // Three rows an item, so the menu grows with it and its last item never meets the border.
-  const panelH = Math.max(15, MenuItems.length * 3 + 3);
   const bannerRows = bannerLines(cols).length;
+  const panelW = Math.min(72, Math.floor((cols - 6) / 2));
+  // Three rows an item, so the menu grows with it and its last item never meets the border. The picker grows further,
+  // as far as the screen allows, so every profile shows at once where it can.
+  const menuH = Math.max(15, MenuItems.length * 3 + 3);
+  const panelH =
+    model.picking === null
+      ? menuH
+      : Math.max(menuH, Math.min(pickerHeight(model.profiles, panelW), rows - bannerRows - 7));
   const top = Math.max(1, Math.floor((rows - 1 - (bannerRows + 4 + panelH)) / 2));
   drawBanner(grid, cols, top, model.time);
   centered(grid, top + bannerRows + 1, [
@@ -489,7 +543,6 @@ export const renderHome = (model: HomeModel): Grid => {
     { fg: Palette.muted, text: '   ·   one sentence in, a fleet of agents out' },
   ]);
 
-  const panelW = Math.min(72, Math.floor((cols - 6) / 2));
   const left = Math.floor((cols - (panelW * 2 + 2)) / 2);
   const y = top + bannerRows + 4;
   const menuRect: Rect = { h: panelH, w: panelW, x: left, y };
@@ -542,6 +595,10 @@ export const renderHome = (model: HomeModel): Grid => {
           : pairs([
               ['↑↓', 'move'],
               ['⏎', 'choose'],
+              // Early in the line, so the badge at the footer's right never covers it.
+              ...(model.mouse === undefined || model.mouse === null
+                ? []
+                : [['m', model.mouse ? 'mouse: on' : 'mouse: off'] as [string, string]]),
               ...MenuItems.map((item): [string, string] => [item.key.toLowerCase(), item.label.toLowerCase()]),
             ]);
   grid.segments(0, rows - 1, keys, cols);

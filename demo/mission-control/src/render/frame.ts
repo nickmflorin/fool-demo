@@ -281,9 +281,14 @@ const drawLiveWaiting = (grid: Grid, ctx: FrameContext): void => {
       {
         bold: true,
         fg: Palette.title,
-        text: live.missing
-          ? `Waiting for ${live.path} to appear${dots}`
-          : `Waiting for the first event in ${live.path}${dots}`,
+        text:
+          live.idle === true
+            ? `Waiting for a run to start${dots}`
+            : live.recording === true
+              ? `Starting the run: waiting for its first event${dots}`
+              : live.missing
+                ? `Waiting for ${live.path} to appear${dots}`
+                : `Waiting for the first event in ${live.path}${dots}`,
       },
     ],
     [],
@@ -293,20 +298,37 @@ const drawLiveWaiting = (grid: Grid, ctx: FrameContext): void => {
         text: 'The screens fill in as the run writes its log, one event at a time.',
       },
     ],
-    [],
-    [
-      {
-        fg: Palette.muted,
-        text: 'To watch a scripted run as if it were live, in another terminal:',
-      },
-    ],
-    [
-      {
-        bold: true,
-        fg: Palette.accent,
-        text: `yarn workspace @larder/demo mission-control:simulate ${live.path}`,
-      },
-    ],
+    ...(live.idle === true
+      ? [
+          [],
+          [
+            { fg: Palette.muted, text: 'Press ' },
+            { bold: true, fg: Palette.title, text: 'q' },
+            { fg: Palette.muted, text: ', then ' },
+            { bold: true, fg: Palette.title, text: 'D' },
+            { fg: Palette.muted, text: ' on Home, to start one.' },
+          ],
+        ]
+      : []),
+    ...(live.recording === true
+      ? []
+      : [
+          [],
+          [
+            {
+              fg: Palette.muted,
+              text: 'To watch a scripted run as if it were live, in another terminal:',
+            },
+          ],
+          [
+            {
+              bold: true,
+              fg: Palette.accent,
+              // The script's first argument is the log it reads; the second is the one this screen follows.
+              text: `yarn workspace @larder/demo mission-control:simulate mission-control/recordings/scenario.jsonl ${live.path}`,
+            },
+          ],
+        ]),
   ];
   lines.forEach((line, index) => centered(grid, middle + index, line));
   drawFooter(grid, ctx);

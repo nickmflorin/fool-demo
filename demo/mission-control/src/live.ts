@@ -177,6 +177,10 @@ export interface LiveUi {
   profile?: ProfileBadge;
   rows: number;
   selected: null | string;
+  /**
+   * What the screen knows of the recorder: nothing recording, a run it started, or the stop question.
+   */
+  run?: { idle: boolean; recording: boolean; stopping: boolean };
 }
 
 /**
@@ -201,7 +205,15 @@ export const drawLive = (live: LiveRun, display: number, ui: LiveUi): Grid => {
     displayDuration: display,
     factor: 1,
     focused: ui.focused,
-    live: { finished, missing: live.missing, path: live.shown, waiting: entries.length === 0 },
+    live: {
+      finished,
+      idle: ui.run?.idle,
+      missing: live.missing,
+      path: live.shown,
+      recording: ui.run?.recording,
+      stopping: ui.run?.stopping,
+      waiting: entries.length === 0,
+    },
     paused: ui.paused,
     profile: ui.profile,
     rows: ui.rows,

@@ -128,6 +128,18 @@ export interface FrameContext {
 export interface LiveInfo {
   finished: boolean;
   /**
+   * Nothing is recording, so the screen waits for a run to start rather than for an event.
+   */
+  idle?: boolean;
+  /**
+   * This screen started the run it follows, so leaving it asks whether to stop the run.
+   */
+  recording?: boolean;
+  /**
+   * Set while the presenter is asked whether to stop the run.
+   */
+  stopping?: boolean;
+  /**
    * The file is not there yet.
    */
   missing: boolean;

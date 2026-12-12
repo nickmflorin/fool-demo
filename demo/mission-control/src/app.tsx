@@ -5,6 +5,7 @@ import { Box, Text, useApp, useInput } from 'ink';
 import type { Command, ScenarioControl, StatusLine } from './control/contract.ts';
 import type { ControlRun } from './control/state.ts';
 import type { LiveRun } from './live.ts';
+import type { LiveRuns, Recording } from './control/real.ts';
 import type { MouseEvent } from './mouse.ts';
 import type { TimelineOptions } from './player.ts';
 import type { ProfileStore, RunProfile } from './profiles.ts';
@@ -16,6 +17,7 @@ import type { Screen } from './screen.ts';
 import type { Show } from './segments.ts';
 import type { BoardState } from './state.ts';
 
+import { crashMessage } from './control/real.ts';
 import { applyLine, startRun } from './control/state.ts';
 import { drawLive, liveNow, LogTail, pollLive, startLive } from './live.ts';
 import { lastIndexAtOrBefore } from './player.ts';
@@ -44,9 +46,9 @@ export interface AppProps {
    */
   directLive: boolean;
   /**
-   * Asks which log the run being recorded writes; null when the command line named the log to follow.
+   * Starts and finds the runs live agents record; null under the stand-in, or when the command line named the log.
    */
-  findLiveLog: (() => Promise<null | string>) | null;
+  liveRuns: LiveRuns | null;
   /**
    * The log "Watch a live run" follows until the recorder names its own.
    */
@@ -164,6 +166,22 @@ interface Model {
    */
   statusError: string;
   /**
+   * When the live screen last asked whether a run is recording, while it waits for one.
+   */
+  liveAskedAt: number;
+  /**
+   * The live screen found nothing recording, and waits for a run to start.
+   */
+  liveIdle: boolean;
+  /**
+   * The run of live agents this screen started, until it ends or is stopped.
+   */
+  recording: null | Recording;
+  /**
+   * Set while the presenter is asked whether to stop the recording run.
+   */
+  stoppingRun: boolean;
+  /**
    * Set while the presenter is asked whether to stop a seed or reset partway.
    */
   stopping: boolean;
@@ -179,6 +197,11 @@ const DoubleClickMs = 400;
  * Milliseconds between two reads of the repository's state while Home is showing.
  */
 const StatusRefreshMs = 15_000;
+
+/**
+ * Milliseconds between two questions to the recorder while the live screen waits for a run to start.
+ */
+const LiveAskMs = 3000;
 
 const SeekSeconds = 5;
 /**
@@ -311,7 +334,7 @@ export const App = ({
   control,
   direct,
   directLive,
-  findLiveLog,
+  liveRuns,
   liveFile,
   mouse,
   profiles,
@@ -349,8 +372,12 @@ export const App = ({
     screen: directLive ? 'live' : direct === null ? 'home' : 'run',
     seekUntil: 0,
     status: null,
+    liveAskedAt: 0,
+    liveIdle: false,
+    recording: null,
     statusError: '',
     stopping: false,
+    stoppingRun: false,
     watcher: directLive ? newWatcher(liveFile) : null,
   }).current;
   const badge = (): { github: RunProfile['github']; name: string } => ({
@@ -476,6 +503,8 @@ export const App = ({
         model.status = line;
       }
       if (line.kind === 'done' || line.kind === 'failed') {
+        // The question about stopping is moot once the command has ended on its own.
+        model.stopping = false;
         model.phase = line.kind === 'done' ? 'done' : 'failed';
         model.endedAt = seconds();
         model.handle = null;
@@ -512,11 +541,60 @@ export const App = ({
    */
   const watchLive = (): void => {
     model.watcher = newWatcher(liveFile);
+    model.liveIdle = false;
+    model.stoppingRun = false;
     open('live');
+    findRun();
+  };
+
+  /**
+   * Asks the recorder which log a run in progress writes, and follows it; with none, the screen says it waits for a
+   * run to start, and asks again a few seconds later.
+   */
+  const findRun = (): void => {
+    if (liveRuns === null) {
+      return;
+    }
+    model.liveAskedAt = performance.now();
     const asked = model.watcher;
-    void findLiveLog?.().then(log => {
-      if (log !== null && model.watcher === asked && model.screen === 'live') {
+    void liveRuns.find().then(log => {
+      if (model.watcher !== asked || model.screen !== 'live' || model.recording !== null) {
+        return;
+      }
+      model.liveIdle = log === null;
+      if (log !== null && asked?.tail.path !== log) {
         model.watcher = newWatcher(log);
+      }
+    });
+  };
+
+  /**
+   * Starts a run of live agents and follows the log it writes. Where a run is already recording, follows that one.
+   */
+  const startLiveRun = (): void => {
+    if (liveRuns === null) {
+      watchLive();
+      return;
+    }
+    const recording = liveRuns.start();
+    model.recording = recording;
+    model.stoppingRun = false;
+    model.liveIdle = false;
+    model.watcher = newWatcher(recording.file);
+    open('live');
+    void recording.ended.then(({ code, errors }) => {
+      if (model.recording !== recording) {
+        return;
+      }
+      model.recording = null;
+      model.stoppingRun = false;
+      if (code === 0 || model.screen !== 'live') {
+        return;
+      }
+      if (errors.some(line => line.includes('already in progress'))) {
+        findRun();
+      } else if (model.watcher?.run.entries.length === 0) {
+        goHome(`The run could not start: ${crashMessage(errors) ?? `the recorder exited with ${code}`}`);
       }
     });
   };
@@ -536,8 +614,8 @@ export const App = ({
     } else if (id === 'reset') {
       startCommand('reset', false);
     } else if (model.profile.agents === 'live') {
-      // Live agents write their own log; the run screen follows it.
-      watchLive();
+      // Live agents write their own log; Run the demo starts them and the run screen follows it.
+      startLiveRun();
     } else if (recorded() !== undefined) {
       play(recorded()!);
     } else if (scenarios.length === 0) {
@@ -578,6 +656,14 @@ export const App = ({
       }
       if (model.player !== null && model.player.desk.seek !== null && current > model.seekUntil) {
         model.player.desk.seek = null;
+      }
+      if (
+        model.screen === 'live' &&
+        model.liveIdle &&
+        model.recording === null &&
+        current - model.liveAskedAt >= LiveAskMs
+      ) {
+        findRun();
       }
       if (
         model.screen === 'home' &&
@@ -898,6 +984,23 @@ export const App = ({
       if (watcher === null) {
         return;
       }
+      if (model.stoppingRun) {
+        model.stoppingRun = false;
+        if (letter === 'y') {
+          model.recording?.stop();
+          model.recording = null;
+          goHome('Stopped the run.');
+        }
+        return;
+      }
+      // Leaving a run this screen started asks first; esc still restores a zoomed panel before that.
+      if (
+        model.recording !== null &&
+        (letter === 'q' || (key.escape && !watcher.desk.maximized))
+      ) {
+        model.stoppingRun = true;
+        return;
+      }
       if (letter === 'q') {
         if (directLive) {
           exit();
@@ -978,6 +1081,7 @@ export const App = ({
       paused: watcher.paused,
       profile: badge(),
       rows,
+      run: { idle: model.liveIdle, recording: model.recording !== null, stopping: model.stoppingRun },
       selected: watcher.selected,
     });
   } else if (model.screen === 'control') {
@@ -1008,6 +1112,7 @@ export const App = ({
       scenarios,
       selected: model.menu,
       status: model.status,
+      mouse: mouse === null ? null : model.mouse,
       statusError: model.statusError,
       time: seconds(),
     });

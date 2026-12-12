@@ -68,11 +68,16 @@ const stepIcon = (step: StepRow, time: number): Segment => {
 
 const drawChecklist = (grid: Grid, model: ControlModel, rect: Rect): void => {
   const { run, time } = model;
-  const total = run.steps.length;
   const finished = finishedSteps(run);
+  const ended = run.done !== null || run.failed !== null;
+  // A command that has not said how many steps it takes has an honest total only once it ends.
+  const total = run.total ?? (ended ? run.steps.length : null);
   panel(grid, rect, [
     { bold: true, fg: Palette.title, text: 'STEPS' },
-    { fg: Palette.muted, text: `  ${finished} of ${total} finished` },
+    {
+      fg: Palette.muted,
+      text: total === null ? `  ${finished} finished so far` : `  ${finished} of ${total} finished`,
+    },
   ]);
   const x = rect.x + 3;
   const w = rect.w - 6;
@@ -124,6 +129,23 @@ const drawChecklist = (grid: Grid, model: ControlModel, rect: Rect): void => {
   const active = run.steps.find(step => step.state === 'started');
   const partial = active === undefined ? 0 : Math.min(0.9, (time - active.changedAt) / 1.2);
   // With no steps there is nothing to fill, so the bar stays empty rather than claiming everything done.
+  if (total === null) {
+    // No total to measure against: a block sweeps the rail instead of a fill that would claim a share.
+    const block = Math.max(4, Math.floor(barW / 6));
+    const at = Math.floor(time * 20) % Math.max(1, barW - block + 1);
+    grid.segments(
+      x,
+      barY,
+      [
+        { fg: Palette.rail, text: '░'.repeat(at) },
+        { fg: Palette.accent, text: '█'.repeat(block) },
+        { fg: Palette.rail, text: '░'.repeat(Math.max(0, barW - at - block)) },
+        { bold: true, fg: Palette.text, text: `  ${finished} steps done` },
+      ],
+      w,
+    );
+    return;
+  }
   const fraction = total === 0 ? 0 : Math.min(1, (finished + partial) / total);
   const filled = Math.round(fraction * barW);
   const color =
