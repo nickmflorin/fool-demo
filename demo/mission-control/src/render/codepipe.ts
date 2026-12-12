@@ -106,6 +106,7 @@ const WordLook = {
  */
 const PlantedWord = {
   live: '⚑ planted for the demo ',
+  recorded: '⚑ planted for the demo ',
   scripted: '',
 } as const satisfies Record<NonNullable<ProfileBadge['agents']>, string>;
 

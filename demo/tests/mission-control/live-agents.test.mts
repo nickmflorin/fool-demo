@@ -30,6 +30,7 @@ describe('opening live agents', () => {
   const agentsWith = (changed: Partial<LiveSource> = {}) => {
     const lines: Line[] = [];
     const source: LiveSource = {
+      isRehearsal: false,
       openWorld: vi.fn(() => Promise.resolve(scriptedLiveWorld())),
       prepareBoard: vi.fn((onLine: (line: Line) => void) => {
         onLine(step('close-issue:1'));

@@ -11,6 +11,7 @@ import { fakeLines } from '../control/fake.ts';
  * the built-in stand-in for Seed and Reset does it.
  */
 export const createStandInSource = (): LiveSource => ({
+  isRehearsal: true,
   openWorld: () => openStandIn(),
   prepareBoard: async (onLine, signal) => {
     const scripts = {

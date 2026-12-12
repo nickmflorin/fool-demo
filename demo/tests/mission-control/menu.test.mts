@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { MenuMoment, MenuSetting } from '../../mission-control/src/menu.ts';
 
+import { shownProfile } from '../../mission-control/src/agents/live.ts';
 import {
   menuItems,
   menuQuestion,
@@ -24,7 +25,7 @@ const live = profileNamed('live');
 const setting: MenuSetting = {
   isAlone: false,
   mouse: true,
-  next: live,
+  next: shownProfile(live, false),
   profile: dev,
 };
 
@@ -35,7 +36,7 @@ describe('the menu', () => {
   it('offers the same lines in both modes, and never one that starts agents', () => {
     const lines = ['again', 'seed', 'reset', 'mode', 'mouse', 'quit'];
     expect(actionsOf({})).toStrictEqual(lines);
-    expect(actionsOf({ next: dev, profile: live })).toStrictEqual(lines);
+    expect(actionsOf({ next: shownProfile(dev, false), profile: live })).toStrictEqual(lines);
   });
 
   it('leaves only the mouse and quitting over a run the command line named', () => {
@@ -66,6 +67,7 @@ describe('the next mode', () => {
 });
 
 const moment: MenuMoment = {
+  isRehearsal: false,
   isUnderWay: true,
   originOf: () => 'owner/larder',
   profile: dev,
@@ -96,10 +98,30 @@ describe('what the menu asks first', () => {
   });
 
   it('names the repository before the first words reach real agents', () => {
-    expect(startQuestion(() => 'owner/larder').asks).toBe(
+    expect(startQuestion(moment).asks).toBe(
       'Start real agents for Nick and the Teammate on owner/larder?',
     );
-    expect(startQuestion(() => null).asks).toContain('the real repository');
+    expect(startQuestion({ ...moment, originOf: () => null }).asks).toContain(
+      'the real repository',
+    );
+  });
+
+  it('calls nothing real in a rehearsal, whatever it asks', () => {
+    const rehearsal: MenuMoment = {
+      ...moment,
+      isRehearsal: true,
+      profile: { agents: 'recorded', github: 'real' },
+    };
+    const said = [
+      ...[
+        startQuestion(rehearsal),
+        menuQuestion('mode', { ...rehearsal, resetsNext: true }),
+        menuQuestion('quit', rehearsal),
+      ].flatMap(question => [question?.asks, question?.means]),
+      ...menuItems({ ...setting, next: shownProfile(live, true) }).map(({ does }) => does),
+    ].join('\n');
+    expect(said).toContain('No repository is touched');
+    expect(said).not.toMatch(/real (?:agents|GitHub|pull requests)|owner\/larder|stays on GitHub/);
   });
 
   it('looks the repository up only for a question that names it', () => {

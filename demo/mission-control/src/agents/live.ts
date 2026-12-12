@@ -4,11 +4,17 @@ import { join } from 'node:path';
 import type { LiveWorld } from '../../../live/world.mts';
 import type { Line } from '../control/contract.ts';
 import type { RunEvent } from '../events.ts';
+import type { RunProfile } from '../profiles.ts';
+import type { AgentSource, ProfileBadge } from '../render/context.ts';
 
 /**
  * Defines what the agents work on and how they are reached.
  */
 export interface LiveSource {
+  /**
+   * Whether a recording plays in place of real agents, with no repository behind it.
+   */
+  isRehearsal: boolean;
   /**
    * Reads the board and returns a world on it. No session starts before a developer speaks.
    */
@@ -29,6 +35,7 @@ export interface LiveAgents {
    * Stops the agents of the open world, once whatever was opening has ended.
    */
   close: () => Promise<void>;
+  isRehearsal: boolean;
   /**
    * Opens a world, closing the one before it. Where `resets` is set the board is put back first,
    * and a board that could not be leaves no world open.
@@ -48,6 +55,29 @@ export interface LiveAgents {
    */
   resetsBoard: boolean;
 }
+
+/**
+ * Defines what stands in for the parts of each mode in a rehearsal: LIVE plays a recording over a
+ * simulated GitHub, and DEV has nothing real to replace.
+ */
+const RehearsedParts = {
+  live: { agents: 'recorded', github: 'simulated' },
+  scripted: {},
+} as const satisfies Record<RunProfile['agents'], Partial<ProfileBadge>>;
+
+/**
+ * Returns a mode as the screen names it, with nothing called real in a rehearsal.
+ */
+export const shownProfile = (
+  { agents, ci, github, name }: RunProfile,
+  isRehearsal: boolean,
+): ProfileBadge & { agents: AgentSource } => ({
+  agents,
+  ci,
+  github,
+  name,
+  ...(isRehearsal ? RehearsedParts[agents] : {}),
+});
 
 const OpeningStep = {
   id: 'open-conversations',
@@ -118,6 +148,7 @@ export const createLiveAgents = (source: LiveSource, runsDir: string): LiveAgent
       await opening;
       await stopWorld();
     },
+    isRehearsal: source.isRehearsal,
     open: ({ onLine, resets, signal }) => {
       stopOpening.abort();
       stopOpening = new AbortController();

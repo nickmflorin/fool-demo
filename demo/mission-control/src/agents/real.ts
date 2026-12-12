@@ -22,6 +22,7 @@ export const createRealSource = ({
   profile,
   repoRoot,
 }: RealSourceOptions): LiveSource => ({
+  isRehearsal: false,
   openWorld: () => openLiveWorld({ environment, profile: profile().name }),
   prepareBoard: null,
   repository: () => repositoryOf(repoRoot, profile()),

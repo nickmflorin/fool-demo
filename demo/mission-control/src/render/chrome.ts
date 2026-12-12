@@ -107,6 +107,7 @@ const modeWord = (profile: ProfileBadge): 'DEV' | 'LIVE' => {
     case 'simulated':
       switch (profile.agents) {
         case 'live':
+        case 'recorded':
           return 'LIVE';
         case 'scripted':
         case undefined:
@@ -147,10 +148,30 @@ const agentParts = (agents: ProfileBadge['agents']): Segment[] => {
   switch (agents) {
     case 'live':
       return [{ text: ' ' }, part(true, 'REAL AGENTS', 'SIMULATED AGENTS')];
+    case 'recorded':
+      return [{ text: ' ' }, part(false, 'REAL AGENTS', 'RECORDED AGENTS')];
     case 'scripted':
       return [{ text: ' ' }, part(false, 'REAL AGENTS', 'SIMULATED AGENTS')];
     case undefined:
       return [];
+  }
+};
+
+/**
+ * Builds the tag a rehearsal of LIVE carries for as long as it is open, since all else on screen
+ * looks like the real thing.
+ */
+const rehearsalTag = (agents: ProfileBadge['agents']): Segment[] => {
+  switch (agents) {
+    case 'live':
+    case 'scripted':
+    case undefined:
+      return [];
+    case 'recorded':
+      return [
+        { bg: Palette.amber, bold: true, fg: Palette.ink, text: ' REHEARSAL ' },
+        { text: ' ' },
+      ];
   }
 };
 
@@ -163,6 +184,7 @@ export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
     ? []
     : [
         { bold: true, fg: Palette.white, text: ` ${modeWord(profile)} ` },
+        ...rehearsalTag(profile.agents),
         part(profile.github === 'real', 'REAL GITHUB', 'SIMULATED GITHUB'),
         ...ciParts(profile.ci),
         ...agentParts(profile.agents),
