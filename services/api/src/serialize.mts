@@ -21,5 +21,5 @@ export const serializeItem = (item: PantryItem): SerializedItem => ({
   needsReorder: needsReorder(item),
   stock: formatQuantity(item.stock),
   threshold: formatQuantity(item.threshold),
-  unitPrice: format(item.unitPrice),
+  unitPrice: format(item.unitPrice).text,
 });

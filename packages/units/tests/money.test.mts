@@ -30,7 +30,27 @@ describe('format', () => {
     [0, 'USD', '$0.00'],
     [-250, 'USD', '-$2.50'],
   ])('formats %s %s as %s', (minor, currency, expected) => {
-    expect(format(money(minor, currency))).toBe(expected);
+    expect(format(money(minor, currency)).text).toBe(expected);
+  });
+
+  it.each<[number, Currency, string, string]>([
+    [1250, 'USD', '$', '12.50'],
+    [300, 'EUR', '€', '3.00'],
+    [99, 'GBP', '£', '0.99'],
+  ])('splits %s %s into the symbol %s and the amount %s', (minor, currency, symbol, amount) => {
+    expect(format(money(minor, currency))).toStrictEqual({
+      amount,
+      symbol,
+      text: `${symbol}${amount}`,
+    });
+  });
+
+  it('keeps the sign out of the amount and in the text', () => {
+    expect(format(money(-250, 'USD'))).toStrictEqual({
+      amount: '2.50',
+      symbol: '$',
+      text: '-$2.50',
+    });
   });
 });
 
