@@ -11,7 +11,7 @@ import { flowKindOf, PathAhead, stagesOf } from '../stages.ts';
 import { shownState } from '../tree.ts';
 import { plural } from '../words.ts';
 
-import { fit, width, wrap } from './grid.ts';
+import { fit, squeeze, width, wrap } from './grid.ts';
 import { developerColor, Palette, SeverityColor, span } from './theme.ts';
 import { ancestry, glyphOf, markOf, rulesLoaded, shownName } from './tree.ts';
 import { Wires } from './wires.ts';
@@ -91,7 +91,9 @@ const drawBox = (grid: Grid, ctx: FrameContext, rect: Rect, box: BoxSpec): void 
     inside,
   );
   box.lines.slice(0, rect.h - 3).forEach((line, index) => {
-    grid.segments(rect.x + 2, rect.y + 2 + index, line, inside);
+    // The time shares the first row only with the words that leave it a blank.
+    const room = timeBelow && index === 0 ? inside - box.time.length - 1 : inside;
+    grid.segments(rect.x + 2, rect.y + 2 + index, squeeze(line, room, line.length - 1), room);
   });
   if (timeBelow) {
     grid.put(rect.x + rect.w - 2 - box.time.length, rect.y + 2, box.time, { fg: Palette.faint });

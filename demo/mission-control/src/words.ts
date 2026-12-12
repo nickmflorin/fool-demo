@@ -78,6 +78,12 @@ export const plainStep = (text: string): string =>
     .replace(/\bJSDoc\b/g, 'doc comment');
 
 /**
+ * Returns the name of the rule a check found broken. The formatter has one rule, named as the tool
+ * itself, which says nothing beside the tool's name.
+ */
+export const plainRule = (rule: string): string => (rule === 'prettier' ? 'formatting' : rule);
+
+/**
  * Returns a path's file name.
  */
 export const baseName = (path: string): string => path.split('/').pop() ?? path;

@@ -5,7 +5,7 @@ import type { Dossier, FindingRow } from '../activity.ts';
 import type { AgentRow } from '../state.ts';
 
 import { frontierOf, StageName, ToolName } from '../activity.ts';
-import { baseName, plural } from '../words.ts';
+import { baseName, plainRule, plural } from '../words.ts';
 
 import { fit, width } from './grid.ts';
 import { developerColor, developerName, KindGlyph, ModelColor, Palette, span } from './theme.ts';
@@ -230,7 +230,7 @@ export const drawInspector = (
           fg: fixed === open.length ? Palette.green : Palette.amber,
           text: `${open.length} raised, ${fixed} fixed  `,
         },
-        { fg: Palette.muted, text: `last: ${ToolName[latest.tool]} ${latest.rule}` },
+        { fg: Palette.muted, text: `last: ${ToolName[latest.tool]} ${plainRule(latest.rule)}` },
       ]);
       y += 1;
     }

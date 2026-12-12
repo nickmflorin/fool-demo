@@ -554,6 +554,10 @@ const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] =>
  */
 const BoardRows = 22;
 
+/**
+ * Renders the pull requests: each with the stages it has been through, or one of them whole, with
+ * its reviews under it where the panel is opened.
+ */
 const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void => {
   const rows = pullRows(ctx);
   const { w, x } = rect;
@@ -650,7 +654,7 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
       { fg: Palette.muted, text: `  review ${row.review.replace('-', ' ')}` },
     ],
     [
-      { fg: Palette.muted, text: `${row.head} → ${row.base}` },
+      { fg: Palette.muted, text: `commit ${row.head}, into ${row.base}` },
       ...(row.queuePosition === null
         ? []
         : [{ fg: Palette.green, text: `  merge train ${row.queuePosition}` }]),
@@ -687,6 +691,17 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
       w,
     );
     y += 1;
+  }
+  if (!isOpen(ctx.desk)) {
+    return;
+  }
+  for (const card of ctx.state.activity.reviewCards
+    .filter(({ pullRequest }) => pullRequest === row.number)
+    .reverse()) {
+    if (y + 2 > last) {
+      return;
+    }
+    y = drawReview(grid, ctx, { h: last - y, w, x, y: y + 1 }, card);
   }
 };
 
@@ -1063,7 +1078,7 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   grid.pullRequest = ctx.halt?.pr ?? focusedPullRequest(ctx);
   const map: DeskMap = { gap: { w: 0, x: 0 }, panels: [] };
   const focus = shownPanel(ctx.desk);
-  const open = isOpen(ctx.desk) && !(focus === 'tree' && ctx.desk.level === 'panel');
+  const open = isOpen(ctx.desk);
   // The pull requests' overview opens as the board, and CI as its run view.
   if (open && focus === 'pulls' && tabIndex('pulls', ctx) === 0) {
     /* Under the board, every pull request with the stages it has been through, and the latest

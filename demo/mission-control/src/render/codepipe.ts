@@ -8,7 +8,7 @@ import type { AgentRow, PullRequestRow } from '../state.ts';
 import { StageName, ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
 import { lookup } from '../lookup.ts';
-import { baseName } from '../words.ts';
+import { baseName, plainRule } from '../words.ts';
 
 import { fit, squeeze, width } from './grid.ts';
 import { agentLabel, pullRequestOf } from './inspector.ts';
@@ -84,15 +84,39 @@ const CiWord = {
 } as const satisfies Record<PullRequestRow['checks'], string>;
 
 /**
- * Returns how the push and the CI run an agent left to its session went, read off the pull request,
- * once the agent is done.
+ * Defines how a stage looks for what is said of it: its color and its mark.
  */
-const stagesAfter = (ctx: FrameContext, agent: AgentRow): Partial<Record<CodeStage, string>> => {
+const WordLook = {
+  clean: { color: Palette.green, mark: '✓' },
+  failing: { color: Palette.red, mark: '✗' },
+  held: { color: Palette.amber, mark: '●' },
+  running: { color: Palette.amber, mark: '●' },
+  starting: { color: Palette.amber, mark: '●' },
+} as const satisfies Record<
+  'held' | (typeof CiWord)[keyof typeof CiWord],
+  { color: string; mark: string }
+>;
+
+/**
+ * Returns what the pull request and the gate say of the stages an agent's own checks do not: the
+ * gate while it holds a write for its rules, then, once the agent is done, the push and the CI run
+ * it left to its session.
+ */
+const stagesBeside = (
+  ctx: FrameContext,
+  agent: AgentRow,
+): Partial<Record<CodeStage, keyof typeof WordLook>> => {
+  if (!ctx.state.finished && agent.finished === null) {
+    return dossierOf(ctx, agent.id)?.writes.some(write => write.writtenDisplay === null) === true
+      ? { 'write-gate': 'held' }
+      : {};
+  }
   const number = pullRequestOf(agent, ctx.state.pullRequests);
   const row = number === null ? undefined : lookup(ctx.state.pullRequests, number);
-  return row !== undefined && (ctx.state.finished || agent.finished !== null)
-    ? { ci: CiWord[row.checks], push: 'clean' }
-    : {};
+  // A draft starts no CI run, so nothing is said of one until it is ready.
+  return row === undefined
+    ? {}
+    : { ...(row.isDraft ? {} : { ci: CiWord[row.checks] }), push: 'clean' };
 };
 
 /**
@@ -108,23 +132,18 @@ const drawStageList = (
   agent: AgentRow,
 ): void => {
   const over = ctx.state.finished || agent.finished !== null;
-  const after = stagesAfter(ctx, agent);
+  const beside = stagesBeside(ctx, agent);
   CodeStages.forEach((stage, index) => {
     const here = findings.filter(finding => finding.stage === stage);
     const open = here.filter(finding => finding.fixed === null).length;
-    const lit = reached[stage] !== undefined || after[stage] !== undefined;
-    const waits = open > 0 || after[stage] === 'running' || after[stage] === 'starting';
-    const tone = waits
-      ? Palette.amber
-      : after[stage] === 'failing'
-        ? Palette.red
-        : lit
-          ? Palette.green
-          : Palette.faint;
+    const lit = reached[stage] !== undefined || beside[stage] !== undefined;
+    const look = lit
+      ? WordLook[open > 0 ? 'held' : (beside[stage] ?? 'clean')]
+      : { color: Palette.faint, mark: over ? '–' : '·' };
     const result =
       here.length === 0
         ? lit
-          ? (after[stage] ?? 'clean')
+          ? (beside[stage] ?? 'clean')
           : over
             ? 'not run'
             : 'waits'
@@ -137,8 +156,8 @@ const drawStageList = (
       [
         {
           bold: true,
-          fg: tone,
-          text: waits ? '●' : after[stage] === 'failing' ? '✗' : lit ? '✓' : over ? '–' : '·',
+          fg: look.color,
+          text: look.mark,
         },
         { fg: lit ? Palette.title : Palette.faint, text: ` ${StageLabel[stage].name}`.padEnd(13) },
         { fg: here.length > 0 ? Palette.text : Palette.faint, text: ` ${result}` },
@@ -226,7 +245,7 @@ export const drawCodePipeline = (
 
   const cw = Math.max(6, Math.floor(w / CodeStages.length));
   const reached = dossier?.reached ?? {};
-  const after = stagesAfter(ctx, agent);
+  const beside = stagesBeside(ctx, agent);
   let frontier = -1;
   let frontierAt = 0;
   CodeStages.forEach((stage, index) => {
@@ -234,7 +253,7 @@ export const drawCodePipeline = (
     if (reachedAt !== undefined) {
       frontier = index;
       frontierAt = reachedAt;
-    } else if (after[stage] !== undefined) {
+    } else if (beside[stage] !== undefined) {
       frontier = index;
     }
   });
@@ -253,18 +272,14 @@ export const drawCodePipeline = (
   CodeStages.forEach((stage, index) => {
     const cx = x + index * cw;
     const at = reached[stage];
-    const lit = at !== undefined || after[stage] !== undefined;
+    const lit = at !== undefined || beside[stage] !== undefined;
     const here = findings.filter(finding => finding.stage === stage);
-    const waits = after[stage] === 'running' || after[stage] === 'starting';
-    const open = waits || here.some(finding => finding.fixed === null);
     const newest = at !== undefined && display - at < 1.2;
-    const tone = open
-      ? Palette.amber
-      : after[stage] === 'failing'
-        ? Palette.red
-        : lit
-          ? Palette.green
-          : Palette.faint;
+    const tone = lit
+      ? here.some(finding => finding.fixed === null)
+        ? Palette.amber
+        : WordLook[beside[stage] ?? 'clean'].color
+      : Palette.faint;
     const bg = newest
       ? mix(Palette.background, tone, 0.35 * (1 - (display - at) / 1.2))
       : undefined;
@@ -345,6 +360,7 @@ export const drawCodePipeline = (
   for (const finding of shown) {
     const fixed = finding.fixed;
     const fresh = fixed !== null && display - fixed.display < 1.5;
+    const ruleName = plainRule(finding.rule);
     const parts: Segment[] = [
       { fg: Palette.faint, text: `${StageName[finding.stage]}`.padEnd(12) },
       ...(finding.injected
@@ -356,7 +372,7 @@ export const drawCodePipeline = (
         strike: fixed !== null,
         text: `${ToolName[finding.tool]} `,
       },
-      { fg: Palette.text, strike: fixed !== null, text: `${finding.rule} ` },
+      { fg: Palette.text, strike: fixed !== null, text: `${ruleName} ` },
       {
         fg: Palette.muted,
         strike: fixed !== null,
@@ -375,7 +391,7 @@ export const drawCodePipeline = (
     ];
     /* The rule's name, then the file, give way in the middle, so the result at the end always
        shows. */
-    const rule = parts.findIndex(part => part.text === `${finding.rule} `);
+    const rule = parts.findIndex(part => part.text === `${ruleName} `);
     const total = parts.reduce((sum, part) => sum + width(part.text), 0);
     const short =
       total > w && finding.rule.includes('/')
