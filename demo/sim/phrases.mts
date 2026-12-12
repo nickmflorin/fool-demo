@@ -28,7 +28,7 @@ type PrAction = Exclude<SayAction['kind'], 'review-when-opened' | 'work-on-issue
  */
 const OptionPhrases = {
   addressFeedback:
-    /\b(?:address|answer|respond to)\b.*?\b(?:review comments?|feedback|comments?|reviews?|them|it)\b/gi,
+    /\b(?:address|answer|respond to)\b.*?\b(?:review comments?|feedback|comments?|reviews?|them|it)\b|\b(?:fix|resolve|handle|deal with)\s+(?:(?:the|all|all the|my|his|her|their|every)\s+)?(?:review\s+)?(?:comments?|feedback)\b/gi,
   draft: /\b(?:as )?(?:an? )?drafts?\b/gi,
   fixCi: /\bfix\b.*?\bci\b(?: failures?)?|\bget (?:it|them|ci) green\b/gi,
   mergeWhenReady:
@@ -293,10 +293,16 @@ const Filler = new Set(
   ).split(' '),
 );
 
-const CannotRead =
-  "I'm not sure what to do with that. I can pick up an issue (with a plan first, as a draft, " +
-  "self-reviewed or stacked), review a pull request or a colleague's when it opens, fix CI, " +
-  'answer feedback, rebase or merge.';
+const Abilities =
+  'I can pick up an issue (with a plan first, as a draft, self-reviewed or stacked), review a ' +
+  "pull request or a colleague's when it opens, fix CI, answer feedback, rebase or merge.";
+const CannotRead = `I'm not sure what to do with that. ${Abilities}`;
+
+/**
+ * Defines how a developer asks what Claude does at all.
+ */
+const AsksAbilities =
+  /^\s*(?:(?:hi|hey|hello)\b[\s,]*(?:claude)?[\s,.!]*)?(?:what\s+(?:can|do)\s+you\s+do|how\s+(?:can|do)\s+you\s+help|help)\b[\s?!.]*$/i;
 
 /**
  * Describes the issues or pull requests a prompt names at one place.
@@ -637,6 +643,15 @@ class Reader {
   }
 
   /**
+   * True where the prompt asks for something else first on the pull request an action is about.
+   */
+  #isPrepared(action: SayAction): boolean {
+    return this.#actions.some(
+      other => other !== action && 'pr' in other && 'pr' in action && other.pr === action.pr,
+    );
+  }
+
+  /**
    * True where a part gives the work it names to someone else.
    */
   #isSomeoneElses(part: Part): boolean {
@@ -859,7 +874,9 @@ class Reader {
     const actions = [
       ...asked,
       ...(merges
-        ? this.#actions.map(action => (this.#waits ? whenReady(action) : action))
+        ? this.#actions.map(action =>
+            this.#waits || this.#isPrepared(action) ? whenReady(action) : action,
+          )
         : this.#actions.filter(isHarmless)),
     ];
     if (actions.length > 0) {
@@ -911,6 +928,9 @@ class Reader {
         `I haven't merged anything, because I wasn't sure of all of "${this.#source.trim()}". ` +
         'Ask for just the merge if you want it.'
       );
+    }
+    if (AsksAbilities.test(this.#source)) {
+      return Abilities;
     }
     if (!this.#refused || missed.length > 0) {
       return CannotRead;

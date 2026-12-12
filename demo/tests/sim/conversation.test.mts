@@ -826,6 +826,14 @@ describe('readPrompt', () => {
     ['merge PR 12 when CI is green', [{ kind: 'merge', pr: 12, whenReady: true }], []],
     ['after PR 12 is approved, merge it', [{ kind: 'merge', pr: 12, whenReady: true }], []],
     ['merge PR 12', [{ kind: 'merge', pr: 12 }], []],
+    [
+      'fix the comments and merge it',
+      [
+        { kind: 'address-feedback', pr: 22 },
+        { kind: 'merge', pr: 22, whenReady: true },
+      ],
+      [],
+    ],
     ['pick up issue 1; close issue 2', [work([1])], ['close issue 2']],
     ['pick up issue 1 and never fix CI yourself', [work([1])], []],
     ['pick up issue 3 without a self review', [work([3])], []],
@@ -916,6 +924,12 @@ describe('readPrompt', () => {
       kind: 'read',
       missed: ['merge it'],
     });
+  });
+
+  it('says what it can do where that is what is asked', () => {
+    expect(JSON.stringify(readPrompt('what can you do?', open))).toContain(
+      '"why":"I can pick up an issue',
+    );
   });
 
   it('lists the candidates where a pull request is not named', () => {
