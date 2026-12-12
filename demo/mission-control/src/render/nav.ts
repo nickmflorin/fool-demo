@@ -4,7 +4,7 @@ import type { Segment } from './grid.ts';
 import type { Key } from 'ink';
 
 import { nextPanel, PanelIds, PanelNames } from './context.ts';
-import { panelTabs, treeBodyHeight, writers } from './desk.ts';
+import { panelTabs, tabIndex, treeBodyHeight, writers } from './desk.ts';
 import { Palette } from './theme.ts';
 import { followedIn, selectableLines, treeDeveloper, treeTab, treeViewport } from './tree.ts';
 
@@ -403,7 +403,13 @@ export const deskKey = (
     if (enter) {
       desk.level = 'panel';
       if (desk.focus !== 'tree') {
-        openRow(view, ctx, cursorIndex(ctx, panelItems(desk.focus, ctx)));
+        const items = panelItems(desk.focus, ctx);
+        // The picked row starts on the review being shown, or on an overview's first row.
+        openRow(
+          view,
+          ctx,
+          items.findIndex(({ tab }) => tab === tabIndex(desk.focus, ctx as FrameContext)),
+        );
       }
       return 'handled';
     }

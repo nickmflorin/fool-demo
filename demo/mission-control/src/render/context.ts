@@ -177,6 +177,10 @@ export interface ProfileBadge {
 }
 
 export interface FrameContext {
+  /**
+   * The pull requests a question is open about, each with the developer it waits for.
+   */
+  asked?: readonly { developer: string; pullRequest: number }[];
   cols: number;
   /**
    * Set where the developers' conversations drive the run, which tab and ← go back to.

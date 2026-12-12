@@ -22,7 +22,7 @@ import { agentLabel } from './inspector.ts';
 import { drawOutcome } from './outcome.ts';
 import { drawRules } from './rules.ts';
 import { drawSkillFlow } from './skillflow.ts';
-import { drawStory } from './story.ts';
+import { drawFlowStory, drawStory } from './story.ts';
 import { developerColor, developerName, KindVerb, Palette, SeverityColor, span } from './theme.ts';
 import {
   cursorNode,
@@ -316,6 +316,33 @@ export interface TabSpan {
 }
 
 /**
+ * Finds the tab of the row picked in the open panel, or null where no row is.
+ */
+const pickedTab = (ctx: FrameContext, tabs: readonly Tab[]): null | number => {
+  switch (ctx.desk.level) {
+    case 'detail':
+    case 'grid':
+      return null;
+    case 'panel':
+      switch (ctx.desk.focus) {
+        case 'chart':
+        case 'flow':
+        case 'rules':
+        case 'story':
+        case 'tree':
+          return null;
+        case 'ci':
+        case 'code':
+        case 'pulls':
+          // Their first tab is the overview, which is no row.
+          return tabs.length < 2 ? null : Math.min(ctx.desk.item + 1, tabs.length - 1);
+        case 'reviews':
+          return Math.min(ctx.desk.item, tabs.length - 1);
+      }
+  }
+};
+
+/**
  * Draws a panel's frame: its title and tab strip set into the top edge, lit when it has focus.
  */
 const drawFrame = (
@@ -408,6 +435,7 @@ const drawFrame = (
   if (from > 0) {
     cursor = grid.put(cursor, y, '‹', { fg: Palette.muted });
   }
+  const picked = focused ? pickedTab(ctx, tabs) : null;
   for (const [offset, tab] of tabs.slice(from, to + 1).entries()) {
     const index = from + offset;
     const open = index === active;
@@ -423,7 +451,15 @@ const drawFrame = (
       { index, kind: 'tab', panel: id },
       `show ${tab.label.trim()}`,
     );
-    cursor = grid.put(cursor, y, ` ${tab.label} `, style);
+    // The row → would open carries the footer's own mark.
+    const isPicked = index === picked;
+    cursor = grid.segments(cursor, y, [
+      {
+        ...style,
+        ...(isPicked ? { bold: true, fg: open ? style.fg : Palette.accent } : {}),
+        text: `${isPicked ? '▸' : ' '}${tab.label} `,
+      },
+    ]);
   }
   if (to < tabs.length - 1) {
     grid.put(cursor, y, '›', { fg: Palette.muted });
@@ -552,11 +588,6 @@ const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] =>
   });
 
 /**
- * Defines the rows the board takes where the pull requests and their reviews are listed under it.
- */
-const BoardRows = 22;
-
-/**
  * Defines how each state of a CI run reads.
  */
 const CiRunLook = {
@@ -567,10 +598,10 @@ const CiRunLook = {
 } as const satisfies Record<CiRunState, { color: string; mark: string; text: string }>;
 
 /**
- * Lists the test runs of every pull request, newest first, in the rows left under the table.
+ * Lists test runs, newest first, as many as the rows hold.
  */
-const drawCiRuns = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
-  const runs = [...ctx.state.activity.ciRuns].sort((a, b) => b.startedLog - a.startedLog);
+const drawCiRuns = (grid: Grid, ctx: FrameContext, rect: Rect, all: readonly CiRunRow[]): void => {
+  const runs = [...all].sort((a, b) => b.startedLog - a.startedLog);
   if (runs.length === 0 || rect.h < 3) {
     return;
   }
@@ -672,7 +703,7 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
         },
       );
     }
-    drawCiRuns(grid, ctx, { h: last - y, w, x, y: y + 1 });
+    drawCiRuns(grid, ctx, { h: last - y, w, x, y: y + 1 }, ctx.state.activity.ciRuns);
     return;
   }
   const row = rows.at(tab - 1);
@@ -740,13 +771,28 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
   if (!isOpen(ctx.desk)) {
     return;
   }
-  for (const card of ctx.state.activity.reviewCards
-    .filter(({ pullRequest }) => pullRequest === row.number)
-    .reverse()) {
-    if (y + 2 > last) {
-      return;
+  // Opened, what happened to it and its test runs go on under the facts, its reviews beside them.
+  const listW = Math.floor(w * 0.42);
+  y += 1;
+  const told = drawFlowStory(grid, ctx, { h: last - y + 1, w: listW, x, y }, row.number);
+  y += told === 0 ? 0 : told + 1;
+  drawCiRuns(
+    grid,
+    ctx,
+    { h: last - y + 1, w: listW, x, y },
+    ctx.state.activity.ciRuns.filter(run => run.pullRequest === row.number),
+  );
+  const cards = ctx.state.activity.reviewCards.filter(card => card.pullRequest === row.number);
+  const beside: Rect = { h: rect.h - 2, w: w - listW - 4, x: x + listW + 4, y: rect.y + 2 };
+  if (cards.length === 0) {
+    grid.put(beside.x, beside.y, fit('No review yet', beside.w), { fg: Palette.muted });
+  }
+  let reviewY = beside.y;
+  for (const card of cards.reverse()) {
+    if (reviewY + 2 > last) {
+      break;
     }
-    y = drawReview(grid, ctx, { h: last - y, w, x, y: y + 1 }, card);
+    reviewY = drawReview(grid, ctx, { ...beside, h: last - reviewY + 1, y: reviewY }, card) + 1;
   }
 };
 
@@ -985,6 +1031,28 @@ const chartFocus = (ctx: FrameContext): TreeNode | undefined => {
 };
 
 /**
+ * Draws the pull requests opened over the screen: the board, and under it every pull request with
+ * the stages it has been through and its test runs, beside the latest reviews.
+ */
+const drawPullsOverview = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
+  if (pullRows(ctx).length === 0) {
+    drawPulls(grid, ctx, rect, 0);
+    return;
+  }
+  const listW = Math.floor(rect.w * 0.42);
+  // The board gives way to the lists, which hold what its cards say in full.
+  const board = drawBoard(grid, ctx, { ...rect, h: Math.floor(rect.h / 2) });
+  const below = { h: rect.h - board - 1, y: rect.y + board + 1 };
+  drawPulls(grid, ctx, { ...below, w: listW, x: rect.x }, 0);
+  drawReviews(
+    grid,
+    ctx,
+    { ...below, w: rect.w - listW - 4, x: rect.x + listW + 4 },
+    tabIndex('reviews', ctx),
+  );
+};
+
+/**
  * Draws one panel's body into its rect, then its frame over the edges so the bodies that frame
  * themselves share one look.
  */
@@ -1032,7 +1100,11 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       drawSkillFlow(grid, ctx, body);
       break;
     case 'pulls':
-      drawPulls(grid, ctx, body, tab);
+      if (tab === 0 && isOpen(ctx.desk)) {
+        drawPullsOverview(grid, ctx, body);
+      } else {
+        drawPulls(grid, ctx, body, tab);
+      }
       break;
     case 'reviews':
       drawReviews(grid, ctx, body, tab);
@@ -1133,26 +1205,7 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   const map: DeskMap = { gap: { w: 0, x: 0 }, panels: [] };
   const focus = shownPanel(ctx.desk);
   const open = isOpen(ctx.desk);
-  // The pull requests' overview opens as the board, and CI as its run view.
-  if (open && focus === 'pulls' && tabIndex('pulls', ctx) === 0) {
-    /* Under the board, every pull request with the stages it has been through, and the latest
-       reviews beside them. */
-    const end = rows - 2;
-    const listW = Math.floor(cols * 0.42);
-    const below = { h: end - BoardRows - 1, y: BoardRows + 1 };
-    const shared = below.h >= 12 && pullRows(ctx).length > 0;
-    map.gap = drawBoard(grid, ctx, shared ? BoardRows : end);
-    if (shared) {
-      drawPulls(grid, ctx, { ...below, w: listW - 3, x: 2 }, 0);
-      drawReviews(
-        grid,
-        ctx,
-        { ...below, w: cols - listW - 4, x: listW + 2 },
-        tabIndex('reviews', ctx),
-      );
-    }
-    return map;
-  }
+  // CI opens as its run view.
   if (open && focus === 'ci') {
     map.gap = drawCi(grid, ctx, chosenRun(ctx, tabIndex('ci', ctx)));
     return map;
