@@ -1,0 +1,56 @@
+/**
+ * The lines a control command prints under `--json`, one object per line, as control-contract.md types them.
+ */
+export type StepState = 'done' | 'failed' | 'skipped' | 'started';
+
+export interface StatusLine {
+  base: string;
+  branches: number;
+  ci: { lastConclusion: null | string; workflowRegistered: boolean };
+  issues: { closed: number; open: number };
+  kind: 'status';
+  mainAheadOfBase: number;
+  peer: { collaborator: boolean; login: string; tokenPresent: boolean };
+  pullRequests: { closed: number; merged: number; open: number };
+  seeded: boolean;
+}
+
+export interface PlanLine {
+  closes: { issues: number[]; pullRequests: number[] };
+  deletesBranches: string[];
+  discardsCommits: { sha: string; subject: string }[];
+  kind: 'plan';
+}
+
+export type Line =
+  | PlanLine
+  | StatusLine
+  | { detail?: string; id: string; kind: 'step'; label: string; state: StepState }
+  | { error: string; kind: 'failed' }
+  | { kind: 'done'; summary: string };
+
+export type Command = 'reset' | 'seed' | 'status';
+
+/**
+ * Everything the Home, Seed and Reset screens know about the outside world. The built-in stand-in implements it on a
+ * timer; a real command or a simulator replaces it here without a screen changing.
+ */
+export interface ScenarioControl {
+  /**
+   * The labels a command is expected to step through, in order, so the checklist can draw before the first line.
+   */
+  expectedSteps: (command: Command) => { id: string; label: string }[];
+  /**
+   * Shown on the screens, so nobody mistakes a stand-in for the real thing.
+   */
+  name: string;
+  /**
+   * Starts the command and hands each line to `onLine` as it arrives. `reset` without `yes` stops after its plan.
+   */
+  run: (
+    command: Command,
+    options: { yes: boolean },
+    onLine: (line: Line) => void,
+  ) => { cancel: () => void };
+  standIn: boolean;
+}

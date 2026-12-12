@@ -17,15 +17,15 @@ recorded real run, or a live run.
 
 ## Decisions
 
-| Decision | Choice |
-| --- | --- |
-| Length | About 60 seconds, played live in a terminal; a recorded video only if a live run cannot be made short enough |
-| GitHub | Real GitHub to start with, on this private repository; a full simulator stays an option |
-| Teammate | A second GitHub account authors the teammate's pull requests, through a token kept outside the repository |
-| Demo isolation | Demo-only code lives in `demo/`; nothing outside `demo/` imports it; demo footprints elsewhere carry `<--- DEMO ONLY --->` |
-| General additions | Pieces useful without the demo (starting from an issue, the autopilot for unattended runs, the Implement stage) stay in the main tooling, marked |
-| CI | Simulated: `demo/ci` reports the real check names as commit statuses, from real checks run on each head, every description marked "(simulated CI)" |
-| Reset | `reset` returns `main` to the `seed-base` tag, so the tag moves to `main` after every merge of build work |
+| Decision          | Choice                                                                                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Length            | About 60 seconds, played live in a terminal; a recorded video only if a live run cannot be made short enough                                       |
+| GitHub            | Real GitHub to start with, on this private repository; a full simulator stays an option                                                            |
+| Teammate          | A second GitHub account authors the teammate's pull requests, through a token kept outside the repository                                          |
+| Demo isolation    | Demo-only code lives in `demo/`; nothing outside `demo/` imports it; demo footprints elsewhere carry `<--- DEMO ONLY --->`                         |
+| General additions | Pieces useful without the demo (starting from an issue, the autopilot for unattended runs, the Implement stage) stay in the main tooling, marked   |
+| CI                | Simulated: `demo/ci` reports the real check names as commit statuses, from real checks run on each head, every description marked "(simulated CI)" |
+| Reset             | `reset` returns `main` to the `seed-base` tag, so the tag moves to `main` after every merge of build work                                          |
 
 ## The Trouble the Run Shows
 
@@ -51,18 +51,22 @@ left alone, and merges landing in stack order.
 - [x] Local fake GitHub (`demo/fake-github`, `yarn workspace @larder/demo github fake up`): a bare
       remote, a sandbox clone and a store that `gh`, git and the skills use with nothing reaching
       github.com, chosen per run by a run profile (`yarn workspace @larder/demo profile use <name>`)
-- [x] Trouble injector for the code-writing stages (`demo/trouble`, `yarn workspace @larder/demo trouble`)
-      that plants defects into agent writes or a branch and records each check's findings
+- [x] Trouble injector for the code-writing stages (`demo/trouble`,
+      `yarn workspace @larder/demo trouble`) that plants defects into agent writes or a branch and
+      records each check's findings
 - [ ] Teammate account accepts its collaborator invitation, and its token is saved
 
 ### Mission Control
 
-- [x] Control room, flow map, system-at-work panel, agent stream, counters, captions, team panel, summary
-- [ ] A full watch-through with every dead or confusing moment fixed
-- [ ] Pull request board view with lanes, stacks, conflicts and the merge train
-- [ ] Progress bars, per-agent timing, token and rules-read sparklines
-- [ ] Live mode that follows a run's log as it is written
-- [ ] Move into `demo/mission-control`, wire Seed, Reset and status to the real scenario commands
+- [x] Control room, flow map, system-at-work panel, agent stream, counters, captions, team panel,
+      summary
+- [x] A full watch-through with every dead or confusing moment fixed
+- [x] Pull request board view with lanes, stacks, conflicts and the merge train
+- [x] Progress bars, per-agent timing, token and rules-read sparklines
+- [x] Live mode that follows a run's log as it is written
+- [x] Move into `demo/mission-control`, wire Seed, Reset and status to the real scenario commands
+- [x] Run profiles chosen and written on Home, with SIMULATED or REAL GITHUB in every header
+- [x] Mouse: click to focus, open tabs and seek, double-click to maximize, wheel, hover hints
 
 ### The Real Run
 

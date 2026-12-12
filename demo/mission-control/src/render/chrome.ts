@@ -1,0 +1,478 @@
+import type { Rect } from './effects.ts';
+import type { Segment, Style } from './grid.ts';
+import type { TabActivity } from '../activity.ts';
+import type { FrameContext, PanelId, ProfileBadge } from './context.ts';
+
+import { liveToasts, ToastSeconds } from '../activity.ts';
+import { baseName, currentCaption } from '../state.ts';
+
+import { PanelIds, PanelNames } from './context.ts';
+import { Grid, width } from './grid.ts';
+import { clock, easeOut, mix, Palette, pulse, shortClock } from './theme.ts';
+
+export const segmentsWidth = (parts: Segment[]): number =>
+  parts.reduce((sum, part) => sum + width(part.text), 0);
+
+export const centered = (grid: Grid, y: number, parts: Segment[], x = 0, w = grid.cols): void => {
+  const total = segmentsWidth(parts);
+  grid.segments(x + Math.max(0, Math.floor((w - total) / 2)), y, parts, w);
+};
+
+/**
+ * A rounded panel frame with its title set into the top edge.
+ */
+export const panel = (
+  grid: Grid,
+  rect: Rect,
+  title: Segment[],
+  style: Style = { fg: Palette.rail },
+): void => {
+  const { h, w, x, y } = rect;
+  grid.put(x, y, `╭${'─'.repeat(Math.max(0, w - 2))}╮`, style);
+  for (let row = y + 1; row < y + h - 1; row += 1) {
+    grid.put(x, row, '│', style);
+    grid.put(x + w - 1, row, '│', style);
+  }
+  grid.put(x, y + h - 1, `╰${'─'.repeat(Math.max(0, w - 2))}╯`, style);
+  if (title.length > 0) {
+    grid.segments(x + 2, y, [{ text: ' ' }, ...title, { text: ' ' }], w - 4);
+  }
+};
+
+export const labelSegments = (ctx: FrameContext): Segment[] => {
+  const run = ctx.state.run;
+  const label = run === null ? 'REPLAY' : run.label;
+  const text = run !== null && run.label !== 'SIMULATED RUN' ? `${label} · ${run.runDate}` : label;
+  return [{ bg: Palette.amber, bold: true, fg: Palette.ink, text: ` ${text} ` }];
+};
+
+/**
+ * The active profile's name and, in its own color, whether GitHub is simulated or real.
+ */
+export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
+  profile === undefined
+    ? []
+    : [
+        { bg: Palette.panel, fg: Palette.text, text: ` ${profile.name} ` },
+        profile.github === 'real'
+          ? { bg: Palette.fail, bold: true, fg: Palette.white, text: ' REAL GITHUB ' }
+          : { bg: Palette.violet, bold: true, fg: Palette.ink, text: ' SIMULATED GITHUB ' },
+        { text: ' ' },
+      ];
+
+export const drawHeader = (grid: Grid, ctx: FrameContext): void => {
+  const product = ctx.state.run?.product ?? '';
+  const beat = pulse(ctx.display, 1.2);
+  const left: Segment[] =
+    ctx.live === undefined
+      ? [
+          { bold: true, text: ' MOTLEY FOOL DEMO ' },
+          ...profileSegments(ctx.profile),
+          { fg: Palette.muted, text: ` ${product}  ` },
+          ...labelSegments(ctx),
+          { fg: Palette.muted, text: '  TIME-LAPSE ' },
+          { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
+          { fg: Palette.muted, text: '  run clock ' },
+          { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
+        ]
+      : [
+          { bold: true, text: ' MOTLEY FOOL DEMO ' },
+          ...profileSegments(ctx.profile),
+          { fg: Palette.muted, text: ` ${product}  ` },
+          ctx.live.finished
+            ? { bg: Palette.muted, bold: true, fg: Palette.ink, text: ' LIVE · RUN ENDED ' }
+            : {
+                bg: mix(Palette.fail, '#7f1d1d', 1 - beat),
+                bold: true,
+                fg: Palette.white,
+                text: ` ${beat > 0.5 ? '●' : '○'} LIVE `,
+              },
+          { fg: Palette.muted, text: '  following ' },
+          { fg: Palette.text, text: baseName(ctx.live.path) },
+          { fg: Palette.muted, text: '  run clock ' },
+          { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
+        ];
+  const long = tabBar(ctx, false);
+  const short = tabBar(ctx, true);
+  // The tab bar always shows; the header gives up its product name and time-lapse words first.
+  const fits = (parts: Segment[], bar: Segment[]): boolean =>
+    segmentsWidth(parts) + segmentsWidth(bar) + 1 <= ctx.cols;
+  const lean = left.filter(
+    part => !/TIME-LAPSE|^x\d|following/.test(part.text) && part.text !== ` ${product}  `,
+  );
+  const [head, bar] = fits(left, long)
+    ? [left, long]
+    : fits(lean, long)
+      ? [lean, long]
+      : fits(left, short)
+        ? [left, short]
+        : [lean, short];
+  grid.segments(0, 0, head, ctx.cols - segmentsWidth(bar));
+  grid.segments(ctx.cols - segmentsWidth(bar), 0, bar, segmentsWidth(bar));
+};
+
+/**
+ * Seconds a panel's badge stays after something new arrives there.
+ */
+const BadgeSeconds = 4;
+
+const TabActivityOf: Partial<Record<PanelId, TabActivity>> = {
+  ci: 'ci',
+  code: 'code',
+  inspector: 'agents',
+  pulls: 'prs',
+  reviews: 'reviews',
+  system: 'log',
+};
+
+/**
+ * The panels, the focused one lit, each other one carrying a dot while something new has just arrived in it.
+ */
+const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
+  const parts: Segment[] = [];
+  const shown = ctx.cols >= 140 ? PanelIds : PanelIds.filter(id => id !== 'team');
+  shown.forEach(id => {
+    const active = id === ctx.desk.focus;
+    const name = short ? PanelNames[id].short.slice(0, 4) : PanelNames[id].short;
+    parts.push({
+      bg: active ? Palette.accent : Palette.panel,
+      bold: active,
+      fg: active ? Palette.ink : Palette.muted,
+      text: ` ${name}`,
+    });
+    const tab = TabActivityOf[id];
+    const news = tab === undefined ? undefined : ctx.state.activity.tabs[tab];
+    const age = news === undefined ? 99 : ctx.display - news.display;
+    const badge = !active && age >= 0 && age < BadgeSeconds;
+    parts.push(
+      badge
+        ? {
+            bg: Palette.panel,
+            bold: true,
+            fg: news!.bad
+              ? pulse(ctx.display, 2) > 0.4
+                ? Palette.red
+                : mix(Palette.red, Palette.panel, 0.5)
+              : Palette.amber,
+            text: news!.bad ? '●' : '•',
+          }
+        : { bg: active ? Palette.accent : Palette.panel, text: ' ' },
+    );
+  });
+  parts.push({ text: ' ' });
+  return parts;
+};
+
+/**
+ * The toasts showing now, stacked under the header at the right: each slides in, holds, and fades.
+ */
+/**
+ * Columns a toast takes: an icon, a short title and one line of reason.
+ */
+const ToastWidth = 34;
+
+/**
+ * Renders the newest toasts right-aligned in `area`: boxed where the area has four rows a toast, one tinted line each where it does not.
+ */
+export const drawToasts = (grid: Grid, ctx: FrameContext, area: Rect): void => {
+  if (area.h < 1 || area.w < 20) {
+    return;
+  }
+  const all = liveToasts(ctx.state.activity, ctx.display);
+  const boxed = area.h >= 4 * Math.min(2, all.length);
+  const count = boxed ? Math.min(2, Math.floor(area.h / 4)) : Math.min(2, area.h);
+  const toasts = all.slice(-count).reverse();
+  toasts.forEach((toast, index) => {
+    // A one-line toast takes the room its words need, within the area; a boxed one stays compact.
+    const w = boxed
+      ? Math.min(ToastWidth, area.w)
+      : Math.min(area.w, Math.max(ToastWidth, width(`${toast.title} · ${toast.text}`) + 5));
+    const age = ctx.display - toast.display;
+    const enter = easeOut(age / 0.3);
+    const fade = age > ToastSeconds - 0.5 ? (age - (ToastSeconds - 0.5)) / 0.5 : 0;
+    const x = area.x + area.w - Math.round(w * enter);
+    const shown = area.x + area.w - x;
+    if (shown <= 0) {
+      return;
+    }
+    const color =
+      toast.tone === 'bad' ? Palette.red : toast.tone === 'warn' ? Palette.amber : Palette.green;
+    const bg = mix(Palette.background, color, 0.16 * (1 - fade));
+    const glyph = toast.tone === 'bad' ? '✗' : toast.tone === 'warn' ? '⚠' : '✓';
+    const titleFg = mix(Palette.white, Palette.background, fade);
+    const textFg = mix(Palette.text, Palette.background, fade);
+    if (!boxed) {
+      const y = area.y + index;
+      grid.put(x, y, ' '.repeat(shown), { bg, bold: false, fg: Palette.text, strike: false });
+      grid.segments(
+        x + 1,
+        y,
+        [
+          { bg, bold: true, fg: color, text: `${glyph} ` },
+          { bg, bold: true, fg: titleFg, text: toast.title },
+          { bg, fg: textFg, text: ` · ${toast.text}` },
+        ],
+        shown - 2,
+      );
+      return;
+    }
+    const y = area.y + index * 4;
+    const edge = { bg, fg: mix(color, Palette.background, fade) };
+    for (let row = 0; row < 4; row += 1) {
+      grid.put(x, y + row, ' '.repeat(shown), { bg, bold: false, fg: Palette.text, strike: false });
+    }
+    grid.put(x, y, `╭${'─'.repeat(w - 2)}╮`.slice(0, shown), edge);
+    grid.put(x, y + 3, `╰${'─'.repeat(w - 2)}╯`.slice(0, shown), edge);
+    for (let row = 1; row <= 2; row += 1) {
+      grid.put(x, y + row, '│', edge);
+      if (shown === w) {
+        grid.put(x + w - 1, y + row, '│', edge);
+      }
+    }
+    grid.segments(
+      x + 2,
+      y + 1,
+      [
+        { bg, bold: true, fg: color, text: `${glyph} ` },
+        { bg, bold: true, fg: titleFg, text: toast.title },
+      ],
+      Math.min(w, shown) - 4,
+    );
+    grid.segments(x + 4, y + 2, [{ bg, fg: textFg, text: toast.text }], Math.min(w, shown) - 6);
+  });
+};
+
+const key = (name: string, what: string): Segment[] => [
+  { bold: true, fg: Palette.title, text: name },
+  { fg: Palette.muted, text: ` ${what}  ` },
+];
+
+/**
+ * The keys of the desk: focus, the focused panel's tabs, the agent, and zoom.
+ */
+const viewKeys = (ctx: FrameContext): Segment[] => {
+  if (ctx.show.active !== 'run') {
+    return [];
+  }
+  return [
+    ...key('⇥', 'panel'),
+    ...key('←→', 'tab'),
+    ...key('↑↓', 'agent'),
+    ...key('z', ctx.desk.maximized ? 'restore' : 'zoom'),
+    ...key(
+      'm',
+      ctx.desk.mouse === false
+        ? 'mouse off'
+        : ctx.cols >= 140
+          ? 'mouse on · ⌥ selects text'
+          : 'mouse',
+    ),
+  ];
+};
+
+/**
+ * The last seek, as a chip that says which way and how far.
+ */
+const seekChip = (ctx: FrameContext): Segment[] =>
+  ctx.desk.seek === null
+    ? []
+    : [
+        {
+          bg: Palette.amber,
+          bold: true,
+          fg: Palette.ink,
+          text: ` ${ctx.desk.seek.delta < 0 ? '⏪' : '⏩'} ${ctx.desk.seek.delta > 0 ? '+' : '-'}${Math.abs(Math.round(ctx.desk.seek.delta))}s `,
+        },
+        { text: ' ' },
+      ];
+
+const drawLiveFooter = (grid: Grid, ctx: FrameContext): void => {
+  const y = ctx.rows - 1;
+  const keys: Segment[] = [
+    { text: ' ' },
+    ...key('space', ctx.paused ? 'follow again' : 'hold the picture'),
+    ...viewKeys(ctx),
+    ...key('q', 'home'),
+  ];
+  grid.segments(0, y, keys, ctx.cols);
+  const right: Segment[] = [
+    ctx.paused
+      ? { bold: true, fg: Palette.amber, text: ' ❚❚ HELD, still reading the log ' }
+      : { bold: true, fg: Palette.red, text: ' ● following as it is written ' },
+    { fg: Palette.text, text: `${shortClock(ctx.display)} watched ` },
+  ];
+  const total = segmentsWidth(right);
+  if (ctx.cols - total > segmentsWidth(keys)) {
+    grid.segments(ctx.cols - total, y, right, total);
+  }
+};
+
+export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
+  if (ctx.live !== undefined) {
+    drawLiveFooter(grid, ctx);
+    return;
+  }
+  const y = ctx.rows - 1;
+  const wide = ctx.cols >= 140;
+  const chipsFit = ctx.cols >= 180 || ctx.show.active !== 'run';
+  const keys: Segment[] = [
+    { text: ' ' },
+    ...key('space', ctx.paused ? 'play' : 'pause'),
+    ...(ctx.cols >= 170 || ctx.show.active !== 'run' ? key('r', 'restart') : []),
+    ...key('[ ]', 'seek'),
+    ...key('+-', 'speed'),
+    ...viewKeys(ctx),
+    ...key('q', 'home'),
+  ];
+  grid.segments(0, y, keys, ctx.cols);
+
+  const { show } = ctx;
+  const chips: Segment[] = [];
+  show.segments.forEach((segment, index) => {
+    if (index > 0) {
+      chips.push({ fg: Palette.faint, text: ' ▸ ' });
+    }
+    chips.push(
+      segment.id === show.active
+        ? { bold: true, fg: Palette.title, text: segment.name }
+        : { fg: Palette.faint, text: segment.name },
+    );
+  });
+  const barW = wide ? 14 : 10;
+  const fraction = show.duration > 0 ? Math.min(1, show.at / show.duration) : 0;
+  const filled = Math.round(fraction * barW);
+  const status = ctx.paused ? ' ❚❚ PAUSED ' : ` ▶ ${ctx.speed === 1 ? '' : `x${ctx.speed} `}`;
+  const right: Segment[] = [
+    ...(wide && chipsFit ? chips : []),
+    ...seekChip(ctx),
+    { bold: true, fg: ctx.paused ? Palette.amber : Palette.green, text: status },
+    { fg: Palette.text, text: `${shortClock(show.at)} / ${shortClock(show.duration)} ` },
+    { fg: Palette.accent, text: '━'.repeat(filled) },
+    { fg: Palette.faint, text: '─'.repeat(barW - filled) },
+    { text: ' ' },
+  ];
+  const total = segmentsWidth(right);
+  const x = ctx.cols - total;
+  if (x > 0) {
+    grid.put(x - 1, y, ' ');
+    grid.segments(x, y, right, total);
+    grid.footerRight = x;
+    grid.hit(
+      ctx.cols - 1 - barW,
+      y,
+      barW,
+      1,
+      { kind: 'seek', w: barW, x: ctx.cols - 1 - barW },
+      'click to jump there in the run',
+    );
+  }
+};
+
+/**
+ * Lights the part of the frame under the pointer and names what a click on it does, at the footer's left.
+ */
+export const drawHover = (grid: Grid, hover: null | { x: number; y: number }): void => {
+  if (hover === null) {
+    return;
+  }
+  const target = grid.targetAt(hover.x, hover.y);
+  if (target === undefined) {
+    return;
+  }
+  if (target.action.kind !== 'panel') {
+    for (let row = 0; row < target.h; row += 1) {
+      grid.paint(target.x, target.y + row, target.w, { bg: Palette.band });
+    }
+  }
+  const y = grid.rows - 1;
+  const room = Math.min(grid.cols, (grid.footerRight ?? grid.cols - 30) - 1);
+  if (room < 20) {
+    return;
+  }
+  grid.put(0, y, ' '.repeat(room), {});
+  grid.segments(
+    0,
+    y,
+    [
+      { bold: true, fg: Palette.accent, text: ' 🖱 ' },
+      { bold: true, fg: Palette.title, text: target.hint },
+      { fg: Palette.faint, text: '   ⌥ drag selects text' },
+    ],
+    room,
+  );
+};
+
+const ToneBar: Record<string, string> = {
+  bad: Palette.fail,
+  good: Palette.green,
+  info: Palette.accent,
+  warn: Palette.amber,
+};
+
+/**
+ * The one plain-English line that says what is happening, on a tinted band.
+ */
+export const drawCaption = (grid: Grid, ctx: FrameContext, y: number, h: number): void => {
+  const caption = currentCaption(ctx.state);
+  for (let row = 0; row < h; row += 1) {
+    grid.paint(0, y + row, ctx.cols, { bg: Palette.band });
+  }
+  if (caption === null) {
+    return;
+  }
+  const age = Math.max(0, ctx.display - caption.display);
+  const tone = ToneBar[caption.tone] ?? Palette.accent;
+  const middle = y + Math.floor(h / 2);
+  const rise = Math.min(1, age / 0.35);
+  const text = caption.text;
+  const total = width(text) + 4;
+  const x = Math.max(2, Math.floor((ctx.cols - total) / 2));
+  for (let row = 0; row < h; row += 1) {
+    grid.put(0, y + row, '▌', { bg: Palette.band, fg: tone });
+    grid.put(ctx.cols - 1, y + row, '▐', { bg: Palette.band, fg: tone });
+  }
+  const glow = age < 0.9 ? mix(Palette.band, tone, 0.28 * (1 - age / 0.9)) : Palette.band;
+  if (age < 0.9) {
+    for (let row = 0; row < h; row += 1) {
+      grid.paint(1, y + row, ctx.cols - 2, { bg: glow });
+    }
+  }
+  grid.segments(
+    x,
+    middle,
+    [
+      { bg: glow, bold: true, fg: tone, text: '▍ ' },
+      { bg: glow, bold: true, fg: mix(Palette.muted, Palette.white, rise), text },
+      { bg: glow, text: '  ' },
+    ],
+    ctx.cols - x - 2,
+  );
+};
+
+export const drawTooSmall = (
+  cols: number,
+  rows: number,
+  needCols: number,
+  needRows: number,
+): Grid => {
+  const grid = new Grid(Math.max(1, cols), Math.max(1, rows));
+  const lines: Segment[][] = [
+    [{ bold: true, text: 'MOTLEY FOOL DEMO' }],
+    [],
+    [{ bold: true, fg: Palette.amber, text: 'This terminal is too small to draw the demo.' }],
+    [
+      {
+        fg: Palette.text,
+        text: `It is ${cols} columns by ${rows} rows, and needs at least ${needCols} by ${needRows}.`,
+      },
+    ],
+    [{ fg: Palette.muted, text: 'Make the window larger or the font smaller.' }],
+  ];
+  const top = Math.max(0, Math.floor((rows - lines.length) / 2));
+  lines.forEach((line, index) => {
+    if (top + index < rows) {
+      centered(grid, top + index, line, 0, grid.cols);
+    }
+  });
+  return grid;
+};

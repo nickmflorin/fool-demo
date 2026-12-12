@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 
 import type { FakeEvent, FakeState } from './types.mts';
@@ -32,8 +40,8 @@ export const emptyState = (): FakeState => ({
   statuses: [],
   threads: [],
   users: [
-    { id: 101, login: Presenter, name: 'Nick Florin', type: 'User' },
-    { id: 102, login: Teammate, name: 'Nick’s Friend', type: 'User' },
+    { id: 101, login: Presenter, name: 'The Presenter', type: 'User' },
+    { id: 102, login: Teammate, name: 'The Teammate', type: 'User' },
   ],
   version: 1,
 });
@@ -43,16 +51,6 @@ export const emptyState = (): FakeState => ({
  * stand-in, the scenario, the CI simulator), and written atomically.
  */
 export class FakeStore {
-  readonly #path: string;
-
-  private constructor(path: string) {
-    this.#path = path;
-  }
-
-  public static at(path: string): FakeStore {
-    return new FakeStore(path);
-  }
-
   public get exists(): boolean {
     return existsSync(this.#path);
   }
@@ -61,11 +59,14 @@ export class FakeStore {
     return this.#path;
   }
 
-  public read(): FakeState {
-    if (!existsSync(this.#path)) {
-      throw new Error(`The fake GitHub has no store at ${this.#path}. Run "github fake up" first.`);
-    }
-    return JSON.parse(readFileSync(this.#path, 'utf8')) as FakeState;
+  readonly #path: string;
+
+  private constructor(path: string) {
+    this.#path = path;
+  }
+
+  public static at(path: string): FakeStore {
+    return new FakeStore(path);
   }
 
   /**
@@ -83,6 +84,13 @@ export class FakeStore {
     } finally {
       rmSync(lock, { force: true, recursive: true });
     }
+  }
+
+  public read(): FakeState {
+    if (!existsSync(this.#path)) {
+      throw new Error(`The fake GitHub has no store at ${this.#path}. Run "github fake up" first.`);
+    }
+    return JSON.parse(readFileSync(this.#path, 'utf8')) as FakeState;
   }
 
   public write(state: FakeState): void {

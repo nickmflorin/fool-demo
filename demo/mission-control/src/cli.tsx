@@ -1,0 +1,191 @@
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import React from 'react';
+
+import { render } from 'ink';
+import { mainCheckoutOf, workTreeRootOf } from '@tooling/github/checkouts';
+
+import type { MouseEvent } from './mouse.ts';
+import type { PanelId } from './render/context.ts';
+import type { ScreenName } from './screens.ts';
+
+import { App } from './app.tsx';
+import { createFakeControl } from './control/fake.ts';
+import { createScenarioControl } from './control/real.ts';
+import { mouseStdin } from './mouse.ts';
+import { BuiltInProfiles, fileProfiles } from './profiles.ts';
+import { PanelIds } from './render/context.ts';
+import { availableScenarios, defaultLiveFile, scenarioFor } from './scenarios.ts';
+import { Screen } from './screen.ts';
+import { renderScreen, ScreenNames } from './screens.ts';
+
+const usage = `Usage:
+  mission-control                          open the control room (the same as \`npm start\`)
+  mission-control replay <file.jsonl>      play one log straight away; q quits
+  mission-control live [file.jsonl]        follow a log as another process writes it (default recordings/live.jsonl)
+  mission-control snapshot <screen> [file.jsonl] [--at <seconds>] [--columns 150] [--rows 42] [--focus <agent id>]
+                                           [--panel <panel>] [--tab <n>] [--profile <name>]
+                                           [--seeded] [--ansi]
+      screens: ${ScreenNames.join(', ')}
+      \`snapshot <file.jsonl> --at 30\` is the flow map of that log
+
+  Shared: [--fake] keeps the stand-in for Seed, Reset and status   [--profiles <dir>] [--duration 55] [--max-gap 3] [--speed <x>]`;
+
+const fail = (message: string): never => {
+  process.stderr.write(`${message}\n\n${usage}\n`);
+  process.exit(2);
+};
+
+const Switches = new Set(['ansi', 'seeded', 'help']);
+
+const parse = (argv: string[]) => {
+  const positional: string[] = [];
+  const flags = new Map<string, string>();
+  const switches = new Set<string>();
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]!;
+    if (!arg.startsWith('--')) {
+      positional.push(arg);
+      continue;
+    }
+    const [name, inline] = arg.slice(2).split('=', 2) as [string, string | undefined];
+    if (Switches.has(name)) {
+      switches.add(name);
+      continue;
+    }
+    const value = inline ?? argv[index + 1];
+    if (inline === undefined) {
+      index += 1;
+    }
+    if (value === undefined) {
+      fail(`--${name} needs a value`);
+    }
+    flags.set(name, value!);
+  }
+  const number = (name: string): null | number => {
+    const value = flags.get(name);
+    if (value === undefined) {
+      return null;
+    }
+    const parsed = Number.parseFloat(value.replace(/s$/, ''));
+    if (!Number.isFinite(parsed)) {
+      fail(`--${name} takes a number, got ${value}`);
+    }
+    return parsed;
+  };
+  const speed = number('speed');
+  return {
+    flags,
+    number,
+    positional,
+    switches,
+    timeline: {
+      duration: speed !== null && !flags.has('duration') ? null : (number('duration') ?? 55),
+      maxGap: number('max-gap') ?? 3,
+      speed: speed ?? 1,
+    },
+  };
+};
+
+const args = parse(process.argv.slice(2));
+/**
+ * Where the run profiles live: `--profiles <dir>`, or this package's own profiles/ folder.
+ */
+/**
+ * The repository root this checkout is, and the main checkout, which keeps the shared `active` profile pointer.
+ */
+const repoRoot = workTreeRootOf(fileURLToPath(new URL('.', import.meta.url)));
+const mainRoot = mainCheckoutOf(repoRoot) ?? repoRoot;
+const profiles = fileProfiles(
+  args.flags.get('profiles') ?? undefined,
+  join(mainRoot, 'demo', 'profiles'),
+);
+/**
+ * The real scenario command, run under the active profile; the built-in stand-in under `--fake`.
+ */
+const control = args.switches.has('fake')
+  ? createFakeControl()
+  : createScenarioControl(repoRoot, () => profiles.active().name);
+const [command = 'start', ...rest] = args.positional;
+
+if (args.switches.has('help') || command === 'help') {
+  process.stdout.write(`${usage}\n`);
+} else if (command === 'snapshot') {
+  const first = rest[0];
+  const isFile = first !== undefined && first.endsWith('.jsonl');
+  const name = (isFile ? 'flow' : (first ?? 'home')) as ScreenName;
+  if (!ScreenNames.includes(name)) {
+    fail(`Unknown screen "${name}".`);
+  }
+  const panel = args.flags.get('panel');
+  if (panel !== undefined && !PanelIds.includes(panel as PanelId)) {
+    fail(`Unknown panel "${panel}". Panels: ${PanelIds.join(', ')}`);
+  }
+  const wanted = args.flags.get('profile');
+  const profile =
+    wanted === undefined ? profiles.active() : profiles.list().find(entry => entry.name === wanted);
+  if (profile === undefined) {
+    fail(
+      `Unknown profile "${wanted}". Profiles: ${profiles
+        .list()
+        .map(entry => entry.name)
+        .join(', ')}`,
+    );
+  }
+  const grid = renderScreen(name, {
+    at: args.number('at'),
+    cols: args.number('columns') ?? 150,
+    file: (isFile ? first : rest[1]) ?? null,
+    focus: args.flags.get('focus') ?? null,
+    panel: panel as PanelId | undefined,
+    profile: profile ?? BuiltInProfiles[0],
+    rows: args.number('rows') ?? 42,
+    seeded: args.switches.has('seeded'),
+    tab: args.number('tab') ?? undefined,
+    timeline: args.timeline,
+  });
+  process.stdout.write(`${args.switches.has('ansi') ? grid.toAnsi() : grid.toPlain()}\n`);
+} else if (command === 'start' || command === 'replay' || command === 'live') {
+  if (command === 'replay' && rest[0] === undefined) {
+    fail('replay needs a log file.');
+  }
+  const liveFile = command === 'live' && rest[0] !== undefined ? rest[0] : defaultLiveFile;
+  const screen = process.stdout.isTTY === true ? new Screen() : null;
+  screen?.enter();
+  // The mouse reports are taken out of stdin before Ink reads it, and passed to the app through this hook.
+  const mouse = { handle: (_event: MouseEvent): void => {} };
+  const stdin =
+    screen !== null && process.stdin.isTTY === true
+      ? mouseStdin(process.stdin, event => mouse.handle(event))
+      : null;
+  try {
+    const instance = render(
+      <App
+        columns={args.number('columns')}
+        control={control}
+        direct={command === 'replay' ? scenarioFor(rest[0]!) : null}
+        directLive={command === 'live'}
+        liveFile={liveFile}
+        mouse={stdin === null ? null : mouse}
+        profiles={profiles}
+        rows={args.number('rows')}
+        scenarios={availableScenarios()}
+        screen={screen}
+        timeline={args.timeline}
+      />,
+      screen === null
+        ? { exitOnCtrlC: true }
+        : {
+            exitOnCtrlC: true,
+            patchConsole: false,
+            stdout: Screen.sink(),
+            ...(stdin === null ? {} : { stdin }),
+          },
+    );
+    await instance.waitUntilExit();
+  } finally {
+    screen?.leave();
+  }
+} else {
+  fail(`Unknown command "${command}".`);
+}
