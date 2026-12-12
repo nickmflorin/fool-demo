@@ -75,6 +75,16 @@ const PublishedSchema = z.object({
   type: z.literal('system'),
 });
 
+/**
+ * Defines what the repository's hooks answer at the end of a turn: nothing where they are content.
+ */
+const StopHookSchema = z.object({
+  hook_event: z.enum(['Stop', 'SubagentStop']),
+  stdout: z.string().optional(),
+  subtype: z.literal('hook_response'),
+  type: z.literal('system'),
+});
+
 const MessageSchema = z.union([
   SpokenSchema,
   ResultSchema,
@@ -83,6 +93,7 @@ const MessageSchema = z.union([
   TaskEndedSchema,
   CheckoutSchema,
   PublishedSchema,
+  StopHookSchema,
 ]);
 
 export type StreamMessage = z.infer<typeof MessageSchema>;

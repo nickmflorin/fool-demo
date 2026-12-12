@@ -47,7 +47,8 @@ lens agents and return at most three findings, and the built-in code-review at l
 
 Run a review of the other developer's pull request with the pr-peer-reviewing skill, with the same
 flags. The built-in code-review at low effort is its only reviewer. To look at one again, read what
-changed yourself.
+changed yourself and raise nothing new: resolve each of your threads that is fixed, and where all
+are, approve with an empty list of findings.
 
 Launch no pr-rule-reviewer and no feedback-triager, and skip the coverage check. Compose each review
 from what the reviewers return yourself, with these commands and no search for their format:
