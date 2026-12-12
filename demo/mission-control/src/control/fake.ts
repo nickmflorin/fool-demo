@@ -160,11 +160,18 @@ export const createFakeControl = (initial: { seeded?: boolean } = {}): ScenarioC
     run: (command, options, onLine) => {
       const timers = fakeLines(command, seeded, options.yes).map(({ at, line }) =>
         setTimeout(() => {
-          if (line.kind === 'done' && command === 'seed') {
-            seeded = true;
-          }
-          if (line.kind === 'done' && command === 'reset') {
-            seeded = false;
+          if (line.kind === 'done') {
+            switch (command) {
+              case 'reset':
+                // Without yes, a reset only prints its plan.
+                seeded = seeded && !options.yes;
+                break;
+              case 'seed':
+                seeded = true;
+                break;
+              case 'status':
+                break;
+            }
           }
           onLine(line);
         }, at * 1000),

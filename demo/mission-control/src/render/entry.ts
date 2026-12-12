@@ -539,6 +539,7 @@ const FooterKeys: readonly FooterKey[] = [
   { does: 'send', name: '⏎' },
   { does: 'speed', name: '+ -' },
   { does: 'panels', flips: true, name: 'tab' },
+  { does: 'menu', name: 'm' },
   { does: 'keys', name: '?' },
 ];
 

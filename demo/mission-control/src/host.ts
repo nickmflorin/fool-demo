@@ -85,7 +85,7 @@ export const engineKey = (
   key: Key,
   cols: number,
   rows: number,
-): 'handled' | 'home' | 'unhandled' => {
+): 'handled' | 'out' | 'unhandled' => {
   const letter = input.toLowerCase();
   const { world } = engine.run;
   const prompt = world.prompts().at(0);
@@ -111,7 +111,7 @@ export const engineKey = (
     return 'handled';
   }
   if (letter === 'q') {
-    return 'home';
+    return 'out';
   }
   if (input === ' ') {
     engine.paused = !engine.paused;
@@ -132,6 +132,5 @@ export const engineKey = (
     engine.run = withSpeed({ ...engine.run, mode }, mode === 'manual' ? 1 : engine.run.speed);
     return 'handled';
   }
-  const move = deskKey(engine, input, key, engine.run.state, engine.run.clock, cols, rows);
-  return move === 'out' ? 'home' : move === 'unhandled' ? 'unhandled' : 'handled';
+  return deskKey(engine, input, key, engine.run.state, engine.run.clock, cols, rows);
 };

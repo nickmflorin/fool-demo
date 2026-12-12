@@ -1,5 +1,6 @@
 /**
- * The lines a control command prints under `--json`, one object per line, as control-contract.md types them.
+ * Describes how far a step is in the lines a control command prints under `--json`, one object per
+ * line, as control-contract.md types them.
  */
 export type StepState = 'done' | 'failed' | 'skipped' | 'started';
 
@@ -27,18 +28,20 @@ export type Line =
   | StatusLine
   | { detail?: string; id: string; kind: 'step'; label: string; state: StepState }
   | { error: string; kind: 'failed' }
-  | { kind: 'steps'; total: number }
-  | { kind: 'done'; summary: string };
+  | { kind: 'done'; summary: string }
+  | { kind: 'steps'; total: number };
 
 export type Command = 'reset' | 'seed' | 'status';
 
 /**
- * Everything the Home, Seed and Reset screens know about the outside world. The built-in stand-in implements it on a
- * timer; a real command or a simulator replaces it here without a screen changing.
+ * Defines everything the menu and the Seed and Reset screens know about the outside world. The
+ * built-in stand-in implements it on a timer; a real command or a simulator replaces it here and
+ * no screen changes.
  */
 export interface ScenarioControl {
   /**
-   * The labels a command is expected to step through, in order, so the checklist can draw before the first line.
+   * The labels a command is expected to step through, in order, so the checklist can draw
+   * before the first line.
    */
   expectedSteps: (command: Command) => { id: string; label: string }[];
   /**
@@ -46,7 +49,8 @@ export interface ScenarioControl {
    */
   name: string;
   /**
-   * Starts the command and hands each line to `onLine` as it arrives. `reset` without `yes` stops after its plan.
+   * Starts the command and hands each line to `onLine` as it arrives. `reset` without
+   * `yes` stops after its plan.
    */
   run: (
     command: Command,

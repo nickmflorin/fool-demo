@@ -20,14 +20,16 @@ import { Rasterizer } from './export/raster.ts';
 import { mouseStdin } from './mouse.ts';
 import { BuiltInProfiles, fileProfiles } from './profiles.ts';
 import { PanelIds } from './render/context.ts';
-import { availableScenarios, defaultLiveFile, scenarioFor } from './scenarios.ts';
+import { defaultLiveFile, engineScenario, scenarioFor } from './scenarios.ts';
 import { Screen } from './screen.ts';
 import { renderScreen, ScreenNames } from './screens.ts';
 
 const usage = `Usage:
-  mission-control                          open the control room
+  mission-control                          open the developers' conversations
                                            (\`yarn workspace @larder/demo start\`)
   mission-control replay <file.jsonl>      play one log straight away; q quits
+  mission-control engine <autonomous|manual>
+                                           play the run with no conversations; q quits
   mission-control live [file.jsonl]        follow a log as another process writes it
                                            (default recordings/live.jsonl)
   mission-control snapshot <screen> [file.jsonl] [--at <seconds>]
@@ -135,7 +137,7 @@ if (args.switches.has('help') || command === 'help') {
 } else if (command === 'snapshot') {
   const first = rest.at(0);
   const isFile = first?.endsWith('.jsonl') === true;
-  const name = (isFile ? 'flow' : (first ?? 'home')) as ScreenName;
+  const name = (isFile ? 'flow' : (first ?? 'entry')) as ScreenName;
   if (!ScreenNames.includes(name)) {
     fail(`Unknown screen "${name}".`);
   }
@@ -181,10 +183,23 @@ if (args.switches.has('help') || command === 'help') {
       encodePng(new Rasterizer(grid.cols, grid.rows, 2640, 1600).frame(grid), 2640, 1600),
     );
   }
-} else if (command === 'start' || command === 'replay' || command === 'live') {
+} else if (
+  command === 'start' ||
+  command === 'replay' ||
+  command === 'engine' ||
+  command === 'live'
+) {
   const log = rest.at(0);
-  const replayed =
-    command === 'replay' ? scenarioFor(log ?? fail('replay needs a log file.')) : null;
+  const named =
+    command === 'replay'
+      ? scenarioFor(log ?? fail('replay needs a log file.'))
+      : command === 'engine'
+        ? engineScenario(
+            log === 'autonomous' || log === 'manual'
+              ? log
+              : fail('engine takes autonomous or manual.'),
+          )
+        : null;
   const preset = presetNamed(args.flags.get('preset'));
   const liveFile = command === 'live' && log !== undefined ? log : defaultLiveFile;
   const screen = process.stdout.isTTY === true ? new Screen() : null;
@@ -201,7 +216,7 @@ if (args.switches.has('help') || command === 'help') {
       <App
         columns={args.number('columns')}
         control={control}
-        direct={replayed}
+        direct={named}
         directLive={command === 'live'}
         liveFile={liveFile}
         liveRuns={
@@ -218,7 +233,6 @@ if (args.switches.has('help') || command === 'help') {
         preset={preset}
         profiles={profiles}
         rows={args.number('rows')}
-        scenarios={availableScenarios()}
         screen={screen}
         timeline={args.timeline}
       />,

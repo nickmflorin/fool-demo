@@ -100,6 +100,16 @@ describe('a rehearsed reply', () => {
     expect(reply.prompt.startsWith(shown)).toBe(true);
   });
 
+  it("gives way to the presenter's own words after esc", () => {
+    const session = open('2');
+    press(session, 'x');
+    play(session, 0, 1);
+    press(session, '', { escape: true }, 1);
+    type(session, 'pick up issue 4');
+    play(session, 1, 1);
+    expect(entriesOf(session, 0).at(0)).toStrictEqual({ kind: 'prompt', text: 'pick up issue 4' });
+  });
+
   it("leaves the keys to the presenter's own words while Claude works", () => {
     expect(replying(false)).toBe('x');
   });
@@ -133,6 +143,16 @@ describe('a question in a tile', () => {
     expect(
       entriesOf(session, 0).some(entry => entry.kind === 'question' && entry.answer === 'yes'),
     ).toBe(true);
+  });
+});
+
+describe('m in a tile', () => {
+  it('opens the menu over an empty input, and is a letter in a sentence', () => {
+    const session = open();
+    expect(press(session, 'm')).toBe('menu');
+    press(session, 'co');
+    expect(press(session, 'm')).toBe('handled');
+    expect(session.entry.tiles.at(0)?.input).toBe('com');
   });
 });
 

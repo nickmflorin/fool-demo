@@ -404,13 +404,13 @@ const runKeys = (ctx: FrameContext): KeyHint[] =>
   ctx.mode === undefined ? [] : ctx.conversation === true ? [['+ -', 'speed']] : modeKeys(ctx.mode);
 
 /**
- * Names the screen a run goes back to.
+ * Returns the screens a run is opened from, outermost first.
  */
-const homeName = (ctx: FrameContext): 'Conversations' | 'Home' =>
-  ctx.conversation === true ? 'Conversations' : 'Home';
+const trailBefore = (ctx: FrameContext): readonly 'Conversations'[] =>
+  ctx.conversation === true ? ['Conversations'] : [];
 
 /**
- * Draws the footer's left part on the run and live screens: where the desk is, from Home down, and
+ * Draws the footer's left part on the run and live screens: where the desk is, and
  * the keys that work there. A click on the trail goes back one level.
  */
 const deskFooter = (
@@ -426,13 +426,8 @@ const deskFooter = (
     ctx.desk.level === 'grid' && !shownPanels(ctx.cols, ctx.rows).includes(ctx.desk.focus)
       ? `${trailed.cursor} (no room in the grid at this width; → opens it)`
       : trailed.cursor;
-  const trail = [homeName(ctx), ...crumbs];
-  const keys: KeyHint[] = [
-    ...deskKeys(ctx, ctx.conversation),
-    ...extra,
-    // Names the mouse's state, since m toggles it and the label alone would not say which way.
-    ['m', ctx.desk.mouse === false ? 'mouse: off' : 'mouse: on'],
-  ];
+  const trail = [...trailBefore(ctx), ...crumbs];
+  const keys: KeyHint[] = [...deskKeys(ctx, ctx.conversation), ...extra, ['m', 'menu']];
   // The last keys give way whole where the row is short, so none is cut in the middle of a word.
   const shown = keys.findLastIndex(
     (_key, index) => segmentsWidth(navSegments(trail, cursor, keys.slice(0, index + 1))) <= room,
@@ -532,27 +527,26 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
   // A run with no known end (duration 0, as an engine run under way) never reads as finished.
   if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
     /* The run has played out and stays on its last frame; the footer says what can happen next.
-       An engine run plays once: it has no replay and no next demo to offer. */
-    const parts = navSegments([homeName(ctx), 'Run', 'Finished'], null, [
-      ['←', homeName(ctx).toLowerCase()],
-      ...(ctx.mode === undefined
-        ? ([
-            ['r', 'replay'],
-            ['n', 'next demo'],
-          ] as KeyHint[])
-        : []),
+       An engine run plays once: it has no replay to offer. */
+    const trail = [...trailBefore(ctx), 'Run', 'Finished'];
+    const parts = navSegments(trail, null, [
+      ...(ctx.conversation === true ? [['tab ←', 'conversations'] as const] : []),
+      ...(ctx.mode === undefined ? [['r', 'replay'] as const] : []),
       ['→', 'look closer'],
+      ['m', 'menu'],
       ['?', 'keys'],
     ]);
     grid.segments(0, y, parts, ctx.cols);
-    grid.hit(
-      0,
-      y,
-      segmentsWidth(navSegments([homeName(ctx), 'Run', 'Finished'], null, [])),
-      1,
-      { kind: 'back' },
-      `back to ${homeName(ctx)}`,
-    );
+    if (ctx.conversation === true) {
+      grid.hit(
+        0,
+        y,
+        segmentsWidth(navSegments(trail, null, [])),
+        1,
+        { kind: 'back' },
+        'back to the conversations',
+      );
+    }
   } else if (ctx.halt === undefined) {
     deskFooter(
       grid,
@@ -739,9 +733,7 @@ export const drawHelp = (
   const h = help.keys.length + 4 + top;
   const x = Math.floor((grid.cols - w) / 2);
   const y = Math.max(1, Math.floor((grid.rows - h) / 2));
-  for (let row = y; row < y + h; row += 1) {
-    grid.put(x, row, ' '.repeat(w), { bg: Palette.background });
-  }
+  grid.clear({ h, w, x, y }, Palette.background);
   panel(grid, { h, w, x, y }, [
     { bold: true, fg: Palette.amber, text: `KEYS · ${help.title.toUpperCase()}` },
   ]);

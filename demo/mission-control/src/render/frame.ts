@@ -8,11 +8,15 @@ import { Grid } from './grid.ts';
 import { Palette } from './theme.ts';
 
 /**
- * The live screen before the first event: what it is waiting for, and how to start something to watch.
+ * Draws the live screen before the first event: what it is waiting for, and how to start something
+ * to watch.
  */
-const drawLiveWaiting = (grid: Grid, ctx: FrameContext): void => {
+const drawLiveWaiting = (
+  grid: Grid,
+  ctx: FrameContext,
+  live: NonNullable<FrameContext['live']>,
+): void => {
   drawHeader(grid, ctx);
-  const live = ctx.live!;
   const dots = '.'.repeat(1 + (Math.floor(ctx.display * 2) % 3));
   const middle = Math.floor(ctx.rows / 2) - 3;
   const lines: Segment[][] = [
@@ -42,14 +46,14 @@ const drawLiveWaiting = (grid: Grid, ctx: FrameContext): void => {
           [],
           [
             { fg: Palette.muted, text: 'Press ' },
-            { bold: true, fg: Palette.title, text: 'q' },
+            { bold: true, fg: Palette.title, text: 'm' },
             { fg: Palette.muted, text: ', then ' },
-            { bold: true, fg: Palette.title, text: 'D' },
-            { fg: Palette.muted, text: ' on Home, to start one.' },
+            { bold: true, fg: Palette.title, text: 'a' },
+            { fg: Palette.muted, text: ', to start the agents.' },
           ],
         ]
       : []),
-    ...(live.recording === true
+    ...(live.recording === true || live.idle === true
       ? []
       : [
           [],
@@ -63,8 +67,11 @@ const drawLiveWaiting = (grid: Grid, ctx: FrameContext): void => {
             {
               bold: true,
               fg: Palette.accent,
-              // The script's first argument is the log it reads; the second is the one this screen follows.
-              text: `yarn workspace @larder/demo mission-control:simulate mission-control/recordings/scenario.jsonl ${live.path}`,
+              /* The script's first argument is the log it reads; the second is the one this screen
+                 follows. */
+              text:
+                'yarn workspace @larder/demo mission-control:simulate ' +
+                `mission-control/recordings/scenario-v2.jsonl ${live.path}`,
             },
           ],
         ]),
@@ -85,10 +92,11 @@ export const renderShow = (ctx: FrameContext): Grid => {
   }
   const grid = new Grid(ctx.cols, ctx.rows);
   if (ctx.live?.waiting === true) {
-    drawLiveWaiting(grid, ctx);
+    drawLiveWaiting(grid, ctx, ctx.live);
   } else {
-    // A toast is one line in the header's blank span, where it covers nothing. Where that span is too short, it
-    // covers the header's counters for as long as it shows, and never the footer's keys.
+    /* A toast is one line in the header's blank span, where it covers nothing. Where that span is
+       too short, it covers the header's counters for as long as it shows, and never the footer's
+       keys. */
     const map = drawDesk(grid, ctx);
     const area =
       map.gap.w >= 30
