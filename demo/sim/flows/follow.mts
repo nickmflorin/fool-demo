@@ -10,6 +10,7 @@ import {
   baseName,
   commit,
   counted,
+  progress,
   push,
   readRules,
   say,
@@ -140,7 +141,12 @@ export function* addressFeedback(
           threads.length - fixes.length,
         )} to decline`,
       );
+      const steps = fixes.length + 3;
+      progress(sim, id, 'reading the comments', 1, steps);
+      sim.nodeStep(id, 'note', `reading ${counted(threads.length, 'comment')}`);
       for (const [index, thread] of fixes.entries()) {
+        progress(sim, id, `fixing ${baseName(thread.file)}`, index + 2, steps);
+        sim.nodeStep(id, 'note', `writing the fix in ${baseName(thread.file)}`);
         if (index === 0) {
           yield* readRules(sim, id, thread.file.includes('/tests/') ? 'Testing' : 'TypeScript', 1);
         }
@@ -148,6 +154,7 @@ export function* addressFeedback(
         yield* writeFile(sim, id, pr.number, thread.file, { gate: null, tool: 'Edit' });
       }
       if (fixes.length > 0) {
+        progress(sim, id, 'running the checks', steps - 1, steps);
         yield* stopChecks(
           sim,
           id,
@@ -164,6 +171,7 @@ export function* addressFeedback(
         );
         sha = yield* push(sim, id, pr, `answers ${String(fixes.length)} comments`);
       }
+      progress(sim, id, 'comments settled', steps, steps);
       return `${String(fixes.length)} fixed · ${String(threads.length - fixes.length)} declined`;
     },
   );
@@ -223,9 +231,13 @@ export function* fixCi(sim: Sim, developer: DeveloperId, pr: PrState, origin: Or
     function* body(id) {
       const planted = pr.planted.at(0);
       say(sim, id, planted?.cause ?? 'Reading the failing job');
+      progress(sim, id, 'reading the failing job', 1, 4);
+      sim.nodeStep(id, 'note', 'reading the failing job');
       yield wait(sim.rng.around(sim.pace.read));
       yield* readRules(sim, id, 'Testing', 1);
       const file = planted?.file ?? pr.files.at(0) ?? 'src/index.mts';
+      progress(sim, id, `fixing ${baseName(file)}`, 2, 4);
+      sim.nodeStep(id, 'note', `writing the fix in ${baseName(file)}`);
       yield* writeFile(sim, id, pr.number, file, { gate: null, tool: 'Edit' });
       if (planted !== undefined) {
         sim.emit('hook', {
@@ -245,8 +257,10 @@ export function* fixCi(sim: Sim, developer: DeveloperId, pr: PrState, origin: Or
         what: planted?.fix ?? 'Fixed the failing check',
       });
       pr.planted = [];
+      progress(sim, id, 'committing and pushing', 3, 4);
       yield* commit(sim, id, pr.number, [file], false);
       yield* push(sim, id, pr, 'fixes the failing test');
+      progress(sim, id, 'fix pushed', 4, 4);
       return 'CI fix pushed';
     },
   );
@@ -303,11 +317,14 @@ export function* rebase(
         type: 'conflict-resolver',
       },
       function* body(id) {
-        for (const file of pr.conflictFiles) {
+        const steps = pr.conflictFiles.length + 1;
+        for (const [index, file] of pr.conflictFiles.entries()) {
+          progress(sim, id, `resolving ${baseName(file)}`, index + 1, steps);
           say(sim, id, `Both sides changed ${baseName(file)}: keeping both`);
           yield* writeFile(sim, id, pr.number, file, { gate: null, pace: 'fix', tool: 'Edit' });
         }
-        return `${String(pr.conflictFiles.length)} files resolved`;
+        progress(sim, id, 'conflict resolved', steps, steps);
+        return `${counted(pr.conflictFiles.length, 'file')} resolved`;
       },
     );
   } else {
