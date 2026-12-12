@@ -4,8 +4,8 @@ import type { BoardState } from '../state.ts';
 import type { Desk, FrameContext, PanelId } from './context.ts';
 import type { Segment } from './grid.ts';
 
-import { nextPanel, PanelNames } from './context.ts';
-import { panelTabs, shownPanels, writers } from './desk.ts';
+import { nextPanel, PanelIds, PanelNames } from './context.ts';
+import { panelTabs, writers } from './desk.ts';
 import { agentLabel } from './inspector.ts';
 import { streamAgents } from './stream.ts';
 import { Palette } from './theme.ts';
@@ -279,7 +279,8 @@ export const deskKey = (
     return 'handled';
   }
   if (desk.level === 'grid') {
-    const panels = shownPanels(cols, rows);
+    // Every panel is reachable, those with no room in the grid at this width included: → opens one full screen.
+    const panels = PanelIds;
     if (back) {
       return 'out';
     }

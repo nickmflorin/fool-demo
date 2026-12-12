@@ -1,3 +1,4 @@
+import { shownPanels } from './desk.ts';
 import type { Rect } from './effects.ts';
 import type { Segment, Style } from './grid.ts';
 import type { TabActivity } from '../activity.ts';
@@ -251,7 +252,12 @@ const key = (name: string, what: string): Segment[] => [
  * A click on the trail goes back one level.
  */
 const deskFooter = (grid: Grid, ctx: FrameContext, root: string, extra: KeyHint[]): number => {
-  const { crumbs, cursor } = deskTrail(ctx, root);
+  const trailed = deskTrail(ctx, root);
+  const { crumbs } = trailed;
+  const cursor =
+    ctx.desk.level === 'grid' && !shownPanels(ctx.cols, ctx.rows).includes(ctx.desk.focus)
+      ? `${trailed.cursor} (no room in the grid at this width; → opens it)`
+      : trailed.cursor;
   const trail = ['Home', ...crumbs];
   const keys: KeyHint[] = [
     ...deskKeys(ctx.desk),

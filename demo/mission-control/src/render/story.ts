@@ -9,7 +9,17 @@ import { developerColor, Palette, SpinnerFrames } from './theme.ts';
  */
 const LaneColumn = 34;
 
-type Line = { indent: number; parts: Segment[]; priority: number };
+/**
+ * One line of a lane. Priority decides what gives way when the lane is short, 0 never and 3 first; `anchor` marks the
+ * step under way, whose neighbours give way last; `detail` marks a grey line under a step, which may vanish unmarked.
+ */
+type Line = {
+  anchor?: boolean;
+  detail?: boolean;
+  indent: number;
+  parts: Segment[];
+  priority: number;
+};
 
 const spinner = (display: number): string =>
   SpinnerFrames[Math.floor(display * 10) % SpinnerFrames.length]!;
@@ -34,7 +44,7 @@ const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
           `${spinner(display)} `,
           Palette.amber,
           now === undefined ? '' : ` · ${now.text.toLowerCase()}`,
-          1,
+          2,
         ];
   const room = w - width(mark);
   return {
@@ -82,10 +92,12 @@ const shortOf = (step: StoryStep, flow: StoryFlow): string => {
  * The title on its own line, wrapped once where it is long.
  */
 const titleLines = (flow: StoryFlow, w: number): Line[] =>
-  wrapOnce(nameOf(flow), w).map(text => ({
+  wrapOnce(nameOf(flow), w).map((text, index) => ({
+    // The wrapped half of a title gives way before any step, and quietly, as the end of a line it continues.
+    detail: index > 0,
     indent: 0,
     parts: [{ bold: true, fg: Palette.text, text }],
-    priority: 0,
+    priority: index === 0 ? 0 : 1,
   }));
 
 const wrapOnce = (text: string, w: number): string[] => {
@@ -118,12 +130,13 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
     }
     rows.forEach((text, index) =>
       lines.push({
+        detail: index > 0,
         indent: index === 0 ? 1 : 3,
         parts: [
           ...(index === 0 ? [{ bold: true, fg: Palette.green, text: '✓ ' }] : []),
           { fg: Palette.text, text },
         ],
-        priority: 0,
+        priority: index === 0 ? 0 : 1,
       }),
     );
   }
@@ -143,11 +156,17 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
       fg: step.mark === 'failed' ? Palette.red : step.mark === 'now' ? Palette.amber : Palette.text,
       text: step.text,
     };
-    lines.push({ indent: 1, parts: [mark, text], priority: index === last ? 0 : 2 });
+    lines.push({
+      anchor: index === last,
+      indent: 1,
+      parts: [mark, text],
+      priority: index === last ? 0 : 2,
+    });
     if (step.detail !== null) {
       lines.push({
         indent: 3,
         parts: [{ fg: Palette.muted, text: step.detail }],
+        detail: true,
         priority: index === last ? 1 : 3,
       });
     }
@@ -159,25 +178,56 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
 };
 
 /**
- * The lines that fit a lane of `room` rows: the least needed give way first, and earlier steps that gave way are
- * counted on one line where they were.
+ * The lines that fit a lane of `room` rows. The least needed give way first, and of those the farthest from the step
+ * under way, so its neighbours stay; every run of steps that gave way leaves a "… N more" line where it was, so the
+ * story never skips silently.
  */
 const fit = (lines: Line[], room: number): Line[] => {
-  let kept = lines.map((line, index) => ({ index, line }));
-  for (const priority of [3, 2, 1]) {
-    if (kept.length <= room) {
+  const anchor = Math.max(
+    0,
+    lines.findIndex(line => line.anchor === true),
+  );
+  const kept = lines.map(() => true);
+  const layout = (): Line[] => {
+    const out: Line[] = [];
+    let hidden = 0;
+    const flush = (indent: number): void => {
+      if (hidden > 0) {
+        out.push({ indent, parts: [{ fg: Palette.muted, text: `… ${hidden} more` }], priority: 0 });
+      }
+      hidden = 0;
+    };
+    lines.forEach((line, index) => {
+      if (kept[index]) {
+        flush(line.indent);
+        out.push(line);
+      } else if (line.detail !== true) {
+        hidden += 1;
+      }
+    });
+    flush(1);
+    return out;
+  };
+  const order = lines
+    .map((line, index) => ({ index, line }))
+    .filter(entry => entry.line.priority > 0)
+    .sort(
+      (a, b) =>
+        b.line.priority - a.line.priority ||
+        Math.abs(b.index - anchor) - Math.abs(a.index - anchor),
+    );
+  for (const { index } of order) {
+    if (layout().length <= room) {
       break;
     }
-    const over = kept.length - room;
-    const drop = new Set(
-      kept
-        .filter(entry => entry.line.priority === priority)
-        .slice(0, over)
-        .map(entry => entry.index),
-    );
-    kept = kept.filter(entry => !drop.has(entry.index));
+    kept[index] = false;
   }
-  return kept.slice(0, Math.max(0, room)).map(entry => entry.line);
+  // Past every line that may give way, the lines before the step under way go first, so it is never the one cut.
+  let out = layout();
+  while (out.length > room && out.findIndex(line => line.anchor === true) > 0) {
+    out = [out[0]!, ...out.slice(2)];
+  }
+  return out.slice(0, Math.max(0, room));
 };
 
 /**
@@ -292,10 +342,19 @@ export const drawStory = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
     return;
   }
   // A band holds its header, its lines and a blank row under them.
-  const heights = bandHeights(
-    lanes.map(lane => laneLines(ctx, lane, rect.w).lines.length + 2),
-    h,
-  );
+  // Each lane first gets the rows its shortest telling needs; rows left over go to the lanes that can tell more.
+  const least = lanes.map(lane => laneLines(ctx, lane, rect.w, 0).lines.length + 2);
+  const most = lanes.map(lane => laneLines(ctx, lane, rect.w).lines.length + 2);
+  const heights = bandHeights(least, h);
+  if (least.reduce((sum, rows) => sum + rows, 0) < h) {
+    let spare = h - least.reduce((sum, rows) => sum + rows, 0);
+    lanes.forEach((_, index) => {
+      const more = Math.min(spare, Math.max(0, most[index]! - least[index]!));
+      heights[index] = least[index]! + more;
+      spare -= more;
+    });
+    heights[heights.length - 1]! += spare;
+  }
   let y = top;
   lanes.forEach((lane, index) => {
     const height = heights[index]!;
