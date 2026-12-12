@@ -53,7 +53,7 @@ export class RunContent {
     return this.#content.issues
       .filter(issue => !issue.isPullRequest && isOpen(issue) && !issue.labels.includes(KeepLabel))
       .filter(({ number }) =>
-        lock === null
+        this.#content.lock === null
           ? this.#seededIssues.has(number)
           : !this.#content.lock.preserved.issues.includes(number),
       )
