@@ -443,6 +443,14 @@ export const App = ({
   const startCommand = (command: 'reset' | 'seed', yes: boolean): void => {
     model.handle?.cancel();
     model.command = command;
+    switch (model.screen) {
+      case 'control':
+      case 'run':
+        break;
+      case 'engine':
+      case 'live':
+        model.under = model.screen;
+    }
     // Seeding real GitHub asks first; seeding the simulated one does not.
     if (command === 'seed' && !yes) {
       model.phase = 'confirm';
