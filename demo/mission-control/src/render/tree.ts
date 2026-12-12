@@ -1,4 +1,3 @@
-import type { NodeState } from '../events.ts';
 import type { BoardState } from '../state.ts';
 import type { TreeNode, WorkTree } from '../tree.ts';
 import type { FrameContext, TreeView } from './context.ts';
@@ -60,17 +59,63 @@ export const treeTab = (ctx: Pick<FrameContext, 'desk' | 'state'>): number => {
   if (chosen !== undefined) {
     return Math.max(0, Math.min(developers.length, chosen));
   }
-  // Until the presenter picks a tab, the tree shows whoever has the most agents running.
-  let best = 0;
+  const auto = ctx.desk.tree.auto?.login ?? busiest(ctx.state.tree);
+  return Math.max(
+    0,
+    developers.findIndex(developer => developer.login === auto),
+  );
+};
+
+/**
+ * The developer with the most agents running, the earlier one on a tie.
+ */
+const busiest = (tree: WorkTree): null | string => {
+  let best: null | string = null;
   let most = -1;
-  developers.forEach((developer, index) => {
-    const running = runningAgents(ctx.state.tree, developer.login);
+  for (const developer of tree.developers) {
+    const running = runningAgents(tree, developer.login);
     if (running > most) {
-      best = index;
+      best = developer.login;
       most = running;
     }
-  });
+  }
   return best;
+};
+
+/**
+ * Seconds another developer has to stay busier before the followed tree moves to them.
+ */
+const SteerSeconds = 3;
+
+/**
+ * Moves the developer the tree follows, slowly: off one with nothing running at once, to a busier one only once they
+ * have stayed busier for a few seconds, and never while the presenter has scrolled.
+ */
+export const steerTree = (view: TreeView, tree: WorkTree, display: number): TreeView => {
+  if (!view.follow) {
+    return view;
+  }
+  const best = busiest(tree);
+  if (best === null) {
+    return view;
+  }
+  const current = view.auto?.login;
+  if (current === undefined || !tree.developers.some(developer => developer.login === current)) {
+    return { ...view, auto: { challenger: null, login: best } };
+  }
+  const mine = runningAgents(tree, current);
+  const theirs = runningAgents(tree, best);
+  if (best === current || theirs <= mine) {
+    return view.auto?.challenger === null ? view : { ...view, auto: { challenger: null, login: current } };
+  }
+  if (mine === 0) {
+    return { ...view, auto: { challenger: null, login: best } };
+  }
+  const challenger = view.auto?.challenger;
+  if (challenger?.login !== best) {
+    return { ...view, auto: { challenger: { login: best, since: display }, login: current } };
+  }
+  return display - challenger.since >= SteerSeconds ? { ...view, auto: { challenger: null, login: best } } : view;
 };
 
 /**

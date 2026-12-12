@@ -30,6 +30,11 @@ export const PanelNames: Record<PanelId, { name: string; short: string; title: s
  * with the node the cursor is on and the finished subtrees opened again.
  */
 export interface TreeView {
+  /**
+   * The developer the tree follows while the presenter has picked no tab, and one busier than them since a display
+   * second; null until the timer first steers it.
+   */
+  auto: null | { challenger: null | { login: string; since: number }; login: string };
   cursor: null | string;
   follow: boolean;
   top: number;
@@ -37,6 +42,7 @@ export interface TreeView {
 }
 
 export const initialTreeView = (): TreeView => ({
+  auto: null,
   cursor: null,
   follow: true,
   top: 0,

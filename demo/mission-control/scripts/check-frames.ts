@@ -6,7 +6,8 @@ import { fakeLines } from '../src/control/fake.ts';
 import { liveFrameAt } from '../src/live.ts';
 import { lastIndexAtOrBefore } from '../src/player.ts';
 import { BuiltInProfiles } from '../src/profiles.ts';
-import { initialDesk, PanelIds } from '../src/render/context.ts';
+import { drawEngine, startEngine, stepEngine } from '../src/engine.ts';
+import { initialDesk, initialTreeView, PanelIds } from '../src/render/context.ts';
 import { availableScenarios } from '../src/scenarios.ts';
 import { loadShow, renderScreen } from '../src/screens.ts';
 import { locate } from '../src/segments.ts';
@@ -48,7 +49,9 @@ const check = (grid: Grid, cols: number, rows: number, what: string): void => {
 const files =
   process.argv.slice(2).length > 0
     ? process.argv.slice(2)
-    : availableScenarios().map(scenario => scenario.file);
+    : availableScenarios()
+        .filter(scenario => scenario.engine === undefined)
+        .map(scenario => scenario.file);
 if (files.length === 0) {
   process.stdout.write(
     'No log to check: run `yarn workspace @larder/demo mission-control:scenario` first.\n',
@@ -126,7 +129,7 @@ for (const [cols, rows] of Sizes) {
       {
         ...initialDesk(),
         level: 'panel',
-        tree: { cursor: null, follow: false, top: 4, unfolded: [] },
+        tree: { ...initialTreeView(), follow: false, top: 4 },
       },
     ],
     ...[0, 1, 2, 3, 4].map((tab): [string, Desk] => [
@@ -175,7 +178,31 @@ for (const [cols, rows] of Sizes) {
     }
   }
 }
+// Each engine scenario, ticked at a fixed step so the frames are the same every check, on the grid and with the tree
+// open; before the engine is built it is the empty run.
+let engineRuns = 0;
+for (const scenario of ['single', 'team'] as const) {
+  for (const [cols, rows] of Sizes) {
+    let run = startEngine(scenario, 'autonomous', 7, 20);
+    const desks: [string, Desk][] = [
+      ['desk', initialDesk()],
+      ['tree', { ...initialDesk(), level: 'panel' }],
+    ];
+    for (let step = 0; step <= 240 && !(run.world.finished && step > 0); step += 1) {
+      for (const [view, desk] of desks) {
+        check(
+          drawEngine(run, { cols, desk, focused: false, paused: false, rows, selected: null }),
+          cols,
+          rows,
+          `engine ${scenario} ${view} at ${run.clock.toFixed(1)}`,
+        );
+      }
+      run = stepEngine(run, 0.5);
+    }
+    engineRuns += 1;
+  }
+}
 process.stdout.write(
-  `${frames} frames drawn at ${Sizes.length} sizes for ${files.length} logs, ${failures} bad frames\n`,
+  `${frames} frames drawn at ${Sizes.length} sizes for ${files.length} logs and ${engineRuns / Sizes.length} engine runs, ${failures} bad frames\n`,
 );
 process.exit(failures > 0 ? 1 : 0);

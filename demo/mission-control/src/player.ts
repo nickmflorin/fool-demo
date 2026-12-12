@@ -66,10 +66,14 @@ const solveFactor = (gaps: number[], duration: number, maxGap: number): number =
   return high;
 };
 
-export const buildTimeline = (events: RunEvent[], options: TimelineOptions): Timeline => {
+export const buildTimeline = (events: RunEvent[], given: TimelineOptions): Timeline => {
   if (events.length === 0) {
     throw new Error('The log holds no events.');
   }
+  // The engine paces a log with work tree events itself, so it plays as written: real time, no gap shortened.
+  const options = events.some(event => event.kind === 'node.started')
+    ? { duration: null, maxGap: Number.POSITIVE_INFINITY, speed: 1 }
+    : given;
   const startMs = Date.parse(events[0]!.at);
   const logOffsets = events.map(event => (Date.parse(event.at) - startMs) / 1000);
   const gaps = logOffsets.map((offset, index) =>

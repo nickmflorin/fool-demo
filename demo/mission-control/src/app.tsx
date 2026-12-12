@@ -28,6 +28,9 @@ import { initialDesk, nextPanel } from './render/context.ts';
 import { renderControl } from './render/control.ts';
 import { panelTabs } from './render/desk.ts';
 import { MenuItems, renderHome } from './render/home.ts';
+import { steerTree } from './render/tree.ts';
+import { drawEngine, startEngine, stepEngine } from './engine.ts';
+import type { EngineRun } from './engine.ts';
 import { deskHelp, deskKey } from './render/nav.ts';
 import { recordedScenario } from './scenarios.ts';
 import { loadShow } from './screens.ts';
@@ -106,7 +109,19 @@ const newWatcher = (file: string): Watcher => ({
   tail: new LogTail(file),
 });
 
+/**
+ * A run the simulation engine plays in this process, with the desk it is shown on.
+ */
+interface EngineHost {
+  desk: Desk;
+  focused: boolean;
+  paused: boolean;
+  run: EngineRun;
+  selected: null | string;
+}
+
 interface Model {
+  engine: EngineHost | null;
   /**
    * When the last status check started or ended, for the timed refresh on Home.
    */
@@ -184,7 +199,7 @@ interface Model {
    */
   recording: null | Recording;
   run: ControlRun;
-  screen: 'control' | 'home' | 'live' | 'run';
+  screen: 'control' | 'engine' | 'home' | 'live' | 'run';
   /**
    * When the seek chip goes away.
    */
@@ -227,6 +242,16 @@ const SeekSeconds = 5;
 const SeekChipMs = 1200;
 
 const Speeds = [0.5, 1, 2, 3, 5, 8];
+
+/**
+ * How many run seconds an engine run moves per second on screen: from slowed down for a review to sped up for code.
+ */
+const EngineSpeeds = [1, 6, 20, 60];
+
+/**
+ * The seed every engine run starts from, so a retake plays the same run.
+ */
+const EngineSeed = 7;
 
 const Line = ({ segments }: { segments: Segment[] }) => (
   <Text wrap='truncate'>
@@ -295,6 +320,7 @@ export const App = ({
     checking: false,
     choosing: null,
     click: null,
+    engine: null,
     command: 'seed',
     editing: null,
     endedAt: null,
@@ -468,6 +494,7 @@ export const App = ({
     model.handle = null;
     model.player = null;
     model.watcher = null;
+    model.engine = null;
     model.choosing = null;
     model.stopping = false;
     model.notice = notice;
@@ -476,6 +503,23 @@ export const App = ({
   };
 
   const play = (scenario: Scenario): void => {
+    if (scenario.engine !== undefined) {
+      try {
+        model.engine = {
+          desk: initialDesk(),
+          focused: false,
+          paused: false,
+          run: startEngine(scenario.engine.scenario, scenario.engine.mode, EngineSeed),
+          selected: null,
+        };
+        model.playing = scenario;
+        model.help = false;
+        open('engine');
+      } catch (error) {
+        model.notice = `The engine could not start: ${error instanceof Error ? error.message : String(error)}`;
+      }
+      return;
+    }
     try {
       model.player = newPlayer(scenario, timeline);
       model.playing = scenario;
@@ -598,6 +642,11 @@ export const App = ({
           player.at + ((current - model.last) / 1000) * player.speed,
         );
       }
+      const engine = model.engine;
+      if (model.screen === 'engine' && engine !== null && !engine.paused) {
+        // The engine's display clock moves by the frame's own time, capped so a stalled frame never jumps the run.
+        engine.run = stepEngine(engine.run, Math.min(0.25, (current - model.last) / 1000));
+      }
       const watcher = model.watcher;
       if (
         model.screen === 'live' &&
@@ -628,6 +677,11 @@ export const App = ({
       ) {
         checkStatus();
       }
+      // The work tree moves to the busiest developer on the timer, slowly, so the frame stays a pure drawing.
+      const shown = view();
+      if (shown !== null) {
+        shown.on.desk.tree = steerTree(shown.on.desk.tree, shown.state.tree, shown.display);
+      }
       model.last = current;
       setTick(tick => (tick + 1) % 1_000_000);
     }, 40);
@@ -652,7 +706,15 @@ export const App = ({
   /**
    * The desk on screen now, with the board it shows, or null off the run and live screens.
    */
-  const view = (): null | { display: number; on: Player | Watcher; state: BoardState } => {
+  const view = (): null | {
+    display: number;
+    on: EngineHost | Player | Watcher;
+    state: BoardState;
+  } => {
+    if (model.screen === 'engine' && model.engine !== null) {
+      const { run } = model.engine;
+      return { display: run.clock, on: model.engine, state: run.state };
+    }
     if (model.screen === 'run' && model.player !== null) {
       const player = model.player;
       return { display: syncFold(player), on: player, state: player.fold.state };
@@ -1007,6 +1069,13 @@ export const App = ({
       }
       return;
     }
+    if (model.screen === 'engine') {
+      const engine = model.engine;
+      if (engine !== null) {
+        engineKey(engine, input, key, letter);
+      }
+      return;
+    }
     const player = model.player;
     if (player === null) {
       return;
@@ -1056,6 +1125,36 @@ export const App = ({
     }
   };
   /**
+   * A key on an engine run: space pauses, + and - change how fast the world moves, p switches between the autopilot
+   * and the presenter choosing each action, and the rest move round the desk.
+   */
+  function engineKey(engine: EngineHost, input: string, key: Key, letter: string): void {
+    if (letter === 'q') {
+      goHome();
+    } else if (input === ' ') {
+      engine.paused = !engine.paused;
+    } else if (input === '+' || input === '=' || input === '-' || input === '_') {
+      const index = EngineSpeeds.indexOf(engine.run.speed);
+      const next = Math.max(
+        0,
+        Math.min(EngineSpeeds.length - 1, (index < 0 ? 0 : index) + (input === '-' || input === '_' ? -1 : 1)),
+      );
+      engine.run = { ...engine.run, speed: EngineSpeeds[next]! };
+    } else if (letter === 'p') {
+      const mode = engine.run.mode === 'manual' ? 'autonomous' : 'manual';
+      engine.run.world.setMode(mode);
+      engine.run = { ...engine.run, mode };
+    } else {
+      const move = deskKey(engine, input, key, engine.run.state, engine.run.clock, cols, rows);
+      if (move === 'out') {
+        goHome();
+      } else if (move === 'unhandled') {
+        noSuchKey(input, key);
+      }
+    }
+  }
+
+  /**
    * A key as the screen names it, or nothing for a modifier on its own or a control chord.
    */
   function keyName(input: string, key: Key): string {
@@ -1089,7 +1188,18 @@ export const App = ({
   useInput(onKey);
 
   let grid: Grid;
-  if (model.screen === 'run' && model.player !== null) {
+  if (model.screen === 'engine' && model.engine !== null) {
+    const engine = model.engine;
+    grid = drawEngine(engine.run, {
+      cols,
+      desk: engine.desk,
+      focused: engine.focused,
+      paused: engine.paused,
+      profile: badge(),
+      rows,
+      selected: engine.selected,
+    });
+  } else if (model.screen === 'run' && model.player !== null) {
     const player = model.player;
     syncFold(player);
     grid = drawShow(player.show, player.fold.state, player.at, {
@@ -1165,7 +1275,10 @@ export const App = ({
   }
   const shown = view();
   if (model.help && shown !== null) {
-    drawHelp(grid, deskHelp(shown.on.desk, model.screen === 'live'), model.helpNote);
+    drawHelp(grid, deskHelp(
+        shown.on.desk,
+        model.screen === 'live' ? 'live' : model.screen === 'engine' ? 'engine' : 'log',
+      ), model.helpNote);
   }
   model.grid = grid;
   useEffect(() => {

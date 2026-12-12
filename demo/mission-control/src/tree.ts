@@ -804,7 +804,11 @@ export const waiting = (tree: WorkTree, id: string): boolean => {
   if (node === undefined) {
     return false;
   }
-  if (node.ended === null && (node.kind === 'agent' || node.kind === 'step') && node.state === 'held') {
+  if (
+    node.ended === null &&
+    (node.state === 'held' || (tree.native && node.state === 'retrying')) &&
+    (tree.native || node.kind === 'agent' || node.kind === 'step')
+  ) {
     return true;
   }
   return node.children.some(child => waiting(tree, child));

@@ -161,13 +161,31 @@ export const PlaybackKeys: readonly KeyHint[] = [
 /**
  * Every key at the desk's level, for the `?` overlay.
  */
-export const deskHelp = (desk: Desk, live: boolean): { keys: KeyHint[]; title: string } => {
-  const playback = live
-    ? [
-        ['space', 'hold the picture, or follow again'] as const,
-        ...PlaybackKeys.filter(([name]) => name === 'm' || name === 'q'),
-      ]
-    : PlaybackKeys;
+/**
+ * Defines the keys of a run the engine plays in process.
+ */
+export const EngineKeys: readonly KeyHint[] = [
+  ['space', 'pause and play'],
+  ['+ -', 'speed: ×1, ×6, ×20, ×60'],
+  ['p', 'switch between the autopilot and choosing each action'],
+  ['f', 'the work tree follows the most active node again'],
+  ['m', 'mouse on or off (hold ⌥ to select text)'],
+  ['q', 'home'],
+];
+
+export const deskHelp = (
+  desk: Desk,
+  source: 'engine' | 'live' | 'log',
+): { keys: KeyHint[]; title: string } => {
+  const playback =
+    source === 'live'
+      ? [
+          ['space', 'hold the picture, or follow again'] as const,
+          ...PlaybackKeys.filter(([name]) => name === 'm' || name === 'q'),
+        ]
+      : source === 'engine'
+        ? EngineKeys
+        : PlaybackKeys;
   switch (desk.level) {
     case 'detail':
       return {
