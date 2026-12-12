@@ -48,30 +48,46 @@ interface Geometry {
 const indexOf = (id: SkillId): number => SkillNodes.findIndex(node => node.id === id);
 
 /**
- * Lays the skills out as two rows of boxes, the second running back under the first.
+ * Splits the height between the two rows of boxes: half each, unless one has more to list than half
+ * and the other has rows to spare.
  */
-const geometry = (rect: Rect): Geometry => {
+const splitRows = (total: number, [first, second]: readonly [number, number]): [number, number] => {
+  const half = Math.floor(total / 2);
+  if (first > half) {
+    const h = Math.min(first, Math.max(half, total - second));
+    return [h, total - h];
+  }
+  const h = second > half ? Math.min(second, Math.max(half, total - first)) : half;
+  return [total - h, h];
+};
+
+/**
+ * Lays the skills out as two rows of boxes, the second running back under the first. `wanted` is
+ * the rows each row of boxes would fill with what went through it.
+ */
+const geometry = (rect: Rect, wanted: readonly [number, number]): Geometry => {
   const gap = 4;
   const boxW = Math.max(8, Math.floor((rect.w - (PerRow - 1) * gap) / PerRow));
   // Opened full screen, the boxes take the height and list what went through each of them.
-  const boxH = Math.max(BoxRows, Math.floor((rect.h - 5) / 2));
-  const between = Math.max(1, Math.min(5, rect.h - 2 * boxH));
-  const y = rect.y + Math.max(0, Math.floor((rect.h - 2 * boxH - between) / 2));
+  const [topH, bottomH] =
+    rect.h - 5 > 2 * BoxRows + 1 ? splitRows(rect.h - 5, wanted) : [BoxRows, BoxRows];
+  const between = Math.max(1, Math.min(5, rect.h - topH - bottomH));
+  const y = rect.y + Math.max(0, Math.floor((rect.h - topH - bottomH - between) / 2));
   const boxes = SkillNodes.map((_node, index): Rect => {
     const top = index < PerRow;
     const column = top ? index : SkillNodes.length - 1 - index;
     return {
-      h: boxH,
+      h: top ? topH : bottomH,
       w: boxW,
       x: rect.x + column * (boxW + gap),
-      y: top ? y : y + boxH + between,
+      y: top ? y : y + topH + between,
     };
   });
   return {
     boxes,
     rail: boxes.map(box => ({
       x: box.x + Math.floor(box.w / 2),
-      y: y + boxH + Math.floor(between / 2),
+      y: y + topH + Math.floor(between / 2),
     })),
   };
 };
@@ -205,7 +221,7 @@ const drawPassed = (
           { bold: true, fg: developerColor(ctx.state, visit.developer), text: visit.label },
           titleOf(ctx, visit.label),
         ),
-        ...(node === undefined ? [] : launchedUnder(ctx.state.tree, node)).map(agent =>
+        ...agentsOf(ctx.state.tree, visit).map(agent =>
           line(agent, '  ', { fg: Palette.text, text: shownName(agent) }, agent.summary ?? ''),
         ),
       ];
@@ -257,6 +273,14 @@ const launchedUnder = (tree: WorkTree, node: TreeNode): TreeNode[] =>
   });
 
 /**
+ * Lists the agents and sessions a piece of work started in its skill.
+ */
+const agentsOf = (tree: WorkTree, visit: SkillVisit): TreeNode[] => {
+  const node = nodeAt(tree, visit.id);
+  return node === undefined ? [] : launchedUnder(tree, node);
+};
+
+/**
  * Finds the title of the issue or pull request a label names, or nothing for a developer's own.
  */
 const titleOf = (ctx: FrameContext, label: string): string => {
@@ -274,8 +298,23 @@ const titleOf = (ctx: FrameContext, label: string): string => {
  * skill.
  */
 export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
-  const geo = geometry(rect);
   const visits = skillVisits(ctx.state, ctx.display);
+
+  const wantedBy = (nodes: readonly { id: SkillId }[]): number =>
+    4 +
+    Math.max(
+      1,
+      ...nodes.map(({ id }) =>
+        visits
+          .filter(visit => visit.skill === id)
+          .reduce((rows, visit) => rows + 1 + agentsOf(ctx.state.tree, visit).length, 0),
+      ),
+    );
+
+  const geo = geometry(rect, [
+    wantedBy(SkillNodes.slice(0, PerRow)),
+    wantedBy(SkillNodes.slice(PerRow)),
+  ]);
   const live = visits.filter(
     visit =>
       visit.ended === null ||

@@ -137,10 +137,22 @@ const drawPath = (grid: Grid, ctx: FrameContext, rect: Rect, path: readonly Path
 };
 
 /**
- * Draws one change as a line of steps with arrows between them, where there are too many for boxes,
- * and what each step did in a line under it where there is one.
+ * Tells whether a step's title and the first of what it did fit its column.
  */
-const drawPathLine = (grid: Grid, rect: Rect, path: readonly PathStep[]): void => {
+const isRoomy = ({ lines: [first = ''], title }: PathStep, w: number): boolean =>
+  width(title) + width(first) + 6 <= w;
+
+/**
+ * Draws one change as a line of steps with arrows between them, where there are too many for boxes,
+ * and what each step did in a line under it where there is one. Without one, a step in `brief` says
+ * the first of what it did beside its title.
+ */
+const drawPathLine = (
+  grid: Grid,
+  rect: Rect,
+  path: readonly PathStep[],
+  brief: ReadonlySet<string>,
+): void => {
   const w = Math.floor(rect.w / path.length);
   const taken = path.flatMap((step, index) =>
     step.lines.length === 0 ? [] : [{ step, x: rect.x + index * w }],
@@ -150,10 +162,7 @@ const drawPathLine = (grid: Grid, rect: Rect, path: readonly PathStep[]): void =
     const end = grid.segments(x, rect.y, [
       { fg: isOpen ? Palette.faint : Palette.green, text: isOpen ? '· ' : '✓ ' },
       { fg: isOpen ? Palette.faint : Palette.text, text: step.title },
-      // With no row of its own for what the step did, the line carries the first of it.
-      ...(rect.h === 1 && width(step.title) + width(step.lines.at(0) ?? '') + 6 <= w
-        ? [{ fg: Palette.muted, text: ` ${step.lines.at(0) ?? ''}` }]
-        : []),
+      ...(brief.has(step.title) ? [{ fg: Palette.muted, text: ` ${step.lines.at(0) ?? ''}` }] : []),
     ]);
     const next = taken.at(index + 1);
     if (next !== undefined) {
@@ -209,13 +218,28 @@ export const drawOutcome = (grid: Grid, ctx: FrameContext, rect: Rect): void => 
     return;
   }
   const each = [4, 3, 2].find(rows => outcomes.length * rows <= area.h + 1) ?? 2;
+  const isBrief = each < 4;
+  const paths = outcomes.map(pathOf);
+  // A step says what it did on every line or on none, so a missing count never reads as nothing.
+  const brief = new Set(
+    (isBrief ? (paths.at(0) ?? []) : [])
+      .map(({ title }) => title)
+      .filter(title =>
+        paths.every(path =>
+          path
+            .filter(step => step.title === title)
+            .every(step => isRoomy(step, Math.floor((area.w - 2) / path.length))),
+        ),
+      ),
+  );
   outcomes.slice(0, Math.floor((area.h + 1) / each)).forEach((outcome, index) => {
     const y = area.y + index * each;
     grid.segments(area.x, y, titleOf(ctx, outcome), area.w);
     drawPathLine(
       grid,
-      { h: each === 4 ? 2 : 1, w: area.w - 2, x: area.x + 2, y: y + 1 },
+      { h: isBrief ? 1 : 2, w: area.w - 2, x: area.x + 2, y: y + 1 },
       pathOf(outcome),
+      brief,
     );
   });
 };

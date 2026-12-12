@@ -325,8 +325,9 @@ export const drawToasts = (grid: Grid, ctx: FrameContext, area: Rect): void => {
       ? Math.min(ToastWidth, area.w)
       : Math.min(area.w, Math.max(ToastWidth, width(`${toast.title} · ${toast.text}`) + 5));
     const age = ctx.display - toast.display;
-    const enter = easeOut(age / 0.3);
-    const fade = age > ToastSeconds - 0.5 ? (age - (ToastSeconds - 0.5)) / 0.5 : 0;
+    // A run held at a pause shows it whole rather than caught sliding in or fading.
+    const enter = ctx.paused ? 1 : easeOut(age / 0.3);
+    const fade = !ctx.paused && age > ToastSeconds - 0.5 ? (age - (ToastSeconds - 0.5)) / 0.5 : 0;
     const x = area.x + area.w - Math.round(w * enter);
     const shown = area.x + area.w - x;
     if (shown <= 0) {
@@ -349,7 +350,10 @@ export const drawToasts = (grid: Grid, ctx: FrameContext, area: Rect): void => {
         [
           { bg, bold: true, fg: color, text: `${glyph} ` },
           { bg, bold: true, fg: titleFg, text: toast.title },
-          { bg, fg: textFg, text: ` · ${toast.text}` },
+          // A reason that would be cut is left out: the title stands on its own.
+          ...(width(`${toast.title} · ${toast.text}`) + 5 <= w
+            ? [{ bg, fg: textFg, text: ` · ${toast.text}` }]
+            : []),
         ],
         shown - 2,
       );

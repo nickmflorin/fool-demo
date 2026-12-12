@@ -94,7 +94,7 @@ export const startProfileRun = (
   make: (options: WorldOptions) => World = createWorld,
 ): EngineRun =>
   startEngine(
-    pick.scenario ?? profile.engine?.scenario ?? 'team',
+    pick.scenario ?? profile.engine?.scenario ?? 'single',
     pick.mode,
     pick.seed ?? profile.engine?.seed ?? DefaultSeed,
     pick.speed,

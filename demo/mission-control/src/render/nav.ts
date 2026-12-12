@@ -305,7 +305,6 @@ export const deskHelp = (
               conversation
                 ? ['1–9', 'a developer, or All']
                 : ['⇥ ⇧⇥  1–9', 'the next developer, or All'],
-              ['f', 'follow the most active node again'],
               ['←  esc', 'back to the grid'],
               ...playback,
             ],
