@@ -101,6 +101,9 @@ for (const [cols, rows] of Sizes) {
     still('reset', { at }, `reset at ${at.toFixed(1)}`);
   }
 
+  for (let at = 0; at <= 2; at += 0.4) {
+    still('open-live', { at }, `open-live at ${at.toFixed(1)}`);
+  }
   for (let at = 0; at <= 2; at += 0.5) {
     still('live-waiting', { at }, `live-waiting at ${at}`);
   }

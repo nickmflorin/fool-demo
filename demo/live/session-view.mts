@@ -25,6 +25,10 @@ interface Line {
   file: null | string;
   id: string;
   /**
+   * How many lines a write puts in its file.
+   */
+  lines: number;
+  /**
    * The node whose work it shows.
    */
   node: string;
@@ -85,7 +89,22 @@ const StopReasons: Readonly<Partial<Record<string, string>>> = {
   error_max_turns: 'I reached the most steps allowed for one turn',
 };
 
-const WriteTools: readonly string[] = ['Edit', 'Write'];
+const WriteTools = { Edit: 'new_string', Write: 'content' } as const;
+
+const isWriteTool = (tool: string): tool is keyof typeof WriteTools =>
+  Object.hasOwn(WriteTools, tool);
+
+const linesOf = (input: Readonly<Record<string, unknown>>): number => {
+  const text = Object.values(WriteTools)
+    .map(key => input[key])
+    .find(value => typeof value === 'string');
+  return typeof text === 'string' ? text.split('\n').length : 0;
+};
+
+/**
+ * Returns a rule's name as words, as "conditional branching".
+ */
+const titleOf = (rule: string): string => basename(rule).replaceAll('-', ' ');
 
 /**
  * Returns the text of a tool's result, which is a string or a list of blocks.
@@ -178,6 +197,17 @@ export class SessionView {
   }
 
   /**
+   * Tells what the demo passed on to the session, which takes it up as it would the developer's
+   * words.
+   */
+  public notice(note: string): Told[] {
+    this.#turnOver = false;
+    this.#move();
+    this.#step('note', note);
+    return this.#flush();
+  }
+
+  /**
    * Tells a session that has just started, waiting for its developer's first words.
    */
   public open(): Told[] {
@@ -238,8 +268,9 @@ export class SessionView {
     }
     const line = {
       detail: this.#within(shortened(value)),
-      file: WriteTools.includes(call.name) ? this.#within(value) : null,
+      file: isWriteTool(call.name) ? this.#within(value) : null,
       id: agentId === undefined ? call.id : `${agentId}:${call.id}`,
+      lines: linesOf(call.input),
       node: agentId ?? this.#root,
       tool: call.name,
     };
@@ -395,7 +426,9 @@ export class SessionView {
     if (result.is_error !== true) {
       if (line.file !== null && this.#held.delete(`${line.node}:${line.file}`)) {
         this.#step('gate', `released: ${basename(line.file)}`, line.node);
+        this.#tell({ agentId: line.node, file: line.file, kind: 'gate.released' });
       }
+      this.#wrote(line, 'written');
       this.#show(line, 'done');
       return;
     }
@@ -408,6 +441,13 @@ export class SessionView {
     for (const [, rule] of text.matchAll(HeldCard)) {
       this.#readRule(line.node, rule);
     }
+    this.#wrote(line, 'held');
+    this.#tell({
+      agentId: line.node,
+      file: line.file,
+      kind: 'gate.held',
+      rules: [...text.matchAll(HeldCard)].map(([, id]) => ({ id, title: titleOf(id) })),
+    });
     const count = `${held} ${held === '1' ? 'rule' : 'rules'}`;
     this.#held.add(`${line.node}:${line.file}`);
     this.#step('gate', `write held: ${basename(line.file)} → ${count}`, line.node, 'held');
@@ -482,6 +522,7 @@ export class SessionView {
             detail: `${task.subagent_type}: ${task.description}`,
             file: null,
             id: task.task_id,
+            lines: 0,
             node: task.task_id,
             tool: 'Agent',
           }
@@ -520,10 +561,17 @@ export class SessionView {
       detail: `${name} ${args}`.trim(),
       file: null,
       id: call.id,
+      lines: 0,
       node: `skill:${call.id}`,
       tool: 'Skill',
     };
     const id = `skill:${call.id}`;
+    if (name.startsWith('pr-')) {
+      // One step of a pull request follows another: the one before is over.
+      for (const skill of this.#skills.filter(({ line: { detail } }) => detail.startsWith('pr-'))) {
+        this.#endSkill(skill, 'done');
+      }
+    }
     this.#skills.push({ id, line });
     this.#startNode(id, this.#root, 'skill', name, args === '' ? {} : { label: args });
     this.#state(id, 'running');
@@ -556,5 +604,11 @@ export class SessionView {
     }
     const path = relative(this.#checkout, text);
     return path.startsWith('..') ? text : path.replace(/^\.claude\/worktrees\/[^/]+\//, '');
+  }
+
+  #wrote({ file, lines, node, tool }: Line, stage: 'held' | 'written'): void {
+    if (file !== null && isWriteTool(tool)) {
+      this.#tell({ agentId: node, file, kind: 'code.written', lines, stage, tool });
+    }
   }
 }

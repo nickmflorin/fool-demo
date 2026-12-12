@@ -1,0 +1,320 @@
+import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { TLSSocket } from 'node:tls';
+import { promisify } from 'node:util';
+
+import type { Refusal } from './policy.mts';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
+
+import { apiRefusal, gitRefusal } from './policy.mts';
+
+const run = promisify(execFile);
+
+/**
+ * Defines what a session has in place of a token. `gh` only checks that there is one.
+ */
+export const Placeholder = 'held-by-the-demo';
+
+type Side = 'api' | 'git';
+
+export interface GitHubProxyOptions {
+  /**
+   * Told of each request that is not forwarded, with why.
+   */
+  onRefused?: (request: string, reason: string) => void;
+  /**
+   * The one repository it reaches, as owner/name.
+   */
+  repository: string;
+  /**
+   * The account's token, which stays in this process.
+   */
+  token: string;
+  /**
+   * Where requests go on to, GitHub's own addresses where absent.
+   */
+  upstream?: { api: string; git: string };
+}
+
+/**
+ * Defines the address a session's git reaches GitHub at, which is GitHub's own: `gh` and the
+ * repository's tools read the repository from it.
+ */
+const GitHost = 'https://github.com';
+
+const GitHubItself = { api: 'https://api.github.com', git: 'https://github.com' };
+
+const basicOf = (login: string): string => `Basic ${Buffer.from(login).toString('base64')}`;
+
+/**
+ * Defines how each side of GitHub takes a token.
+ */
+const Authorizations = {
+  api: token => `token ${token}`,
+  git: token => basicOf(`x-access-token:${token}`),
+} as const satisfies Record<Side, (token: string) => string>;
+
+/**
+ * Defines the files that hold the certificate a run's git takes GitHub by. Only that git trusts it.
+ */
+const Certificate = 'github.com.pem';
+const CertificateKey = 'github.com.key';
+
+/**
+ * Defines the most a request may carry, in bytes.
+ */
+const LargestBody = 64 * 1024 * 1024;
+
+/**
+ * Defines the headers of a request that go on to GitHub. The session's own sign-in is never one.
+ */
+const ForwardedHeaders = [
+  'accept',
+  'content-encoding',
+  'content-type',
+  'git-protocol',
+  'graphql-features',
+  'if-modified-since',
+  'if-none-match',
+  'user-agent',
+  'x-github-api-version',
+] as const satisfies readonly string[];
+
+/**
+ * Defines the headers of an answer that no longer hold once it has been read and sent again.
+ */
+const DroppedHeaders: ReadonlySet<string> = new Set([
+  'connection',
+  'content-encoding',
+  'content-length',
+  'set-cookie',
+  'transfer-encoding',
+]);
+
+const bodyOf = async (request: IncomingMessage): Promise<Buffer | null> => {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > LargestBody) {
+      return null;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+};
+
+/**
+ * Reaches one repository on GitHub for one session, with a token the session never holds. `gh`
+ * comes in over a Unix socket and git over a local address, and only what concerns the repository
+ * goes on to GitHub.
+ */
+export class GitHubProxy {
+  /**
+   * The environment that points a session's `gh` and git here, and away from what this machine is
+   * signed in with.
+   */
+  public get environment(): Readonly<Record<string, string>> {
+    const { port } = this.#git.address() as AddressInfo;
+    const config = [
+      ...['git@github.com:', 'ssh://git@github.com/'].map(
+        address => [`url.${GitHost}/.insteadOf`, address] as const,
+      ),
+      [`http.${GitHost}.proxy`, `http://session:${this.#key}@127.0.0.1:${String(port)}`],
+      [`http.${GitHost}.proxyAuthMethod`, 'basic'],
+      [`http.${GitHost}.sslCAInfo`, join(this.#directory, Certificate)],
+      ['credential.helper', ''],
+      ['lfs.locksverify', 'false'],
+      [`lfs.${GitHost}/${this.#options.repository}.git/info/lfs.locksverify`, 'false'],
+      ['core.sshCommand', '/usr/bin/false'],
+    ] as const;
+    return {
+      GH_CONFIG_DIR: join(this.#directory, 'gh'),
+      GH_PROMPT_DISABLED: '1',
+      GH_TOKEN: Placeholder,
+      GIT_CONFIG_COUNT: String(config.length),
+      GIT_TERMINAL_PROMPT: '0',
+      // `gh` keeps some answers on disk, and each account's are its own.
+      XDG_CACHE_HOME: join(this.#directory, 'cache'),
+      ...Object.fromEntries(
+        config.flatMap(([key, value], index) => [
+          [`GIT_CONFIG_KEY_${String(index)}`, key],
+          [`GIT_CONFIG_VALUE_${String(index)}`, value],
+        ]),
+      ),
+    };
+  }
+
+  public get socket(): string {
+    return join(this.#directory, 'api.sock');
+  }
+  readonly #api: Server;
+  readonly #directory: string;
+  readonly #git: Server;
+  /**
+   * What git signs in to the proxy with, so no other program on this machine can use it.
+   */
+  readonly #key = randomBytes(16).toString('hex');
+  /**
+   * The connections that signed in as the session's.
+   */
+  readonly #known = new WeakSet<object>();
+  readonly #options: GitHubProxyOptions;
+
+  private constructor(options: GitHubProxyOptions) {
+    this.#options = options;
+    this.#directory = mkdtempSync('/tmp/fool-demo-github-');
+    this.#api = createServer((request, response) => {
+      void this.#answer(request, response, 'api');
+    });
+    this.#git = createServer((request, response) => {
+      void this.#answer(request, response, 'git');
+    });
+    this.#git.on('connect', (request: IncomingMessage, socket: Duplex) => {
+      this.#connect(request, socket);
+    });
+  }
+
+  public static async start(options: GitHubProxyOptions): Promise<GitHubProxy> {
+    const proxy = new GitHubProxy(options);
+    const config = join(proxy.#directory, 'gh');
+    await run('openssl', [
+      ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2'],
+      ...['-subj', '/CN=github.com', '-addext', 'subjectAltName=DNS:github.com'],
+      ...['-keyout', join(proxy.#directory, CertificateKey)],
+      ...['-out', join(proxy.#directory, Certificate)],
+    ]);
+    mkdirSync(config);
+    writeFileSync(
+      join(config, 'config.yml'),
+      `version: "1"\nprompt: disabled\nhttp_unix_socket: ${proxy.socket}\n`,
+    );
+    proxy.#api.listen(proxy.socket);
+    proxy.#git.listen(0, '127.0.0.1');
+    await Promise.all([once(proxy.#api, 'listening'), once(proxy.#git, 'listening')]);
+    return proxy;
+  }
+
+  public async close(): Promise<void> {
+    for (const server of [this.#api, this.#git]) {
+      server.closeAllConnections();
+      server.close();
+    }
+    await Promise.all([once(this.#api, 'close'), once(this.#git, 'close')]);
+    rmSync(this.#directory, { force: true, recursive: true });
+  }
+
+  async #answer(request: IncomingMessage, response: ServerResponse, side: Side): Promise<void> {
+    try {
+      const body = await bodyOf(request);
+      const path = this.#pathOf(request, side) ?? 'an unknown address';
+      const reason = body === null ? 'it is too large' : this.#refusalOf(request, body, side);
+      if (reason !== null || body === null) {
+        this.#options.onRefused?.(`${request.method ?? ''} ${path}`, reason ?? '');
+        response.writeHead(403, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({ message: `The demo did not send this on: ${reason ?? ''}.` }),
+        );
+        return;
+      }
+      await this.#forward(request, response, body, side);
+    } catch {
+      if (!response.headersSent) {
+        response.writeHead(502, { 'content-type': 'application/json' });
+      }
+      response.end(JSON.stringify({ message: 'GitHub could not be reached.' }));
+    }
+  }
+
+  /**
+   * Takes git's connection to GitHub as GitHub would, with the certificate made for this run, so
+   * what is asked can be read. Anything that does not sign in, or asks for another host, is cut
+   * off.
+   */
+  #connect(request: IncomingMessage, socket: Duplex): void {
+    if (
+      request.url !== 'github.com:443' ||
+      request.headers['proxy-authorization'] !== basicOf(`session:${this.#key}`)
+    ) {
+      socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      return;
+    }
+    socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    const secure = new TLSSocket(socket, {
+      cert: readFileSync(join(this.#directory, Certificate)),
+      isServer: true,
+      key: readFileSync(join(this.#directory, CertificateKey)),
+    });
+    secure.on('error', () => {
+      secure.destroy();
+    });
+    this.#known.add(secure);
+    this.#git.emit('connection', secure);
+  }
+
+  async #forward(
+    request: IncomingMessage,
+    response: ServerResponse,
+    body: Buffer,
+    side: Side,
+  ): Promise<void> {
+    const { token, upstream } = this.#options;
+    const path = this.#pathOf(request, side) ?? '/';
+    const headers = new Headers({ authorization: Authorizations[side](token) });
+    for (const name of ForwardedHeaders) {
+      const value = request.headers[name];
+      if (typeof value === 'string') {
+        headers.set(name, value);
+      }
+    }
+    const answer = await fetch(`${(upstream ?? GitHubItself)[side]}${path}`, {
+      body: body.length === 0 ? null : new Uint8Array(body),
+      headers,
+      method: request.method ?? 'GET',
+      // A redirect goes back to the session, so the token is never sent to another address.
+      redirect: 'manual',
+    });
+    response.writeHead(
+      answer.status,
+      Object.fromEntries([...answer.headers].filter(([name]) => !DroppedHeaders.has(name))),
+    );
+    response.end(Buffer.from(await answer.arrayBuffer()));
+  }
+
+  /**
+   * Returns the path a request asks GitHub for, or null where a git one does not come from the
+   * session.
+   */
+  #pathOf(request: IncomingMessage, side: Side): null | string {
+    const url = request.url ?? '/';
+    switch (side) {
+      case 'api':
+        return url;
+      case 'git':
+        return this.#known.has(request.socket) ? url : null;
+    }
+  }
+
+  #refusalOf(request: IncomingMessage, body: Buffer, side: Side): Refusal {
+    const { repository } = this.#options;
+    const url = this.#pathOf(request, side);
+    const method = request.method ?? '';
+    if (url === null) {
+      return 'it does not come from the session';
+    }
+    switch (side) {
+      case 'api':
+        return request.headers.host === 'api.github.com'
+          ? apiRefusal({ body: body.toString('utf8'), method, url }, repository)
+          : `${request.headers.host ?? 'it'} is not GitHub's API`;
+      case 'git':
+        return gitRefusal({ body, method, url }, repository);
+    }
+  }
+}

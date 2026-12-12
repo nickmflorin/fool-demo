@@ -199,6 +199,10 @@ export interface FrameContext {
    */
   halt?: { pr: null | number; reason: string };
   /**
+   * Set where real agents play the run, which has no speed but theirs.
+   */
+  isRealTime?: boolean;
+  /**
    * Set when the frame follows a run as it happens rather than replaying a finished log.
    */
   live?: LiveInfo;
@@ -234,22 +238,10 @@ export interface FrameContext {
 export interface LiveInfo {
   finished: boolean;
   /**
-   * Nothing is recording, so the screen waits for a run to start rather than for an event.
-   */
-  idle?: boolean;
-  /**
    * The file is not there yet.
    */
   missing: boolean;
   path: string;
-  /**
-   * This screen started the run it follows, so leaving it asks whether to stop the run.
-   */
-  recording?: boolean;
-  /**
-   * Set while the presenter is asked whether to stop the run.
-   */
-  stopping?: boolean;
   /**
    * No event has arrived yet.
    */

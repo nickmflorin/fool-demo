@@ -11,6 +11,8 @@ import { createWorld } from '../../sim/world.mts';
 
 import { actionRect, drawActionPanel, promptSegments } from './render/action.ts';
 import { renderShow, tooSmall } from './render/frame.ts';
+import { fit } from './render/grid.ts';
+import { Palette } from './render/theme.ts';
 import { initialState, reduce } from './state.ts';
 
 export type EngineScenario = WorldOptions['scenario'];
@@ -32,6 +34,10 @@ export interface EngineRun {
    */
   clock: number;
   entries: TimedEvent[];
+  /**
+   * Whether real agents play it, at the speed they work.
+   */
+  isRealTime: boolean;
   /**
    * Whether the world writes what it does to GitHub as it goes.
    */
@@ -66,6 +72,7 @@ export const startEngine = (
 ): EngineRun => ({
   clock: 0,
   entries: [],
+  isRealTime: false,
   mirror: extra['mirror'] === true,
   mode,
   previousSpeed: null,
@@ -85,6 +92,7 @@ export const startEngine = (
 export const startProfileRun = (
   profile: Pick<RunProfile, 'engine' | 'name'>,
   pick: {
+    isRealTime?: boolean;
     mirror?: boolean;
     mode: EngineMode;
     scenario?: EngineScenario;
@@ -92,15 +100,17 @@ export const startProfileRun = (
     speed: number;
   },
   make: (options: WorldOptions) => World = createWorld,
-): EngineRun =>
-  startEngine(
+): EngineRun => ({
+  ...startEngine(
     pick.scenario ?? profile.engine?.scenario ?? 'single',
     pick.mode,
     pick.seed ?? profile.engine?.seed ?? DefaultSeed,
     pick.speed,
     make,
     { mirror: pick.mirror ?? profile.engine?.mirror ?? false, profile: profile.name },
-  );
+  ),
+  isRealTime: pick.isRealTime ?? false,
+});
 
 /**
  * Defines the seed a run starts from where neither the presenter nor the profile names one, so a
@@ -178,27 +188,38 @@ export interface EngineUi {
    */
   halt?: null | { pr: null | number; reason: string };
   paused: boolean;
+  /**
+   * Why the agents cannot go on, said over the footer.
+   */
+  problem?: null | string;
   profile?: ProfileBadge;
   rows: number;
   selected: null | string;
 }
 
 /**
- * Returns the run at a new speed, remembering the one it left.
+ * Returns the run at a new speed, remembering the one it left. Real agents keep their own.
  */
 export const withSpeed = (run: EngineRun, speed: number): EngineRun =>
-  speed === run.speed ? run : { ...run, previousSpeed: run.speed, speed };
+  speed === run.speed || run.isRealTime ? run : { ...run, previousSpeed: run.speed, speed };
 
 /**
  * Returns what an engine run really uses, whatever the profile says: the engine's autopilot plays
- * every agent and it simulates CI, and GitHub is real only while the run mirrors to it.
+ * every agent and it simulates CI, and GitHub is real only while the run mirrors to it. Real agents
+ * use all the profile names.
  */
-export const engineBadge = (profile: ProfileBadge, mirror: boolean): ProfileBadge => ({
-  ...profile,
-  agents: 'scripted',
-  ci: 'simulated',
-  github: mirror ? 'real' : 'simulated',
-});
+export const engineBadge = (
+  profile: ProfileBadge,
+  { isRealTime, mirror }: EngineRun,
+): ProfileBadge =>
+  isRealTime
+    ? profile
+    : {
+        ...profile,
+        agents: 'scripted',
+        ci: 'simulated',
+        github: mirror ? 'real' : 'simulated',
+      };
 
 /**
  * Tells whether the developers' conversations drive a scenario.
@@ -239,10 +260,11 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
     factor: 1,
     focused: ui.focused,
     halt: ui.halt ?? undefined,
+    isRealTime: run.isRealTime,
     mode: run.mode,
     paused: ui.paused,
     previousSpeed: run.previousSpeed,
-    profile: ui.profile === undefined ? undefined : engineBadge(ui.profile, run.mirror),
+    profile: ui.profile === undefined ? undefined : engineBadge(ui.profile, run),
     rows: ui.rows,
     runClock: engineRunClock(run),
     runDuration: 0,
@@ -262,7 +284,10 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
   if (tooSmall(ui.cols, ui.rows)) {
     return grid;
   }
-  if (ui.form !== undefined && ui.form !== null) {
+  if (ui.problem !== undefined && ui.problem !== null) {
+    grid.put(0, ui.rows - 1, ' '.repeat(ui.cols));
+    grid.put(1, ui.rows - 1, fit(`✗ ${ui.problem}`, ui.cols - 2), { bold: true, fg: Palette.red });
+  } else if (ui.form !== undefined && ui.form !== null) {
     drawActionPanel(grid, run.world, ui.form, actionRect(ui.cols, ui.rows), run.clock);
   } else if (ui.halt === undefined || ui.halt === null) {
     const prompt = run.world.prompts().at(0);

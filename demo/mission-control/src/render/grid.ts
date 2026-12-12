@@ -191,13 +191,19 @@ export class Grid {
     );
   }
 
-  box(x: number, y: number, w: number, h: number, style: Style): void {
-    this.put(x, y, `┌${'─'.repeat(w - 2)}┐`, style);
+  /**
+   * Draws a frame, in heavy lines where it must stand out from the one beside it.
+   */
+  box(x: number, y: number, w: number, h: number, style: Style, isHeavy = false): void {
+    const [across, down, topLeft, topRight, bottomLeft, bottomRight] = isHeavy
+      ? '━┃┏┓┗┛'
+      : '─│┌┐└┘';
+    this.put(x, y, `${topLeft}${across.repeat(w - 2)}${topRight}`, style);
     for (let row = y + 1; row < y + h - 1; row += 1) {
-      this.put(x, row, '│', style);
-      this.put(x + w - 1, row, '│', style);
+      this.put(x, row, down, style);
+      this.put(x + w - 1, row, down, style);
     }
-    this.put(x, y + h - 1, `└${'─'.repeat(w - 2)}┘`, style);
+    this.put(x, y + h - 1, `${bottomLeft}${across.repeat(w - 2)}${bottomRight}`, style);
   }
 
   charAt(x: number, y: number): string {

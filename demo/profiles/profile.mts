@@ -26,6 +26,18 @@ export const RunProfileSchema = z
       .strict()
       .optional(),
     github: z.enum(['simulated', 'real']),
+    /**
+     * How much each live session spends, where the profile's agents are real: the model and effort
+     * of the session and of every agent under it, and the most minutes it runs.
+     */
+    live: z
+      .object({
+        effort: z.enum(['high', 'low', 'medium']),
+        minutes: z.number().positive(),
+        model: z.enum(['haiku', 'opus', 'sonnet']),
+      })
+      .strict()
+      .optional(),
     name: z.string().regex(/^[a-z0-9-]+$/),
     pace: z.union([z.number().positive(), z.literal('instant')]),
     recording: z.string().optional(),

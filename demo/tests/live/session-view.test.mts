@@ -10,12 +10,17 @@ import { SessionView } from '../../live/session-view.mts';
 
 type BodyOf<Kind extends RunEventBody['kind']> = Extract<RunEventBody, { kind: Kind }>;
 
+const Recordings = {
+  issue: '../../live/recordings/issue.jsonl',
+  nested: 'fixtures/nested.jsonl',
+} as const satisfies Record<string, string>;
+
 /**
  * Reads messages a real session streamed on 2026-12-12, cut down to the fields that are read and
  * with this machine's paths taken out.
  */
 const recorded = (name: 'issue' | 'nested'): StreamMessage[] =>
-  readFileSync(join(import.meta.dirname, 'fixtures', `${name}.jsonl`), 'utf8')
+  readFileSync(join(import.meta.dirname, Recordings[name]), 'utf8')
     .trim()
     .split('\n')
     .map(line => JSON.parse(line) as StreamMessage);
@@ -198,5 +203,32 @@ describe('whose move it is in a live session', () => {
 
     expect(turns([started, Ended, report])).toStrictEqual([]);
     expect(turns([said('The review is in.'), Ended])).toStrictEqual(['yours']);
+  });
+
+  it('tells the code a session writes, held first where the write gate stops it', () => {
+    const bodies = played('issue');
+    const [held] = of(bodies, 'gate.held');
+    expect(held.rules.length).toBeGreaterThan(0);
+    expect(of(bodies, 'code.written').find(({ file }) => file === held.file)?.stage).toBe('held');
+    expect(of(bodies, 'gate.released').map(({ file }) => file)).toContain(held.file);
+  });
+
+  it('ends one step of a pull request where the next begins', () => {
+    const { view } = open();
+    view.prompt('review it and answer the review');
+
+    const use = (id: string, skill: string): RunEventBody[] =>
+      view
+        .take({
+          message: { content: [{ id, input: { skill }, name: 'Skill', type: 'tool_use' }] },
+          type: 'assistant',
+        })
+        .map(({ body }) => body);
+
+    use('s1', 'pr-self-reviewing');
+    expect(of(use('s2', 'code-review'), 'node.ended')).toStrictEqual([]);
+    expect(of(use('s3', 'pr-addressing'), 'node.ended').map(({ id }) => id)).toStrictEqual([
+      'skill:s1',
+    ]);
   });
 });

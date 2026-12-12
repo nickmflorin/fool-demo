@@ -28,7 +28,7 @@ type PrAction = Exclude<SayAction['kind'], 'review-when-opened' | 'work-on-issue
  */
 const OptionPhrases = {
   addressFeedback:
-    /\b(?:address|answer|respond to)\b.*?\b(?:review comments?|feedback|comments?|reviews?|them|it)\b/gi,
+    /\b(?:address|answer|respond to)\b.*?\b(?:review comments?|feedback|comments?|reviews?|them|it)\b|\b(?:fix|resolve|handle|deal with)\s+(?:(?:the|all|all the|my|his|her|their|every)\s+)?(?:review\s+)?(?:comments?|feedback)\b/gi,
   draft: /\b(?:as )?(?:an? )?drafts?\b/gi,
   fixCi: /\bfix\b.*?\bci\b(?: failures?)?|\bget (?:it|them|ci) green\b/gi,
   mergeWhenReady:
@@ -293,10 +293,16 @@ const Filler = new Set(
   ).split(' '),
 );
 
-const CannotRead =
-  "I can't simulate that. I can pick up an issue (with a plan first, as a draft, self-reviewed " +
-  "or stacked), review a pull request or a colleague's when it opens, fix CI, answer feedback, " +
-  'rebase or merge.';
+const Abilities =
+  'I can pick up an issue (with a plan first, as a draft, self-reviewed or stacked), review a ' +
+  "pull request or a colleague's when it opens, fix CI, answer feedback, rebase or merge.";
+const CannotRead = `I'm not sure what to do with that. ${Abilities}`;
+
+/**
+ * Defines how a developer asks what Claude does at all.
+ */
+const AsksAbilities =
+  /^\s*(?:(?:hi|hey|hello)\b[\s,]*(?:claude)?[\s,.!]*)?(?:what\s+(?:can|do)\s+you\s+do|how\s+(?:can|do)\s+you\s+help|help)\b[\s?!.]*$/i;
 
 /**
  * Describes the issues or pull requests a prompt names at one place.
@@ -566,6 +572,7 @@ class Reader {
   #colleagues(): string {
     let left = this.#source
       .replace(Polite, words => ' '.repeat(words.length))
+      .replace(/\bunmerged\b/gi, 'no merge')
       .replace(SecondThoughts, words => ' '.repeat(words.length))
       .replace(ExceptIf, words => 'unless'.padEnd(words.length))
       .replace(Idioms, words => ' '.repeat(words.length))
@@ -634,6 +641,15 @@ class Reader {
     if (!known && contentOf(part.left.replace(Refusing, '')).length > 0) {
       this.#missed.push(part.source.trim());
     }
+  }
+
+  /**
+   * True where the prompt asks for something else first on the pull request an action is about.
+   */
+  #isPrepared(action: SayAction): boolean {
+    return this.#actions.some(
+      other => other !== action && 'pr' in other && 'pr' in action && other.pr === action.pr,
+    );
   }
 
   /**
@@ -859,7 +875,9 @@ class Reader {
     const actions = [
       ...asked,
       ...(merges
-        ? this.#actions.map(action => (this.#waits ? whenReady(action) : action))
+        ? this.#actions.map(action =>
+            this.#waits || this.#isPrepared(action) ? whenReady(action) : action,
+          )
         : this.#actions.filter(isHarmless)),
     ];
     if (actions.length > 0) {
@@ -912,6 +930,9 @@ class Reader {
         'Ask for just the merge if you want it.'
       );
     }
+    if (AsksAbilities.test(this.#source)) {
+      return Abilities;
+    }
     if (!this.#refused || missed.length > 0) {
       return CannotRead;
     }
@@ -951,7 +972,7 @@ const NoReply = new RegExp(
  * Defines the answers that put a decision off, or say something is wrong without saying what.
  */
 const NotYet =
-  /^\s*(?:(?:please\s+)?(?:wait|hold(?: on| off)?|later|not (?:yet|now)|one (?:moment|sec(?:ond)?)|give me a (?:moment|minute|sec(?:ond)?))\b|(?:i (?:hate|dislike|don['’]?t (?:like|love)) (?:it|this|that|the plan)|not (?:good|great|happy))[\s.!]*$)/i;
+  /^\s*(?:(?:(?:no|nope|yes|yeah|ok|okay|please)\b[\s,.!]*(?:but\s+)?)?(?:wait|h[ao](?:ng|ld)(?: on| off)?|not so fast|later|not (?:yet|now)|one (?:moment|sec(?:ond)?)|give me a (?:moment|minute|sec(?:ond)?))\b|(?:i (?:hate|dislike|don['’]?t (?:like|love)) (?:it|this|that|the plan)|not (?:good|great|happy))[\s.!]*$)/i;
 
 /**
  * Defines the small words a reply can open with before it says no.
