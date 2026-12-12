@@ -112,6 +112,23 @@ const Idioms = new RegExp(
     '(?:see|review|approve|read|check|look\\s+at)(?=\\s+(?:(?:the|a|your)\\s+)?plan))\\b',
   'gi',
 );
+
+/**
+ * Defines how an exception to a request is put, which holds the whole request back.
+ */
+const ExceptIf = /\b(?:but\s+)?(?:except|not)\s+(?:if|when|where|unless)\b/gi;
+
+/**
+ * Defines what a developer says before they change what they asked for.
+ */
+const SecondThoughts =
+  /\b(?:actually|on second thoughts?|i(?:['’]ve)? changed my mind|scratch that)\b|^\s*(?:wait|hold on|hmm+|sorry)\b(?=\s*[,.!])/gi;
+
+/**
+ * Defines the conditions put to be polite, which ask for nothing to be waited for.
+ */
+const Polite =
+  /\b(?:when(?:ever)?|if|as soon as)\s+(?:you\s+(?:can|could|have\s+(?:time|a\s+(?:moment|minute|second))|get\s+(?:a\s+chance|to\s+it)|are\s+(?:ready|free)|do\s*n['’]?t\s+mind)|possible)\b/gi;
 const AllBut =
   /\b((?:everything|anything|every\s+issue|any\s+issue|all(?:\s+(?:of\s+them|(?:the\s+)?issues))?)\s+)but\b/gi;
 
@@ -126,7 +143,7 @@ const AskingWhen = /^\s*when\b/i;
  * Defines a condition no part of a run waits for, so a part that sets one is not acted on.
  */
 const Conditional =
-  /\b(?:unless|until|later|tomorrow|maybe|perhaps|might|someday|only\s+(?:if|when|once|after))\b/i;
+  /\b(?:unless|until|later|tomorrow|maybe|perhaps|might|someday|if|when|once|after|as\s+soon\s+as)\b/i;
 
 /**
  * Defines how a sentence that puts its condition first begins, which holds for all of it.
@@ -505,7 +522,9 @@ class Reader {
   readonly #options = new Set<IssueOption>();
   #refused = false;
   readonly #refusedIssues = new Set<number>();
+  readonly #refusedMerges: number[] = [];
   readonly #refusedOptions = new Set<IssueOption>();
+  #refusesMerge = false;
   readonly #reviewed: { end: number; start: number }[] = [];
   readonly #source: string;
   #stops = false;
@@ -529,11 +548,26 @@ class Reader {
   }
 
   /**
+   * Returns the numbers a prompt says not to merge, none where it names none, or null where it
+   * turns down no merge but one of the work it asks for itself.
+   */
+  public static refusedMergeIn(source: string): null | number[] {
+    const reader = new Reader(source, { openOf: () => [], own: [] });
+    reader.#read();
+    return reader.#refusesMerge && (reader.#refusedMerges.length > 0 || reader.#works.length === 0)
+      ? reader.#refusedMerges
+      : null;
+  }
+
+  /**
    * Takes the requests to review someone else's work out of the prompt, since each can run over
    * several parts. Returns what is left of it.
    */
   #colleagues(): string {
     let left = this.#source
+      .replace(Polite, words => ' '.repeat(words.length))
+      .replace(SecondThoughts, words => ' '.repeat(words.length))
+      .replace(ExceptIf, words => 'unless'.padEnd(words.length))
       .replace(Idioms, words => ' '.repeat(words.length))
       .replace(FixWhenRed, words => 'fix ci'.padEnd(words.length))
       .replace(AllBut, '$1not');
@@ -566,6 +600,10 @@ class Reader {
   }
 
   #decline(part: Part): void {
+    if (part.left.search(OptionPhrases.mergeWhenReady) !== -1) {
+      this.#refusesMerge = true;
+      this.#refusedMerges.push(...part.references.flatMap(({ numbers }) => numbers));
+    }
     this.#stops ||= /^\s*(?:stop|cancel)\b/i.test(part.left);
     const plain = part.left.match(new RegExp(NumberText, 'gi')) ?? [];
     for (const number of plain) {
@@ -986,3 +1024,24 @@ export const readYesAnd = (text: string): null | string => {
  */
 export const readPrompt = (prompt: string, open: OpenPullRequests): Reading =>
   Reader.read(prompt, open);
+
+const ChangedMind = /^\s*(?:actually[\s,]*)?i(?:['’]ve)? changed my mind[\s.!]*$/i;
+
+/**
+ * Reads words said while a merge waits for the ones that call it off. Returns the numbers they
+ * name, none where they call off whatever waits, or null where they call off nothing.
+ */
+export const refusedMergeIn = (text: string): null | number[] => {
+  if (ChangedMind.test(text)) {
+    return [];
+  }
+  switch (readReply(text)) {
+    case 'no':
+    case 'wait':
+      return [];
+    case 'question':
+    case 'words':
+    case 'yes':
+      return Reader.refusedMergeIn(text);
+  }
+};
