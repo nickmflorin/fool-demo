@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { MenuSetting } from '../../mission-control/src/menu.ts';
 
-import { menuItems, nextMode } from '../../mission-control/src/menu.ts';
+import { menuItems, menuQuestion, nextMode } from '../../mission-control/src/menu.ts';
 import { BuiltInProfiles } from '../../mission-control/src/profiles.ts';
 
 const profileNamed = (name: string) => {
@@ -63,5 +63,26 @@ describe('the next mode', () => {
     expect(nextMode([dev, live], dev)).toBe(live);
     expect(nextMode([dev, live], live)).toBe(dev);
     expect(nextMode([dev], dev)).toBeNull();
+  });
+});
+
+describe('what the menu asks first', () => {
+  it('lets a conversation go only once the presenter says so', () => {
+    expect(menuQuestion('again', 'simulated', false, null)).toBeNull();
+    expect(menuQuestion('again', 'simulated', true, null)?.asks).toBe(
+      'Start both conversations over?',
+    );
+    expect(menuQuestion('seed', 'simulated', true, null)?.yes).toBe('seed it');
+  });
+
+  it('names the repository before real agents start, whatever is under way', () => {
+    const question = menuQuestion('start-agents', 'real', false, 'owner/larder');
+    expect(question?.asks).toBe('Start real agents for Nick and the Teammate on owner/larder?');
+    expect(question?.means).toBe('They will open real pull requests.');
+  });
+
+  it('leaves the questions about real GitHub to the seed and reset screens', () => {
+    expect(menuQuestion('seed', 'real', true, null)).toBeNull();
+    expect(menuQuestion('reset', 'simulated', true, null)).toBeNull();
   });
 });

@@ -10,8 +10,8 @@ import { withIssueNumbers } from '../../../scenario/seeded-issues.mts';
 
 const Turn = z.strictObject({
   /**
-   * The seconds a film waits before typing this prompt, from the moment the one before was sent or
-   * the turn it waits for came.
+   * The seconds before this prompt types itself: in a film, from the moment the one before was
+   * sent; on a reply, from the turn it waits for.
    */
   delay: z.number().nonnegative().optional(),
   /**
@@ -19,7 +19,7 @@ const Turn = z.strictObject({
    */
   prompt: z.string().min(1),
   /**
-   * Set on a reply, which waits until Claude has ended its turn.
+   * Set on a reply, which waits until Claude has ended its turn, then types itself.
    */
   when: z.literal('your move').optional(),
 });

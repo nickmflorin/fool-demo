@@ -393,9 +393,13 @@ const workingLine = (
   conversation: Conversation,
   work: Work,
   spinner: string,
+  stopped: null | string,
   runClock: number,
 ): Line => [
-  { fg: Palette.amber, text: `${spinner} ${work.activity ?? 'Working'}… ` },
+  {
+    fg: Palette.amber,
+    text: stopped === null ? `${spinner} ${work.activity ?? 'Working'}… ` : `⏸ ${stopped} `,
+  },
   {
     ...Faint,
     text: `(${[
@@ -483,7 +487,7 @@ const drawTile = (
   const foot = asks
     ? questionLines(questions, size)
     : work.busy && conversation !== undefined
-      ? [workingLine(conversation, work, spinner, runClock)]
+      ? [workingLine(conversation, work, spinner, stopped, runClock)]
       : [];
   const lines = conversation === undefined ? [] : conversationLines(conversation.entries, size);
   const room = Math.max(1, boxY - foot.length - 1 - (from + 1));

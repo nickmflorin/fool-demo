@@ -10,7 +10,7 @@ import type { Preset } from './entry/presets.ts';
 import type { ConversationSession } from './entry/session.ts';
 import type { EngineHost, Halting } from './host.ts';
 import type { LiveRun } from './live.ts';
-import type { MenuAction } from './menu.ts';
+import type { MenuAction, MenuQuestion } from './menu.ts';
 import type { MouseEvent } from './mouse.ts';
 import type { TimelineOptions } from './player.ts';
 import type { ProfileStore, RunProfile } from './profiles.ts';
@@ -33,6 +33,7 @@ import {
   drawConversation,
   EntryHelp,
   flipView,
+  resumeOnWords,
   startConversation,
   startEngine,
   tickConversation,
@@ -40,11 +41,11 @@ import {
 import { engineKey as hostEngineKey, tickView } from './host.ts';
 import { NoKey } from './keys.ts';
 import { drawLive, liveNow, LogTail, pollLive, startLive } from './live.ts';
-import { menuItems, nextMode } from './menu.ts';
+import { menuItems, menuQuestion, nextMode } from './menu.ts';
 import { lastIndexAtOrBefore } from './player.ts';
 import { drawHelp, drawHover } from './render/chrome.ts';
 import { initialDesk } from './render/context.ts';
-import { renderControl } from './render/control.ts';
+import { planIsEmpty, renderControl } from './render/control.ts';
 import { panelTabs } from './render/desk.ts';
 import { drawMenu } from './render/menu.ts';
 import { deskHelp, deskKey } from './render/nav.ts';
@@ -229,6 +230,10 @@ interface MenuState {
    */
   isTyped: boolean;
   note: string;
+  /**
+   * What the menu is asking before a line acts, in place of its lines.
+   */
+  question: MenuQuestion | null;
 }
 
 /**
@@ -494,7 +499,7 @@ export const App = ({
 
   const openMenu = (note = '', isTyped = false): void => {
     model.help = false;
-    model.menu = { index: 0, isTyped, note };
+    model.menu = { index: 0, isTyped, note, question: null };
     if (!isAlone) {
       checkStatus();
     }
@@ -659,7 +664,40 @@ export const App = ({
     }
   };
 
-  const choose = (action: MenuAction): void => {
+  const choose = (menu: MenuState, action: MenuAction): void => {
+    switch (action) {
+      case 'again':
+      case 'mode':
+      case 'quit':
+      case 'reset':
+      case 'seed':
+      case 'start-agents': {
+        // A run of live agents this screen started is asked about before anything leaves it.
+        if (model.recording !== null) {
+          model.menu = null;
+          model.stoppingRun = true;
+          return;
+        }
+        const isUnderWay = (model.conversation?.entry.sent ?? 0) > 0;
+        const origin = liveRuns?.repository() ?? null;
+        menu.question = menuQuestion(action, model.profile.github, isUnderWay, origin);
+        if (menu.question === null) {
+          model.menu = null;
+          leaveBy(action);
+        }
+        return;
+      }
+      case 'mouse':
+        model.mouse = !model.mouse;
+        model.hover = null;
+    }
+  };
+
+  /**
+   * Takes the answer to what the menu asks: y acts, and any other key goes back to its lines.
+   */
+  const answerMenu = (menu: MenuState, action: MenuAction, isYes: boolean): void => {
+    menu.question = null;
     switch (action) {
       case 'again':
       case 'mode':
@@ -667,17 +705,12 @@ export const App = ({
       case 'reset':
       case 'seed':
       case 'start-agents':
-        model.menu = null;
-        // A run of live agents this screen started is asked about before anything leaves it.
-        if (model.recording === null) {
+        if (isYes) {
+          model.menu = null;
           leaveBy(action);
-        } else {
-          model.stoppingRun = true;
         }
-        return;
+
       case 'mouse':
-        model.mouse = !model.mouse;
-        model.hover = null;
     }
   };
 
@@ -686,13 +719,17 @@ export const App = ({
    * one of a word the presenter is typing, such as merge.
    */
   const menuKey = (menu: MenuState, input: string, key: Key): void => {
+    if (menu.question !== null) {
+      answerMenu(menu, menu.question.action, input.toLowerCase() === 'y');
+      return;
+    }
     const items = menuLines();
     const picked = key.return
       ? items.at(menu.index)
       : items.find(item => item.key === input.toLowerCase());
     if (picked !== undefined) {
       menu.index = items.indexOf(picked);
-      choose(picked.action);
+      choose(menu, picked.action);
     } else if (key.upArrow || key.downArrow) {
       menu.index = (menu.index + (key.upArrow ? items.length - 1 : 1)) % items.length;
       menu.isTyped = false;
@@ -730,7 +767,8 @@ export const App = ({
       }
       const conversation = talking();
       if (conversation !== null) {
-        tickConversation(conversation, current / 1000);
+        tickConversation(conversation, current / 1000, model.menu !== null);
+        resumeOnWords(conversation);
       }
       const watcher = model.watcher;
       if (
@@ -824,7 +862,7 @@ export const App = ({
           if (item === undefined) {
             model.menu = null;
           } else {
-            choose(item.action);
+            choose(model.menu, item.action);
           }
           return;
         }
@@ -989,13 +1027,7 @@ export const App = ({
     }
     if (model.screen === 'control') {
       if (model.phase === 'confirm') {
-        const nothing =
-          model.run.plan !== null &&
-          model.run.plan.closes.issues.length +
-            model.run.plan.closes.pullRequests.length +
-            model.run.plan.deletesBranches.length +
-            model.run.plan.discardsCommits.length ===
-            0;
+        const nothing = model.run.plan !== null && planIsEmpty(model.run.plan);
         if (letter === 'y' && !nothing) {
           startCommand(model.command, true);
         } else {
@@ -1315,6 +1347,7 @@ export const App = ({
       isStandIn: control.standIn,
       items: menuLines(),
       note: model.menu.note,
+      question: model.menu.question,
       repository: isAlone
         ? null
         : (model.status ??

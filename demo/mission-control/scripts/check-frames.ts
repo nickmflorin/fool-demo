@@ -79,6 +79,8 @@ for (const [cols, rows] of Sizes) {
   for (const seeded of [false, true]) {
     still('menu', { seeded }, 'menu');
     still('menu-live', { seeded }, 'menu-live');
+    still('menu-start', { seeded }, 'menu-start');
+    still('menu-again', { seeded }, 'menu-again');
     const seedEnd = Math.max(...fakeLines('seed', seeded, true).map(line => line.at)) + 2;
     for (let at = 0; at <= seedEnd; at += 0.2) {
       still('seed', { at, seeded }, `seed at ${at.toFixed(1)}`);

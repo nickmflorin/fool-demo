@@ -1,11 +1,11 @@
 import type { Grid, Segment } from './grid.ts';
 import type { StatusLine } from '../control/contract.ts';
-import type { MenuItem } from '../menu.ts';
+import type { MenuItem, MenuQuestion } from '../menu.ts';
 import type { RunProfile } from '../profiles.ts';
 
 import { plural } from '../words.ts';
 
-import { panel } from './chrome.ts';
+import { panel, segmentsWidth } from './chrome.ts';
 import { fit, width } from './grid.ts';
 import { Palette } from './theme.ts';
 
@@ -25,6 +25,10 @@ export interface MenuFrame {
    * What just happened, or why the last key did nothing.
    */
   note: string;
+  /**
+   * What the menu asks before a line acts, shown in place of its lines.
+   */
+  question: MenuQuestion | null;
   /**
    * The repository's state: null leaves it out, and the words stand in for one not read.
    */
@@ -69,12 +73,41 @@ const repositoryWords = (status: StatusLine, github: RunProfile['github']): Segm
 ];
 
 /**
+ * Draws the question a line of the menu asks before it acts.
+ */
+const drawQuestion = (grid: Grid, { asks, means, title, yes }: MenuQuestion): void => {
+  const lines: Segment[][] = [
+    [{ bold: true, fg: Palette.white, text: asks }],
+    [{ fg: Palette.text, text: means }],
+    [],
+    [
+      { fg: Palette.text, text: 'Press ' },
+      { bg: Palette.amber, bold: true, fg: Palette.ink, text: ' Y ' },
+      { bold: true, fg: Palette.white, text: ` to ${yes}` },
+      { fg: Palette.muted, text: '   ·   any other key goes back, and nothing changes' },
+    ],
+  ];
+  const w = Math.min(grid.cols - 4, Math.max(84, ...lines.map(line => segmentsWidth(line) + 8)));
+  const h = lines.length + 4;
+  const x = Math.floor((grid.cols - w) / 2);
+  const y = Math.max(1, Math.floor((grid.rows - h) / 2));
+  grid.clear({ h, w, x, y }, Palette.background);
+  grid.targets.length = 0;
+  panel(grid, { h, w, x, y }, [{ bold: true, fg: Palette.amber, text: title }]);
+  lines.forEach((line, index) => grid.segments(x + 4, y + 2 + index, line, w - 8));
+};
+
+/**
  * Draws the menu over the screen behind it.
  */
 export const drawMenu = (
   grid: Grid,
-  { github, index, isStandIn, items, note, repository }: MenuFrame,
+  { github, index, isStandIn, items, note, question, repository }: MenuFrame,
 ): void => {
+  if (question !== null) {
+    drawQuestion(grid, question);
+    return;
+  }
   const labelW = Math.max(...items.map(({ label }) => width(label))) + 3;
   const w = Math.min(
     grid.cols - 4,

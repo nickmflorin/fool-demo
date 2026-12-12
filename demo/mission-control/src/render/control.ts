@@ -1,6 +1,7 @@
 import type { ProfileBadge } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Segment } from './grid.ts';
+import type { PlanLine } from '../control/contract.ts';
 import type { ControlRun, StepRow } from '../control/state.ts';
 
 import { finishedSteps } from '../control/state.ts';
@@ -186,6 +187,16 @@ const drawChecklist = (grid: Grid, model: ControlModel, rect: Rect): void => {
   );
 };
 
+/**
+ * Tells whether a reset would find nothing of the demo to remove.
+ */
+export const planIsEmpty = ({ closes, deletesBranches, discardsCommits }: PlanLine): boolean =>
+  closes.issues.length +
+    closes.pullRequests.length +
+    deletesBranches.length +
+    discardsCommits.length ===
+  0;
+
 const drawPlan = (grid: Grid, model: ControlModel, rect: Rect): void => {
   const plan = model.run.plan;
   panel(grid, rect, [{ bold: true, fg: Palette.amber, text: 'THIS WILL REMOVE' }], {
@@ -249,12 +260,7 @@ const drawPlan = (grid: Grid, model: ControlModel, rect: Rect): void => {
     );
     y += 1;
   }
-  const empty =
-    plan.closes.issues.length +
-      plan.closes.pullRequests.length +
-      plan.deletesBranches.length +
-      plan.discardsCommits.length ===
-    0;
+  const empty = planIsEmpty(plan);
   const askY = rect.y + rect.h - 4;
   if (model.phase !== 'confirm') {
     return;
@@ -477,12 +483,17 @@ export const renderControl = (model: ControlModel): Grid => {
     }
   }
 
+  const isNothingThere = model.run.plan !== null && planIsEmpty(model.run.plan);
   const keys: Segment[] =
     model.phase === 'confirm'
       ? [
-          { bold: true, fg: Palette.title, text: ' y' },
-          { fg: Palette.muted, text: ' reset  ' },
-          { bold: true, fg: Palette.title, text: 'any other key' },
+          ...(isNothingThere
+            ? []
+            : [
+                { bold: true, fg: Palette.title, text: ' y' },
+                { fg: Palette.muted, text: ` ${model.command}  ` },
+              ]),
+          { bold: true, fg: Palette.title, text: isNothingThere ? ' any key' : 'any other key' },
           { fg: Palette.muted, text: ' back' },
         ]
       : model.stopping === true

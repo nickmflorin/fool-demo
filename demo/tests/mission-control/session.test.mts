@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { ConversationSession } from '../../mission-control/src/entry/session.ts';
 
@@ -7,9 +7,11 @@ import { createEnding, createPresenter } from '../../mission-control/src/entry/p
 import { loadPreset } from '../../mission-control/src/entry/presets.ts';
 import {
   conversationKey,
+  resumeOnWords,
   startConversation,
   tickConversation,
 } from '../../mission-control/src/entry/session.ts';
+import { tickView } from '../../mission-control/src/host.ts';
 import { NoKey } from '../../mission-control/src/keys.ts';
 
 const open = (preset: null | string = null): ConversationSession => {
@@ -80,7 +82,7 @@ describe('typing in a tile', () => {
 describe('a rehearsed reply', () => {
   const reply = { prompt: 'yes, go ahead', when: 'your move' } as const;
 
-  const replying = (isYourMove: boolean): string => {
+  const replying = (isYourMove: boolean): ConversationSession => {
     const session = open();
     session.entry.tiles.forEach(tile => {
       tile.turns = [reply];
@@ -89,15 +91,46 @@ describe('a rehearsed reply', () => {
       ...session.entry.chat,
       conversations: session.entry.chat.conversations.map(row => ({ ...row, isYourMove })),
     };
-    press(session, 'x');
-    play(session, 0, 1);
-    return session.entry.tiles.at(0)?.input ?? '';
+    return session;
   };
 
-  it('types itself once Claude has ended its turn', () => {
-    const shown = replying(true);
-    expect(shown).not.toBe('');
-    expect(reply.prompt.startsWith(shown)).toBe(true);
+  const inputOf = (session: ConversationSession): string => session.entry.tiles.at(0)?.input ?? '';
+
+  it('types itself once it has been the presenter’s move for two seconds', () => {
+    const session = replying(true);
+    play(session, 0, 1.8);
+    expect(inputOf(session)).toBe('');
+    play(session, 1.9, 0.6);
+    expect(inputOf(session)).not.toBe('');
+    expect(reply.prompt.startsWith(inputOf(session))).toBe(true);
+  });
+
+  it('waits while Claude works, and while the run is paused', () => {
+    const working = replying(false);
+    play(working, 0, 4);
+    expect(inputOf(working)).toBe('');
+    const held = replying(true);
+    held.engine.paused = true;
+    tickConversation(held, 0);
+    tickConversation(held, 10);
+    expect(inputOf(held)).toBe('');
+  });
+
+  it('is left out where the presenter types first, and their words are kept', () => {
+    const session = replying(true);
+    press(session, 'use a Map');
+    play(session, 0, 4);
+    expect(inputOf(session)).toBe('use a Map');
+    expect(session.entry.tiles.at(0)?.turns).toStrictEqual([]);
+  });
+
+  it('gives way to a letter typed while it types itself', () => {
+    const session = replying(true);
+    play(session, 0, 2.5);
+    expect(inputOf(session)).not.toBe('');
+    press(session, 'n', {}, 2.6);
+    play(session, 2.6, 3);
+    expect(inputOf(session)).toBe('n');
   });
 
   it("gives way to the presenter's own words after esc", () => {
@@ -111,7 +144,9 @@ describe('a rehearsed reply', () => {
   });
 
   it("leaves the keys to the presenter's own words while Claude works", () => {
-    expect(replying(false)).toBe('x');
+    const session = replying(false);
+    press(session, 'x');
+    expect(inputOf(session)).toBe('x');
   });
 });
 
@@ -143,6 +178,35 @@ describe('a question in a tile', () => {
     expect(
       entriesOf(session, 0).some(entry => entry.kind === 'question' && entry.answer === 'yes'),
     ).toBe(true);
+  });
+});
+
+describe('a paused run', () => {
+  const paused = (): ConversationSession => {
+    const session = open();
+    session.engine.paused = true;
+    session.engine.halt = { pr: 11, reason: 'review posted on #11' };
+    return session;
+  };
+
+  it('carries on at a space, where nothing is typed', () => {
+    const session = paused();
+    press(session, ' ');
+    expect(session.engine.paused).toBe(false);
+  });
+
+  it('keeps the spaces of a sentence, and carries on once it is sent', () => {
+    const session = paused();
+    press(session, 'fix');
+    press(session, ' ');
+    press(session, 'ci');
+    expect(session.entry.tiles.at(0)?.input).toBe('fix ci');
+    resumeOnWords(session);
+    expect(session.engine.paused).toBe(true);
+    press(session, '', { return: true });
+    resumeOnWords(session);
+    expect(session.engine.paused).toBe(false);
+    expect(session.engine.halt).toBeNull();
   });
 });
 
@@ -215,5 +279,38 @@ describe('a question answered in a film', () => {
     }
     expect((sentAt ?? 0) - (shownAt ?? 0)).toBeGreaterThan(0.7);
     expect((sentAt ?? 0) - (shownAt ?? 0)).toBeLessThan(1.2);
+  });
+
+  it('answers each question once, though the run is held at every pause point', () => {
+    const session = open('1');
+    session.engine.run = withSpeed(session.engine.run, 60);
+    const answer = vi.spyOn(session.world, 'answer');
+    const present = createPresenter(session, { answerAfter: 1 });
+    const isOver = createEnding(session);
+    const told: string[] = [];
+    let heldUntil: null | number = null;
+    let holds = 0;
+    for (let now = 0; !isOver() && now < 900; now += 0.1) {
+      told.push(...present(now).map(({ detail }) => detail));
+      if (heldUntil !== null && now >= heldUntil) {
+        heldUntil = null;
+        session.engine.paused = false;
+      }
+      if (!session.engine.paused) {
+        session.engine.run = stepEngine(session.engine.run, 0.1);
+      }
+      tickConversation(session, now);
+      tickView(session.engine, session.engine.run.state, session.engine.run.clock);
+      if (session.engine.paused && heldUntil === null) {
+        heldUntil = now + 4;
+        holds += 1;
+      }
+    }
+    expect(holds).toBeGreaterThan(0);
+    const ids = answer.mock.calls.map(([id]) => id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(ids).toHaveLength(new Set(ids).size);
+    expect(told.filter(detail => detail.startsWith('yes: '))).toHaveLength(ids.length);
+    expect(session.entry.tiles.every(({ input }) => input === '')).toBe(true);
   });
 });
