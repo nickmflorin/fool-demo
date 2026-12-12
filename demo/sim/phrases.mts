@@ -294,9 +294,9 @@ const Filler = new Set(
 );
 
 const CannotRead =
-  "I can't simulate that. I can pick up an issue (with a plan first, as a draft, self-reviewed " +
-  "or stacked), review a pull request or a colleague's when it opens, fix CI, answer feedback, " +
-  'rebase or merge.';
+  "I'm not sure what to do with that. I can pick up an issue (with a plan first, as a draft, " +
+  "self-reviewed or stacked), review a pull request or a colleague's when it opens, fix CI, " +
+  'answer feedback, rebase or merge.';
 
 /**
  * Describes the issues or pull requests a prompt names at one place.

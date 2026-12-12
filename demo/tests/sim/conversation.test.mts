@@ -365,7 +365,7 @@ describe('what a developer asks for', () => {
     const events = run(world, Minute);
     expect(messagesOf(events, Nick)).toStrictEqual([
       expect.stringContaining('#5 needs a design'),
-      expect.stringContaining("I can't simulate that"),
+      expect.stringContaining("I'm not sure what to do with that"),
     ]);
     expect(eventsOf(events, 'agent.launched')).toStrictEqual([]);
   });
@@ -557,6 +557,24 @@ describe('a merge asked for in advance', () => {
     );
     expect(said).toContain("I'll pick up #1. I'll merge it once it is approved and CI passes.");
     expect(said).not.toContain(merged);
+  });
+
+  it('says what it waits for where nobody approves', () => {
+    const world = conversation();
+    world.say(Nick, 'pick up issue 1 and get it merged');
+    const events = runUntil(
+      world,
+      () => {
+        for (const { id } of world.prompts()) {
+          world.answer(id, 'always');
+        }
+        return false;
+      },
+      120 * Minute,
+    );
+    expect(messagesOf(events, Nick).at(-1)).toBe(
+      "CI passed, but I can't merge yet: #11 has no approval. I'll merge it after that.",
+    );
   });
 
   it('is called off before there is a pull request, and while a plan waits', () => {

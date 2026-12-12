@@ -64,6 +64,17 @@ const idOf = (name: string): DeveloperId => {
   return lower === 'nick' ? Nick : lower;
 };
 
+const isGreen = ({ checks }: PrState): boolean => {
+  switch (checks) {
+    case 'failing':
+    case 'none':
+    case 'pending':
+      return false;
+    case 'passing':
+      return true;
+  }
+};
+
 const isNamed = (developer: Developer, name: string): boolean =>
   [developer.id, developer.name.toLowerCase()].includes(name.trim().toLowerCase());
 
@@ -254,7 +265,7 @@ export class Conversation {
           this.#sim.tell(
             id,
             `I didn't act on ${reading.missed.map(part => `"${part}"`).join(' or ')}: ` +
-              `I can't simulate that part.${about === null ? '' : StillStands}`,
+              `I don't know how to do that part.${about === null ? '' : StillStands}`,
           );
         }
         break;
@@ -266,7 +277,7 @@ export class Conversation {
           id,
           about === null
             ? reading.why
-            : `I didn't act on "${text}": I can't simulate that.${StillStands}`,
+            : `I didn't act on "${text}": I don't know how to do that.${StillStands}`,
         );
     }
   }
@@ -425,6 +436,13 @@ export class Conversation {
   }
 
   /**
+   * Returns how long nothing of a developer's has run, in seconds.
+   */
+  #idleFor(id: DeveloperId): number {
+    return this.#sim.now - (this.#idleSince.get(id) ?? this.#sim.now);
+  }
+
+  /**
    * Leaves a merge to the work that follows the pull request, as one asked for with its issue is.
    */
   #mergeWhenReady(developer: DeveloperId, pr: number, refusal: string): void {
@@ -483,6 +501,30 @@ export class Conversation {
     this.#sim.tell(reviewer, `I'll review ${calledOf(name)} pull request once it is ready.`);
   }
 
+  /**
+   * Says what a merge asked for in advance still waits for, once nothing is left for its developer
+   * to do on the pull request.
+   */
+  #sayWhatMergesWaitFor(id: DeveloperId): void {
+    const waiting = openPrsOf(this.#sim).filter(
+      pr =>
+        pr.author === id &&
+        pr.follow.has('mergeWhenReady') &&
+        isGreen(pr) &&
+        this.#sim.unresolvedOf(pr) === 0 &&
+        pr.reviewing.size === 0,
+    );
+    for (const pr of waiting) {
+      const reason = this.#sim.gateOf(pr);
+      if (reason !== null && this.#sim.once(`merge-waits:${pr.head}:${reason}`)) {
+        this.#sim.tell(
+          id,
+          `CI passed, but I can't merge yet: ${reason}. I'll merge it after that.`,
+        );
+      }
+    }
+  }
+
   #startSaid(
     developer: DeveloperId,
     said: Exclude<SayAction, { kind: 'review-when-opened' }>,
@@ -532,7 +574,7 @@ export class Conversation {
     } else if (!this.#idleSince.has(id)) {
       this.#idleSince.set(id, this.#sim.now);
     }
-    const idleFor = this.#sim.now - (this.#idleSince.get(id) ?? this.#sim.now);
+    const idleFor = this.#idleFor(id);
     const state = working ? 'working' : 'yours';
     if (
       this.#turns.get(id) === state ||
@@ -548,6 +590,9 @@ export class Conversation {
     for (;;) {
       for (const { id } of this.developers) {
         this.#turn(id);
+        if (this.#idleFor(id) >= PauseSeconds) {
+          this.#sayWhatMergesWaitFor(id);
+        }
       }
       yield wait(WatchSeconds);
       this.#sim.lapse(({ kind, would }) => {
