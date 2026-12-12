@@ -48,10 +48,9 @@ export const typingTimes = (
  */
 export const createPresenter = (
   { entry, world }: ConversationSession,
-  preset: Preset,
   { answerAfter, typeAt }: { answerAfter: number; typeAt?: readonly number[] },
 ): ((at: number) => readonly PresenterMove[]) => {
-  const times = typingTimes(preset, typeAt);
+  const times = entry.preset === null ? [] : typingTimes(entry.preset, typeAt);
   const started = new Set<string>();
   const asked = new Map<string, number>();
   return at => {

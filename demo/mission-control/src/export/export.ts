@@ -247,10 +247,7 @@ export const exportRun = async (
     seenPause: -1,
     selected: null,
   };
-  const present =
-    session === null || options.preset === null
-      ? null
-      : createPresenter(session, options.preset, options);
+  const present = session === null ? null : createPresenter(session, options);
   const cues: Cue[] = [];
   const dt = 1 / options.fps;
   let frame = 0;

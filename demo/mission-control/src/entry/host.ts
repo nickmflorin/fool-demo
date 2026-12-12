@@ -151,7 +151,7 @@ const finishTyping = (world: World, tile: Tile): void => {
   tile.turns = tile.turns.slice(1);
   clear(tile);
   tile.scroll = 0;
-  world.say(tile.login, typing.turn.prompt, typing.turn.actions);
+  world.say(tile.login, typing.turn.prompt);
 };
 
 /**

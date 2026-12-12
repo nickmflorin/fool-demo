@@ -25,12 +25,11 @@ export const entryFrameAt = (
   size: { cols: number; profile: ProfileBadge; rows: number },
   view: 'panels' | 'tiles' = 'tiles',
 ): Grid => {
-  const rehearsed = loadPreset(preset);
-  const session = startConversation({ agents: 'scripted', name: 'dev' }, rehearsed);
+  const session = startConversation({ agents: 'scripted', name: 'dev' }, loadPreset(preset));
   if (session === null) {
     throw new Error('A scripted profile opens on its conversations.');
   }
-  const present = createPresenter(session, rehearsed, { answerAfter: AnswerSeconds });
+  const present = createPresenter(session, { answerAfter: AnswerSeconds });
   for (let now = 0; now <= at; now += StepSeconds) {
     present(now);
     session.engine.run = stepEngine(session.engine.run, StepSeconds);

@@ -66,7 +66,7 @@ describe('typing in a tile', () => {
     const session = open('2');
     press(session, 'x');
     play(session, 0, 1);
-    const prompt = loadPreset('2').developers.at(0)?.turns.at(0)?.prompt ?? '';
+    const prompt = session.entry.preset?.developers.at(0)?.turns.at(0)?.prompt ?? '';
     const shown = session.entry.tiles.at(0)?.input ?? '';
     expect(shown).not.toBe('');
     expect(prompt.startsWith(shown)).toBe(true);

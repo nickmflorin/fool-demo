@@ -4,38 +4,18 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
-const Numbers = z.array(z.number().int().positive()).min(1);
+import type { SeededIssue } from '../../../scenario/seeded-issues.mts';
 
-const Action = z.discriminatedUnion('kind', [
-  z.strictObject({
-    issues: Numbers,
-    kind: z.literal('work-on-issues'),
-    options: z
-      .strictObject({
-        addressFeedback: z.boolean(),
-        draft: z.boolean(),
-        fixCi: z.boolean(),
-        mergeWhenReady: z.boolean(),
-        planFirst: z.boolean(),
-        selfReview: z.boolean(),
-        stack: z.boolean(),
-      })
-      .partial()
-      .optional(),
-  }),
-  z.strictObject({ author: z.string().min(1), kind: z.literal('review-when-opened') }),
-  z.strictObject({
-    kind: z.enum(['address-feedback', 'fix-ci', 'merge', 'rebase', 'review-pr']),
-    pr: z.number().int().positive(),
-  }),
-]);
+import { withIssueNumbers } from '../../../scenario/seeded-issues.mts';
 
 const Turn = z.strictObject({
-  actions: z.array(Action),
   /**
    * The seconds a film waits before typing this prompt, from the moment the one before was sent.
    */
   delay: z.number().nonnegative().optional(),
+  /**
+   * The words typed, where `{{<issue key>}}` stands for the number the board gave that issue.
+   */
   prompt: z.string().min(1),
 });
 
@@ -49,7 +29,7 @@ const PresetSchema = z.strictObject({
 });
 
 /**
- * Defines what each developer says in a rehearsed run, and what each prompt sets off.
+ * Defines what each developer says in a rehearsed run.
  */
 export type Preset = z.infer<typeof PresetSchema>;
 
@@ -81,3 +61,24 @@ export const loadPreset = (name: string, directory: string = PresetsDirectory): 
   }
   return parsed.data;
 };
+
+/**
+ * Writes each prompt of a preset with the numbers a board gave its issues, or throws on an issue
+ * the board does not have.
+ */
+export const numberPrompts = (
+  preset: Preset,
+  issues: readonly Pick<SeededIssue, 'key' | 'number'>[],
+): Preset => ({
+  ...preset,
+  developers: preset.developers.map(developer => ({
+    ...developer,
+    turns: developer.turns.map(turn => {
+      const { data, error } = withIssueNumbers(turn.prompt, issues);
+      if (error !== undefined) {
+        throw new Error(`Preset ${preset.name}, ${developer.name}: ${error.message}`);
+      }
+      return { ...turn, prompt: data };
+    }),
+  })),
+});

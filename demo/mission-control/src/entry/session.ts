@@ -16,6 +16,7 @@ import { renderEntry } from '../render/entry.ts';
 import { treeDeveloper, treeTab } from '../render/tree.ts';
 
 import { createEntry, entryKey, focusDeveloper, tickEntry } from './host.ts';
+import { numberPrompts } from './presets.ts';
 
 /**
  * Defines how many run seconds a conversation's run moves per second on screen as it opens.
@@ -67,7 +68,19 @@ export const startConversation = (
           seenPause: -1,
           selected: null,
         },
-        entry: createEntry(run.world, preset),
+        entry: createEntry(
+          run.world,
+          preset === null
+            ? null
+            : numberPrompts(
+                preset,
+                run.world.developers.flatMap(({ id }) =>
+                  run.world
+                    .available(id)
+                    .issues.flatMap(({ key, number }) => (key === null ? [] : [{ key, number }])),
+                ),
+              ),
+        ),
         world: run.world,
       };
     }
