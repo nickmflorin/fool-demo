@@ -10,7 +10,7 @@ import { plural } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
 import { treeBodyHeight } from './desk.ts';
-import { fit, squeeze } from './grid.ts';
+import { fit, squeeze, width } from './grid.ts';
 import { drawInspector } from './inspector.ts';
 import { Palette, span, SpinnerFrames } from './theme.ts';
 
@@ -93,9 +93,9 @@ export const shownName = (node: TreeNode): string => {
   switch (node.kind) {
     case 'agent':
       /* The rules a slice holds are counted on the line itself, so the role keeps only its name
-         ("rules A"). */
+         ("rules A"), and a lens is named by what it reads for. */
       return RoleAgents.has(node.name) && node.label !== null && node.label !== ''
-        ? (node.label.split(' · ')[0] ?? node.label)
+        ? (node.label.split(' · ')[0] ?? node.label).replace(/^lens: /, '')
         : node.name;
     case 'session':
     case 'skill':
@@ -544,7 +544,8 @@ const lineSegments = (
     left.push({ fg: Palette.muted, text: ` · ${plural(loaded, 'rule')}` });
   }
   if (line.folded) {
-    const agents = agentCount(tree, node.id);
+    // The agents under it, since an agent's own line already stands for itself.
+    const agents = node.children.reduce((sum, child) => sum + agentCount(tree, child), 0);
     const outcome = node.ended === null && tree.finished === null ? 'idle' : FinishedWord[state];
     left.push({
       fg: Palette.muted,
@@ -710,17 +711,36 @@ const skillLabelOf = (node: TreeNode): Segment[] => {
 const drawBreadcrumb = (grid: Grid, ctx: FrameContext, rect: Rect, first: TreeNode): void => {
   const chain = ancestry(ctx.state.tree, first).slice(0, -1);
   const path = chain.length === 0 ? [first] : chain;
-  const parts: Segment[] = [
+  const separator: Segment = { fg: Palette.faint, text: ' › ' };
+  const named = path.map((node, index): Segment[] => [
+    { fg: Palette.muted, text: `${glyphOf(node)} ` },
+    { bold: index === 0, fg: Palette.title, text: shownName(node) },
+  ]);
+
+  const joined = (names: readonly Segment[][]): Segment[] => [
     { fg: Palette.faint, text: '↑ ' },
-    ...path.flatMap((node, index): Segment[] => [
-      ...(index > 0 ? [{ fg: Palette.faint, text: ' › ' }] : []),
-      { fg: Palette.muted, text: `${glyphOf(node)} ` },
-      { bold: index === 0, fg: Palette.title, text: shownName(node) },
-      ...skillLabelOf(node),
-    ]),
+    ...names.flatMap((name, index) => (index > 0 ? [separator, ...name] : name)),
   ];
+
+  /* What does not fit gives way from the middle: first what each skill was asked, then the levels
+     under the developer, so the line always ends on the one the work in view sits under. */
+  const parts =
+    [
+      joined(path.map((node, index) => [...(named[index] ?? []), ...skillLabelOf(node)])),
+      joined(named),
+      ...named
+        .slice(2)
+        .map((_name, dropped) =>
+          joined([
+            ...named.slice(0, 1),
+            [{ fg: Palette.faint, text: '…' }],
+            ...named.slice(dropped + 2),
+          ]),
+        ),
+    ].find(candidate => candidate.reduce((sum, part) => sum + width(part.text), 0) <= rect.w - 1) ??
+    joined(named.slice(-1));
   grid.put(rect.x, rect.y, ' '.repeat(rect.w));
-  grid.segments(rect.x + 1, rect.y, squeeze(parts, rect.w - 1, 2), rect.w - 1);
+  grid.segments(rect.x + 1, rect.y, parts, rect.w - 1);
 };
 
 /**

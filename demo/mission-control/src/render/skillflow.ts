@@ -22,9 +22,10 @@ const LingerSeconds = 1.5;
 const PerRow = SkillNodes.length / 2;
 
 /**
- * Defines the rows of a skill's box: its frame, its name, who works there and the work there now.
+ * Defines the rows of a skill's box: its name set into the frame, over one row for the work there
+ * now, or who works there while nothing is.
  */
-const BoxRows = 5;
+const BoxRows = 3;
 
 interface Point {
   x: number;
@@ -34,8 +35,8 @@ interface Point {
 interface Geometry {
   boxes: Rect[];
   /**
-   * The point each box gives the rail the dots travel along: the bottom edge of the first row and
-   * the top edge of the second, so a dot on its way never crosses one at work.
+   * The point each box gives the rail the dots travel along, the row between the two rows of
+   * boxes, so a dot on its way never crosses one at work.
    */
   rail: Point[];
 }
@@ -48,7 +49,9 @@ const indexOf = (id: SkillId): number => SkillNodes.findIndex(node => node.id ==
 const geometry = (rect: Rect): Geometry => {
   const gap = 4;
   const boxW = Math.max(8, Math.floor((rect.w - (PerRow - 1) * gap) / PerRow));
-  const between = Math.max(0, rect.h - 2 * BoxRows);
+  const between = Math.max(1, Math.min(5, rect.h - 2 * BoxRows));
+  // Opened full screen, the map keeps its shape in the middle of the panel.
+  const y = rect.y + Math.max(0, Math.floor((rect.h - 2 * BoxRows - between) / 2));
   const boxes = SkillNodes.map((_node, index): Rect => {
     const top = index < PerRow;
     const column = top ? index : SkillNodes.length - 1 - index;
@@ -56,14 +59,14 @@ const geometry = (rect: Rect): Geometry => {
       h: BoxRows,
       w: boxW,
       x: rect.x + column * (boxW + gap),
-      y: top ? rect.y : rect.y + BoxRows + between,
+      y: top ? y : y + BoxRows + between,
     };
   });
   return {
     boxes,
-    rail: boxes.map((box, index) => ({
+    rail: boxes.map(box => ({
       x: box.x + Math.floor(box.w / 2),
-      y: index < PerRow ? box.y + box.h - 1 : box.y,
+      y: y + BoxRows + Math.floor(between / 2),
     })),
   };
 };
@@ -117,9 +120,9 @@ const drawEdges = (grid: Grid, geo: Geometry, busy: ReadonlySet<SkillId>): void 
         grid.put(rail.x, row, row === b.y - 1 ? '▼' : '│', style);
       }
     } else if (a.x < b.x) {
-      grid.put(a.x + a.w, rail.y, `${'─'.repeat(b.x - a.x - a.w - 1)}▶`, style);
+      grid.put(a.x + a.w, a.y + 1, `${'─'.repeat(b.x - a.x - a.w - 1)}▶`, style);
     } else {
-      grid.put(b.x + b.w, rail.y, `◀${'─'.repeat(a.x - b.x - b.w - 1)}`, style);
+      grid.put(b.x + b.w, b.y + 1, `◀${'─'.repeat(a.x - b.x - b.w - 1)}`, style);
     }
   });
 };
@@ -217,36 +220,42 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
     }
     const lit = busy.has(node.id);
     grid.box(box.x, box.y, box.w, box.h, { fg: lit ? Palette.accent : Palette.rail });
-    grid.put(box.x + 2, box.y + 1, fit(node.id, box.w - 4), {
-      bold: lit,
-      fg: lit ? Palette.title : Palette.muted,
-    });
     const through = visits.filter(visit => visit.skill === node.id).length;
-    if (through > 0) {
-      const count = `${through} ${ctx.state.finished ? 'in all' : 'so far'}`;
-      grid.put(box.x + box.w - 2 - count.length, box.y + 1, count, { fg: Palette.faint });
+    const count = through === 0 ? '' : ` ${through} ${ctx.state.finished ? 'in all' : 'so far'} `;
+    grid.segments(
+      box.x + 1,
+      box.y,
+      [{ bold: lit, fg: lit ? Palette.title : Palette.muted, text: ` ${node.id} ` }],
+      box.w - 2,
+    );
+    if (node.id.length + count.length + 5 <= box.w) {
+      grid.put(box.x + box.w - 1 - count.length, box.y, count, { fg: Palette.faint });
     }
     const here = live.filter(visit => visit.skill === node.id && ctx.display >= arrivedAt(visit));
     const leaving = moving.flatMap(({ at, visit }) =>
       at === undefined && visit.from === node.id ? [visit] : [],
     );
-    if (here.some(visit => visit.agents.length > 0)) {
-      grid.segments(box.x + 2, box.y + 2, agentMarks(ctx, here, box.w - 4), box.w - 4);
-    } else {
-      grid.put(box.x + 2, box.y + 2, fit(node.agents, box.w - 4), { fg: Palette.faint });
-    }
-    let x = box.x + 2;
-    const end = box.x + box.w - 2;
     const ordered = [...leaving, ...here].sort(
       (a, b) => Number(a.ended !== null) - Number(b.ended !== null),
     );
+    if (ordered.length === 0) {
+      grid.put(box.x + 2, box.y + 1, fit(node.agents, box.w - 4), { fg: Palette.faint });
+      return;
+    }
+    // The agents at work sit at the right, as many rings as leave the work itself its room.
+    const agents = here.some(visit => visit.agents.length > 0)
+      ? agentMarks(ctx, here, Math.floor((box.w - 4) / 2))
+      : [];
+    const agentsX = box.x + box.w - 2 - segmentsWidth(agents);
+    grid.segments(agentsX, box.y + 1, agents);
+    let x = box.x + 2;
     for (const [at, visit] of ordered.entries()) {
       const marks = visitMarks(ctx, visit);
-      if (x + segmentsWidth(marks) - 2 > end - (at < ordered.length - 1 ? 4 : 0)) {
-        grid.put(x, box.y + 3, `+${ordered.length - at}`, { fg: Palette.muted });
+      if (x + segmentsWidth(marks) > agentsX - (at < ordered.length - 1 ? 3 : 0)) {
+        grid.put(x, box.y + 1, `+${ordered.length - at}`, { fg: Palette.muted });
         break;
       }
-      x = grid.segments(x, box.y + 3, marks);
+      x = grid.segments(x, box.y + 1, marks);
     }
   });
   for (const { at, visit } of moving) {
