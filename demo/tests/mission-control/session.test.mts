@@ -175,3 +175,25 @@ describe('the end of a film', () => {
     ).toStrictEqual([true, true, true]);
   });
 });
+
+describe('a question answered in a film', () => {
+  it('shows yes in the tile before it is sent', () => {
+    const session = open('1');
+    session.engine.run = withSpeed(session.engine.run, 60);
+    const present = createPresenter(session, { answerAfter: 1 });
+    let shownAt: null | number = null;
+    let sentAt: null | number = null;
+    for (let now = 0; sentAt === null && now < 300; now += 0.05) {
+      const isAnswered = present(now).some(({ kind }) => kind === 'answer');
+      if (isAnswered) {
+        sentAt = now;
+      } else if (session.entry.tiles.some(({ input }) => input === 'yes')) {
+        shownAt ??= now;
+      }
+      session.engine.run = stepEngine(session.engine.run, 0.05);
+      tickConversation(session, now);
+    }
+    expect((sentAt ?? 0) - (shownAt ?? 0)).toBeGreaterThan(0.7);
+    expect((sentAt ?? 0) - (shownAt ?? 0)).toBeLessThan(1.2);
+  });
+});
