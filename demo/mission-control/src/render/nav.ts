@@ -1,5 +1,5 @@
 import type { BoardState } from '../state.ts';
-import type { Desk, FrameContext, PanelId } from './context.ts';
+import type { Desk, DeskLevel, FrameContext, PanelId } from './context.ts';
 import type { Segment } from './grid.ts';
 import type { Key } from 'ink';
 
@@ -18,8 +18,22 @@ export type NavContext = Pick<FrameContext, 'cols' | 'desk' | 'display' | 'rows'
 /**
  * The row the cursor is on.
  */
-const cursorIndex = (ctx: NavContext, items: readonly NavItem[]): number =>
-  Math.min(ctx.desk.item, Math.max(0, items.length - 1));
+const cursorIndex = (ctx: NavContext, items: readonly NavItem[]): number => {
+  switch (ctx.desk.focus) {
+    case 'chart':
+    case 'code':
+    case 'flow':
+    case 'pulls':
+    case 'reviews':
+    case 'rules':
+    case 'story':
+    case 'tree':
+      return Math.min(ctx.desk.item, Math.max(0, items.length - 1));
+    case 'ci':
+      // CI draws its rows beside the picked run, so the cursor is on the run being shown.
+      return tabIndex(ctx.desk.focus, ctx as FrameContext);
+  }
+};
 
 /**
  * Describes one selectable row of an open panel: the agent it selects, or the tab that is its
@@ -32,27 +46,30 @@ export interface NavItem {
 }
 
 /**
- * Defines the panels whose first tab is an overview, and whose every other tab is one row's detail.
- */
-const OverviewPanels: ReadonlySet<PanelId> = new Set<PanelId>(['ci', 'code', 'pulls']);
-
-/**
  * The rows of a panel, in the order ↑↓ moves through them.
  */
 export const panelItems = (panel: PanelId, ctx: NavContext): NavItem[] => {
   const tabs = panelTabs(panel, ctx as FrameContext);
-  if (OverviewPanels.has(panel)) {
-    const agents = panel === 'code' ? writers(ctx) : [];
-    return tabs.slice(1).map((tab, index) => ({
-      agent: agents[index]?.id,
-      label: tab.label,
-      tab: index + 1,
-    }));
+  switch (panel) {
+    case 'chart':
+    case 'flow':
+    case 'rules':
+    case 'story':
+    case 'tree':
+      return [];
+    case 'ci':
+    case 'reviews':
+      return tabs.map((tab, index) => ({ label: tab.label, tab: index }));
+    case 'code':
+      // The first tab of code checks and of pull requests is their overview, which is no row.
+      return tabs.slice(1).map((tab, index) => ({
+        agent: writers(ctx).at(index)?.id,
+        label: tab.label,
+        tab: index + 1,
+      }));
+    case 'pulls':
+      return tabs.slice(1).map((tab, index) => ({ label: tab.label, tab: index + 1 }));
   }
-  if (panel === 'reviews') {
-    return tabs.map((tab, index) => ({ label: tab.label, tab: index }));
-  }
-  return [];
 };
 
 /**
@@ -61,7 +78,7 @@ export const panelItems = (panel: PanelId, ctx: NavContext): NavItem[] => {
  */
 const PanelSteps = {
   chart: { detail: false, rows: false, tabs: false },
-  ci: { detail: true, rows: true, tabs: true },
+  ci: { detail: false, rows: true, tabs: false },
   code: { detail: true, rows: true, tabs: true },
   flow: { detail: false, rows: false, tabs: false },
   pulls: { detail: true, rows: true, tabs: true },
@@ -70,6 +87,17 @@ const PanelSteps = {
   story: { detail: false, rows: false, tabs: false },
   tree: { detail: true, rows: true, tabs: true },
 } as const satisfies Record<PanelId, { detail: boolean; rows: boolean; tabs: boolean }>;
+
+/**
+ * Defines how far in each level is.
+ */
+const LevelDepth = { detail: 2, grid: 0, panel: 1 } as const satisfies Record<DeskLevel, number>;
+
+/**
+ * Returns the depth at which a panel shows its picked row: at once where nothing opens further.
+ */
+const pickDepth = (panel: PanelId): (typeof LevelDepth)['detail' | 'panel'] =>
+  hasDetail(panel) ? LevelDepth.detail : LevelDepth.panel;
 
 /**
  * Whether a panel's rows open onto a detail of their own.
@@ -362,7 +390,7 @@ const openRow = (view: DeskView, ctx: NavContext, index: number): void => {
   if (item?.agent !== undefined) {
     view.selected = item.agent;
   }
-  if (item?.tab !== undefined && view.desk.level === 'detail') {
+  if (item?.tab !== undefined && LevelDepth[view.desk.level] >= pickDepth(view.desk.focus)) {
     view.desk.tabs[view.desk.focus] = item.tab;
   }
 };
@@ -404,9 +432,8 @@ export const deskKey = (
       if (desk.focus !== 'tree') {
         const items = panelItems(desk.focus, ctx);
         // The picked row starts on the review being shown, or on an overview's first row.
-        openRow(
-          view,
-          ctx,
+        desk.item = Math.max(
+          0,
           items.findIndex(({ tab }) => tab === tabIndex(desk.focus, ctx as FrameContext)),
         );
       }
@@ -430,8 +457,19 @@ export const deskKey = (
     if (desk.level === 'detail') {
       desk.level = 'panel';
       // An overview panel shows its overview again; the row stays selected.
-      if (OverviewPanels.has(desk.focus)) {
-        desk.tabs[desk.focus] = 0;
+      switch (desk.focus) {
+        case 'chart':
+        case 'ci':
+        case 'flow':
+        case 'reviews':
+        case 'rules':
+        case 'story':
+        case 'tree':
+          break;
+        case 'code':
+        case 'pulls':
+          desk.tabs[desk.focus] = 0;
+          break;
       }
     } else {
       desk.level = 'grid';
@@ -458,7 +496,7 @@ export const deskKey = (
     desk.tabs[desk.focus] = (current + (key.shift ? -1 : 1) + count) % count;
     return 'handled';
   }
-  if (/^[1-9]$/.test(input) && count > 0) {
+  if (/^[1-9]$/.test(input) && hasTabs(desk.focus) && count > 0) {
     desk.tabs[desk.focus] = Math.min(count - 1, Number.parseInt(input, 10) - 1);
     return 'handled';
   }
