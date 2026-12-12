@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 import { ArgumentsErrorKind, exitStatusOf } from '@larder/node-lib/cli';
 import type { Result } from '@tooling/lib/errors';
 
@@ -6,6 +8,7 @@ import type { RepositoryCoordinates } from '../../clients/repository-content.mts
 import type { Line, ScenarioOptions } from '../types.mts';
 
 import { ScenarioRepositoryName } from '../content.mts';
+import { ScenarioError } from '../errors.mts';
 import { reporterOf } from '../reporter.mts';
 import { Scenario } from '../scenario.mts';
 
@@ -13,7 +16,14 @@ import { parseScenarioArguments } from './arguments.mts';
 
 const JsonFlag = '--json';
 
-export interface ScenarioEnvironment extends Omit<ScenarioOptions, 'report' | 'repository'> {
+export interface ScenarioEnvironment extends Omit<
+  ScenarioOptions,
+  'failAt' | 'isStopped' | 'report' | 'repository'
+> {
+  /**
+   * Whether the commands act on the local fake GitHub.
+   */
+  readonly isSimulated: boolean;
   /**
    * The repository the checkout's origin names, or null where it names none on GitHub.
    */
@@ -52,6 +62,9 @@ const run = (scenario: Scenario, { command, yes }: ScenarioArguments): Result<st
     case 'reset': {
       return yes ? withStatusAfter(scenario, scenario.reset(true)) : scenario.reset(false);
     }
+    case 'restart': {
+      return yes ? withStatusAfter(scenario, scenario.restart(true)) : scenario.restart(false);
+    }
     case 'seed': {
       return withStatusAfter(scenario, scenario.seed());
     }
@@ -75,7 +88,7 @@ const attempt = (scenario: Scenario, parsed: ScenarioArguments): Result<string, 
  */
 export const main = (
   argv: readonly string[],
-  { repository, secrets, writeError, writeOutput, ...options }: ScenarioEnvironment,
+  { isSimulated, repository, secrets, writeError, writeOutput, ...options }: ScenarioEnvironment,
 ): 0 | 1 | 2 => {
   const parsed = parseScenarioArguments(argv);
   if (parsed.error !== undefined) {
@@ -107,9 +120,27 @@ export const main = (
     });
     return 1;
   }
-  const result = attempt(Scenario.of({ ...options, report, repository }), parsed.data);
+  if (parsed.data.failAt !== undefined && !isSimulated) {
+    report({ error: '--fail-at works on the simulated GitHub only.', kind: 'failed' });
+    return 2;
+  }
+  const result = attempt(
+    Scenario.of({
+      ...options,
+      ...(parsed.data.failAt === undefined ? {} : { failAt: parsed.data.failAt }),
+      isStopped: () => parsed.data.stopFile !== undefined && existsSync(parsed.data.stopFile),
+      report,
+      repository,
+    }),
+    parsed.data,
+  );
   if (result.error !== undefined) {
-    report({ error: result.error.message, kind: 'failed' });
+    const fix = result.error instanceof ScenarioError ? result.error.fix : undefined;
+    report({
+      error: result.error.message,
+      ...(fix === undefined ? {} : { fix }),
+      kind: 'failed',
+    });
     return 1;
   }
   report({ kind: 'done', summary: result.data });

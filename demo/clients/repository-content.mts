@@ -80,8 +80,13 @@ export type RepositoryIssue = z.infer<typeof IssueSchema>;
 
 export const PullRequestSchema = z
   .object({
-    base: z.object({ ref: z.string() }),
-    head: z.object({ ref: z.string(), sha: z.string() }),
+    base: z.object({ ref: z.string(), repo: z.object({ full_name: z.string() }) }),
+    body: z.string().nullable(),
+    head: z.object({
+      ref: z.string(),
+      repo: z.object({ full_name: z.string() }).nullable(),
+      sha: z.string(),
+    }),
     labels: LabelNamesSchema,
     merged_at: z.string().nullable(),
     number: z.number(),
@@ -92,8 +97,10 @@ export const PullRequestSchema = z
   .transform(({ labels, number, state, title, ...pullRequest }) => ({
     author: pullRequest.user.login,
     baseBranch: pullRequest.base.ref,
+    body: pullRequest.body ?? '',
     headBranch: pullRequest.head.ref,
     headSha: pullRequest.head.sha,
+    isCrossRepository: pullRequest.head.repo?.full_name !== pullRequest.base.repo.full_name,
     isMerged: pullRequest.merged_at !== null,
     labels,
     number,

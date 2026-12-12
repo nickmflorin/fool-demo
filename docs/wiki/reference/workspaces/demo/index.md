@@ -53,6 +53,9 @@ Each command does one thing:
 - **`seed`**: creates the labels, the milestone and the issues, and writes the lock file. An issue
   that builds on another names it by number. It refuses while a lock file exists, and where no
   `seed-base` tag exists.
+- **`restart`**: resets and seeds in one command, for a caller with nobody reading the plan. It
+  changes nothing without `--yes`, while a run is being recorded, where either account cannot file
+  its issues, or where `main` holds a commit past `seed-base` that no run merged.
 - **`reset`**: prints its `plan` and stops. With `--yes` it closes the pull requests and issues the
   plan names, deletes the branches it names, moves `main` back to `seed-base`, and clears the local
   run state.
@@ -62,6 +65,15 @@ design, which it assigns to nobody.
 
 The workspace also declares the shared surface every workspace declares, plus `test`, `test:cov` and
 `typecheck`.
+
+### Preparing the Board From Another Program
+
+`prepareBoard` in `scenario/prepare-board.mts` runs `restart --yes` in a process of its own, hands
+each output line to its caller and returns what was closed, deleted and filed. Where it does not
+finish it throws a `BoardError`, which says how to fix it and whether the board had changed. Its
+signal stops it before the next step, and running it again finishes the rest.
+
+On the simulated GitHub, `--fail-at <step id>` fails one step in place of running it.
 
 ### The Output
 
@@ -79,7 +91,8 @@ A line is one of six kinds, declared as `Line` in `scenario/types.mts`:
   branches other than `main`.
 - **`issues`**: every issue of the scenario, printed by `issues`, each with its `key`, `number`,
   `title`, `assignee` and `dependsOn`. A number is null where no seed has filed the issue.
-- **`plan`**: what a reset would close, delete and discard, printed by `reset`.
+- **`plan`**: what a reset would close, delete, discard and leave alone, printed by `reset` and
+  `restart`.
 - **`done`**: the summary a successful command ends on.
 - **`failed`**: the error a failed command ends on.
 
@@ -100,9 +113,23 @@ belongs to another account, or where the teammate is not yet a collaborator on t
 of the teammate's steps is reported as `skipped` with the reason and the presenter's issues are
 still created. The command never authors a teammate issue as the presenter.
 
+### What a Reset Removes
+
+Other sessions push branches and open pull requests for the demo's own code after a seed, so a reset
+never takes a branch or a pull request for a run's because it is new:
+
+- **Pull requests**: the open ones that close a seeded issue, whose branch carries a seeded issue's
+  number (`feat/<number>-...`), or that are stacked on one of those.
+- **Branches**: the heads of those pull requests, and any branch that carries a seeded issue's
+  number.
+- **Issues**: every open one filed since the seed.
+
+With no lock file it knows the seeded issues by their titles, closes no other issue and deletes the
+heads of the pull requests it closes alone.
+
 ### What a Reset Leaves Alone
 
-A reset closes and deletes everything open apart from three groups:
+The plan names each branch and pull request it leaves alone. A reset never removes these groups:
 
 - **Anything labelled `keep`**: an issue, a pull request, and the head branch of such a pull
   request.
@@ -111,7 +138,8 @@ A reset closes and deletes everything open apart from three groups:
 
 On the local side it removes only a worktree whose branch it deleted, and never the worktree the
 command runs in or the main checkout. It then empties the run-state folders under the main
-checkout's `.store/.data.local/` that `scenario/local-state.mts` lists.
+checkout's `.store/.data.local/` that `scenario/local-state.mts` lists, and keeps Mission Control's
+recorded runs.
 
 ## Boundary
 

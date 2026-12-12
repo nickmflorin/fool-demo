@@ -5,6 +5,8 @@ import { CiStateFile, ciStatePathOf } from '../ci/state.mts';
 
 /**
  * Defines the folders under the main checkout's local store that hold the state of one demo run.
+ *
+ * Mission Control's recorded runs sit beside them and are no run's state: a take outlives a reset.
  */
 export const RunStateFolders: readonly string[] = [
   'branch-coordination',
@@ -12,7 +14,6 @@ export const RunStateFolders: readonly string[] = [
   'pr-ledgers',
   'attention-obligations',
   'claim-releases',
-  'mission-control',
 ];
 
 export const LocalStorePath = '.store/.data.local';

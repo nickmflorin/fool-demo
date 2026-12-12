@@ -2,12 +2,12 @@ import type { PullRequestRow } from '../state.ts';
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
-import type { CiJobRow, CiRunRow, CiStepRow } from '../activity.ts';
+import type { CiJobRow, CiJobState, CiRunRow, CiStepRow } from '../activity.ts';
 
 import { failureLine, latestRuns } from '../activity.ts';
-import { plural } from '../words.ts';
+import { plainTitle, plural } from '../words.ts';
 
-import { drawCaption, drawFooter, drawHeader, panel } from './chrome.ts';
+import { drawFooter, drawHeader, panel } from './chrome.ts';
 import { fit, width } from './grid.ts';
 import { mix, Palette, span, SpinnerFrames } from './theme.ts';
 
@@ -171,6 +171,26 @@ const drawEdge = (
 };
 
 /**
+ * Returns the lines under a step: why it failed, or what the tests counted.
+ */
+const stepNotes = (step: CiStepRow): { bad: boolean; text: string }[] => {
+  switch (step.state) {
+    case 'failed':
+      return (step.failures.length > 0 ? step.failures.map(failureLine) : step.output)
+        .slice(0, 4)
+        .map(text => ({ bad: true, text }));
+    case 'passed':
+      return step.output.length > 0 && step.name === 'Tests'
+        ? [{ bad: false, text: step.output.join(' · ') }]
+        : [];
+    case 'pending':
+    case 'skipped':
+    case 'started':
+      return [];
+  }
+};
+
+/**
  * A step row, and under a failed step the lines of output that say why.
  */
 const drawStep = (
@@ -209,42 +229,33 @@ const drawStep = (
     w - 2 - width(time),
   );
   grid.put(x + w - 1 - width(time), y, time, { bg, fg: Palette.muted });
-  let used = 1;
-  if (step.state === 'failed') {
-    const lines = step.failures.length > 0 ? step.failures.map(failureLine) : step.output;
-    for (const text of lines.slice(0, Math.max(0, Math.min(4, room - 1)))) {
-      const shade = mix(Palette.background, Palette.red, 0.07);
-      grid.paint(x + 3, y + used, w - 4, { bg: shade });
-      grid.segments(
-        x + 3,
-        y + used,
-        [
-          { bg: shade, fg: Palette.red, text: '│ ' },
-          { bg: shade, fg: /^FAIL|error/.test(text) ? Palette.white : Palette.text, text },
-        ],
-        w - 5,
-      );
-      used += 1;
+  const notes = stepNotes(step).slice(0, Math.max(0, room - 1));
+  notes.forEach(({ bad, text }, index) => {
+    const row = y + 1 + index;
+    if (!bad) {
+      grid.put(x + 5, row, fit(text, w - 7), { fg: Palette.faint });
+      return;
     }
-  } else if (
-    step.state === 'passed' &&
-    step.output.length > 0 &&
-    room > 1 &&
-    step.name === 'Tests'
-  ) {
-    grid.put(x + 5, y + used, fit(step.output.join(' · '), w - 7), { fg: Palette.faint });
-    used += 1;
-  }
-  return used;
+    const shade = mix(Palette.background, Palette.red, 0.07);
+    grid.paint(x + 3, row, w - 4, { bg: shade });
+    grid.segments(
+      x + 3,
+      row,
+      [
+        { bg: shade, fg: Palette.red, text: '│ ' },
+        { bg: shade, fg: /^FAIL|error/.test(text) ? Palette.white : Palette.text, text },
+      ],
+      w - 5,
+    );
+  });
+  return 1 + notes.length;
 };
 
 /**
  * The left column: every pull request with its latest run's shape, then what is waiting on what.
  */
 const drawList = (grid: Grid, ctx: FrameContext, rect: Rect, focus: null | number): void => {
-  const rows = Object.values(ctx.state.pullRequests).sort(
-    (a, b) => Number(a.merged) - Number(b.merged) || a.number - b.number,
-  );
+  const rows = Object.values(ctx.state.pullRequests).sort((a, b) => a.number - b.number);
   const runs = latestRuns(ctx.state.activity);
   panel(grid, rect, [
     { bold: true, fg: Palette.title, text: 'PULL REQUESTS' },
@@ -288,7 +299,7 @@ const drawList = (grid: Grid, ctx: FrameContext, rect: Rect, focus: null | numbe
         { bg, bold: true, fg: Palette.accent, text: selected ? '▸' : ' ' },
         { bg, bold: true, fg: color, text: `${glyph} ` },
         { bg, bold: true, fg: row.merged ? Palette.faint : Palette.title, text: `#${row.number} ` },
-        { bg, fg: row.merged ? Palette.faint : Palette.text, text: row.title },
+        { bg, fg: row.merged ? Palette.faint : Palette.text, text: plainTitle(row.title) },
       ],
       inner,
     );
@@ -355,6 +366,28 @@ const drawList = (grid: Grid, ctx: FrameContext, rect: Rect, focus: null | numbe
 };
 
 /**
+ * Counts the runs that passed on a pull request with a failed run before them, oldest run first.
+ */
+const repairsIn = (runs: readonly CiRunRow[]): number => {
+  const broken = new Set<number>();
+  let repairs = 0;
+  for (const run of runs) {
+    switch (run.state) {
+      case 'cancelled':
+      case 'started':
+        break;
+      case 'failed':
+        broken.add(run.pullRequest);
+        break;
+      case 'passed':
+        repairs += broken.has(run.pullRequest) ? 1 : 0;
+        break;
+    }
+  }
+  return repairs;
+};
+
+/**
  * The health strip: how many changes are green, red and waiting, and how CI has gone so far.
  */
 const drawHealth = (grid: Grid, ctx: FrameContext, y: number): void => {
@@ -366,16 +399,7 @@ const drawHealth = (grid: Grid, ctx: FrameContext, y: number): void => {
   const running = rows.filter(row => latest.get(row.number)?.state === 'started').length;
   const waiting = rows.length - green - red - running;
   const failedRuns = runs.filter(run => run.state === 'failed').length;
-  const repaired =
-    rows.length === 0
-      ? 0
-      : runs.filter(
-          (run, index) =>
-            run.state === 'passed' &&
-            runs
-              .slice(0, index)
-              .some(other => other.pullRequest === run.pullRequest && other.state === 'failed'),
-        ).length;
+  const repaired = repairsIn(runs);
   const part = (glyph: string, count: number, word: string, color: string): Segment[] => [
     { bold: true, fg: count > 0 ? color : Palette.faint, text: `${glyph} ` },
     { bold: true, fg: count > 0 ? Palette.white : Palette.faint, text: String(count) },
@@ -403,12 +427,35 @@ const drawHealth = (grid: Grid, ctx: FrameContext, y: number): void => {
 };
 
 /**
- * The CI tab: a pull request's run drawn the way GitHub Actions draws one, jobs as a graph and the
- * open job's steps below.
+ * Defines which job's steps are worth showing first: the one running, then one that failed.
  */
+const JobRank = {
+  cancelled: 2,
+  failed: 1,
+  passed: 2,
+  queued: 2,
+  started: 0,
+} as const satisfies Record<CiJobState, number>;
+
 /**
- * Renders the CI screen: the health strip, every pull request's runs down the left, and the chosen
- * run beside them.
+ * Finds the job whose steps are shown. A job that waits on others only gathers their results.
+ */
+const openJob = ({ jobs }: CiRunRow): CiJobRow | undefined =>
+  jobs
+    .filter(job => job.needs.length === 0)
+    .sort((a, b) => JobRank[a.state] - JobRank[b.state])
+    .at(0);
+
+/**
+ * Returns the rows a run takes drawn whole: its frame, its runs, the job graph, and every step with
+ * the lines under it.
+ */
+const runHeight = (run: CiRunRow): number =>
+  (openJob(run)?.steps ?? []).reduce((rows, step) => rows + 1 + stepNotes(step).length, 11);
+
+/**
+ * Renders the CI screen: the health strip, every pull request's runs down the left, and beside them
+ * the chosen run the way GitHub Actions draws one, over as many of the others as fit whole.
  */
 export const drawCi = (
   grid: Grid,
@@ -422,10 +469,33 @@ export const drawCi = (
   const { number, run } = ciFocus(runs, chosen);
   const listW = cols >= 140 ? 46 : 40;
   const top = 2;
-  const bottom = rows - 2;
+  const bottom = rows - 1;
   drawList(grid, ctx, { h: bottom - top, w: listW, x: 0, y: top }, number);
-  drawCiRun(grid, ctx, { h: bottom - top, w: cols - listW, x: listW, y: top }, number, run);
-  drawCaption(grid, ctx, rows - 2, 1);
+  // The chosen run first, then the earlier runs of its pull request, then the others, newest first.
+  const others = runs
+    .filter(other => other !== run)
+    .sort(
+      (a, b) =>
+        Number(b.pullRequest === number) - Number(a.pullRequest === number) ||
+        b.startedLog - a.startedLog,
+    );
+  const shown = run === undefined ? [] : [run, ...others];
+  const tops = shown.map((_run, index) =>
+    shown.slice(0, index).reduce((y, above) => y + runHeight(above), top),
+  );
+  const whole = Math.max(
+    1,
+    shown.filter((entry, index) => (tops[index] ?? top) + runHeight(entry) <= bottom).length,
+  );
+  if (shown.length === 0) {
+    drawCiRun(grid, ctx, { h: bottom - top, w: cols - listW, x: listW, y: top }, number, run);
+  }
+  shown.slice(0, whole).forEach((entry, index) => {
+    const y = tops[index] ?? top;
+    // The last one runs down to the bottom, level with the list.
+    const h = index === whole - 1 ? bottom - y : runHeight(entry);
+    drawCiRun(grid, ctx, { h, w: cols - listW, x: listW, y }, entry.pullRequest, entry);
+  });
   drawFooter(grid, ctx);
   return gap;
 };
@@ -445,7 +515,9 @@ export const drawCiRun = (
   const pr = number === null ? undefined : ctx.state.pullRequests[number];
   panel(grid, rect, [
     { bold: true, fg: Palette.title, text: 'CI RUN' },
-    ...(pr === undefined ? [] : [{ fg: Palette.text, text: `  #${pr.number} ${pr.title}` }]),
+    ...(pr === undefined
+      ? []
+      : [{ fg: Palette.text, text: `  #${pr.number} ${plainTitle(pr.title)}` }]),
   ]);
   const x = rect.x + 2;
   const w = rect.w - 4;
@@ -508,7 +580,7 @@ export const drawCiRun = (
       chips.reduce((sum, chip) => sum + width(chip.text), 0),
     ) -
     1;
-  const long = `${status} · on ${pr.head} → ${pr.base} `;
+  const long = `${status} · on ${run.sha.slice(0, 7)} → ${pr.base} `;
   const label = width(long) <= room ? long : width(status) + 1 <= room ? `${status} ` : '';
   if (label !== '') {
     grid.put(rect.x + rect.w - 2 - width(label), y, label, {
@@ -545,10 +617,10 @@ export const drawCiRun = (
     return;
   }
 
-  const job =
-    jobs.find(entry => entry.state === 'started' && entry.id !== 'ci-success') ??
-    jobs.find(entry => entry.state === 'failed') ??
-    jobs[0];
+  const job = openJob(run);
+  if (job === undefined) {
+    return;
+  }
   grid.segments(
     x,
     y,

@@ -8,6 +8,7 @@ import { createEnding, createPresenter } from '../../mission-control/src/entry/p
 import { loadPreset } from '../../mission-control/src/entry/presets.ts';
 import {
   conversationKey,
+  drawConversation,
   resumeOnWords,
   startConversation,
   tickConversation,
@@ -104,6 +105,19 @@ describe('a rehearsed reply', () => {
     play(session, 1.9, 0.6);
     expect(inputOf(session)).not.toBe('');
     expect(reply.prompt.startsWith(inputOf(session))).toBe(true);
+  });
+
+  it('leaves time to read a plan where its preset gives the wait', () => {
+    const planned = loadPreset('2').developers.at(0)?.turns.at(1);
+    expect(planned?.when).toBe('your move');
+    const session = replying(true);
+    session.entry.tiles.forEach(tile => {
+      tile.turns = planned === undefined ? [] : [planned];
+    });
+    play(session, 0, 5.8);
+    expect(inputOf(session)).toBe('');
+    play(session, 5.9, 0.6);
+    expect(inputOf(session)).not.toBe('');
   });
 
   it('waits while Claude works, and while the run is paused', () => {
@@ -209,6 +223,26 @@ describe('a paused run', () => {
     resumeOnWords(session);
     expect(session.engine.paused).toBe(false);
     expect(session.engine.halt).toBeNull();
+  });
+
+  it('says why it stopped and the key that carries it on, which is enter over typed words', () => {
+    const session = paused();
+
+    const words = (): string =>
+      drawConversation(session, {
+        cols: 200,
+        now: 0,
+        profile: { agents: 'scripted', ci: 'simulated', github: 'simulated', name: 'dev' },
+        rows: 58,
+      })
+        .cells.map(row => row.map(({ ch }) => ch).join(''))
+        .join('\n');
+
+    expect(words()).toContain('paused: review posted on #11 · space resumes');
+    expect(words().trimEnd().split('\n').at(-1)).toContain('space resume');
+    press(session, 'fix ci');
+    expect(words()).toContain('paused: review posted on #11 · ⏎ sends and resumes');
+    expect(words()).not.toContain('space resume');
   });
 });
 

@@ -31,10 +31,6 @@ interface FakeIssue extends RepositoryIssue {
   readonly body: string;
 }
 
-interface FakePullRequest extends RepositoryPullRequest {
-  readonly body: string;
-}
-
 /**
  * The state of one invented repository, which every client built over it reads and writes.
  */
@@ -45,7 +41,7 @@ export class FakeRepository {
   public readonly issues: FakeIssue[] = [];
   public readonly labels: string[] = ['bug'];
   public readonly milestones: RepositoryMilestone[] = [];
-  public readonly pullRequests: FakePullRequest[] = [];
+  public readonly pullRequests: RepositoryPullRequest[] = [];
   public readonly tags = new Map<string, string>();
   public tokenScopes: null | readonly string[] = ['repo'];
   public readonly workflowRuns: RepositoryWorkflowRun[] = [];
@@ -64,10 +60,20 @@ export class FakeRepository {
   /**
    * Adds a branch and the pull request opened from it, as an agent leaves them during a run.
    */
-  public addPullRequest({ base = 'main', branch }: { base?: string; branch: string }): number {
+  public addPullRequest({
+    base = 'main',
+    body = '',
+    branch,
+    isCrossRepository = false,
+  }: {
+    base?: string;
+    body?: string;
+    branch: string;
+    isCrossRepository?: boolean;
+  }): number {
     const headSha = `head-of-${branch}`;
     this.branches.set(branch, headSha);
-    const shared = { body: '', labels: [], state: 'open', title: branch } as const;
+    const shared = { body, labels: [], state: 'open', title: branch } as const;
     const number = this.addIssue({
       ...shared,
       assignees: [],
@@ -81,6 +87,7 @@ export class FakeRepository {
       baseBranch: base,
       headBranch: branch,
       headSha,
+      isCrossRepository,
       isMerged: false,
       labels: [],
       number,

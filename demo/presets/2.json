@@ -11,6 +11,7 @@
         },
         {
           "when": "your move",
+          "delay": 6,
           "prompt": "yes, go ahead"
         }
       ]

@@ -1,4 +1,11 @@
-import type { CiRunRow, CiRunState, ReviewCard, TabActivity, ThreadOutcome } from '../activity.ts';
+import type {
+  Activity,
+  CiRunRow,
+  CiRunState,
+  ReviewCard,
+  TabActivity,
+  ThreadOutcome,
+} from '../activity.ts';
 import type { Stage, StageStatus } from '../events.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
@@ -6,6 +13,7 @@ import type { AgentRow, Lane, PullRequestRow } from '../state.ts';
 import type { FrameContext, PanelId } from './context.ts';
 import type { TreeNode } from '../tree.ts';
 
+import { latestRuns } from '../activity.ts';
 import { lookup } from '../lookup.ts';
 import { isQuiet, isSettled } from '../outcome.ts';
 import { laneOf } from '../state.ts';
@@ -193,13 +201,10 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
     case 'story':
       return [];
     case 'ci':
-      return [
-        { label: 'Latest' },
-        ...ciPulls(activity.ciRuns).map(run => ({
-          bad: run.state === 'failed',
-          label: `#${run.pullRequest}`,
-        })),
-      ];
+      return ciPulls(activity).map(run => ({
+        bad: run.state === 'failed',
+        label: `#${run.pullRequest}`,
+      }));
     case 'code':
       return [
         { label: 'latest' },
@@ -238,13 +243,14 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
 const wantedTab = (id: PanelId, ctx: FrameContext): number => {
   switch (id) {
     case 'chart':
-    case 'ci':
     case 'code':
     case 'flow':
     case 'pulls':
     case 'rules':
     case 'story':
       return ctx.desk.tabs[id] ?? 0;
+    case 'ci':
+      return ctx.desk.tabs[id] ?? shownRun(ctx);
     case 'reviews':
       return ctx.desk.tabs[id] ?? shownReview(ctx);
     case 'tree':
@@ -332,12 +338,12 @@ const pickedTab = (ctx: FrameContext, tabs: readonly Tab[]): null | number => {
         case 'tree':
           return null;
         case 'ci':
+        case 'reviews':
+          return Math.min(ctx.desk.item, tabs.length - 1);
         case 'code':
         case 'pulls':
           // Their first tab is the overview, which is no row.
           return tabs.length < 2 ? null : Math.min(ctx.desk.item + 1, tabs.length - 1);
-        case 'reviews':
-          return Math.min(ctx.desk.item, tabs.length - 1);
       }
   }
 };
@@ -1001,21 +1007,21 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
 };
 
 /**
- * Each pull request's latest CI attempt, in the order the pull requests first ran.
+ * Lists the latest CI run of each pull request, in the order of their numbers.
  */
-const ciPulls = (runs: CiRunRow[]): CiRunRow[] => {
-  const latest = new Map<number, CiRunRow>();
-  for (const run of runs) {
-    const seen = latest.get(run.pullRequest);
-    if (seen === undefined || run.attempt >= seen.attempt) {
-      latest.set(run.pullRequest, run);
-    }
-  }
-  return [...latest.values()];
+const ciPulls = (activity: Activity): CiRunRow[] =>
+  [...latestRuns(activity).values()].sort((a, b) => a.pullRequest - b.pullRequest);
+
+/**
+ * Finds the tab CI opens on: a run under way, else the one that changed last.
+ */
+const shownRun = ({ state: { activity } }: FrameContext): number => {
+  const { number } = ciFocus(activity.ciRuns, undefined);
+  return ciPulls(activity).findIndex(run => run.pullRequest === number);
 };
 
 const chosenRun = (ctx: FrameContext, tab: number): CiRunRow | undefined =>
-  tab === 0 ? undefined : ciPulls(ctx.state.activity.ciRuns)[tab - 1];
+  ciPulls(ctx.state.activity).at(tab);
 
 /**
  * Finds the node the flowchart is about: the tree's cursor once the presenter moves it, else the

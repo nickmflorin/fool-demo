@@ -26,7 +26,8 @@ const Usage = `Films Mission Control to video frames, 30 a second.
                                PAUSE_URL set
     --mirror, --no-mirror      whether the run writes to GitHub (the profile's engine block,
                                else off)
-    --log <file.jsonl>         films a recording instead of the engine
+    --log <file.jsonl>         films a recording instead of the engine; one that marks no pauses is
+                               held at its first self-review, CI failure and merge
     --until <time>             films up to this video time, holding the last frame past the end
     --size 1080|2160           the frame height (1080)
     --fps <n>                  frames a second (30)

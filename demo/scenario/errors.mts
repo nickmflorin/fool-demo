@@ -3,6 +3,10 @@ import { ToolingError } from '@tooling/lib/errors';
 
 export interface ScenarioErrorConfig extends ToolingErrorConfig {
   readonly detail: string;
+  /**
+   * What a person does about it, as one sentence.
+   */
+  readonly fix?: string;
 }
 
 /**
@@ -10,6 +14,10 @@ export interface ScenarioErrorConfig extends ToolingErrorConfig {
  * refused.
  */
 export class ScenarioError extends ToolingError<ScenarioErrorConfig> {
+  public get fix(): string | undefined {
+    return this.config.fix;
+  }
+
   protected describe(): string {
     return this.config.detail;
   }
