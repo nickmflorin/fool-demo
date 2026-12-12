@@ -59,9 +59,12 @@ export const cutMiddle = (text: string, size: number): string => {
     return shorten(list, size);
   }
   const tail = chars(text.slice(arrow));
-  const keep = tail.length <= size - 6 ? tail : list.slice(-Math.floor(size / 3));
-  const head = list.slice(0, size - keep.length - 1);
-  return `${head.join('').trimEnd()}…${keep.join('')}`;
+  // The outcome after the arrow is kept whole or not at all: a piece of a word reads as nothing.
+  if (tail.length > size - 6) {
+    return shorten(list, size);
+  }
+  const head = list.slice(0, size - tail.length - 1);
+  return `${head.join('').trimEnd()}…${tail.join('')}`;
 };
 
 /**

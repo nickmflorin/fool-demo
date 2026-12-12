@@ -8,6 +8,7 @@ import { agentCount, busy, lastTouched, runningAgents, shownState, waiting } fro
 import type { ShownState } from '../tree.ts';
 
 import { segmentsWidth } from './chrome.ts';
+import { treeBodyHeight } from './desk.ts';
 import { fit, squeeze } from './grid.ts';
 import { drawInspector } from './inspector.ts';
 import { Palette, SpinnerFrames } from './theme.ts';
@@ -157,70 +158,89 @@ export const spinner = (display: number): string =>
   SpinnerFrames[Math.floor(display * 10) % SpinnerFrames.length]!;
 
 /**
- * Whether a node is drawn as one folded line: a finished subtree, a few seconds after it finished, unless opened again.
+ * Whether a finished subtree may fold: it has children, it has not been opened again, nothing in it runs or waits, and
+ * it finished a few seconds ago, so a subtree never folds the moment it ends.
  */
-const isFolded = (
-  tree: WorkTree,
-  node: TreeNode,
-  display: number,
-  unfolded: readonly string[],
-): boolean =>
+const mayFold = (tree: WorkTree, node: TreeNode, display: number, unfolded: readonly string[]): boolean =>
   node.parent !== null &&
   node.kind !== 'step' &&
   node.children.length > 0 &&
   !unfolded.includes(node.id) &&
+  !busy(tree, node.id) &&
+  !waiting(tree, node.id) &&
   (node.ended === null
-    ? !busy(tree, node.id) && !waiting(tree, node.id) && display - lastTouched(tree, node.id) >= FoldSeconds
+    ? display - lastTouched(tree, node.id) >= FoldSeconds
     : display - node.ended >= FoldSeconds || (tree.finished !== null && display >= tree.finished));
 
 /**
- * The lines of one developer's tree, with guide lines, finished subtrees folded, and no node not yet started.
+ * How a tree's lines are laid out: how deep they go, whether each node's rules line shows, and the rows they have.
+ */
+export interface TreeLayout {
+  maxDepth?: number;
+  /**
+   * The rows the lines have. Finished subtrees fold, oldest first, only while the lines would overflow them, so a
+   * sparse moment shows finished work in full and a busy one keeps to the live work.
+   */
+  room: number;
+  rules?: boolean;
+}
+
+/**
+ * The lines of one developer's tree, with guide lines, no node not yet started, and as few finished subtrees folded as
+ * fit the room.
  */
 export const treeLines = (
   tree: WorkTree,
   root: string | undefined,
   display: number,
   unfolded: readonly string[],
-  maxDepth = Number.POSITIVE_INFINITY,
+  layout: TreeLayout,
 ): TreeLine[] => {
-  const lines: TreeLine[] = [];
-  const visit = (id: string, guides: string, connector: string, depth: number): void => {
-    const node = tree.nodes[id];
-    if (node === undefined || node.started > display) {
-      return;
+  const maxDepth = layout.maxDepth ?? Number.POSITIVE_INFINITY;
+  const withRules = layout.rules ?? true;
+  const draw = (folded: ReadonlySet<string>): { candidates: TreeNode[]; lines: TreeLine[] } => {
+    const lines: TreeLine[] = [];
+    const candidates: TreeNode[] = [];
+    const visit = (id: string, guides: string, connector: string, depth: number): void => {
+      const node = tree.nodes[id];
+      if (node === undefined || node.started > display) {
+        return;
+      }
+      const isFolded = folded.has(node.id);
+      const prefix = depth > GuideDepth ? `┆┆ ${connector}` : `${guides}${connector}`;
+      lines.push({ folded: isFolded, node, prefix, rules: false });
+      if (isFolded || depth >= maxDepth) {
+        return;
+      }
+      if (mayFold(tree, node, display, unfolded)) {
+        candidates.push(node);
+      }
+      const children = node.children.filter(child => (tree.nodes[child]?.started ?? Infinity) <= display);
+      const nested = depth === 0 ? '' : depth > GuideDepth ? guides : `${guides}${connector === '└─' ? '  ' : '│ '}`;
+      if (withRules && Object.keys(node.topics).length > 0) {
+        lines.push({ folded: false, node, prefix: `${nested}${children.length === 0 ? '└─' : '├─'}`, rules: true });
+      }
+      children.forEach((child, index) =>
+        visit(child, nested, index === children.length - 1 ? '└─' : '├─', depth + 1),
+      );
+    };
+    if (root !== undefined) {
+      visit(root, '', '', 0);
     }
-    const folded = isFolded(tree, node, display, unfolded);
-    const prefix = depth > GuideDepth ? `┆┆ ${connector}` : `${guides}${connector}`;
-    lines.push({ folded, node, prefix, rules: false });
-    if (folded || depth >= maxDepth) {
-      return;
-    }
-    const children = node.children.filter(
-      child => (tree.nodes[child]?.started ?? Infinity) <= display,
-    );
-    const hasRules = Object.keys(node.topics).length > 0;
-    const nested =
-      depth === 0
-        ? ''
-        : depth > GuideDepth
-          ? guides
-          : `${guides}${connector === '└─' ? '  ' : '│ '}`;
-    if (hasRules) {
-      lines.push({
-        folded: false,
-        node,
-        prefix: `${nested}${children.length === 0 ? '└─' : '├─'}`,
-        rules: true,
-      });
-    }
-    children.forEach((child, index) =>
-      visit(child, nested, index === children.length - 1 ? '└─' : '├─', depth + 1),
-    );
+    return { candidates, lines };
   };
-  if (root !== undefined) {
-    visit(root, '', '', 0);
+  const folded = new Set<string>();
+  let shown = draw(folded);
+  // Folds the subtree that finished longest ago until the lines fit; one that still overflows when all are folded
+  // scrolls, as before.
+  while (shown.lines.length > layout.room && shown.candidates.length > 0) {
+    const oldest = shown.candidates.reduce((best, node) =>
+      (node.ended ?? lastTouched(tree, node.id)) < (best.ended ?? lastTouched(tree, best.id)) ? node : best,
+    );
+    folded.add(oldest.id);
+    shown = draw(folded);
   }
-  return lines;
+  return shown.lines;
 };
 
 /**
@@ -451,7 +471,9 @@ export const drawTree = (grid: Grid, ctx: FrameContext, rect: Rect, selecting: b
     drawAll(grid, ctx, rect);
     return;
   }
-  const lines = treeLines(tree, tree.roots[developer], ctx.display, ctx.desk.tree.unfolded);
+  const lines = treeLines(tree, tree.roots[developer], ctx.display, ctx.desk.tree.unfolded, {
+    room: treeRoom(ctx),
+  });
   const body: Rect = { ...rect, w: rect.w - 2 };
   const { cursor, top } = treeViewport(lines, ctx.desk.tree, body.h);
   drawLines(grid, ctx, body, lines, top, selecting ? cursor : null);
@@ -459,7 +481,23 @@ export const drawTree = (grid: Grid, ctx: FrameContext, rect: Rect, selecting: b
 };
 
 /**
- * Draws the All tab: each developer's orchestrator and the two levels under it, in columns.
+ * What the tree's lines depend on: the run, the desk, and the screen size that sets the tree's rows.
+ */
+export type TreeContext = Pick<FrameContext, 'cols' | 'desk' | 'display' | 'rows' | 'state'>;
+
+/**
+ * The rows a developer's tree has in the grid, which decide how much finished work folds. The keys and the drawing
+ * use the same rows, so the cursor and the lines agree.
+ */
+const treeRoom = (ctx: Pick<FrameContext, 'cols' | 'rows'>): number => treeBodyHeight(ctx.cols, ctx.rows);
+
+/**
+ * Defines the depths the All tab tries in turn, deepest first, down to the orchestrator and the two levels under it.
+ */
+const AllDepths: readonly number[] = [Number.POSITIVE_INFINITY, 5, 4, 3, 2];
+
+/**
+ * Draws the All tab: each developer's tree in a column, as deep as the column has room for, two levels at least.
  */
 const drawAll = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const { tree } = ctx.state;
@@ -467,13 +505,16 @@ const drawAll = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const colW = Math.floor((rect.w - (count - 1)) / count);
   tree.developers.forEach((developer, index) => {
     const x = rect.x + index * (colW + 1);
-    const lines = treeLines(
-      tree,
-      tree.roots[developer.login],
-      ctx.display,
-      ctx.desk.tree.unfolded,
-      2,
-    ).filter(line => !line.rules);
+    // Each column goes as deep as its room allows, so a quiet moment shows agents and steps and a busy one keeps to
+    // the sessions and their skills.
+    const at = (maxDepth: number): TreeLine[] =>
+      treeLines(tree, tree.roots[developer.login], ctx.display, ctx.desk.tree.unfolded, {
+        maxDepth,
+        room: rect.h,
+        rules: false,
+      });
+    const lines =
+      AllDepths.map(at).find(candidate => candidate.length <= rect.h) ?? at(AllDepths[AllDepths.length - 1]!);
     const column: Rect = { h: rect.h, w: colW, x, y: rect.y };
     const top = Math.max(0, lines.length - rect.h);
     drawLines(grid, ctx, column, lines, top, null);
@@ -488,23 +529,18 @@ const drawAll = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
 /**
  * The node lines a developer's tab offers the cursor, for the keys.
  */
-export const selectableLines = (
-  ctx: Pick<FrameContext, 'desk' | 'display' | 'state'>,
-): TreeLine[] => {
+export const selectableLines = (ctx: TreeContext): TreeLine[] => {
   const { tree } = ctx.state;
   const developer = treeDeveloper(ctx.state, treeTab(ctx));
   return developer === null
     ? []
-    : treeLines(tree, tree.roots[developer], ctx.display, ctx.desk.tree.unfolded);
+    : treeLines(tree, tree.roots[developer], ctx.display, ctx.desk.tree.unfolded, { room: treeRoom(ctx) });
 };
 
 /**
  * The node the cursor is on, followed or picked.
  */
-export const cursorNode = (
-  ctx: Pick<FrameContext, 'desk' | 'display' | 'state'>,
-  h: number,
-): TreeNode | undefined => {
+export const cursorNode = (ctx: TreeContext, h: number): TreeNode | undefined => {
   const lines = selectableLines(ctx);
   const { cursor } = treeViewport(lines, ctx.desk.tree, h);
   return lines[cursor]?.node;
