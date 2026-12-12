@@ -163,6 +163,13 @@ const drawStageList = (
 };
 
 /**
+ * Returns the rows an agent's checks take side by side: its name, the stages, the track, up to two
+ * rows of badges, then a row for each thing caught.
+ */
+export const pipelineHeight = (ctx: FrameContext, agent: AgentRow): number =>
+  6 + (dossierOf(ctx, agent.id)?.findings.length ?? 0);
+
+/**
  * Renders one agent's writes passing left to right through the checks, each finding a badge at the
  * stage that caught it, struck through once fixed.
  */

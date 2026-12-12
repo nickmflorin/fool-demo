@@ -2,12 +2,15 @@ import type { SkillId, SkillVisit } from '../flow.ts';
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
+import type { TreeNode, WorkTree } from '../tree.ts';
 
-import { SkillNodes, skillVisits } from '../flow.ts';
-import { plural } from '../words.ts';
+import { nodeAt, SkillNodes, skillVisits } from '../flow.ts';
+import { lookup } from '../lookup.ts';
+import { plainTitle, plural } from '../words.ts';
 
 import { fit, width } from './grid.ts';
-import { developerColor, easeInOut, Palette } from './theme.ts';
+import { developerColor, easeInOut, Palette, span } from './theme.ts';
+import { shownName } from './tree.ts';
 
 /**
  * Defines how many seconds a dot takes to travel from one skill to the next.
@@ -22,8 +25,8 @@ const LingerSeconds = 1.5;
 const PerRow = SkillNodes.length / 2;
 
 /**
- * Defines the rows of a skill's box: its name set into the frame, over one row for the work there
- * now, or who works there while nothing is.
+ * Defines the fewest rows of a skill's box: its name set into the frame, over one row for the work
+ * there now, or who works there while nothing is.
  */
 const BoxRows = 3;
 
@@ -49,24 +52,25 @@ const indexOf = (id: SkillId): number => SkillNodes.findIndex(node => node.id ==
 const geometry = (rect: Rect): Geometry => {
   const gap = 4;
   const boxW = Math.max(8, Math.floor((rect.w - (PerRow - 1) * gap) / PerRow));
-  const between = Math.max(1, Math.min(5, rect.h - 2 * BoxRows));
-  // Opened full screen, the map keeps its shape in the middle of the panel.
-  const y = rect.y + Math.max(0, Math.floor((rect.h - 2 * BoxRows - between) / 2));
+  // Opened full screen, the boxes take the height and list what went through each of them.
+  const boxH = Math.max(BoxRows, Math.floor((rect.h - 5) / 2));
+  const between = Math.max(1, Math.min(5, rect.h - 2 * boxH));
+  const y = rect.y + Math.max(0, Math.floor((rect.h - 2 * boxH - between) / 2));
   const boxes = SkillNodes.map((_node, index): Rect => {
     const top = index < PerRow;
     const column = top ? index : SkillNodes.length - 1 - index;
     return {
-      h: BoxRows,
+      h: boxH,
       w: boxW,
       x: rect.x + column * (boxW + gap),
-      y: top ? y : y + BoxRows + between,
+      y: top ? y : y + boxH + between,
     };
   });
   return {
     boxes,
     rail: boxes.map(box => ({
       x: box.x + Math.floor(box.w / 2),
-      y: y + BoxRows + Math.floor(between / 2),
+      y: y + boxH + Math.floor(between / 2),
     })),
   };
 };
@@ -166,6 +170,100 @@ const segmentsWidth = (parts: readonly Segment[]): number =>
   parts.reduce((sum, part) => sum + width(part.text), 0);
 
 /**
+ * Lists what has gone through a skill, newest first, each with the agents that did it and how long
+ * they took, in a box high enough for it.
+ */
+const drawPassed = (
+  grid: Grid,
+  ctx: FrameContext,
+  box: Rect,
+  visits: readonly SkillVisit[],
+): void => {
+  const w = box.w - 4;
+
+  const line = (node: TreeNode | undefined, indent: string, name: Segment, about: string) => ({
+    about,
+    indent,
+    name,
+    over: node?.ended !== null,
+    took: node === undefined ? '' : span((node.endedLog ?? ctx.runClock) - node.startedLog),
+  });
+
+  const lines = [...visits]
+    .sort((a, b) => b.arrived - a.arrived)
+    .flatMap(visit => {
+      const node = nodeAt(ctx.state.tree, visit.id);
+      return [
+        line(
+          node,
+          '',
+          { bold: true, fg: developerColor(ctx.state, visit.developer), text: visit.label },
+          titleOf(ctx, visit.label),
+        ),
+        ...(node === undefined ? [] : launchedUnder(ctx.state.tree, node)).map(agent =>
+          line(agent, '  ', { fg: Palette.text, text: shownName(agent) }, agent.summary ?? ''),
+        ),
+      ];
+    });
+  const room = box.h - 4;
+  lines
+    .slice(0, lines.length > room ? room - 1 : room)
+    .forEach(({ about, indent, name, over, took }, index) => {
+      const y = box.y + 3 + index;
+      const lead = width(indent) + 2;
+      const label = fit(name.text, w - lead - width(took) - 1).trimEnd();
+      const left = w - lead - width(label) - width(took) - 2;
+      grid.segments(
+        box.x + 2,
+        y,
+        [
+          { fg: over ? Palette.green : Palette.amber, text: `${indent}${over ? '✓' : '▶'} ` },
+          { ...name, text: label },
+          { fg: Palette.muted, text: left > 6 ? ` ${fit(about, left)}` : '' },
+        ],
+        w,
+      );
+      grid.put(box.x + 2 + w - width(took), y, took, { fg: Palette.muted });
+    });
+  if (lines.length > room) {
+    grid.put(box.x + 2, box.y + box.h - 2, `… ${lines.length - room + 1} more`, {
+      fg: Palette.faint,
+    });
+  }
+};
+
+/**
+ * Lists the agents launched for a skill, in the order they started, and each session it started in
+ * their place, since a session's own skills say what it launched.
+ */
+const launchedUnder = (tree: WorkTree, node: TreeNode): TreeNode[] =>
+  node.children.flatMap(id => {
+    const child = nodeAt(tree, id);
+    switch (child?.kind) {
+      case 'agent':
+        return [child, ...launchedUnder(tree, child)];
+      case 'session':
+        return [child];
+      case 'skill':
+      case 'step':
+      case undefined:
+        return [];
+    }
+  });
+
+/**
+ * Finds the title of the issue or pull request a label names, or nothing for a developer's own.
+ */
+const titleOf = (ctx: FrameContext, label: string): string => {
+  const number = Number(/^#(\d+)/.exec(label)?.[1] ?? Number.NaN);
+  return plainTitle(
+    lookup(ctx.state.pullRequests, number)?.title ??
+      lookup(ctx.state.story.issueTitles, number) ??
+      '',
+  );
+};
+
+/**
  * Draws the workflow as a map of skills: each piece of work a dot in its developer's color, with
  * a small dot for every agent launched on it, gliding along the edges as it moves on to its next
  * skill.
@@ -235,6 +333,14 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
     const leaving = moving.flatMap(({ at, visit }) =>
       at === undefined && visit.from === node.id ? [visit] : [],
     );
+    if (box.h > BoxRows) {
+      drawPassed(
+        grid,
+        ctx,
+        box,
+        visits.filter(visit => visit.skill === node.id),
+      );
+    }
     const ordered = [...leaving, ...here].sort(
       (a, b) => Number(a.ended !== null) - Number(b.ended !== null),
     );

@@ -300,6 +300,11 @@ const pendingBox = (id: string, title: string, text: string): BoxSpec => ({
 });
 
 /**
+ * Returns the rows between two boxes of a column, more where the chart has the whole screen.
+ */
+const gapIn = (area: Rect): 1 | 3 => (area.h > 36 ? 3 : 1);
+
+/**
  * Stacks boxes of one height down a column, spread over the rows there are, and returns their
  * places.
  */
@@ -307,7 +312,7 @@ const stack = (x: number, w: number, area: Rect, count: number, wanted: number):
   const h = Math.max(3, Math.min(wanted, Math.floor(area.h / Math.max(1, count))));
   const room = Math.max(1, Math.floor(area.h / h));
   const shown = Math.min(count, room);
-  const gap = shown > 1 ? Math.min(1, Math.floor((area.h - shown * h) / (shown - 1))) : 0;
+  const gap = shown > 1 ? Math.min(gapIn(area), Math.floor((area.h - shown * h) / (shown - 1))) : 0;
   const top = area.y + Math.max(0, Math.floor((area.h - (shown * h + (shown - 1) * gap)) / 2));
   return Array.from({ length: shown }, (_item, index) => ({ h, w, x, y: top + index * (h + gap) }));
 };
@@ -363,13 +368,14 @@ const drawChain = (
   wires: Wires,
 ): Rect => {
   const h = chain.length <= 3 ? 6 : 5;
-  const most = Math.max(1, Math.floor((area.h + 1) / (h + 1)));
+  const gap = gapIn(area);
+  const most = Math.max(1, Math.floor((area.h + gap) / (h + gap)));
   // A chain taller than the panel keeps its root and the nodes nearest the work.
   const shown =
     chain.length > most ? [...chain.slice(0, 1), ...chain.slice(chain.length - most + 1)] : chain;
-  const top = area.y + Math.max(0, Math.floor((area.h - (shown.length * (h + 1) - 1)) / 2));
+  const top = area.y + Math.max(0, Math.floor((area.h - (shown.length * (h + gap) - gap)) / 2));
   const rects = shown.map(
-    (_node, index): Rect => ({ h, w: area.w, x: area.x, y: top + index * (h + 1) }),
+    (_node, index): Rect => ({ h, w: area.w, x: area.x, y: top + index * (h + gap) }),
   );
   shown.forEach((node, index) => {
     const rect = rects.at(index);
@@ -380,7 +386,7 @@ const drawChain = (
     if (index > 0) {
       wires.down(
         rect.x + Math.floor(rect.w / 2),
-        rect.y - 1,
+        rect.y - gap,
         rect.y - 1,
         stateWire(shownState(ctx.state.tree, node)),
       );
