@@ -192,6 +192,10 @@ interface Model {
    * Set while the list of keys is open over the run or live screen.
    */
   help: boolean;
+  /**
+   * The scripted run on the run screen, so n can play the one after it.
+   */
+  playing: null | Scenario;
   watcher: null | Watcher;
 }
 
@@ -311,6 +315,7 @@ export const App = ({
     recording: null,
     statusError: '',
     help: false,
+    playing: direct,
     stopping: false,
     stoppingRun: false,
     watcher: directLive ? newWatcher(liveFile) : null,
@@ -464,6 +469,8 @@ export const App = ({
   const play = (scenario: Scenario): void => {
     try {
       model.player = newPlayer(scenario, timeline);
+      model.playing = scenario;
+      model.help = false;
       open('run');
     } catch (error) {
       model.notice = `That log could not be played: ${error instanceof Error ? error.message : String(error)}`;
@@ -552,15 +559,15 @@ export const App = ({
     } else if (model.profile.agents === 'live') {
       // Live agents write their own log; Run the demo starts them and the run screen follows it.
       startLiveRun();
-    } else if (recorded() !== undefined) {
-      play(recorded()!);
     } else if (scenarios.length === 0) {
       model.notice =
         'No scripted run is on disk. Run `yarn workspace @larder/demo mission-control:scenario` to write them.';
     } else if (scenarios.length === 1) {
       play(scenarios[0]!);
     } else {
-      model.choosing = 0;
+      // Every run is offered, with the profile's own one under the cursor, so another can be picked after any demo.
+      const own = recorded();
+      model.choosing = Math.max(0, own === undefined ? 0 : scenarios.indexOf(own));
     }
   };
 
@@ -989,6 +996,10 @@ export const App = ({
       }
     } else if (input === ' ') {
       player.paused = !player.paused;
+    } else if (letter === 'n' && direct === null && scenarios.length > 0) {
+      // The next scripted run, wrapping round, from the start.
+      const index = model.playing === null ? -1 : scenarios.indexOf(model.playing);
+      play(scenarios[(index + 1) % scenarios.length]!);
     } else if (letter === 'r') {
       player.at = 0;
       player.paused = false;
@@ -1034,7 +1045,9 @@ export const App = ({
     });
   } else if (model.screen === 'live' && model.watcher !== null) {
     const watcher = model.watcher;
-    grid = drawLive(watcher.run, watcher.paused ? watcher.held : liveNow(watcher.run, Date.now()), {
+    // With nothing recording, no event of an old log on disk reaches the screen: not the body, the header or the tabs.
+    const run = model.liveIdle ? startLive(watcher.run.path) : watcher.run;
+    grid = drawLive(run, watcher.paused ? watcher.held : liveNow(run, Date.now()), {
       cols,
       desk: watcher.desk,
       focused: watcher.focused,

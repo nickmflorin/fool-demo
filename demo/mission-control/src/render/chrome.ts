@@ -66,7 +66,13 @@ export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
 export const drawHeader = (grid: Grid, ctx: FrameContext): void => {
   const product = ctx.state.run?.product ?? '';
   const left: Segment[] =
-    ctx.live === undefined
+    ctx.live?.idle === true
+      ? [
+          { bold: true, text: ' MOTLEY FOOL DEMO ' },
+          ...profileSegments(ctx.profile),
+          { fg: Palette.amber, text: '  LIVE · waiting for a run to start' },
+        ]
+      : ctx.live === undefined
       ? [
           { bold: true, text: ' MOTLEY FOOL DEMO ' },
           ...profileSegments(ctx.profile),
@@ -294,7 +300,9 @@ const drawLiveFooter = (grid: Grid, ctx: FrameContext): void => {
   const right: Segment[] = [
     ctx.paused
       ? { bold: true, fg: Palette.amber, text: ' ❚❚ HELD, still reading the log ' }
-      : { bold: true, fg: Palette.red, text: ' ● following as it is written ' },
+      : ctx.live?.idle === true
+        ? { fg: Palette.amber, text: ' waiting for a run ' }
+        : { bold: true, fg: Palette.red, text: ' ● following as it is written ' },
     { fg: Palette.text, text: `${shortClock(ctx.display)} watched ` },
   ];
   const total = segmentsWidth(right);
@@ -313,7 +321,20 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
   const y = ctx.rows - 1;
   const wide = ctx.cols >= 140;
   const chipsFit = ctx.cols >= 180 || ctx.show.active !== 'run';
-  deskFooter(grid, ctx, 'Run', [['space', ctx.paused ? 'play' : 'pause']]);
+  if (ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
+    // The run has played out and stays on its last frame; the footer says what can happen next.
+    const parts = navSegments(['Home', 'Run', 'Finished'], null, [
+      ['←', 'home'],
+      ['r', 'replay'],
+      ['n', 'next demo'],
+      ['→', 'look closer'],
+      ['?', 'keys'],
+    ]);
+    grid.segments(0, y, parts, ctx.cols);
+    grid.hit(0, y, segmentsWidth(navSegments(['Home', 'Run', 'Finished'], null, [])), 1, { kind: 'back' }, 'back to Home');
+  } else {
+    deskFooter(grid, ctx, 'Run', [['space', ctx.paused ? 'play' : 'pause']]);
+  }
 
   const { show } = ctx;
   const chips: Segment[] = [];

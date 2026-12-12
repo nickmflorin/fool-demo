@@ -138,7 +138,8 @@ export const PlaybackKeys: readonly KeyHint[] = [
   ['space', 'pause and play'],
   [', .  or  [ ]', 'seek back or forward 5 seconds'],
   ['+ -', 'speed'],
-  ['r', 'restart'],
+  ['r', 'replay from the start'],
+  ['n', 'the next demo'],
   ['m', 'mouse on or off (hold ⌥ to select text)'],
   ['q', 'home'],
 ];
@@ -148,7 +149,7 @@ export const PlaybackKeys: readonly KeyHint[] = [
  */
 export const deskHelp = (desk: Desk, live: boolean): { title: string; keys: KeyHint[] } => {
   const playback = live
-    ? [['space', 'hold the picture, or follow again'] as const, ...PlaybackKeys.slice(4)]
+    ? [['space', 'hold the picture, or follow again'] as const, ...PlaybackKeys.filter(([name]) => name === 'm' || name === 'q')]
     : PlaybackKeys;
   switch (desk.level) {
     case 'grid':

@@ -5,7 +5,6 @@ import type { EditorField, RunProfile } from '../profiles.ts';
 
 import { EditorFields, fieldValue, profileChips } from '../profiles.ts';
 import type { Scenario } from '../scenarios.ts';
-import { recordedScenario } from '../scenarios.ts';
 
 import { centered, drawTooSmall, panel, profileSegments, segmentsWidth } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
@@ -324,11 +323,9 @@ const drawMenu = (grid: Grid, model: HomeModel, rect: Rect): void => {
         : item.id === 'run'
           ? model.profile.agents === 'live'
             ? 'live agents: follows the run log they write'
-            : recordedScenario(model.profile.recording, model.scenarios) !== undefined
-              ? `plays ${recordedScenario(model.profile.recording, model.scenarios)!.name}`
-              : model.scenarios.length > 1
-                ? `choose one of ${model.scenarios.length} scripted runs`
-                : item.hint
+            : model.scenarios.length > 1
+              ? `pick one of ${model.scenarios.length} recorded runs to play`
+              : item.hint
           : item.hint;
     grid.segments(
       x,
