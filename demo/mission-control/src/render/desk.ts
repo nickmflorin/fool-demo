@@ -1062,8 +1062,13 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
   const body = inner(rect);
   switch (id) {
     case 'chart':
-      // With nothing left to follow the chart tells the whole run, until a tree row is picked.
-      if (ctx.desk.tree.follow && isQuiet(ctx.state, ctx.runClock)) {
+      /* With nothing left to follow the chart tells the whole run, until a tree row is picked.
+         A question still open means the run goes on once answered, so it is not summed up yet. */
+      if (
+        ctx.desk.tree.follow &&
+        (ctx.asked ?? []).length === 0 &&
+        isQuiet(ctx.state, ctx.runClock)
+      ) {
         drawOutcome(grid, ctx, body);
       } else {
         drawFlowchart(grid, ctx, body, chartFocus(ctx));

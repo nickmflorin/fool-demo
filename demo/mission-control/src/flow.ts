@@ -68,7 +68,7 @@ const SkillOrigin = {
 /**
  * Tells whether an agent stands waiting for an answer, which the header does not count as running.
  */
-const isHeld = ({ state }: TreeNode): boolean => {
+export const isHeld = ({ state }: TreeNode): boolean => {
   switch (state) {
     case 'done':
     case 'failed':

@@ -5,7 +5,7 @@ import type { Grid, Segment, Style } from './grid.ts';
 import type { WorkStage } from '../stages.ts';
 import type { ShownState, TreeNode, WorkTree } from '../tree.ts';
 
-import { nodeAt } from '../flow.ts';
+import { isHeld, nodeAt } from '../flow.ts';
 import { lookup } from '../lookup.ts';
 import { flowKindOf, PathAhead, stagesOf } from '../stages.ts';
 import { shownState } from '../tree.ts';
@@ -132,7 +132,7 @@ const findStep = (nodes: readonly TreeNode[], start: string): TreeNode | undefin
 const agentRunning = (node: TreeNode): number => {
   switch (node.kind) {
     case 'agent':
-      return node.ended === null ? 1 : 0;
+      return node.ended === null && !isHeld(node) ? 1 : 0;
     case 'session':
     case 'skill':
     case 'step':
@@ -217,6 +217,30 @@ const runningBelow = (tree: WorkTree, node: TreeNode): number =>
   }, 0);
 
 /**
+ * Counts the agents waiting for an answer anywhere under a node.
+ */
+const heldBelow = (tree: WorkTree, node: TreeNode): number =>
+  node.children.reduce((sum, id) => {
+    const child = nodeAt(tree, id);
+    return child === undefined
+      ? sum
+      : sum + (child.ended === null && isHeld(child) ? 1 : 0) + heldBelow(tree, child);
+  }, 0);
+
+/**
+ * Says what the agents under a node do: how many are at work, or wait, or nothing with none.
+ */
+const agentsBelow = (tree: WorkTree, node: TreeNode): string | undefined => {
+  const working = runningBelow(tree, node);
+  const waiting = heldBelow(tree, node);
+  return working > 0
+    ? `${plural(working, 'agent')} at work`
+    : waiting > 0
+      ? `${plural(waiting, 'agent')} waiting`
+      : undefined;
+};
+
+/**
  * Builds a node's box: its name, what it is, and how far it is or how it ended.
  */
 const nodeBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
@@ -227,7 +251,7 @@ const nodeBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
   const shape = shapeOf(ctx, node);
   const [about = ''] = (node.label ?? '').split(' · ');
   const isRoot = node.parent === null;
-  const working = runningBelow(tree, node);
+  const below = shape.agent || node.ended !== null ? undefined : agentsBelow(tree, node);
   const what = isRoot
     ? 'orchestrator'
     : [
@@ -237,17 +261,18 @@ const nodeBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
       ].join(' · ');
   const found = steps.filter(step => step.name.startsWith('found')).length;
   const doing =
-    !shape.agent && node.ended === null && working > 0
-      ? `${plural(working, 'agent')} at work`
-      : (node.summary ??
-        (found > 0
-          ? `${found} found`
-          : (node.detail ??
-            lastStep?.name
-              .replace(/^challenge: (\d+) .*/, '$1 to challenge')
-              .replace(/^(?:fan out|compose|prepare): /, '') ??
-            (node.hollow ? 'reading' : ''))));
-  const bar = node.ended === null && agent !== undefined ? progressBar(agent, 12) : [];
+    below ??
+    node.summary ??
+    (found > 0
+      ? `${found} found`
+      : (node.detail ??
+        lastStep?.name
+          .replace(/^challenge: (\d+) .*/, '$1 to challenge')
+          .replace(/^(?:fan out|compose|prepare): /, '') ??
+        (node.hollow ? 'reading' : '')));
+  // An agent that waits says what for in place of how far it is.
+  const bar =
+    node.ended === null && !isHeld(node) && agent !== undefined ? progressBar(agent, 12) : [];
   return {
     color: shape.color,
     id: node.id,
@@ -597,6 +622,17 @@ const drawReview = (
 };
 
 /**
+ * Returns the newest of a stage's entries that fit its box, each whole unless the last one alone is
+ * too long.
+ */
+const latestOf = (items: readonly Segment[][][], room: number): Segment[][] => {
+  const fits = items.findIndex(
+    (_item, index) => items.slice(index).reduce((rows, item) => rows + item.length, 0) <= room,
+  );
+  return fits === -1 ? (items.at(-1) ?? []).slice(0, room) : items.slice(fits).flat();
+};
+
+/**
  * Draws work that goes through stages: the path to it on the left, then each stage as a box
  * holding what it did, three to a row, the second row running back under the first.
  */
@@ -618,16 +654,22 @@ const drawStages = (
   /* Each box says what its stage is for, then what it did, wrapped, and all are as high as the
      fullest one, so none is drawn mostly empty. */
   const most = Math.floor((area.h - (rows - 1) * between) / rows);
-  const contents = stages.map((stage): Segment[][] => [
-    ...wrap(stage.purpose, w - 4).map(text => [{ fg: Palette.muted, text }]),
-    ...stage.lines.flatMap(line =>
+  const contents = stages.map(stage => ({
+    entries: stage.lines.map(line =>
       wrap(line.text, w - 6).map((text, index): Segment[] => [
         index === 0 ? markOf(line.state, ctx.display) : { text: ' ' },
         { fg: Palette.text, text: ` ${text}` },
       ]),
     ),
-  ]);
-  const h = Math.min(most, Math.max(7, ...contents.map(lines => lines.length + 3)));
+    purpose: wrap(stage.purpose, w - 4).map((text): Segment[] => [{ fg: Palette.muted, text }]),
+  }));
+  const h = Math.min(
+    most,
+    Math.max(
+      7,
+      ...contents.map(({ entries, purpose }) => purpose.length + entries.flat().length + 3),
+    ),
+  );
   const top = area.y + Math.floor((area.h - rows * h - (rows - 1) * between) / 2);
   const rects = stages.map((_stage, index): Rect => {
     const row = Math.floor(index / perRow);
@@ -639,14 +681,10 @@ const drawStages = (
     if (rect === undefined) {
       return;
     }
-    const lines = contents[index] ?? [];
-    const head = wrap(stage.purpose, w - 4).length;
+    const { entries = [], purpose = [] } = contents[index] ?? {};
     drawBox(grid, ctx, rect, {
       id: stage.id,
-      lines:
-        lines.length <= h - 3
-          ? lines
-          : [...lines.slice(0, head), ...lines.slice(head).slice(-(h - 3 - head))],
+      lines: [...purpose, ...latestOf(entries, h - 3 - purpose.length)],
       state: stage.state,
       time: '',
       title: stage.title,
