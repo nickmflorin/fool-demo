@@ -3,8 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { Box, Text, useApp, useInput } from 'ink';
 
+import type { LiveAgents } from './agents/live.ts';
 import type { Command, ScenarioControl, StatusLine } from './control/contract.ts';
-import type { LiveRuns, Recording } from './control/real.ts';
 import type { ControlRun } from './control/state.ts';
 import type { Preset } from './entry/presets.ts';
 import type { ConversationSession } from './entry/session.ts';
@@ -15,7 +15,7 @@ import type { MouseEvent } from './mouse.ts';
 import type { TimelineOptions } from './player.ts';
 import type { ProfileStore, RunProfile } from './profiles.ts';
 import type { Desk, PanelId, ProfileBadge } from './render/context.ts';
-import type { ControlPhase } from './render/control.ts';
+import type { ControlModel, ControlPhase } from './render/control.ts';
 import type { Grid, Segment } from './render/grid.ts';
 import type { DeskMove } from './render/nav.ts';
 import type { Scenario } from './scenarios.ts';
@@ -24,24 +24,25 @@ import type { Show } from './segments.ts';
 import type { BoardState } from './state.ts';
 import type { Key } from 'ink';
 
-import { crashMessage } from './control/real.ts';
 import { applyLine, startRun } from './control/state.ts';
 import { drawEngine, engineRepo, stepEngine } from './engine.ts';
+import { releaseWords, returnWords } from './entry/host.ts';
 import {
   conversationKey,
   conversationMouse,
   drawConversation,
-  EntryHelp,
+  entryHelp,
   flipView,
   resumeOnWords,
   startConversation,
   startEngine,
+  startLiveConversation,
   tickConversation,
 } from './entry/session.ts';
 import { engineKey as hostEngineKey, tickView } from './host.ts';
 import { NoKey } from './keys.ts';
 import { drawLive, liveNow, LogTail, pollLive, startLive } from './live.ts';
-import { menuItems, menuQuestion, nextMode } from './menu.ts';
+import { menuItems, menuQuestion, nextMode, startQuestion } from './menu.ts';
 import { lastIndexAtOrBefore } from './player.ts';
 import { drawHelp, drawHover } from './render/chrome.ts';
 import { initialDesk } from './render/context.ts';
@@ -66,14 +67,13 @@ export interface AppProps {
    */
   directLive: boolean;
   /**
-   * The log "Watch a live run" follows until the recorder names its own.
+   * The real agents the conversations are held with in LIVE.
+   */
+  liveAgents: LiveAgents;
+  /**
+   * The log `live <file>` follows.
    */
   liveFile: string;
-  /**
-   * Starts and finds the runs live agents record; null under the stand-in, or when the command line
-   * named the log.
-   */
-  liveRuns: LiveRuns | null;
   /**
    * Where the mouse reports arrive, when the terminal sends them; null leaves the mouse off.
    */
@@ -137,7 +137,7 @@ interface Model {
    * The last left click, to tell a double-click.
    */
   click: null | { at: number; key: string };
-  command: 'reset' | 'seed';
+  command: ControlModel['command'];
   /**
    * The run driven from the developers' conversations, whose engine is the one on screen.
    */
@@ -168,13 +168,9 @@ interface Model {
   idleKey: null | string;
   last: number;
   /**
-   * When the live screen last asked whether a run is recording, while it waits for one.
+   * Whether the agents are being stopped before the screen moves on, which leaves keys unread.
    */
-  liveAskedAt: number;
-  /**
-   * The live screen found nothing recording, and waits for a run to start.
-   */
-  liveIdle: boolean;
+  leaving: boolean;
   /**
    * The menu, while it is open over the screen.
    */
@@ -184,16 +180,16 @@ interface Model {
    */
   mouse: boolean;
   openedAt: number;
+  /**
+   * Whether the board still has to be put back to its start before live conversations open on it.
+   */
+  owesReset: boolean;
   phase: ControlPhase;
   player: null | Player;
   /**
    * The active run profile, read again whenever it changes.
    */
   profile: RunProfile;
-  /**
-   * The run of live agents this screen started, until it ends or is stopped.
-   */
-  recording: null | Recording;
   run: ControlRun;
   screen: 'control' | 'engine' | 'live' | 'run';
   /**
@@ -209,14 +205,6 @@ interface Model {
    * Set while the presenter is asked whether to stop a seed or reset partway.
    */
   stopping: boolean;
-  /**
-   * Set while the presenter is asked whether to stop the recording run.
-   */
-  stoppingRun: boolean;
-  /**
-   * The screen a seed or reset was started from, and goes back to.
-   */
-  under: 'engine' | 'live';
   watcher: null | Watcher;
 }
 
@@ -241,12 +229,6 @@ interface MenuState {
  */
 const DoubleClickMs = 400;
 
-/**
- * Defines the milliseconds between two questions to the recorder while the live screen waits for a
- * run to start.
- */
-const LiveAskMs = 3000;
-
 const SeekSeconds = 5;
 /**
  * Milliseconds the ⏪/⏩ chip stays after a seek.
@@ -269,6 +251,29 @@ const HelpSources = {
   live: 'live',
   run: 'log',
 } as const satisfies Record<Model['screen'], Parameters<typeof deskHelp>[1]>;
+
+/**
+ * Defines what the menu says once a command was stopped partway.
+ */
+const StoppedWords = {
+  reset: 'Stopped partway: the reset is not finished. Press R to run it again.',
+  seed:
+    'Stopped partway: the repository is half-seeded. ' +
+    'Press R to reset it before seeding again.',
+} as const satisfies Record<'reset' | 'seed', string>;
+
+/**
+ * Tells whether a mode opens on real agents.
+ */
+const opensLive = (profile: null | RunProfile): boolean => {
+  switch (profile?.agents) {
+    case 'live':
+      return true;
+    case 'scripted':
+    case undefined:
+      return false;
+  }
+};
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -326,8 +331,8 @@ export const App = ({
   control,
   direct,
   directLive,
+  liveAgents,
   liveFile,
-  liveRuns,
   mouse,
   preset,
   profiles,
@@ -352,7 +357,7 @@ export const App = ({
   const { current: model } = useRef<Model>({
     checking: false,
     click: null,
-    command: 'seed',
+    command: 'open',
     conversation: opening,
     endedAt: null,
     engine: alone ?? opening?.engine ?? null,
@@ -364,23 +369,27 @@ export const App = ({
     hover: null,
     idleKey: null,
     last: now,
-    liveAskedAt: 0,
-    liveIdle: false,
+    leaving: false,
     menu: null,
     mouse: mouse !== null,
     openedAt: now,
+    owesReset: liveAgents.resetsBoard,
     phase: 'running',
     player: direct === null || alone !== null ? null : newPlayer(direct, timeline),
     profile: profiles.active(),
-    recording: null,
     run: startRun([]),
-    screen: opening !== null || alone !== null ? 'engine' : direct === null ? 'live' : 'run',
+    screen:
+      opening !== null || alone !== null
+        ? 'engine'
+        : directLive
+          ? 'live'
+          : direct === null
+            ? 'control'
+            : 'run',
     seekUntil: 0,
     status: null,
     statusError: '',
     stopping: false,
-    stoppingRun: false,
-    under: 'engine',
     watcher: directLive ? newWatcher(liveFile) : null,
   });
   const badge = (): ProfileBadge => ({
@@ -448,14 +457,6 @@ export const App = ({
   const startCommand = (command: 'reset' | 'seed', yes: boolean): void => {
     model.handle?.cancel();
     model.command = command;
-    switch (model.screen) {
-      case 'control':
-      case 'run':
-        break;
-      case 'engine':
-      case 'live':
-        model.under = model.screen;
-    }
     // Seeding real GitHub asks first; seeding the simulated one does not.
     if (command === 'seed' && !yes) {
       model.phase = 'confirm';
@@ -497,30 +498,94 @@ export const App = ({
     });
   };
 
-  const openMenu = (note = '', isTyped = false): void => {
+  const openMenu = (note = '', isTyped = false, question: MenuQuestion | null = null): void => {
     model.help = false;
-    model.menu = { index: 0, isTyped, note, question: null };
+    model.menu = { index: 0, isTyped, note, question };
     if (!isAlone) {
       checkStatus();
     }
   };
 
   /**
-   * Leaves the seed or reset screen for the screen it was started from, which carries on as it was.
+   * Leaves the seed or reset screen for the conversations, which carry on as they were. Live ones
+   * ended before the command started, so they open again.
    */
   const leaveCommand = (note = ''): void => {
     model.handle?.cancel();
     model.handle = null;
     model.stopping = false;
-    open(model.under);
+    if (model.conversation === null) {
+      openLive();
+    } else {
+      open('engine');
+    }
     if (note !== '') {
       openMenu(note);
     }
   };
 
   /**
-   * Opens the active mode: the conversations where the agents are simulated, as they were left
-   * unless they start over, and otherwise the screen that follows live agents.
+   * Puts the board back to its start where that is still owed, then opens the conversations with
+   * real agents on it. Nothing can be said to an agent until every step is done.
+   */
+  const openLive = (): void => {
+    model.handle?.cancel();
+    const stop = new AbortController();
+
+    const handle = {
+      cancel: () => {
+        stop.abort();
+      },
+    };
+    model.conversation = null;
+    model.engine = null;
+    model.command = 'open';
+    model.phase = 'running';
+    model.run = startRun([]);
+    model.endedAt = null;
+    model.stopping = false;
+    model.idleKey = null;
+    model.handle = handle;
+    open('control');
+
+    const isCurrent = (): boolean => model.handle === handle;
+    void liveAgents
+      .open({
+        onLine: line => {
+          if (isCurrent()) {
+            model.run = applyLine(model.run, line, seconds());
+          }
+        },
+        resets: model.owesReset,
+        signal: stop.signal,
+      })
+      .then(world => {
+        if (isCurrent()) {
+          model.owesReset = false;
+          model.conversation = startLiveConversation(model.profile, preset, world);
+          model.engine = model.conversation.engine;
+          model.handle = null;
+          open('engine');
+          checkStatus(true);
+        }
+      })
+      .catch((error: unknown) => {
+        if (isCurrent()) {
+          model.handle = null;
+          failOpening(reasonOf(error));
+        }
+      });
+  };
+
+  const failOpening = (why: string): void => {
+    model.run = applyLine(model.run, { error: why, kind: 'failed' }, seconds());
+    model.phase = 'failed';
+    model.stopping = false;
+    model.endedAt = seconds();
+  };
+
+  /**
+   * Opens the active mode on its conversations, as they were left unless they start over.
    */
   const openMode = (startsOver: boolean): void => {
     model.help = false;
@@ -528,13 +593,46 @@ export const App = ({
       model.conversation = startConversation(model.profile, preset);
     }
     if (model.conversation === null) {
-      model.engine = null;
-      watchLive();
+      openLive();
       return;
     }
     model.engine = model.conversation.engine;
-    model.watcher = null;
     open('engine');
+  };
+
+  /**
+   * Stops the real agents, if any are on, then moves on.
+   */
+  const stopAgents = (then: () => void): void => {
+    switch (model.profile.agents) {
+      case 'live':
+        break;
+      case 'scripted':
+        then();
+        return;
+    }
+    model.leaving = true;
+    openMenu('Stopping the agents…');
+
+    const moveOn = (note: string): void => {
+      model.leaving = false;
+      model.menu = null;
+      model.conversation = null;
+      model.engine = null;
+      then();
+      if (note !== '') {
+        openMenu(note);
+      }
+    };
+
+    liveAgents.close().then(
+      () => {
+        moveOn('');
+      },
+      (error: unknown) => {
+        moveOn(`The agents did not stop cleanly: ${reasonOf(error)}`);
+      },
+    );
   };
 
   const switchMode = (next: RunProfile): void => {
@@ -545,79 +643,10 @@ export const App = ({
       return;
     }
     model.profile = profiles.active();
+    model.owesReset = liveAgents.resetsBoard;
     openMode(false);
     // A different mode can mean a different GitHub, so the old answer about the repository goes.
     checkStatus(true);
-  };
-
-  /**
-   * Opens the live screen on the default log, then follows the log the recorder names for the
-   * active profile once it answers.
-   */
-  const watchLive = (): void => {
-    model.watcher = newWatcher(liveFile);
-    /* Until the recorder answers, nothing is known to be recording, so the default log is not shown
-       as a live run. */
-    model.liveIdle = liveRuns !== null;
-    model.stoppingRun = false;
-    open('live');
-    findRun();
-  };
-
-  /**
-   * Asks the recorder which log a run in progress writes, and follows it; with none, the screen
-   * says it waits for a run to start, and asks again a few seconds later.
-   */
-  const findRun = (): void => {
-    if (liveRuns === null) {
-      return;
-    }
-    model.liveAskedAt = performance.now();
-    const asked = model.watcher;
-    void liveRuns.find().then(log => {
-      if (model.watcher !== asked || model.screen !== 'live' || model.recording !== null) {
-        return;
-      }
-      model.liveIdle = log === null;
-      if (log !== null && asked?.tail.path !== log) {
-        model.watcher = newWatcher(log);
-      }
-    });
-  };
-
-  /**
-   * Starts a run of live agents and follows the log it writes. Where a run is already recording,
-   * follows that one.
-   */
-  const startLiveRun = (): void => {
-    if (liveRuns === null) {
-      watchLive();
-      return;
-    }
-    const recording = liveRuns.start();
-    model.recording = recording;
-    model.stoppingRun = false;
-    model.liveIdle = false;
-    model.watcher = newWatcher(recording.file);
-    open('live');
-    void recording.ended.then(({ code, errors }) => {
-      if (model.recording !== recording) {
-        return;
-      }
-      model.recording = null;
-      model.stoppingRun = false;
-      if (code === 0 || model.screen !== 'live') {
-        return;
-      }
-      if (errors.some(line => line.includes('already in progress'))) {
-        findRun();
-      } else if (model.watcher?.run.entries.length === 0) {
-        watchLive();
-        openMenu(
-          `The run could not start: ${crashMessage(errors) ?? `the recorder exited with ${code}`}`,
-        );
-      }
-    });
   };
 
   const menuLines = () =>
@@ -626,7 +655,6 @@ export const App = ({
       mouse: mouse === null ? null : model.mouse,
       next: nextMode(profiles.list(), model.profile),
       profile: model.profile,
-      startsAgents: liveRuns !== null,
     });
 
   /**
@@ -640,7 +668,9 @@ export const App = ({
       case 'mode': {
         const next = nextMode(profiles.list(), model.profile);
         if (next !== null) {
-          switchMode(next);
+          stopAgents(() => {
+            switchMode(next);
+          });
         }
         return;
       }
@@ -648,19 +678,20 @@ export const App = ({
         exit();
         return;
       case 'reset':
-        startCommand('reset', false);
+        stopAgents(() => {
+          startCommand('reset', false);
+        });
         return;
       case 'seed':
-        switch (model.profile.github) {
-          case 'real':
-            startCommand('seed', false);
-            return;
-          case 'simulated':
-            startCommand('seed', true);
-        }
-        return;
-      case 'start-agents':
-        startLiveRun();
+        stopAgents(() => {
+          switch (model.profile.github) {
+            case 'real':
+              startCommand('seed', false);
+              return;
+            case 'simulated':
+              startCommand('seed', true);
+          }
+        });
     }
   };
 
@@ -671,26 +702,17 @@ export const App = ({
       case 'quit':
       case 'reset':
       case 'seed':
-      case 'start-agents': {
-        // A run of live agents this screen started is asked about before anything leaves it.
-        if (model.recording !== null) {
-          model.menu = null;
-          model.stoppingRun = true;
-          return;
-        }
-        const isUnderWay = (model.conversation?.entry.sent ?? 0) > 0;
-        menu.question = menuQuestion(
-          action,
-          model.profile.github,
-          isUnderWay,
-          () => liveRuns?.repository() ?? null,
-        );
+        menu.question = menuQuestion(action, {
+          isUnderWay: (model.conversation?.entry.sent ?? 0) > 0,
+          originOf: liveAgents.repository,
+          profile: model.profile,
+          resetsNext: liveAgents.resetsBoard && opensLive(nextMode(profiles.list(), model.profile)),
+        });
         if (menu.question === null) {
           model.menu = null;
           leaveBy(action);
         }
         return;
-      }
       case 'mouse':
         model.mouse = !model.mouse;
         model.hover = null;
@@ -698,9 +720,19 @@ export const App = ({
   };
 
   /**
-   * Takes the answer to what the menu asks: y acts, and any other key goes back to its lines.
+   * Asks before the first words reach real agents, once a developer has sent some.
    */
-  const answerMenu = (menu: MenuState, action: MenuAction, isYes: boolean): void => {
+  const askToStart = ({ entry }: ConversationSession): void => {
+    if (model.menu === null && (entry.held?.length ?? 0) > 0) {
+      openMenu('', false, startQuestion(liveAgents.repository));
+    }
+  };
+
+  /**
+   * Takes the answer to what the menu asks: y acts, and any other key goes back to its lines, or to
+   * the tiles where the question was about words sent there.
+   */
+  const answerMenu = (menu: MenuState, action: MenuQuestion['action'], isYes: boolean): void => {
     menu.question = null;
     switch (action) {
       case 'again':
@@ -708,13 +740,22 @@ export const App = ({
       case 'quit':
       case 'reset':
       case 'seed':
-      case 'start-agents':
         if (isYes) {
           model.menu = null;
           leaveBy(action);
         }
-
+        return;
       case 'mouse':
+        return;
+      case 'start-agents':
+        model.menu = null;
+        if (model.conversation !== null) {
+          if (isYes) {
+            releaseWords(model.conversation.entry, model.conversation.world);
+          } else {
+            returnWords(model.conversation.entry);
+          }
+        }
     }
   };
 
@@ -723,6 +764,9 @@ export const App = ({
    * one of a word the presenter is typing, such as merge.
    */
   const menuKey = (menu: MenuState, input: string, key: Key): void => {
+    if (model.leaving) {
+      return;
+    }
     if (menu.question !== null) {
       answerMenu(menu, menu.question.action, input.toLowerCase() === 'y');
       return;
@@ -752,7 +796,7 @@ export const App = ({
       screen.onResize = () => setTick(tick => (tick + 1) % 1_000_000);
     }
     if (opening === null && !isAlone) {
-      watchLive();
+      openLive();
     }
     const timer = setInterval(() => {
       const current = performance.now();
@@ -767,12 +811,17 @@ export const App = ({
       if (engine !== null && !engine.paused && model.menu === null) {
         /* The engine's display clock moves by the frame's own time, capped so a stalled frame never
            jumps the run. */
+        const heard = engine.run.entries.length;
         engine.run = stepEngine(engine.run, Math.min(0.25, (current - model.last) / 1000));
+        if (engine.run.isRealTime) {
+          liveAgents.record(engine.run.entries.slice(heard).map(({ event }) => event));
+        }
       }
       const conversation = talking();
       if (conversation !== null) {
         tickConversation(conversation, current / 1000, model.menu !== null);
         resumeOnWords(conversation);
+        askToStart(conversation);
       }
       const watcher = model.watcher;
       if (
@@ -786,14 +835,6 @@ export const App = ({
       }
       if (model.player !== null && model.player.desk.seek !== null && current > model.seekUntil) {
         model.player.desk.seek = null;
-      }
-      if (
-        model.screen === 'live' &&
-        model.liveIdle &&
-        model.recording === null &&
-        current - model.liveAskedAt >= LiveAskMs
-      ) {
-        findRun();
       }
       /* The work tree moves to the busiest developer on the timer, slowly, so the frame stays a
          pure drawing. */
@@ -857,8 +898,15 @@ export const App = ({
     }
     const target = model.grid?.targetAt(event.x, event.y);
     if (model.menu !== null) {
+      if (model.leaving) {
+        return;
+      }
       switch (event.kind) {
         case 'down': {
+          if (model.menu.question !== null) {
+            answerMenu(model.menu, model.menu.question.action, false);
+            return;
+          }
           const item =
             event.button === 0 && target?.action.kind === 'menu'
               ? menuLines().at(target.action.index)
@@ -1025,56 +1073,18 @@ export const App = ({
         }
         return;
     }
-    if (letter === 'm' && view() !== null && !model.stoppingRun && !model.help) {
+    if (letter === 'm' && view() !== null && !model.help) {
       openMenu();
       return;
     }
     if (model.screen === 'control') {
-      if (model.phase === 'confirm') {
-        const nothing = model.run.plan !== null && planIsEmpty(model.run.plan);
-        if (letter === 'y' && !nothing) {
-          startCommand(model.command, true);
-        } else {
-          leaveCommand();
-        }
-        return;
-      }
-      if (model.phase === 'done' || model.phase === 'failed') {
-        if (key.return || key.escape || key.leftArrow || letter === 'q' || input === ' ') {
-          // The board is back at its start, so the conversations are too.
-          if (model.run.done === null) {
-            leaveCommand();
-          } else {
-            openMode(true);
-          }
-        }
-        return;
-      }
-      if (model.phase === 'planning') {
-        // Reading the plan changes nothing, so leaving it needs no question.
-        if (letter === 'q' || key.escape || key.leftArrow) {
-          leaveCommand();
-        }
-        return;
-      }
-      if (model.stopping) {
-        if (letter === 'y') {
-          leaveCommand(
-            model.command === 'seed'
-              ? 'Stopped partway: the repository is half-seeded. ' +
-                  'Press R to reset it before seeding again.'
-              : 'Stopped partway: the reset is not finished. Press R to run it again.',
-          );
-        } else {
-          model.stopping = false;
-        }
-        return;
-      }
-      if (letter === 'q' || key.escape || key.leftArrow) {
-        model.stopping = true;
-        model.idleKey = null;
-      } else {
-        model.idleKey = keyName(input, key) || null;
+      switch (model.command) {
+        case 'open':
+          openingKey(input, key);
+          return;
+        case 'reset':
+        case 'seed':
+          commandKey(model.command, input, key);
       }
       return;
     }
@@ -1096,16 +1106,6 @@ export const App = ({
       if (watcher === null) {
         return;
       }
-      if (model.stoppingRun) {
-        model.stoppingRun = false;
-        if (letter === 'y') {
-          model.recording?.stop();
-          model.recording = null;
-          watchLive();
-          openMenu('Stopped the run.');
-        }
-        return;
-      }
       if (input === ' ') {
         watcher.held = liveNow(watcher.run, Date.now());
         watcher.paused = !watcher.paused;
@@ -1113,12 +1113,7 @@ export const App = ({
         return;
       }
       if (letter === 'q') {
-        // Leaving a run this screen started asks first.
-        if (model.recording === null) {
-          exit();
-        } else {
-          model.stoppingRun = true;
-        }
+        exit();
         return;
       }
       nameUnhandled(
@@ -1178,6 +1173,96 @@ export const App = ({
       );
     }
   };
+
+  /**
+   * Takes a key on the seed or reset screen.
+   */
+  function commandKey(command: 'reset' | 'seed', input: string, key: Key): void {
+    const letter = input.toLowerCase();
+    const isBack = letter === 'q' || key.escape || key.leftArrow;
+    switch (model.phase) {
+      case 'confirm': {
+        const nothing = model.run.plan !== null && planIsEmpty(model.run.plan);
+        if (letter === 'y' && !nothing) {
+          startCommand(command, true);
+        } else {
+          leaveCommand();
+        }
+        return;
+      }
+      case 'done':
+      case 'failed':
+        if (key.return || isBack || input === ' ') {
+          // The board is back at its start, so the conversations are too.
+          if (model.run.done === null) {
+            leaveCommand();
+          } else {
+            model.owesReset = false;
+            openMode(true);
+          }
+        }
+        return;
+      case 'planning':
+        // Reading the plan changes nothing, so leaving it needs no question.
+        if (isBack) {
+          leaveCommand();
+        }
+        return;
+      case 'running':
+        if (model.stopping) {
+          if (letter === 'y') {
+            leaveCommand(StoppedWords[command]);
+          } else {
+            model.stopping = false;
+          }
+        } else if (isBack) {
+          model.stopping = true;
+          model.idleKey = null;
+        } else {
+          model.idleKey = keyName(input, key) || null;
+        }
+    }
+  }
+
+  /**
+   * Takes a key while the live conversations open: leaving partway asks first, and a failure offers
+   * another try.
+   */
+  function openingKey(input: string, key: Key): void {
+    const letter = input.toLowerCase();
+    const isBack = letter === 'q' || key.escape || key.leftArrow;
+    switch (model.phase) {
+      case 'confirm':
+      case 'done':
+      case 'planning':
+        return;
+      case 'failed':
+        if (key.return) {
+          openLive();
+        } else if (letter === 'm') {
+          openMenu();
+        } else if (letter === 'q') {
+          exit();
+        } else {
+          model.idleKey = keyName(input, key) || null;
+        }
+        return;
+      case 'running':
+        if (model.stopping) {
+          model.stopping = false;
+          if (letter === 'y') {
+            model.handle?.cancel();
+            model.handle = null;
+            failOpening('Stopped before the conversations opened.');
+          }
+        } else if (isBack) {
+          model.stopping = true;
+          model.idleKey = null;
+        } else {
+          model.idleKey = keyName(input, key) || null;
+        }
+    }
+  }
 
   /**
    * Takes a key on an engine run: space pauses, + and - change how fast the world moves, p switches
@@ -1291,6 +1376,7 @@ export const App = ({
             form: engine.formOpen ? engine.form : null,
             halt: engine.halt,
             paused: engine.paused,
+            problem: model.conversation?.live?.problem ?? null,
             profile: badge(),
             rows,
             selected: engine.selected,
@@ -1311,10 +1397,7 @@ export const App = ({
     });
   } else if (model.screen === 'live' && model.watcher !== null) {
     const watcher = model.watcher;
-    /* With nothing recording, no event of an old log on disk reaches the screen: not the body, the
-       header or the tabs. */
-    const run = model.liveIdle ? startLive(watcher.run.path) : watcher.run;
-    grid = drawLive(run, watcher.paused ? watcher.held : liveNow(run, Date.now()), {
+    grid = drawLive(watcher.run, watcher.paused ? watcher.held : liveNow(watcher.run, Date.now()), {
       cols,
       desk: watcher.desk,
       focused: watcher.focused,
@@ -1322,11 +1405,6 @@ export const App = ({
       paused: watcher.paused,
       profile: badge(),
       rows,
-      run: {
-        idle: model.liveIdle,
-        recording: model.recording !== null,
-        stopping: model.stoppingRun,
-      },
       selected: watcher.selected,
     });
   } else {
@@ -1366,11 +1444,12 @@ export const App = ({
     drawHelp(
       grid,
       model.conversation?.entry.isPanelView === false
-        ? EntryHelp
+        ? entryHelp(model.conversation.live !== null)
         : deskHelp(
             { cols, desk: shown.on.desk, display: shown.display, rows, state: shown.state },
             HelpSources[model.screen],
             model.conversation !== null,
+            model.engine?.run.isRealTime,
           ),
       model.helpNote,
     );

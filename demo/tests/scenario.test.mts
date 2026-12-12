@@ -734,6 +734,41 @@ describe('Scenario', () => {
       },
     );
 
+    describe('where a run was merged with a merge commit', () => {
+      beforeEach(() => {
+        afterRun('fix(pantry): flag an item at its threshold');
+        repository.commitsAhead.splice(
+          0,
+          repository.commitsAhead.length,
+          { parents: [BaseSha], sha: 'others00', subject: 'feat(demo): landed' },
+          { parents: ['others00'], sha: 'work0000', subject: 'fix(pantry): flag the item' },
+          {
+            parents: ['others00', 'work0000'],
+            sha: 'merge000',
+            subject: `Merge pull request #11 from ${Presenter.login}/feat/1-low-stock`,
+          },
+        );
+      });
+
+      it("names only the other work, never the run's own commits inside the merge", () => {
+        expect(scenario(peerAccess()).restart(true).error?.message).toBe(
+          'main holds 1 commit that no demo run merged (others0).',
+        );
+      });
+
+      it('marks the base once the merge commit is reverted', () => {
+        const before = scenario(peerAccess()).markBase();
+        repository.commitsAhead.push({
+          parents: ['merge000'],
+          sha: 'revert00',
+          subject: `Revert "Merge pull request #11 from ${Presenter.login}/feat/1-low-stock"`,
+        });
+
+        expect(before.error?.message).toContain('work a demo run merged (merge00)');
+        expect(scenario(peerAccess()).markBase().error).toBeUndefined();
+      });
+    });
+
     describe('where main holds a run merge and other work', () => {
       const landed = { sha: 'landed00', subject: 'feat(demo): landed' };
       const reverting = {

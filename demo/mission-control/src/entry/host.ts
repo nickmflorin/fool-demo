@@ -48,6 +48,11 @@ export interface EntryHost {
   chat: Chat;
   focus: number;
   /**
+   * What the developers have said to real agents that are not to start yet, or null where words go
+   * straight to the world.
+   */
+  held: null | readonly { login: string; text: string }[];
+  /**
    * Whether the panels are on screen in place of the tiles.
    */
   isPanelView: boolean;
@@ -129,10 +134,13 @@ const nextReply = (host: EntryHost, tile: Tile): PresetTurn | undefined => {
 /**
  * Builds the entry view as the screen opens: a tile for each of the run's developers, and nothing
  * asked of them yet.
+ *
+ * @param {boolean} isHeld Whether the first words wait for the presenter to let real agents start.
  */
-export const createEntry = (world: World, preset: null | Preset): EntryHost => ({
+export const createEntry = (world: World, preset: null | Preset, isHeld = false): EntryHost => ({
   chat: initialChat(world.developers),
   focus: 0,
+  held: isHeld ? [] : null,
   isPanelView: false,
   panelTab: null,
   preset,
@@ -174,6 +182,41 @@ const clear = (tile: Tile): void => {
   tile.sendAt = null;
 };
 
+const say = (host: EntryHost, world: World, login: string, text: string): void => {
+  if (host.held === null) {
+    world.say(login, text);
+  } else {
+    host.held = [...host.held, { login, text }];
+  }
+};
+
+/**
+ * Lets the agents start on the words held back for them, and on every later one at once.
+ */
+export const releaseWords = (host: EntryHost, world: World): void => {
+  const held = host.held ?? [];
+  host.held = null;
+  for (const { login, text } of held) {
+    world.say(login, text);
+  }
+};
+
+/**
+ * Puts the words held back from the agents in their tiles' inputs again, unsent.
+ */
+export const returnWords = (host: EntryHost): void => {
+  const held = host.held ?? [];
+  host.held = [];
+  host.sent -= held.length;
+  for (const tile of host.tiles) {
+    const words = held.filter(({ login }) => login === tile.login).map(({ text }) => text);
+    if (words.length > 0) {
+      tile.input = words.join(' ');
+      tile.cursor = Array.from(tile.input).length;
+    }
+  }
+};
+
 /**
  * Sends what a tile holds: an answer where a question waits, and otherwise a new request.
  */
@@ -187,7 +230,7 @@ const send = (host: EntryHost, world: World, tile: Tile): void => {
   host.sent += 1;
   const question = questionFor(host, tile);
   if (question === undefined) {
-    world.say(tile.login, text);
+    say(host, world, tile.login, text);
     return;
   }
   const answer = Answers.get(text.toLowerCase());
@@ -208,7 +251,7 @@ const finishTyping = (host: EntryHost, world: World, tile: Tile): void => {
   clear(tile);
   tile.scroll = 0;
   host.sent += 1;
-  world.say(tile.login, typing.turn.prompt);
+  say(host, world, tile.login, typing.turn.prompt);
 };
 
 /**
@@ -352,8 +395,12 @@ export const entryKey = (
   }
   const empty = tile.input === '' && tile.typing === null;
   if ((empty || tile.typing !== null) && (key.leftArrow || key.rightArrow)) {
-    const count = host.tiles.length;
-    host.focus = (host.focus + (key.leftArrow ? count - 1 : 1)) % count;
+    /* An arrow stops at the last tile, so a presenter who presses ← to be sure of the left one
+       never answers as the developer on the right. */
+    host.focus = Math.max(
+      0,
+      Math.min(host.tiles.length - 1, host.focus + (key.leftArrow ? -1 : 1)),
+    );
     return 'handled';
   }
   const text = printable(input, key);

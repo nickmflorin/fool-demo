@@ -118,7 +118,10 @@ export const engineKey = (
     engine.halt = null;
     return 'handled';
   }
-  if (input === '+' || input === '=' || input === '-' || input === '_') {
+  if (
+    !engine.run.isRealTime &&
+    (input === '+' || input === '=' || input === '-' || input === '_')
+  ) {
     engine.run = withSpeed(
       engine.run,
       nextSpeed(engine.run.speed, input === '-' || input === '_' ? -1 : 1),

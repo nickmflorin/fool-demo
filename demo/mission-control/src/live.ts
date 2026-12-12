@@ -12,13 +12,15 @@ import { renderShow } from './render/frame.ts';
 import { foldEntries, initialState, reduce } from './state.ts';
 
 /**
- * A log whose first event is further from the wall clock than this was not written live, so it plays as it arrives.
+ * Defines how far from the wall clock a log's first event can be and still be written live; one
+ * further off plays as it arrives.
  */
 const RealTimeWindowMs = 6 * 3600 * 1000;
 
 /**
- * Reads what another process appends to a JSON Lines file. It polls the size rather than watching the file, keeps a
- * partial last line until its newline arrives, waits while the file is missing, and starts over if the file shrinks.
+ * Reads what another process appends to a JSON Lines file. It polls the size rather than watching
+ * the file, keeps a partial last line until its newline arrives, waits while the file is missing,
+ * and starts over if the file shrinks.
  */
 export class LogTail {
   /**
@@ -36,7 +38,7 @@ export class LogTail {
   poll(): { events: RunEvent[]; missing: boolean; restarted: boolean } {
     let size: number;
     try {
-      size = statSync(this.path).size;
+      ({ size } = statSync(this.path));
     } catch {
       return { events: [], missing: true, restarted: false };
     }
@@ -77,8 +79,9 @@ export class LogTail {
 }
 
 /**
- * A run followed as it happens. Its clock is the wall clock: an event is placed at the second it was stamped, when the
- * log was written live, or at the second it arrived otherwise, so a run plays at its own pace and never ahead of now.
+ * Defines a run followed as it happens. Its clock is the wall clock: an event is placed at the
+ * second it was stamped, when the log was written live, or at the second it arrived otherwise, so
+ * a run plays at its own pace and never ahead of now.
  */
 export interface LiveRun {
   /**
@@ -91,14 +94,16 @@ export interface LiveRun {
   path: string;
   realTime: boolean;
   /**
-   * The path as the screen names it: relative to where the control room was started, never the home directory's.
+   * The path as the screen names it: relative to where the control room was started, never the
+   * home directory's.
    */
   shown: string;
   state: BoardState;
 }
 
 /**
- * A path to put on screen: relative to the working directory when it lies under it, otherwise the file name alone.
+ * Returns a path to put on screen: relative to the working directory when it lies under it,
+ * otherwise the file name alone.
  */
 const shownPath = (path: string): string => {
   if (!isAbsolute(path)) {
@@ -154,7 +159,8 @@ export const appendLive = (live: LiveRun, events: RunEvent[], nowMs: number): Li
 };
 
 /**
- * Polls the tail and returns the run with whatever arrived, starting over when the file was replaced.
+ * Polls the tail and returns the run with whatever arrived, starting over when the file was
+ * replaced.
  */
 export const pollLive = (live: LiveRun, tail: LogTail, nowMs: number): LiveRun => {
   const { events, missing, restarted } = tail.poll();
@@ -178,10 +184,6 @@ export interface LiveUi {
   profile?: ProfileBadge;
   rows: number;
   selected: null | string;
-  /**
-   * What the screen knows of the recorder: nothing recording, a run it started, or the stop question.
-   */
-  run?: { idle: boolean; recording: boolean; stopping: boolean };
 }
 
 /**
@@ -189,7 +191,7 @@ export interface LiveUi {
  */
 export const drawLive = (live: LiveRun, display: number, ui: LiveUi): Grid => {
   const { entries, state } = live;
-  const last = entries[entries.length - 1];
+  const last = entries.at(-1);
   const finished = state.finished;
   const runClock =
     last === undefined
@@ -207,13 +209,9 @@ export const drawLive = (live: LiveRun, display: number, ui: LiveUi): Grid => {
     halt: ui.halt ?? undefined,
     live: {
       finished,
-      idle: ui.run?.idle,
       missing: live.missing,
       path: live.shown,
-      recording: ui.run?.recording,
-      stopping: ui.run?.stopping,
-      // With nothing recording, an old log left on disk is not a run to show.
-      waiting: entries.length === 0 || ui.run?.idle === true,
+      waiting: entries.length === 0,
     },
     paused: ui.paused,
     profile: ui.profile,
@@ -234,8 +232,9 @@ export const drawLive = (live: LiveRun, display: number, ui: LiveUi): Grid => {
 };
 
 /**
- * A live frame for the snapshot command and the frame check: the log's events arrive on the scripted schedule, as the
- * simulator writes them, and the frame is drawn `at` seconds after the first one.
+ * Draws a live frame for the snapshot command and the frame check: the log's events arrive on the
+ * scripted schedule, as the simulator writes them, and the frame is drawn `at` seconds after the
+ * first one.
  */
 export const liveFrameAt = (scheduled: readonly TimedEvent[], at: number, ui: LiveUi): Grid => {
   const arrived = scheduled.filter(entry => entry.displayAt <= at);

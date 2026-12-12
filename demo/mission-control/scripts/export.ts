@@ -35,7 +35,7 @@ const Usage = `Films Mission Control to video frames, 30 a second.
   mission-control:export --title-card --out <dir> [--subtitle <text>] [--seconds 6]
                          [--subtitle-at 1.5s]
 
-With ffmpeg on the PATH it writes <dir>/run.mp4; otherwise <dir>/frames/%06d.png. A cue
+With ffmpeg on the PATH it writes <dir>/run.mp4; otherwise <dir>/run-frames/%06d.png. A cue
 sheet (cues.txt, cues.json) gives the video time of each pause, key, speed change, prompt, answer
 and the first held write.`;
 

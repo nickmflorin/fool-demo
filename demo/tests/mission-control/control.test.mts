@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PlanLine } from '../../mission-control/src/control/contract.ts';
 import type { ControlModel } from '../../mission-control/src/render/control.ts';
 
-import { createLiveRuns } from '../../mission-control/src/control/real.ts';
+import { repositoryOf } from '../../mission-control/src/control/real.ts';
 import { startRun } from '../../mission-control/src/control/state.ts';
 import { BuiltInProfiles } from '../../mission-control/src/profiles.ts';
 import { renderControl } from '../../mission-control/src/render/control.ts';
@@ -61,11 +61,6 @@ describe('the repository live agents would work on', () => {
   });
 
   it('is none where the profile is in no file of demo/profiles', () => {
-    const runs = createLiveRuns(
-      directory,
-      () => ({ ...BuiltInProfiles[0], name: 'kept-elsewhere' }),
-      directory,
-    );
-    expect(runs.repository()).toBeNull();
+    expect(repositoryOf(directory, { ...BuiltInProfiles[0], name: 'kept-elsewhere' })).toBeNull();
   });
 });

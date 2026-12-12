@@ -29,31 +29,30 @@ and reads down to 200 by 58. It still draws at 118 by 34; below that it reports 
 | ------------- | ----------------- | ----------------------------------------------------------------- |
 | Conversations | type `⏎`          | Ask Claude for something, as the developer in focus               |
 | Conversations | `y` `a` `n`       | Answer a ⏸ question: yes, always or no; any other words reply     |
-| Conversations | `←` `→`           | The other developer, while the input is empty                     |
+| Conversations | `←` `→`           | The developer on the left or the right, while the input is empty  |
 | Conversations | `↑↓` PgUp PgDn    | Scroll the conversation                                           |
 | Conversations | `space`           | Carry on, while the run is paused                                 |
 | Both          | `tab`             | Flip between the conversations and the panels                     |
 | Both          | `m`               | The menu                                                          |
-| Both          | `+` `-`           | Speed: ×1, ×6, ×20, ×60                                           |
+| Both          | `+` `-`           | Speed: ×1, ×6, ×20, ×60 (DEV)                                     |
 | Both          | `?`               | Every key that works here                                         |
-| Panels        | `space`           | Pause and play                                                    |
+| Panels        | `space`           | Pause and play; in LIVE, hold the picture while the agents go on  |
 | Panels        | `↑↓` `→` `←`      | Move between panels, open one, go back a level                    |
 | Panels        | `1`–`9`           | A tab of the open panel                                           |
 | Panels        | `f`               | The work tree follows the most active node again                  |
 | Panels        | `q`               | Back to the conversations                                         |
 | Replay        | `[` `,` / `]` `.` | Seek back / forward five seconds (⏪ / ⏩ shows beside the clock) |
 | Replay        | `r`               | Restart                                                           |
-| Replay, live  | `q`               | Quit; asks first while the agents it started are running          |
+| Replay        | `q`               | Quit                                                              |
 
 The menu holds the run while it is open:
 
 | Key | Does                                                                   |
 | --- | ---------------------------------------------------------------------- |
-| `n` | New conversations, with nothing asked yet (DEV)                        |
-| `a` | Start the agents, which work on real GitHub; asks first (LIVE)         |
+| `n` | New conversations, with nothing asked yet                              |
 | `s` | Seed the demo, then open new conversations                             |
 | `r` | Reset the demo: lists what goes and asks, then opens new conversations |
-| `d` | Switch between DEV and LIVE; the conversations are kept as they were   |
+| `d` | Switch between DEV and LIVE, on new conversations                      |
 | `m` | Mouse on or off; with it on, hold Option (⌥) to select text            |
 | `q` | Quit                                                                   |
 
@@ -69,6 +68,15 @@ in instead.
 With the mouse on, a click picks a developer, focuses a panel, opens a tab, opens a pull request's
 row, picks a line of the menu, and seeks from the footer's progress bar. The wheel moves through the
 work tree, and steps tabs elsewhere. Hovering names what a click does at the footer's left.
+
+### Conversations in LIVE
+
+In LIVE the same two conversations are held with real Claude sessions, one a developer. None starts
+before the presenter sends something and answers `y` to the question that follows; any other key
+puts the words back in the input. Every line of the menu that leaves the conversations, quitting
+included, stops the agents, and asks first once they have been given work. What they already pushed
+stays on GitHub. Each run's log is kept in `.store/.data.local/mission-control/runs/`, for
+`mission-control:export --log`.
 
 ## The Grid
 
@@ -100,6 +108,8 @@ yarn workspace @larder/demo mission-control:scenario   # writes both scripted lo
 yarn workspace @larder/demo mission-control:check      # a sample of every screen at ten sizes, in each log and engine run
 yarn workspace @larder/demo mission-control:export --profile dev [--preset 1] --out <dir> [--speeds 0:20s@x20,...] [--keys 0:41s:x,...]
 yarn workspace @larder/demo mission-control:export --title-card --subtitle '<text>' --out <dir>
+yarn workspace @larder/demo tour:export --plan <tour.json> --out <dir> [--scenes 4,5]
+yarn workspace @larder/demo tour:export --plan <tour.json> --frame 5:12.5 --png <file>
 ```
 
 `mission-control:export` films an engine run (or a recording, with `--log`) at 30 frames a second:
@@ -110,6 +120,11 @@ a live run's does not, is held at its first self-review, its first failed CI run
 request ready to merge after that. A profile's `engine` block gives the scenario, seed and
 mirroring, the same in the app's engine runs and the exporter; `--scenario`, `--seed`, `--mirror`
 and `--no-mirror` override it for one export. `--help`-style usage prints on any missing option.
+
+`tour:export` films the video's code tour from a repository's own files: a plan names each scene's
+length and the moments it opens folders, marks entries or shows a file, and each scene becomes a
+silent `scene-<id>.mp4`, a second longer than the plan's length. Only files git tracks are shown, as
+they are on disk, and a plan that names anything else is refused with every problem listed.
 
 `snapshot` prints one frame as text; `mission-control snapshot --help` lists the screens, among them
 `entry`, `entry-panels`, `menu`, `flow` (the grid), `max-<panel>`, `seed-confirm-real` and `live`.

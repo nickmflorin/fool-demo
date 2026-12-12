@@ -204,30 +204,46 @@ const drawStageList = (
  * Describes what the checks caught on one pull request, whichever of its agents wrote it.
  */
 interface CaughtRow {
-  count: number;
-  developer: AgentRow['developer'];
+  developer: string;
+  findings: FindingRow[];
   name: string;
 }
 
 /**
- * Returns what the checks caught on each pull request, in the order their agents started.
+ * Returns the change a finding was made on: the pull request, else the issue its agent works on,
+ * else 'other' for one the log ties to neither.
  */
-const caughtByChange = (ctx: FrameContext, agents: readonly AgentRow[]): CaughtRow[] => {
+const changeOf = (ctx: FrameContext, finding: FindingRow): Omit<CaughtRow, 'findings'> => {
+  const agent = ctx.state.agents.find(entry => entry.id === finding.agentId);
+  const number =
+    agent === undefined ? finding.pullRequest : pullRequestOf(agent, ctx.state.pullRequests);
+  const pull = number === null ? undefined : lookup(ctx.state.pullRequests, number);
+  return {
+    developer: agent?.developer ?? pull?.author ?? '',
+    name: number === null ? (agent === undefined ? 'other' : agentLabel(agent)) : `#${number}`,
+  };
+};
+
+/**
+ * Returns what was caught on each pull request, by number, every finding in exactly one row.
+ */
+const caughtByChange = (ctx: FrameContext, findings: readonly FindingRow[]): CaughtRow[] => {
   const rows = new Map<string, CaughtRow>();
-  for (const agent of agents) {
-    const count = dossierOf(ctx, agent.id)?.findings.length ?? 0;
-    if (count === 0) {
-      continue;
-    }
-    const pull = pullRequestOf(agent, ctx.state.pullRequests);
-    const name = pull === null ? agentLabel(agent) : `#${pull}`;
-    rows.set(name, {
-      count: count + (rows.get(name)?.count ?? 0),
-      developer: agent.developer,
-      name,
-    });
+  for (const finding of findings) {
+    const change = changeOf(ctx, finding);
+    const row = rows.get(change.name) ?? { ...change, findings: [] };
+    row.findings.push(finding);
+    rows.set(change.name, row);
   }
-  return [...rows.values()];
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+};
+
+/**
+ * Says how many findings are fixed, or how many are open while any is.
+ */
+const countOf = (findings: readonly FindingRow[]): string => {
+  const open = findings.filter(finding => finding.fixed === null).length;
+  return open > 0 ? `${open} open` : `${findings.length} fixed`;
 };
 
 /**
@@ -265,7 +281,7 @@ export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void 
     {},
   );
   const { failed = 0 } = tally(activity.ciRuns.map(run => run.state));
-  const caught = caughtByChange(ctx, wrote);
+  const caught = caughtByChange(ctx, findings);
   const listH = CodeStages.length + 1 + new Set(findings.map(finding => finding.tool)).size + 1;
   // The row under the title gives way where the pull requests need it.
   const top = rect.y + (2 + listH + caught.length > rect.h ? 1 : 2);
@@ -282,18 +298,25 @@ export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void 
   const room = Math.max(0, rect.y + rect.h - y);
   const shown = caught.length > room ? caught.slice(0, Math.max(0, room - 1)) : caught;
   if (shown.length < caught.length && room > 0) {
-    grid.put(rect.x, y + shown.length, fit(`… ${caught.length - shown.length} more`, rect.w), {
-      fg: Palette.muted,
-    });
+    const rest = caught.slice(shown.length);
+    grid.put(
+      rect.x,
+      y + shown.length,
+      fit(
+        `${fit(`… ${rest.length} more`, 14)} ${countOf(rest.flatMap(row => row.findings))}`,
+        rect.w,
+      ),
+      { fg: Palette.muted },
+    );
   }
-  shown.forEach(({ count, developer, name }, index) => {
+  shown.forEach(({ developer, findings: own, name }, index) => {
     grid.segments(
       rect.x,
       y + index,
       [
         { fg: developerColor(ctx.state, developer), text: '■ ' },
         { fg: Palette.text, text: fit(name, 12) },
-        { fg: Palette.muted, text: ` ${count} fixed` },
+        { fg: Palette.muted, text: ` ${countOf(own)}` },
       ],
       rect.w,
     );

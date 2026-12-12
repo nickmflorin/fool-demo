@@ -11,9 +11,12 @@ import type { MouseEvent } from './mouse.ts';
 import type { PanelId } from './render/context.ts';
 import type { ScreenName } from './screens.ts';
 
+import { createLiveAgents } from './agents/live.ts';
+import { createRealSource } from './agents/real.ts';
+import { createStandInSource } from './agents/stand-in.ts';
 import { App } from './app.tsx';
 import { createFakeControl } from './control/fake.ts';
-import { createLiveRuns, createScenarioControl } from './control/real.ts';
+import { createScenarioControl } from './control/real.ts';
 import { loadPreset } from './entry/presets.ts';
 import { encodePng } from './export/png.ts';
 import { Rasterizer } from './export/raster.ts';
@@ -39,7 +42,7 @@ const usage = `Usage:
       screens: ${ScreenNames.join(', ')}
       \`snapshot <file.jsonl> --at 30\` is the flow map of that log
 
-  Shared: [--fake] keeps the stand-in for Seed, Reset and status
+  Shared: [--fake] keeps the stand-in for Seed, Reset, status and the live agents
           [--profiles <dir>] [--duration 55] [--max-gap 3] [--speed <x>]`;
 
 const fail = (message: string): never => {
@@ -117,6 +120,18 @@ const profiles =
 const control = args.switches.has('fake')
   ? createFakeControl()
   : createScenarioControl(repoRoot, () => profiles.active());
+/* eslint-disable-next-line larder/no-process-env -- the one read of the process environment, which
+   the live sessions' programs are found through. */
+const environment = process.env;
+/**
+ * Defines the agents LIVE talks to: real ones, or under `--fake` a stand-in that starts none.
+ */
+const liveAgents = createLiveAgents(
+  args.switches.has('fake')
+    ? createStandInSource()
+    : createRealSource({ environment, profile: () => profiles.active(), repoRoot }),
+  join(repoRoot, '.store', '.data.local', 'mission-control', 'runs'),
+);
 const [command = 'start', ...rest] = args.positional;
 
 /**
@@ -218,17 +233,8 @@ if (args.switches.has('help') || command === 'help') {
         control={control}
         direct={named}
         directLive={command === 'live'}
+        liveAgents={liveAgents}
         liveFile={liveFile}
-        liveRuns={
-          // The stand-in starts nothing, and `live <file>` follows only the file it names.
-          args.switches.has('fake') || (command === 'live' && log !== undefined)
-            ? null
-            : createLiveRuns(
-                repoRoot,
-                () => profiles.active(),
-                join(repoRoot, '.store', '.data.local', 'mission-control', 'runs'),
-              )
-        }
         mouse={stdin === null ? null : mouse}
         preset={preset}
         profiles={profiles}
@@ -248,6 +254,7 @@ if (args.switches.has('help') || command === 'help') {
     await instance.waitUntilExit();
   } finally {
     screen?.leave();
+    await liveAgents.close();
   }
 } else {
   fail(`Unknown command "${command}".`);
