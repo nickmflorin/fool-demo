@@ -92,8 +92,9 @@ Everything lives in `$FAKE_GITHUB_ROOT`, by default `~/.local/share/fool-demo/fa
 - `sandbox/fool-demo`: a clone whose origin is still `git@github.com:nickmflorin/fool-demo.git`, so
   every origin parser reads the same repository. Its git config sends ssh to `bin/ssh`, which serves
   only the bare remote, and its `.claude/settings.local.json` puts `bin/gh` first on PATH, clears
-  every GitHub token and turns the GitHub MCP server off. A Claude Code session started there runs
-  the skills unchanged.
+  every GitHub token, sets `LARDER_DEMO=1` so the trouble injector may act, and turns the GitHub
+  MCP server off. A Claude Code session started there runs the skills unchanged. `github fake up`
+  rewrites these settings every time it runs.
 - `store/state.json`: issues, labels, milestones, pull requests, reviews, threads, comments,
   statuses, users and an event log. `merge`, `close`, `reopen`, thread resolution, review requests,
   `mergeStateStatus`, `reviewDecision` and `statusCheckRollup` follow GitHub's rules for the cases
