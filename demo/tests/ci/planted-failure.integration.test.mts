@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { OpenPullRequest, PlantedFailure } from '../../ci/types.mts';
 
-import { PlantedCommitMessage, plantFailure } from '../../ci/planted-failure.mts';
+import { PlantedTrailer, plantFailure } from '../../ci/planted-failure.mts';
 import { plantWith } from '../../trouble/plant.mts';
 
 const Branch = 'feat/stock';
@@ -87,7 +87,9 @@ describe('the planted CI failure', () => {
       git('fetch', '--quiet', 'origin');
       expect(git('rev-parse', `origin/${Branch}`)).toBe(failure?.commit);
       expect(git('rev-parse', `origin/${Branch}^`)).toBe(before);
-      expect(git('log', '-1', '--format=%s', `origin/${Branch}`)).toBe(PlantedCommitMessage);
+      expect(git('log', '-1', '--format=%B', `origin/${Branch}`)).toBe(
+        `test: update an expected value\n\n${PlantedTrailer}`,
+      );
       expect(git('show', `origin/${Branch}:${SpecPath}`)).toBe('expect(stock).toBe(3);');
     });
 

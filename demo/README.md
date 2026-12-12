@@ -216,9 +216,11 @@ yarn workspace @larder/demo ci status [--json]
 Under a profile whose `trouble.ciFailures` is above zero, `watch` plants a failing check on that
 many pull requests, each before its first run:
 
-- **What is planted**: one commit on the branch, `test: plant a failing check (simulated CI)`. It
-  turns an assertion wrong in a spec the pull request changed, or adds a type error to its source
-  where no changed spec takes one.
+- **What is planted**: one commit on the branch. It turns an assertion wrong in a spec the pull
+  request changed, or adds a type error to its source where no changed spec takes one.
+- **How to tell it apart**: its subject reads like any other commit's, so agents learn of the
+  failure from CI. Its body ends with the trailer `Simulated-CI: planted failure`, which
+  `git log --grep 'Simulated-CI:'` finds.
 - **How it is fixed**: CI fails for real, and an agent reads the failure and fixes it on the branch.
 - **Which pull requests**: only one the signed-in account opened from this repository, into `main`.
 - **When**: once the pull request is marked ready for review, since CI never runs on a draft.

@@ -12,7 +12,17 @@ import type { PlantOptions, PlantResult } from '../trouble/plant.mts';
  */
 export const CiFailureDefects = ['failing-assertion', 'type-error'] as const;
 
-export const PlantedCommitMessage = 'test: plant a failing check (simulated CI)';
+const CommitSubjects: Readonly<Record<(typeof CiFailureDefects)[number], string>> = {
+  'failing-assertion': 'test: update an expected value',
+  'type-error': 'chore: follow-up changes',
+};
+
+/**
+ * Defines the trailer that says, in the commit's body, that a failure was planted. It is not in the
+ * subject because an agent that lists the branch's commits would then announce the failure before
+ * CI reports it.
+ */
+export const PlantedTrailer = 'Simulated-CI: planted failure';
 
 /**
  * Checks whether CI may plant a failure on a pull request: one the signed-in account opened from
@@ -37,7 +47,7 @@ export const plantFailure = (
       changedOnly: true,
       cwd,
       defects: [defect],
-      message: PlantedCommitMessage,
+      message: `${CommitSubjects[defect]}\n\n${PlantedTrailer}`,
       push: true,
       remote: 'origin',
     });
