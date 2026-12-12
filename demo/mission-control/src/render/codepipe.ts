@@ -201,8 +201,38 @@ const drawStageList = (
 };
 
 /**
+ * Describes what the checks caught on one pull request, whichever of its agents wrote it.
+ */
+interface CaughtRow {
+  count: number;
+  developer: AgentRow['developer'];
+  name: string;
+}
+
+/**
+ * Returns what the checks caught on each pull request, in the order their agents started.
+ */
+const caughtByChange = (ctx: FrameContext, agents: readonly AgentRow[]): CaughtRow[] => {
+  const rows = new Map<string, CaughtRow>();
+  for (const agent of agents) {
+    const count = dossierOf(ctx, agent.id)?.findings.length ?? 0;
+    if (count === 0) {
+      continue;
+    }
+    const pull = pullRequestOf(agent, ctx.state.pullRequests);
+    const name = pull === null ? agentLabel(agent) : `#${pull}`;
+    rows.set(name, {
+      count: count + (rows.get(name)?.count ?? 0),
+      developer: agent.developer,
+      name,
+    });
+  }
+  return [...rows.values()];
+};
+
+/**
  * Renders what every check caught over the whole run, for once no agent writes any more: the
- * stages, the tools, then the agents whose writes they caught something in.
+ * stages, the tools, then the pull requests they caught something in.
  */
 export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const { activity } = ctx.state;
@@ -235,30 +265,34 @@ export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void 
     {},
   );
   const { failed = 0 } = tally(activity.ciRuns.map(run => run.state));
+  const caught = caughtByChange(ctx, wrote);
+  const listH = CodeStages.length + 1 + new Set(findings.map(finding => finding.tool)).size + 1;
+  // The row under the title gives way where the pull requests need it.
+  const top = rect.y + (2 + listH + caught.length > rect.h ? 1 : 2);
   drawStageList(
     grid,
-    { ...rect, h: rect.h - 2, y: rect.y + 2 },
+    { ...rect, h: rect.y + rect.h - top, y: top },
     findings,
     { ...reached, ...(activity.ciRuns.length > 0 ? { ci: 0, push: 0 } : {}) },
     {},
     true,
     failed > 0 ? { ci: `${failed} fixed` } : {},
   );
-  const tools = new Set(findings.map(finding => finding.tool));
-  const y = rect.y + 2 + CodeStages.length + 1 + tools.size + 1;
-  const caught = wrote
-    .map(agent => ({ agent, count: dossierOf(ctx, agent.id)?.findings.length ?? 0 }))
-    .filter(({ count }) => count > 0);
-  caught.slice(0, Math.max(0, rect.y + rect.h - y)).forEach(({ agent, count }, index) => {
+  const y = top + listH;
+  const room = Math.max(0, rect.y + rect.h - y);
+  const shown = caught.length > room ? caught.slice(0, Math.max(0, room - 1)) : caught;
+  if (shown.length < caught.length && room > 0) {
+    grid.put(rect.x, y + shown.length, fit(`… ${caught.length - shown.length} more`, rect.w), {
+      fg: Palette.muted,
+    });
+  }
+  shown.forEach(({ count, developer, name }, index) => {
     grid.segments(
       rect.x,
       y + index,
       [
-        { fg: developerColor(ctx.state, agent.developer), text: '■ ' },
-        {
-          fg: Palette.text,
-          text: fit(agentLabel(agent, ctx.state.pullRequests), 12),
-        },
+        { fg: developerColor(ctx.state, developer), text: '■ ' },
+        { fg: Palette.text, text: fit(name, 12) },
         { fg: Palette.muted, text: ` ${count} fixed` },
       ],
       rect.w,
