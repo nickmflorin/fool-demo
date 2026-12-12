@@ -60,10 +60,27 @@ for each way to run the demo, as JSON files in `profiles/`:
 | `dev`   | simulated | simulated | scripted | Everything is simulated, the agents' code included; no network     |
 | `live`  | real      | simulated | live     | Real agents write every issue's code; only a CI failure is planted |
 
-In `live` nothing is planted while agents write: its `trouble` is off, and `trouble.ciFailures`
-gives the number of pull requests the simulated CI plants a failing check on. A `trouble on` left
-over from an earlier run still outranks the profile, so run `trouble reset` before a live run. An
-optional `engine` block gives the simulation engine its scenario, seed and pause points.
+An optional `engine` block gives the simulation engine its scenario, seed and pause points.
+
+### A live run
+
+In `live` the agents do the work, and the demo adds one failing check:
+
+- **Select it first**: run `profile use live`, because the trouble injector reads the active profile
+  and never sees a `--profile` flag given to another command.
+- **What is planted**: nothing while agents write. The profile turns `trouble` off, which outranks a
+  `trouble on` left over from an earlier run, and `trouble.ciFailures` gives the number of pull
+  requests the simulated CI plants a failing check on.
+- **Marking a pull request ready**: agents open drafts, and CI runs on none of them. The developer's
+  prompt says a pull request is "ready to go", and the agent then marks it ready, which starts its
+  CI. The `draft-ready-gate` hook looks for "ready" in the latest prompt alone, so a later prompt
+  without the word brings up an approval prompt instead.
+- **Who works on what**: every `ready` issue is assigned to one of the two developers, the presenter
+  or the teammate, and an agent choosing issues by label takes only its own developer's.
+- **Stacking**: the presenter holds both the stock-level issue and the one that depends on it. The
+  second is stacked on the first only where the prompt asks for it.
+
+### Choosing a profile
 
 `profile use <name>` writes the main checkout's `profiles/active` (gitignored). Every demo command
 (`scenario`, `ci`, `record`) reads it when given no flag, takes `--profile <name>` for one run, and
@@ -168,8 +185,7 @@ many pull requests, each before its first run:
   where no changed spec takes one.
 - **How it is fixed**: CI fails for real, and an agent reads the failure and fixes it on the branch.
 - **Which pull requests**: only one the signed-in account opened from this repository, into `main`.
-- **When**: once the pull request is marked ready for review. CI never runs on a draft, agents open
-  drafts, and none is marked ready without the developer's word.
+- **When**: once the pull request is marked ready for review, since CI never runs on a draft.
 - **By hand**: `ci plant <n>` does the same under any profile.
 - **Starting over**: `scenario reset --yes` clears the count.
 

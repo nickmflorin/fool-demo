@@ -1,3 +1,5 @@
+/* cspell:ignore recieve quantitiy quantites expirey availible seperate untill
+   cspell:ignore whcih itmes retuns opend dayz */
 /**
  * The catalogue of defects the trouble injector plants, each tied to the stage of the machinery
  * that catches it first and to who resolves it. Every transform is pure: it takes a file's text and
@@ -36,7 +38,7 @@ export interface Defect {
   readonly by: FixedBy;
   readonly id: string;
   /**
-   * Whether `trouble plant` can commit it onto a seeded branch.
+   * Whether `trouble plant` can commit it onto a branch.
    */
   readonly plantable: boolean;
   /**
@@ -275,8 +277,9 @@ const misspelledLine = (line: string): null | string => {
     const match = pattern.exec(line);
     if (match !== null) {
       const found = match[0];
-      const replacement =
-        found[0] === found[0]?.toUpperCase() ? wrong[0]?.toUpperCase() + wrong.slice(1) : wrong;
+      const replacement = /^[A-Z]/.test(found)
+        ? `${wrong.charAt(0).toUpperCase()}${wrong.slice(1)}`
+        : wrong;
       return line.replace(pattern, replacement);
     }
   }

@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import type { PlantOptions, PlantResult } from '../plant.mts';
+import type { TroubleSettings } from '../settings.mts';
 
 import { Catalogue } from '../catalogue.mts';
 import { listLedgers } from '../ledger.mts';
@@ -36,8 +37,8 @@ Commands:
   reset                                forget the switches and every session's record
 
 Options: --json prints JSON; --profile <name> reads that run profile instead of the active one.
-Precedence: trouble on|off|rate|schedule state, then the active profile's "trouble", then the
-defaults.`;
+Precedence: a profile that turns trouble off, then trouble on|off|rate|schedule state, then the
+active profile's "trouble", then the defaults.`;
 
 export interface TroubleEnvironment {
   readonly checkoutRoot: string;
@@ -75,6 +76,11 @@ export const parseArguments = (argv: readonly string[]): Parsed => {
   }
   return { command, flags, positional };
 };
+
+const onNoteOf = ({ enabled, profile }: TroubleSettings): string =>
+  enabled
+    ? `; sessions need ${DemoModeVariable}=1`
+    : `; nothing is planted while profile ${String(profile)} is active, which turns trouble off`;
 
 const stringFlag = (parsed: Parsed, name: string): string | undefined => {
   const value = parsed.flags.get(name);
@@ -138,7 +144,7 @@ export const main = (argv: readonly string[], environment: TroubleEnvironment): 
         { enabled: settings.enabled, kind: 'trouble.settings', rate: settings.rate },
         `trouble ${parsed.command}: rate ${String(settings.rate)}` +
           (settings.schedule === null ? '' : `, schedule ${settings.schedulePath ?? ''}`) +
-          (parsed.command === 'on' ? `; sessions need ${DemoModeVariable}=1` : ''),
+          (parsed.command === 'on' ? onNoteOf(settings) : ''),
       );
       return 0;
     }

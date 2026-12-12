@@ -1,8 +1,8 @@
 /**
- * Where the trouble injector takes its switches from, highest first: the `trouble` command's own
- * state (`trouble on|off|rate|schedule`), the active run profile's `trouble` field, and the
- * defaults below. Everything lives in the main checkout, so a sandbox worktree's session reads the
- * same switches as the presenter's terminal.
+ * Where the trouble injector takes its switches from, highest first: an active run profile that
+ * turns trouble off, the `trouble` command's own state (`trouble on|off|rate|schedule`), the active
+ * profile's `trouble` field, and the defaults below. Everything lives in the main checkout, so a
+ * sandbox worktree's session reads the same switches as the presenter's terminal.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -150,6 +150,9 @@ export const readSchedule = (path: string): Schedule => ScheduleSchema.parse(rea
 
 /**
  * Resolves the switches the injector acts on.
+ *
+ * A profile that turns trouble off keeps it off whatever the state says, so a "trouble on" left
+ * over from a rehearsal never reaches a live run's agents.
  */
 export const resolveSettings = (
   mainCheckoutRoot: string,
@@ -169,7 +172,7 @@ export const resolveSettings = (
   };
 
   const [enabled, enabledFrom] = pick(
-    state.enabled,
+    profile?.trouble.enabled === false ? undefined : state.enabled,
     profile?.trouble.enabled,
     TroubleDefaults.enabled,
   );
