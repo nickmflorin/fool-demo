@@ -50,7 +50,7 @@ The menu holds the run while it is open:
 | Key | Does                                                                   |
 | --- | ---------------------------------------------------------------------- |
 | `n` | New conversations, with nothing asked yet (DEV)                        |
-| `a` | Start the agents, which work on real GitHub (LIVE)                     |
+| `a` | Start the agents, which work on real GitHub; asks first (LIVE)         |
 | `s` | Seed the demo, then open new conversations                             |
 | `r` | Reset the demo: lists what goes and asks, then opens new conversations |
 | `d` | Switch between DEV and LIVE; the conversations are kept as they were   |
@@ -61,9 +61,10 @@ A word that starts with m can still be typed into an empty input: the menu close
 letter, which goes into the input with the m.
 
 A preset is a file in `demo/presets/` that holds what each developer says. With one open, any key in
-an empty input types that developer's next prompt at a person's pace and sends it. While it types,
-`⏎` sends it at once and `esc` drops that developer's script, so the presenter's own words go in
-instead.
+an empty input types that developer's next prompt at a person's pace and sends it. A reply types
+itself two seconds after Claude ends its turn, unless the presenter types first. While a prompt
+types, `⏎` sends it at once and `esc` drops that developer's script, so the presenter's own words go
+in instead.
 
 With the mouse on, a click picks a developer, focuses a panel, opens a tab, opens a pull request's
 row, picks a line of the menu, and seeks from the footer's progress bar. The wheel moves through the

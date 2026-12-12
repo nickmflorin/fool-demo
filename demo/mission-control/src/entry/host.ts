@@ -21,6 +21,11 @@ export interface Tile {
   login: string;
   name: string;
   /**
+   * The instant a rehearsed reply types itself, unless the presenter types first; null while no
+   * reply is due.
+   */
+  replyAt: null | number;
+  /**
    * The lines scrolled up from the newest.
    */
   scroll: number;
@@ -30,9 +35,10 @@ export interface Tile {
   sendAt: null | number;
   turns: readonly PresetTurn[];
   /**
-   * The rehearsed prompt typing itself out, and when it started.
+   * The rehearsed prompt typing itself out, when it started, and whether it started by itself, as a
+   * reply does.
    */
-  typing: null | { since: number; turn: PresetTurn };
+  typing: null | { isReply: boolean; since: number; turn: PresetTurn };
 }
 
 /**
@@ -51,6 +57,10 @@ export interface EntryHost {
    */
   panelTab: null | number;
   preset: null | Preset;
+  /**
+   * How many requests and answers the developers have sent.
+   */
+  sent: number;
   tiles: Tile[];
 }
 
@@ -60,7 +70,21 @@ export interface EntryHost {
  */
 const AnswerSeconds = 0.6;
 
+/**
+ * Defines the seconds the presenter has to start a reply of their own before the rehearsed one
+ * types itself, where the preset gives no delay.
+ */
+const ReplySeconds = 2;
+
 export const focusedTile = (host: EntryHost): Tile | undefined => host.tiles[host.focus];
+
+/**
+ * Tells whether the presenter has words of their own in the tile in focus, so every key edits them.
+ */
+export const isWriting = (host: EntryHost): boolean => {
+  const tile = focusedTile(host);
+  return tile?.typing === null && tile.input !== '';
+};
 
 const conversationOf = (host: EntryHost, tile: Tile): Conversation | undefined =>
   host.chat.conversations.find(conversation => conversation.login === tile.login);
@@ -74,15 +98,31 @@ export const questionFor = (host: EntryHost, tile: Tile): OpenQuestion | undefin
 };
 
 /**
- * Returns the rehearsed prompt a tile would type now; a reply is held back while Claude works.
+ * Returns the rehearsed prompt a tile would type at a key, or undefined where a reply comes next.
  */
-export const nextTurn = (host: EntryHost, tile: Tile): PresetTurn | undefined => {
-  const turn = tile.turns.at(0);
+export const nextPrompt = ({ turns }: Tile): PresetTurn | undefined => {
+  const turn = turns.at(0);
   switch (turn?.when) {
     case undefined:
       return turn;
     case 'your move':
-      return conversationOf(host, tile)?.isYourMove === true ? turn : undefined;
+      return undefined;
+  }
+};
+
+/**
+ * Returns the rehearsed reply that is due in a tile, which is held back while Claude works.
+ */
+const nextReply = (host: EntryHost, tile: Tile): PresetTurn | undefined => {
+  const turn = tile.turns.at(0);
+  switch (turn?.when) {
+    case undefined:
+      return undefined;
+    case 'your move':
+      return conversationOf(host, tile)?.isYourMove === true &&
+        questionFor(host, tile) === undefined
+        ? turn
+        : undefined;
   }
 };
 
@@ -96,11 +136,13 @@ export const createEntry = (world: World, preset: null | Preset): EntryHost => (
   isPanelView: false,
   panelTab: null,
   preset,
+  sent: 0,
   tiles: world.developers.map(({ id, name }) => ({
     cursor: 0,
     input: '',
     login: id,
     name,
+    replyAt: null,
     scroll: 0,
     sendAt: null,
     turns: preset?.developers.find(developer => developer.name === name)?.turns ?? [],
@@ -142,6 +184,7 @@ const send = (host: EntryHost, world: World, tile: Tile): void => {
   if (text === '') {
     return;
   }
+  host.sent += 1;
   const question = questionFor(host, tile);
   if (question === undefined) {
     world.say(tile.login, text);
@@ -155,7 +198,7 @@ const send = (host: EntryHost, world: World, tile: Tile): void => {
   }
 };
 
-const finishTyping = (world: World, tile: Tile): void => {
+const finishTyping = (host: EntryHost, world: World, tile: Tile): void => {
   const typing = tile.typing;
   if (typing === null) {
     return;
@@ -164,18 +207,49 @@ const finishTyping = (world: World, tile: Tile): void => {
   tile.turns = tile.turns.slice(1);
   clear(tile);
   tile.scroll = 0;
+  host.sent += 1;
   world.say(tile.login, typing.turn.prompt);
 };
 
 /**
+ * Leaves the next rehearsed prompt out, for words of the presenter's own.
+ */
+const dropTurn = (tile: Tile): void => {
+  tile.replyAt = null;
+  tile.turns = tile.turns.slice(1);
+  tile.typing = null;
+};
+
+/**
+ * Starts a rehearsed reply once it has been the presenter's move for long enough with nothing
+ * typed, or leaves it out where they are writing their own.
+ */
+const tickReply = (host: EntryHost, tile: Tile, now: number, isHeld: boolean): void => {
+  const turn = nextReply(host, tile);
+  if (turn === undefined || isHeld) {
+    tile.replyAt = null;
+  } else if (tile.input === '') {
+    tile.replyAt ??= now + (turn.delay ?? ReplySeconds);
+    if (now >= tile.replyAt) {
+      tile.replyAt = null;
+      tile.typing = { isReply: true, since: now, turn };
+    }
+  } else {
+    dropTurn(tile);
+  }
+};
+
+/**
  * Moves the entry view on to `now`: the conversations take in the run's new events, and each prompt
- * typing itself out gains its next letters, then is sent.
+ * typing itself out gains its next letters, then is sent. No rehearsed reply starts while the run
+ * is held.
  */
 export const tickEntry = (
   host: EntryHost,
   world: World,
   events: readonly TimedEvent[],
   now: number,
+  isHeld: boolean,
 ): void => {
   host.chat = foldChat(host.chat, events);
   for (const tile of host.tiles) {
@@ -184,10 +258,12 @@ export const tickEntry = (
       tile.input = typedPart(turn.prompt, now - since);
       tile.cursor = Array.from(tile.input).length;
       if (now - since >= promptSeconds(turn.prompt)) {
-        finishTyping(world, tile);
+        finishTyping(host, world, tile);
       }
     } else if (tile.sendAt !== null && now >= tile.sendAt) {
       send(host, world, tile);
+    } else {
+      tickReply(host, tile, now, isHeld);
     }
   }
 };
@@ -245,7 +321,7 @@ const printable = (input: string, key: Key): string =>
 /**
  * Handles one key in the entry view. With words in the input every key edits them; with none, the
  * arrows, + - m and ? act on the screen, and any other key starts the tile's next rehearsed prompt
- * or the presenter's own.
+ * or the presenter's own. A rehearsed reply starts by itself, and a letter typed first replaces it.
  *
  * @param {number} page The lines of conversation a tile shows, which Page Up and Page Down move by.
  */
@@ -280,23 +356,28 @@ export const entryKey = (
     host.focus = (host.focus + (key.leftArrow ? count - 1 : 1)) % count;
     return 'handled';
   }
+  const text = printable(input, key);
   if (tile.typing !== null) {
     if (SpeedKeys.has(input)) {
       return 'speed';
     }
     if (key.return) {
-      finishTyping(world, tile);
+      finishTyping(host, world, tile);
     } else if (key.escape) {
       /* The presenter has words of their own, and a rehearsed reply would answer the prompt they
          replaced, so the rest of the script goes too. */
       tile.typing = null;
       tile.turns = [];
       clear(tile);
+    } else if (tile.typing.isReply && text.trim() !== '') {
+      dropTurn(tile);
+      clear(tile);
+      insert(tile, text.trimStart());
     }
-    // Any other key is the presenter's hands on the keyboard while the prompt types itself.
+    /* Any other key is the presenter's hands on the keyboard while the prompt types itself. A
+       reply is different: it started on its own, so a letter takes it over. */
     return 'handled';
   }
-  const text = printable(input, key);
   if (!empty) {
     tile.sendAt = null;
     if (text === '' || key.backspace || key.delete) {
@@ -316,13 +397,17 @@ export const entryKey = (
     return 'speed';
   }
   const question = questionFor(host, tile);
-  const turn = nextTurn(host, tile);
+  const reply = nextReply(host, tile);
+  const turn = key.return ? (nextPrompt(tile) ?? reply) : nextPrompt(tile);
   if (question === undefined && turn !== undefined && (text !== '' || key.return)) {
-    tile.typing = { since: now, turn };
+    tile.typing = { isReply: turn === reply, since: now, turn };
     return 'handled';
   }
   if (text.trim() === '') {
     return 'handled';
+  }
+  if (reply !== undefined) {
+    dropTurn(tile);
   }
   insert(tile, text.trimStart());
   if (question?.choices.some(choice => choice === text.toLowerCase()) === true) {

@@ -481,36 +481,94 @@ describe("Claude's side of a conversation", () => {
   });
 });
 
-describe('a merge that waits', () => {
-  it('is made once the pull request is approved and green, and not before', () => {
+describe('a merge asked for in advance', () => {
+  /**
+   * Plays Nick's issue 1, reviewed by the Teammate, for two hours. Nick says `then` once the pull
+   * request is open and `last` a minute later, yes to every question but one about the merge.
+   */
+  const played = (prompt: string, then: string, last = ''): SimEvent[] => {
     const world = conversation();
-    world.say(Nick, 'pick up issue 1');
+    world.say(Nick, prompt);
     world.say(Teammate, "review Nick's pull request when he opens it");
-    runUntil(world, () => prOf(world, Nick) !== null, 60 * Minute);
-    world.say(Nick, 'merge my PR once it is approved');
-    const events = runUntil(
-      world,
-      () => {
-        for (const { id, text } of world.prompts()) {
-          world.answer(id, /merge/i.test(text) ? 'no' : 'once');
-        }
-        return false;
-      },
-      60 * Minute,
-    );
-    expect(messagesOf(events, Nick)).toContainEqual(
+    const events = runUntil(world, () => prOf(world, Nick) !== null, 60 * Minute);
+
+    const answering = (seconds: number): void => {
+      events.push(
+        ...runUntil(
+          world,
+          () => {
+            for (const { id, text } of world.prompts()) {
+              world.answer(id, /merge/i.test(text) ? 'no' : 'once');
+            }
+            return false;
+          },
+          seconds,
+        ),
+      );
+    };
+
+    world.say(Nick, then);
+    answering(Minute);
+    if (last !== '') {
+      world.say(Nick, last);
+    }
+    answering(119 * Minute);
+    return events;
+  };
+
+  const merged = '#11 is merged into main.';
+
+  it('is made once the pull request is approved and green, with no question about it', () => {
+    const events = played('pick up issue 1', 'merge my PR once it is approved');
+    const said = messagesOf(events, Nick);
+    expect(said).toContainEqual(
       expect.stringMatching(/^I'll merge #11 as soon as it can be\. Now: /),
     );
-    expect(eventsOf(events, 'review.posted').some(({ verdict }) => verdict === 'APPROVE')).toBe(
-      true,
+    expect(said.indexOf('Teammate approved #11.')).toBeGreaterThan(-1);
+    expect(said.indexOf(merged)).toBeGreaterThan(said.indexOf('Teammate approved #11.'));
+    expect(
+      eventsOf(events, 'chat.question').filter(({ prompt }) => /merge/i.test(prompt)),
+    ).toStrictEqual([]);
+  });
+
+  it.each([
+    "don't merge it",
+    "don't merge PR 11",
+    'hold the merge',
+    'never mind the merge',
+    "I'll merge it myself",
+    'stop',
+    'wait, not yet',
+    "actually, don't merge my PR",
+    "I changed my mind, don't merge #11",
+  ])('is called off by "%s"', words => {
+    const said = messagesOf(
+      played('pick up issue 1', 'merge my PR once it is approved', words),
+      Nick,
     );
-    const steps = [
-      'Teammate approved #11.',
-      '#11 is ready: merging it now.',
-      '#11 is merged into main.',
-    ].map(text => messagesOf(events, Nick).indexOf(text));
-    expect(steps).not.toContain(-1);
-    expect(steps).toStrictEqual(steps.toSorted((one, other) => one - other));
+    expect(said).toContain("Okay, I won't merge #11 unless you ask me to.");
+    expect(said).not.toContain(merged);
+  });
+
+  it('is called off where it was asked for with the issue', () => {
+    const said = messagesOf(
+      played('pick up issue 1 and merge it when it is ready', "don't merge it"),
+      Nick,
+    );
+    expect(said).toContain("I'll pick up #1. I'll merge it once it is approved and CI passes.");
+    expect(said).not.toContain(merged);
+  });
+
+  it('is called off before there is a pull request, and while a plan waits', () => {
+    const world = conversation();
+    world.say(Nick, 'pick up issue 1 with a plan and merge it when it is ready');
+    const events = runUntil(world, () => false, 5 * Minute);
+    world.say(Nick, "don't merge it");
+    events.push(...run(world, 10));
+    expect(messagesOf(events, Nick)).toContain(
+      "Okay, I won't merge the pull request for #1 unless you ask me to.",
+    );
+    expect(messagesOf(events, Nick).filter(text => text.startsWith('Revised'))).toStrictEqual([]);
   });
 });
 
@@ -693,6 +751,8 @@ describe('readPrompt', () => {
     ['merge it tomorrow'],
     ['merge it if my lead says it is ready'],
     ['merge PR 12 once PR 11 is merged'],
+    ['pick up issue 1 as soon as issue 2 is merged'],
+    ['rebase PR 12 except if it is green'],
   ])('starts nothing for "%s"', text => {
     expect(readPrompt(text, open).kind).toBe('unread');
   });
@@ -742,6 +802,7 @@ describe('readPrompt', () => {
     ],
     ['pick up issue 1, and if CI fails, fix it', [work([1], { fixCi: true })], []],
     ['issue 1 is done, pick up issue 2', [work([2])], []],
+    ['pick up issue 1 when you can', [work([1])], []],
     ['hey Claude, would you mind picking up issue 1?', [work([1])], []],
     ['merge my PR once it is approved', [{ kind: 'merge', pr: 22, whenReady: true }], []],
     ['merge PR 12 when CI is green', [{ kind: 'merge', pr: 12, whenReady: true }], []],

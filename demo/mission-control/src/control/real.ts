@@ -5,13 +5,16 @@ import { join } from 'node:path';
 import type { RunProfile } from '../profiles.ts';
 import type { Line, ScenarioControl } from './contract.ts';
 
+import { targetOf } from '../../../sim/target.mts';
+
 /**
- * Lines of the command's error output kept, to find its message in.
+ * Defines the lines of the command's error output kept, to find its message in.
  */
 const StderrLines = 200;
 
 /**
- * The message a command that crashed printed: its last `Error:` line, else its last line that is not a stack frame.
+ * Returns the message a command that crashed printed: its last `Error:` line, else its last line
+ * that is not a stack frame.
  */
 export const crashMessage = (lines: readonly string[]): null | string => {
   const trimmed = lines.map(line => line.trim()).filter(line => line !== '');
@@ -20,8 +23,9 @@ export const crashMessage = (lines: readonly string[]): null | string => {
 };
 
 /**
- * The flags that name the profile to the demo's commands: `--profile` where the checkout ships a file of that name,
- * else `--github`, so a profile kept only under `--profiles <dir>` still reaches the GitHub it names.
+ * Returns the flags that name the profile to the demo's commands: `--profile` where the checkout
+ * ships a file of that name, else `--github`, so a profile kept only under `--profiles <dir>` still
+ * reaches the GitHub it names.
  */
 export const profileArgs = (repoRoot: string, profile: RunProfile): string[] =>
   existsSync(join(repoRoot, 'demo', 'profiles', `${profile.name}.json`))
@@ -29,7 +33,7 @@ export const profileArgs = (repoRoot: string, profile: RunProfile): string[] =>
     : ['--github', profile.github];
 
 /**
- * A run of live agents this process started with `record run`.
+ * Defines a run of live agents this process started with `record run`.
  */
 export interface Recording {
   /**
@@ -44,18 +48,24 @@ export interface Recording {
 }
 
 /**
- * Starting and finding the runs live agents record, for the active profile.
+ * Defines starting and finding the runs live agents record, for the active profile.
  */
 export interface LiveRuns {
   /**
-   * The log a recording in progress is writing, wherever it was started; null when nothing is recording.
+   * The log a recording in progress is writing, wherever it was started; null when nothing is
+   * recording.
    */
   find: () => Promise<null | string>;
+  /**
+   * The GitHub repository the agents would work on, as owner/name; null where GitHub is
+   * simulated or it cannot be told.
+   */
+  repository: () => null | string;
   start: () => Recording;
 }
 
 /**
- * Live runs through the demo's `record` commands, each log written under `runsDir`.
+ * Builds live runs through the demo's `record` commands, each log written under `runsDir`.
  */
 export const createLiveRuns = (
   repoRoot: string,
@@ -63,6 +73,14 @@ export const createLiveRuns = (
   runsDir: string,
 ): LiveRuns => ({
   find: () => recordedLog(repoRoot, profile()),
+  repository: () => {
+    try {
+      return targetOf(profile().name, [], repoRoot).repo;
+    } catch {
+      // A profile kept only under --profiles, or a checkout with no GitHub origin, names none.
+      return null;
+    }
+  },
   start: () => {
     mkdirSync(runsDir, { recursive: true });
     const file = join(runsDir, `${new Date().toISOString().replaceAll(':', '-')}.jsonl`);
@@ -95,14 +113,21 @@ export const createLiveRuns = (
 });
 
 /**
- * The log `record run` is writing for a profile, from `record status --json`; null where nothing is recording or the
- * command cannot say.
+ * Returns the log `record run` is writing for a profile, from `record status --json`; null where
+ * nothing is recording or the command cannot say.
  */
 export const recordedLog = (repoRoot: string, profile: RunProfile): Promise<null | string> =>
   new Promise(resolve => {
     const child = spawn(
       'yarn',
-      ['workspace', '@larder/demo', 'record', 'status', '--json', ...profileArgs(repoRoot, profile)],
+      [
+        'workspace',
+        '@larder/demo',
+        'record',
+        'status',
+        '--json',
+        ...profileArgs(repoRoot, profile),
+      ],
       { cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'] },
     );
     let out = '';
@@ -144,9 +169,11 @@ const isLine = (value: unknown): value is Line => {
 };
 
 /**
- * The real control: each command is `yarn workspace @larder/demo scenario <command> --json --profile <active>`, run
- * from the repository root, its JSON Lines handed over as they arrive. A simulated profile sends it to the local fake
- * GitHub, a real one to github.com; it is the only part of Mission Control that reaches the network.
+ * Builds the real control: each command is
+ * `yarn workspace @larder/demo scenario <command> --json --profile <active>`, run from the
+ * repository root, its JSON Lines handed over as they arrive. A simulated profile sends it to the
+ * local fake GitHub, a real one to github.com; it is the only part of Mission Control that reaches
+ * the network.
  */
 export const createScenarioControl = (
   repoRoot: string,

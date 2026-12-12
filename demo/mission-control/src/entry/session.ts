@@ -15,7 +15,7 @@ import { initialDesk } from '../render/context.ts';
 import { renderEntry } from '../render/entry.ts';
 import { treeDeveloper, treeTab } from '../render/tree.ts';
 
-import { createEntry, entryKey, focusDeveloper, tickEntry } from './host.ts';
+import { createEntry, entryKey, focusDeveloper, isWriting, tickEntry } from './host.ts';
 import { numberPrompts } from './presets.ts';
 
 /**
@@ -35,6 +35,10 @@ const WheelLines = 3;
 export interface ConversationSession {
   engine: EngineHost;
   entry: EntryHost;
+  /**
+   * How many of the developers' messages the run has carried on from.
+   */
+  heard: number;
   /**
    * The profile the run was started under.
    */
@@ -94,6 +98,7 @@ export const startConversation = (
                 ),
               ),
         ),
+        heard: 0,
         profile: profile.name,
         world,
       };
@@ -128,6 +133,21 @@ export const flipView = ({
   entry.isPanelView = true;
 };
 
+const carryOn = (engine: EngineHost): void => {
+  engine.paused = false;
+  engine.halt = null;
+};
+
+/**
+ * Carries a paused run on once a developer has sent something, so their words are answered.
+ */
+export const resumeOnWords = (session: ConversationSession): void => {
+  if (session.entry.sent !== session.heard) {
+    session.heard = session.entry.sent;
+    carryOn(session.engine);
+  }
+};
+
 /**
  * Takes a key while the conversations are open: tab flips the view, and the tiles take the rest
  * while they show. Returns what is left for the screen around it, or null where the panels show and
@@ -147,9 +167,8 @@ export const conversationKey = (
   if (session.entry.isPanelView) {
     return null;
   }
-  if (session.engine.paused && input === ' ') {
-    session.engine.paused = false;
-    session.engine.halt = null;
+  if (session.engine.paused && input === ' ' && !isWriting(session.entry)) {
+    carryOn(session.engine);
     return 'handled';
   }
   return entryKey(session.entry, session.world, input, key, now, page);
@@ -191,9 +210,18 @@ export const conversationMouse = (
 export const tickConversation = (
   { engine, entry, world }: ConversationSession,
   now: number,
+  isMenuOpen = false,
 ): void => {
-  tickEntry(entry, world, engine.run.entries, now);
+  tickEntry(entry, world, engine.run.entries, now, engine.paused || isMenuOpen);
 };
+
+/**
+ * Returns why a run is paused and the key that resumes it: space edits the words of a presenter who
+ * is writing, and sending them resumes the run instead.
+ */
+const stopWords = ({ halt }: EngineHost, isBusy: boolean): string =>
+  `paused${halt === null ? '' : `: ${halt.reason}`} · ` +
+  (isBusy ? '⏎ sends and resumes' : 'space resumes');
 
 /**
  * Draws the tiles of a run, whose panels are drawn as any engine run's are.
@@ -210,9 +238,7 @@ export const drawConversation = (
     runClock: engine.run.world.time,
     speed: engine.run.speed,
     state: engine.run.state,
-    stopped: engine.paused
-      ? `paused${engine.halt === null ? '' : `: ${engine.halt.reason}`} · space resumes`
-      : null,
+    stopped: engine.paused ? stopWords(engine, isWriting(entry)) : null,
   });
 
 /**
@@ -227,7 +253,7 @@ export const EntryHelp: { keys: KeyHint[]; title: string } = {
     ['↑ ↓', 'scroll the conversation; PgUp and PgDn by the page'],
     ['+ -', 'run faster or slower'],
     ['esc', 'clear the input; while a prompt types itself, drop the script for your own words'],
-    ['space', 'carry on, while the run is paused'],
+    ['space', 'carry on, while the run is paused; sending something does too'],
     ['tab', 'the panels: what the conversations set off'],
     ['m', 'the menu: start over, seed, reset, mode, mouse and quit'],
     ['ctrl+c', 'quit'],
