@@ -1,46 +1,59 @@
-import type { World } from '../../../sim/index.mts';
+import type { World } from '../../../sim/types.mts';
 import type { RunEvent } from '../events.ts';
 
 import { loadLog } from '../player.ts';
 
+import { withPausePoints } from './pause-points.ts';
+
 const EngineEpoch = Date.parse('2026-12-11T14:00:00.000Z');
 
+const Refusal = 'a recording takes no actions';
+
 /**
- * A world that plays a recorded log back through the engine's interface, so a recording can be exported the way an
- * engine run is: every action refused, its events released as the run's clock passes their time.
+ * Returns a maker of worlds that play a recorded log through the engine's interface, so a recording
+ * is filmed the way an engine run is, its pauses included. Every action is refused, and each event
+ * is released as the run's clock passes its time.
  */
 export const replayWorld = (file: string): (() => World) => {
-  const events: RunEvent[] = loadLog(file);
+  const events = withPausePoints(loadLog(file));
   const first = Date.parse(events[0]?.at ?? new Date(EngineEpoch).toISOString());
+
+  const secondsOf = (event: RunEvent): number => (Date.parse(event.at) - first) / 1000;
   return () => {
     let time = 0;
-    let next = 0;
-    const world = {
+    let released = 0;
+    return {
+      addDeveloper: () => {
+        throw new Error(Refusal);
+      },
       answer: () => undefined,
       available: () => ({ actions: [], issues: [], prs: [] }),
       developers: [],
       get finished(): boolean {
-        return next >= events.length;
+        return released >= events.length;
       },
       prompts: () => [],
       queue: () => [],
+      removeDeveloper: () => ({ ok: false, reason: Refusal }),
+      repo:
+        events.flatMap(event => (event.kind === 'run.started' ? [event.repo] : [])).at(0) ?? null,
+      say: () => undefined,
       setMode: () => undefined,
       standingOrders: () => [],
-      submit: () => ({ ok: false as const, reason: 'a recording takes no actions' }),
+      submit: () => ({ ok: false, reason: Refusal }),
+      syncing: false,
       tick: (seconds: number) => {
         time += seconds;
-        const out: RunEvent[] = [];
-        while (next < events.length && (Date.parse(events[next]!.at) - first) / 1000 <= time) {
-          const event = events[next]!;
-          next += 1;
-          out.push({ ...event, at: new Date(EngineEpoch + Date.parse(event.at) - first).toISOString() });
-        }
-        return out;
+        const due = events.slice(released).filter(event => secondsOf(event) <= time);
+        released += due.length;
+        return due.map(event => ({
+          ...event,
+          at: new Date(EngineEpoch + secondsOf(event) * 1000).toISOString(),
+        }));
       },
       get time(): number {
         return time;
       },
     };
-    return world as unknown as World;
   };
 };
