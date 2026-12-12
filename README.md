@@ -98,7 +98,7 @@ summary.
 ### The everyday trouble built in
 
 The simulated run includes the problems a real team meets every week, so each one happens every
-time. A live run simulates only a CI failure:
+time:
 
 | Trouble                                          | What happens on screen                                        |
 | ------------------------------------------------ | ------------------------------------------------------------- |
@@ -113,6 +113,9 @@ time. A live run simulates only a CI failure:
 | A design disagreement                            | Changes requested, and the pull request left open on purpose  |
 | An agent tries something unsafe                  | A guardrail refuses it, and the counter goes up               |
 | Work that is not ready                           | The issue marked `needs-design` is left alone                 |
+
+A live run plants only the CI failure. Anything else in the table happens there only when the
+agents' own work brings it about.
 
 ## How It Works
 

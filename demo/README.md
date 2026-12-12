@@ -167,7 +167,9 @@ many pull requests, each before its first run:
   turns an assertion wrong in a spec the pull request changed, or adds a type error to its source
   where no changed spec takes one.
 - **How it is fixed**: CI fails for real, and an agent reads the failure and fixes it on the branch.
-- **Which pull requests**: only one the signed-in account opened from this repository.
+- **Which pull requests**: only one the signed-in account opened from this repository, into `main`.
+- **When**: once the pull request is marked ready for review. CI never runs on a draft, agents open
+  drafts, and none is marked ready without the developer's word.
 - **By hand**: `ci plant <n>` does the same under any profile.
 - **Starting over**: `scenario reset --yes` clears the count.
 
