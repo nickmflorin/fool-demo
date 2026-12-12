@@ -58,8 +58,9 @@ yarn workspace @tooling/agents autopilot start --session "$CLAUDE_CODE_SESSION_I
 Start both halves in the same turn, so neither waits for the other:
 
 - **The issues**: run `.claude/skills/issues-implementing/SKILL.md` over the open issues carrying
-  the label, with `--max-subagents` and `--autopilot` passed through. Autopilot is already started,
-  so that skill's own start is skipped.
+  the label, unassigned or assigned to the signed-in user as its step 2 selects them, with
+  `--max-subagents` and `--autopilot` passed through. Autopilot is already started, so that skill's
+  own start is skipped.
 - **The open pull requests**: run `.claude/skills/pr-managing/SKILL.md` over the developer's open
   pull requests, with the request's actions and flags: review, address, fix CI and rebase as named,
   and land only where the request names land.

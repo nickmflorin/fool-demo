@@ -40,7 +40,7 @@ The skill takes these arguments:
 
 | Argument                  | What it sets                                      | Default                                                    |
 | ------------------------- | ------------------------------------------------- | ---------------------------------------------------------- |
-| `numbers`                 | The issues to implement                           | The open issues carrying the label                         |
+| `numbers`                 | The issues to implement                           | The label's open issues, unassigned or the user's          |
 | `--label <label>`         | The label that selects issues where none is named | `ready`                                                    |
 | `--max-subagents <count>` | The cap on running implementers                   | `review.parallel.maxSubagents` in `pr-workflow.config.mts` |
 | `--autopilot`             | The run answers its own questions                 | Off                                                        |
@@ -63,9 +63,15 @@ the issues endpoint returns pull requests too:
 gh api --paginate 'repos/{owner}/{repo}/issues?state=open&labels=<label>&per_page=100'
 ```
 
-Where the request named numbers, read those issues instead, and drop any that is closed or is a pull
-request. Then skip each issue that an open pull request already closes, and name it in the report
-with that pull request's number.
+Which of the issues are taken depends on how the request selected them:
+
+- **By label**: take an issue only where nobody is assigned or the signed-in user is among its
+  assignees. `gh api user --jq '.login'` prints the signed-in user's login. Name each issue left out
+  in the report, with its assignees.
+- **By number**: read those issues instead, and drop any that is closed or is a pull request. An
+  issue the request named is taken whoever is assigned to it.
+- **Either way**: skip each issue that an open pull request already closes, and name it in the
+  report with that pull request's number.
 
 Find the base each branch is cut from and each pull request targets, per
 `.rule-library/workflow/integration-branch.md`: the developer's one active integration branch where
@@ -170,8 +176,8 @@ and keep the queue in the order step 3 gave it until no issue is queued or runni
 ## 6. Report
 
 The report is one line per issue: the pull request it opened with its number and base, or why none
-opened (skipped because pull request `<n>` already closes it, or parked with the report's reason).
-It also names:
+opened (skipped because pull request `<n>` already closes it or because it is assigned to someone
+else, or parked with the report's reason). It also names:
 
 - **Each item an implementer left**: every entry of its `left` list
 - **Each spec an implementer made false**: with the assertion and the behavior that replaces it
