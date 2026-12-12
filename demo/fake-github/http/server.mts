@@ -40,6 +40,12 @@ const actorOf = (authorization = ''): null | string => {
   return token.startsWith(FakeTokenPrefix) ? token.slice(FakeTokenPrefix.length) : null;
 };
 
+/**
+ * Defines the path of one workflow's runs, of which the simulated GitHub has none: its CI posts
+ * statuses.
+ */
+const WorkflowRuns = /\/actions\/workflows\/[^/]+\/runs$/;
+
 const QuerySchema = z.object({
   query: z.string(),
   variables: z.record(z.string(), z.unknown()).nullish(),
@@ -235,6 +241,11 @@ export class HttpGitHub {
       });
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(JSON.stringify(/^\s*mutation\b/.test(asked.query) ? answer : filled(answer)));
+      return;
+    }
+    if (WorkflowRuns.test(url.pathname)) {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ total_count: 0, workflow_runs: [] }));
       return;
     }
     const answer = serveRest(context, {
