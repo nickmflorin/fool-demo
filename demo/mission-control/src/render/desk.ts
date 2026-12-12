@@ -12,11 +12,11 @@ import { drawFooter, drawHeader } from './chrome.ts';
 import { ciFocus, drawCi, drawCiRun } from './ci.ts';
 import { drawCodePipeline } from './codepipe.ts';
 import { isOpen, PanelIds, PanelNames, shownPanel } from './context.ts';
-import { fit, width } from './grid.ts';
+import { fit, width, wrap } from './grid.ts';
 import { agentLabel } from './inspector.ts';
 import { drawRules } from './rules.ts';
 import { drawStory } from './story.ts';
-import { developerColor, Palette } from './theme.ts';
+import { developerColor, developerName, Palette } from './theme.ts';
 import { cursorNode, drawNodeDetail, drawTree, spinner, treeTabs } from './tree.ts';
 
 export interface Tab {
@@ -146,8 +146,30 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
 
 export const tabIndex = (id: PanelId, ctx: FrameContext): number => {
   const count = panelTabs(id, ctx).length;
-  const wanted = ctx.desk.tabs[id] ?? (id === 'reviews' ? count - 1 : 0);
+  const wanted = ctx.desk.tabs[id] ?? (id === 'reviews' ? shownReview(ctx) : 0);
   return count === 0 ? 0 : Math.max(0, Math.min(count - 1, wanted));
+};
+
+/**
+ * Seconds a review just posted holds the reader before it goes back to the newest review with comments.
+ */
+const PostHoldSeconds = 6;
+
+/**
+ * The review the reader shows until the presenter picks one: one just posted, else the newest with comments to read.
+ */
+const shownReview = (ctx: FrameContext): number => {
+  const cards = ctx.state.activity.reviewCards;
+  const newest = cards.length - 1;
+  if (newest < 0 || ctx.display - cards[newest]!.postedDisplay < PostHoldSeconds) {
+    return newest;
+  }
+  for (let index = newest; index >= 0; index -= 1) {
+    if (cards[index]!.threads.length > 0) {
+      return index;
+    }
+  }
+  return newest;
 };
 
 const ActivityOf: Partial<Record<PanelId, TabActivity>> = {
@@ -490,8 +512,41 @@ const OutcomeStyle: Record<string, Segment> = {
   open: { bold: true, fg: Palette.amber, text: '◌ left open' },
 };
 
+const VerdictStyle: Record<ReviewCard['verdict'], { color: string; text: string }> = {
+  APPROVE: { color: Palette.green, text: 'APPROVED' },
+  COMMENT: { color: Palette.accent, text: 'COMMENTED' },
+  REQUEST_CHANGES: { color: Palette.red, text: 'CHANGES REQUESTED' },
+};
+
+const SeverityColor: Record<string, string> = { high: Palette.red, low: Palette.faint, medium: Palette.amber };
+
+/**
+ * The review's body: what it says on GitHub, or, for an older log, what its comments add up to.
+ */
+const reviewSummary = (card: ReviewCard): string => {
+  if (card.summary !== null) {
+    return card.summary;
+  }
+  if (card.threads.length === 0) {
+    return card.verdict === 'APPROVE' ? 'No findings: approved as it stands.' : 'No inline comments.';
+  }
+  const counts = ['high', 'medium', 'low']
+    .map(severity => [severity, card.threads.filter(thread => thread.severity === severity).length] as const)
+    .filter(([, count]) => count > 0)
+    .map(([severity, count]) => `${count} ${severity}`);
+  const answered = card.threads.filter(thread => thread.outcome !== null).length;
+  return `${card.threads.length} comment${card.threads.length === 1 ? '' : 's'} (${counts.join(', ')})${
+    answered > 0 ? `, ${answered} answered` : ''
+  }.`;
+};
+
+/**
+ * Renders the review reader: one review as GitHub shows it, its verdict, its body and each comment with the code it is
+ * on and how it was answered, then the earlier reviews a line each.
+ */
 const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void => {
-  const card = ctx.state.activity.reviewCards[tab];
+  const cards = ctx.state.activity.reviewCards;
+  const card = cards[tab];
   const { w, x } = rect;
   let y = rect.y;
   const last = rect.y + rect.h - 1;
@@ -499,65 +554,85 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
     grid.put(x, y, fit('No review has been posted yet.', w), { fg: Palette.muted });
     return;
   }
-  const verdict =
-    card.verdict === 'APPROVE'
-      ? { bg: Palette.green, text: ' APPROVED ' }
-      : card.verdict === 'REQUEST_CHANGES'
-        ? { bg: Palette.red, text: ' CHANGES REQUESTED ' }
-        : { bg: Palette.accent, text: ' COMMENTED ' };
+  const verdict = VerdictStyle[card.verdict];
+  const who = `${developerName(ctx.state, card.reviewer)}${card.reviewerKind === 'agent' ? "'s agent" : ''}`;
   grid.segments(
     x,
     y,
     [
-      { bold: true, fg: Palette.title, text: `#${card.pullRequest} ` },
-      { bg: verdict.bg, bold: true, fg: Palette.ink, text: verdict.text },
-      {
-        fg: Palette.muted,
-        text: `  ${card.reviewer}${card.reviewerKind === 'agent' ? ' (agent)' : ''}`,
-      },
+      { bold: true, fg: Palette.title, text: `#${card.pullRequest}  ` },
+      { bold: true, fg: verdict.color, text: verdict.text },
+      { fg: Palette.muted, text: `  ${who}` },
     ],
     w,
   );
   y += 1;
-  for (const thread of card.threads) {
+  for (const text of wrap(reviewSummary(card), w).slice(0, 2)) {
     if (y > last) {
       return;
     }
-    const outcome =
-      thread.outcome === null
-        ? { fg: Palette.faint, text: '… answering' }
-        : OutcomeStyle[thread.outcome]!;
-    const sev =
-      thread.severity === 'high'
-        ? Palette.red
-        : thread.severity === 'low'
-          ? Palette.faint
-          : Palette.amber;
+    grid.put(x, y, text, { fg: Palette.text });
+    y += 1;
+  }
+  for (const thread of card.threads) {
+    if (y + 1 > last) {
+      break;
+    }
+    y += 1;
+    const sev = SeverityColor[thread.severity] ?? Palette.amber;
+    const outcome = thread.outcome === null ? { fg: Palette.faint, text: '… answering' } : OutcomeStyle[thread.outcome]!;
+    const place = thread.file === '' ? '' : `${thread.file}:${thread.line}`;
     grid.segments(
       x,
       y,
       [
-        { fg: Palette.accent, text: `${thread.file.split('/').pop()}:${thread.line} ` },
-        { bold: true, fg: sev, text: `${thread.severity} ` },
-        { fg: Palette.text, strike: thread.outcome === 'fixed', text: thread.body },
+        { bold: true, fg: sev, text: `● ${thread.severity.padEnd(6)} ` },
+        { fg: Palette.accent, text: place },
       ],
       w - width(outcome.text) - 1,
     );
     grid.segments(x + w - width(outcome.text), y, [outcome], width(outcome.text));
     y += 1;
-    if (y <= last && rect.h >= 10 && thread.excerpt.length > 0) {
-      grid.put(x + 2, y, fit(`│ ${thread.excerpt[0]!.trim()}`, w - 2), {
-        bg: Palette.panel,
-        fg: Palette.faint,
-      });
+    for (const code of thread.excerpt.slice(0, rect.h >= 12 ? 3 : 1)) {
+      if (y > last) {
+        return;
+      }
+      grid.put(x + 2, y, fit(`│ ${code}`, w - 2), { fg: Palette.faint });
       y += 1;
     }
-    if (y <= last && thread.outcome !== null && thread.reply !== '' && rect.h >= 8) {
-      grid.put(
-        x + 2,
+    for (const text of wrap(thread.body, w - 2).slice(0, 2)) {
+      if (y > last) {
+        return;
+      }
+      grid.put(x + 2, y, text, { fg: Palette.text, strike: thread.outcome === 'fixed' });
+      y += 1;
+    }
+    if (y <= last && thread.outcome !== null && thread.reply !== '') {
+      const sha = thread.sha === null ? '' : ` (${thread.sha.slice(0, 7)})`;
+      grid.put(x + 2, y, fit(`└ ${thread.reply}${sha}`, w - 2), { fg: Palette.muted });
+      y += 1;
+    }
+  }
+  // The rows left list the other reviews, newest first, so the panel never sits half empty.
+  const others = cards.filter(other => other !== card).reverse();
+  if (others.length > 0 && y + 2 <= last) {
+    y += 1;
+    grid.put(x, y, fit('EARLIER', w), { bold: true, fg: Palette.title });
+    y += 1;
+    for (const other of others) {
+      if (y > last) {
+        break;
+      }
+      const style = VerdictStyle[other.verdict];
+      grid.segments(
+        x,
         y,
-        fit(`↳ ${thread.reply}${thread.sha === null ? '' : ` (${thread.sha.slice(0, 7)})`}`, w - 2),
-        { fg: Palette.muted },
+        [
+          { fg: Palette.title, text: `#${other.pullRequest}  ` },
+          { fg: style.color, text: style.text.toLowerCase() },
+          { fg: Palette.muted, text: `  ${developerName(ctx.state, other.reviewer)} · ${reviewSummary(other)}` },
+        ],
+        w,
       );
       y += 1;
     }
@@ -653,6 +728,10 @@ const pickedWriter = (ctx: FrameContext): AgentRow | undefined => {
  * Where the last frame put each panel and its tabs, for the mouse.
  */
 export interface DeskMap {
+  /**
+   * The header's blank span, where a toast shows as one line.
+   */
+  gap: { w: number; x: number };
   panels: { id: PanelId; rect: Rect; tabs: TabSpan[] }[];
 }
 
@@ -662,19 +741,19 @@ export interface DeskMap {
  */
 export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   const { cols, rows } = ctx;
-  const map: DeskMap = { panels: [] };
+  const map: DeskMap = { gap: { w: 0, x: 0 }, panels: [] };
   const focus = shownPanel(ctx.desk);
   const open = isOpen(ctx.desk) && !(focus === 'tree' && ctx.desk.level === 'panel');
   // The pull requests' overview opens as the board, and CI as its run view.
   if (open && focus === 'pulls' && tabIndex('pulls', ctx) === 0) {
-    drawBoard(grid, ctx);
+    map.gap = drawBoard(grid, ctx);
     return map;
   }
   if (open && focus === 'ci') {
-    drawCi(grid, ctx, chosenRun(ctx, tabIndex('ci', ctx)));
+    map.gap = drawCi(grid, ctx, chosenRun(ctx, tabIndex('ci', ctx)));
     return map;
   }
-  drawHeader(grid, ctx);
+  map.gap = drawHeader(grid, ctx);
   const layout = deskLayout(cols, rows);
   if (open) {
     const rect = { h: layout.bottom - layout.top, w: cols, x: 0, y: layout.top };

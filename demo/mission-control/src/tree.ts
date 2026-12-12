@@ -585,7 +585,7 @@ const derive = (tree: WorkTree, event: RunEvent, log: number, display: number): 
         event.agentId,
         'note',
         `a safety rule stopped it: ${event.summary}`,
-        'held',
+        'failed',
         log,
         display,
       );
@@ -778,11 +778,47 @@ export const busy = (tree: WorkTree, id: string): boolean => {
  * The state a node shows. A log with node events says it outright; in a derived tree an open session or skill is
  * running while something under it runs, and waiting otherwise.
  */
-export const shownState = (tree: WorkTree, node: TreeNode): NodeState => {
-  if (tree.native || node.ended !== null || node.kind === 'agent' || node.kind === 'step') {
+export const shownState = (tree: WorkTree, node: TreeNode): ShownState => {
+  if (node.ended !== null || node.kind === 'agent' || node.kind === 'step') {
     return node.state;
   }
-  return busy(tree, node.id) ? 'running' : 'held';
+  if (busy(tree, node.id)) {
+    return 'running';
+  }
+  if (waiting(tree, node.id)) {
+    return 'held';
+  }
+  return tree.native && node.state !== 'running' && node.state !== 'held' ? node.state : 'idle';
+};
+
+/**
+ * A node's state as the tree marks it: a parent with nothing running or held under it is idle.
+ */
+export type ShownState = 'idle' | NodeState;
+
+/**
+ * Whether anything under a node is held, such as a write waiting on its rules or a question waiting on a person.
+ */
+export const waiting = (tree: WorkTree, id: string): boolean => {
+  const node = tree.nodes[id];
+  if (node === undefined) {
+    return false;
+  }
+  if (node.ended === null && (node.kind === 'agent' || node.kind === 'step') && node.state === 'held') {
+    return true;
+  }
+  return node.children.some(child => waiting(tree, child));
+};
+
+/**
+ * The last display second anything in a subtree started, changed or ended.
+ */
+export const lastTouched = (tree: WorkTree, id: string): number => {
+  const node = tree.nodes[id];
+  if (node === undefined) {
+    return Number.NEGATIVE_INFINITY;
+  }
+  return node.children.reduce((latest, child) => Math.max(latest, lastTouched(tree, child)), node.touched);
 };
 
 /**

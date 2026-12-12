@@ -62,7 +62,10 @@ export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
         { text: ' ' },
       ];
 
-export const drawHeader = (grid: Grid, ctx: FrameContext): void => {
+/**
+ * Draws the header row and returns the span it leaves blank between its words and the tab bar.
+ */
+export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: number } => {
   const product = ctx.state.run?.product ?? '';
   const left: Segment[] =
     ctx.live?.idle === true
@@ -111,6 +114,8 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): void => {
         : [lean, short];
   grid.segments(0, 0, head, ctx.cols - segmentsWidth(bar));
   grid.segments(ctx.cols - segmentsWidth(bar), 0, bar, segmentsWidth(bar));
+  const x = segmentsWidth(head) + 2;
+  return { w: Math.max(0, ctx.cols - segmentsWidth(bar) - x - 2), x };
 };
 
 /**

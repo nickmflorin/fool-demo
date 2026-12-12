@@ -435,9 +435,9 @@ const drawTrain = (grid: Grid, ctx: FrameContext, y: number): void => {
 /**
  * The board view: every pull request as a card in its lane, sliding as it moves, with stacks, collisions and the merge train.
  */
-export const drawBoard = (grid: Grid, ctx: FrameContext): void => {
+export const drawBoard = (grid: Grid, ctx: FrameContext): { w: number; x: number } => {
   const { cols, rows: height } = ctx;
-  drawHeader(grid, ctx);
+  const gap = drawHeader(grid, ctx);
   drawProgress(grid, ctx, 1);
   const rows = Object.values(ctx.state.pullRequests).map(row => shownRow(row, ctx.display));
   const train = rows.some(row => row.queuePosition !== null);
@@ -557,4 +557,5 @@ export const drawBoard = (grid: Grid, ctx: FrameContext): void => {
   }
   drawCaption(grid, ctx, captionY, 1);
   drawFooter(grid, ctx);
+  return gap;
 };

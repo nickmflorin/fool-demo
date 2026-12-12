@@ -5,7 +5,8 @@ import type { FrameContext, TreeView } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
 
-import { agentCount, runningAgents, shownState } from '../tree.ts';
+import { agentCount, busy, lastTouched, runningAgents, shownState, waiting } from '../tree.ts';
+import type { ShownState } from '../tree.ts';
 
 import { segmentsWidth } from './chrome.ts';
 import { fit } from './grid.ts';
@@ -54,8 +55,22 @@ export const treeDeveloper = (state: BoardState, tab: number): null | string =>
   state.tree.developers[tab]?.login ?? null;
 
 export const treeTab = (ctx: Pick<FrameContext, 'desk' | 'state'>): number => {
-  const count = ctx.state.tree.developers.length + 1;
-  return Math.max(0, Math.min(count - 1, ctx.desk.tabs.tree ?? 0));
+  const { developers } = ctx.state.tree;
+  const chosen = ctx.desk.tabs.tree;
+  if (chosen !== undefined) {
+    return Math.max(0, Math.min(developers.length, chosen));
+  }
+  // Until the presenter picks a tab, the tree shows whoever has the most agents running.
+  let best = 0;
+  let most = -1;
+  developers.forEach((developer, index) => {
+    const running = runningAgents(ctx.state.tree, developer.login);
+    if (running > most) {
+      best = index;
+      most = running;
+    }
+  });
+  return best;
 };
 
 /**
@@ -71,16 +86,20 @@ export const treeTabs = (
       const running = runningAgents(tree, developer.login);
       const root = tree.nodes[tree.roots[developer.login] ?? ''];
       const first = developer.name.split(' ')[0] ?? developer.login;
-      const open =
-        root !== undefined && root.children.some(child => tree.nodes[child]?.ended === null);
+      const finished =
+        root !== undefined &&
+        root.children.length > 0 &&
+        root.children.every(child => tree.nodes[child]?.ended !== null);
       const mark =
         running > 0
           ? ` ${spin}${running}`
-          : open
+          : root !== undefined && waiting(tree, root.id)
             ? ' ⏸'
-            : root !== undefined && root.children.length > 0
+            : finished
               ? ' ✓'
-              : '';
+              : root !== undefined && root.children.length > 0
+                ? ' ·'
+                : '';
       return { label: `${first}${mark}` };
     }),
     { label: 'All' },
@@ -93,13 +112,19 @@ export const spinner = (display: number): string =>
 /**
  * Whether a node is drawn as one folded line: a finished subtree, a few seconds after it finished, unless opened again.
  */
-const isFolded = (node: TreeNode, display: number, unfolded: readonly string[]): boolean =>
+const isFolded = (
+  tree: WorkTree,
+  node: TreeNode,
+  display: number,
+  unfolded: readonly string[],
+): boolean =>
   node.parent !== null &&
   node.kind !== 'step' &&
-  node.ended !== null &&
-  display - node.ended >= FoldSeconds &&
   node.children.length > 0 &&
-  !unfolded.includes(node.id);
+  !unfolded.includes(node.id) &&
+  (node.ended === null
+    ? !busy(tree, node.id) && !waiting(tree, node.id) && display - lastTouched(tree, node.id) >= FoldSeconds
+    : display - node.ended >= FoldSeconds);
 
 /**
  * The lines of one developer's tree, with guide lines, finished subtrees folded, and no node not yet started.
@@ -117,7 +142,7 @@ export const treeLines = (
     if (node === undefined || node.started > display) {
       return;
     }
-    const folded = isFolded(node, display, unfolded);
+    const folded = isFolded(tree, node, display, unfolded);
     const prefix = depth > GuideDepth ? `┆┆ ${connector}` : `${guides}${connector}`;
     lines.push({ folded, node, prefix, rules: false });
     if (folded || depth >= maxDepth) {
@@ -184,7 +209,8 @@ export const treeViewport = (
   return { active, cursor, top };
 };
 
-const MarkOf: Record<NodeState, { color: string; text: string }> = {
+const MarkOf: Record<ShownState, { color: string; text: string }> = {
+  idle: { color: Palette.faint, text: '·' },
   done: { color: Palette.green, text: '✓' },
   failed: { color: Palette.red, text: '✗' },
   held: { color: Palette.amber, text: '⏸' },
@@ -193,7 +219,7 @@ const MarkOf: Record<NodeState, { color: string; text: string }> = {
   running: { color: Palette.amber, text: '⠋' },
 };
 
-export const markOf = (state: NodeState, display: number): Segment => {
+export const markOf = (state: ShownState, display: number): Segment => {
   const mark = MarkOf[state];
   return { bold: true, fg: mark.color, text: state === 'running' ? spinner(display) : mark.text };
 };
@@ -266,7 +292,7 @@ const lineSegments = (
     const agents = agentCount(tree, node.id);
     left.push({
       fg: Palette.muted,
-      text: ` · ${node.summary ?? (state === 'failed' ? 'failed' : 'done')}${agents > 0 ? ` · ${agents} agent${agents === 1 ? '' : 's'}` : ''}`,
+      text: ` · ${node.summary ?? (node.ended === null ? 'idle' : state === 'failed' ? 'failed' : 'done')}${agents > 0 ? ` · ${agents} agent${agents === 1 ? '' : 's'}` : ''}`,
     });
   } else if (node.label !== null && node.kind !== 'agent') {
     left.push({ fg: Palette.muted, text: ` · ${node.label}` });

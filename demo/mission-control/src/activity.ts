@@ -69,6 +69,7 @@ export interface ReviewCard {
   pullRequest: number;
   reviewer: string;
   reviewerKind: 'agent' | 'teammate';
+  summary: null | string;
   threads: ReviewThread[];
   verdict: 'APPROVE' | 'COMMENT' | 'REQUEST_CHANGES';
 }
@@ -882,6 +883,7 @@ export const reduceActivity = (
         pullRequest: event.pullRequest,
         reviewer: event.reviewer,
         reviewerKind: event.reviewerKind ?? 'agent',
+        summary: event.summary ?? null,
         threads: comments.map(comment => ({
           ...comment,
           answeredDisplay: null,

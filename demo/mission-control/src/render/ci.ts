@@ -417,9 +417,9 @@ const drawHealth = (grid: Grid, ctx: FrameContext, y: number): void => {
 /**
  * Renders the CI screen: the health strip, every pull request's runs down the left, and the chosen run beside them.
  */
-export const drawCi = (grid: Grid, ctx: FrameContext, chosen: CiRunRow | undefined): void => {
+export const drawCi = (grid: Grid, ctx: FrameContext, chosen: CiRunRow | undefined): { w: number; x: number } => {
   const { cols, rows } = ctx;
-  drawHeader(grid, ctx);
+  const gap = drawHeader(grid, ctx);
   drawHealth(grid, ctx, 1);
   const runs = ctx.state.activity.ciRuns;
   const { number, run } = ciFocus(runs, chosen);
@@ -430,6 +430,7 @@ export const drawCi = (grid: Grid, ctx: FrameContext, chosen: CiRunRow | undefin
   drawCiRun(grid, ctx, { h: bottom - top, w: cols - listW, x: listW, y: top }, number, run);
   drawCaption(grid, ctx, rows - 2, 1);
   drawFooter(grid, ctx);
+  return gap;
 };
 
 /**

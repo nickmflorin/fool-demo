@@ -170,6 +170,10 @@ export type RunEventBody =
       pullRequest: number;
       reviewer: string;
       reviewerKind?: 'agent' | 'teammate';
+      /**
+       * The review's body, as it reads on GitHub. Absent in older logs.
+       */
+      summary?: string;
       verdict: 'APPROVE' | 'COMMENT' | 'REQUEST_CHANGES';
     }
   | {

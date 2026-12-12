@@ -190,19 +190,22 @@ const fit = (lines: Line[], room: number): Line[] => {
   const kept = lines.map(() => true);
   const layout = (): Line[] => {
     const out: Line[] = [];
-    let hidden = 0;
+    let hidden: Line[] = [];
+    // One line that gave way is shown after all: its "… 1 more" would take the same row.
     const flush = (indent: number): void => {
-      if (hidden > 0) {
-        out.push({ indent, parts: [{ fg: Palette.muted, text: `… ${hidden} more` }], priority: 0 });
+      if (hidden.length === 1) {
+        out.push(hidden[0]!);
+      } else if (hidden.length > 1) {
+        out.push({ indent, parts: [{ fg: Palette.muted, text: `… ${hidden.length} more` }], priority: 0 });
       }
-      hidden = 0;
+      hidden = [];
     };
     lines.forEach((line, index) => {
       if (kept[index]) {
         flush(line.indent);
         out.push(line);
       } else if (line.detail !== true) {
-        hidden += 1;
+        hidden.push(line);
       }
     });
     flush(1);
@@ -332,27 +335,52 @@ export const drawStory = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
     grid.put(rect.x, rect.y + 2, 'Waiting for the run to start', { fg: Palette.muted });
     return;
   }
-  const top = rect.y + 2;
-  const h = rect.h - 2;
-  if (rect.w >= lanes.length * LaneColumn) {
-    const w = Math.floor(rect.w / lanes.length);
-    lanes.forEach((lane, index) =>
-      drawLane(grid, ctx, lane, { h, w: w - 2, x: rect.x + index * w, y: top }),
-    );
-    return;
+  // As many columns as the width holds, each a stack of bands, so four developers on a wide panel are two columns of
+  // two rather than four short bands.
+  const columns = Math.max(1, Math.min(lanes.length, Math.floor(rect.w / LaneColumn)));
+  const perColumn = Math.ceil(lanes.length / columns);
+  const w = Math.floor(rect.w / columns);
+  for (let column = 0; column < columns; column += 1) {
+    const group = lanes.slice(column * perColumn, (column + 1) * perColumn);
+    if (group.length > 0) {
+      drawBands(grid, ctx, group, {
+        h: rect.h - 2,
+        w: columns === 1 ? rect.w : w - 2,
+        x: rect.x + column * w,
+        y: rect.y + 2,
+      });
+    }
   }
+};
+
+/**
+ * Renders lanes as bands one above the other in a rect.
+ */
+const drawBands = (grid: Grid, ctx: FrameContext, lanes: StoryLane[], rect: Rect): void => {
+  const top = rect.y;
+  const h = rect.h;
   // A band holds its header, its lines and a blank row under them.
   // Each lane first gets the rows its shortest telling needs; rows left over go to the lanes that can tell more.
   const least = lanes.map(lane => laneLines(ctx, lane, rect.w, 0).lines.length + 2);
   const most = lanes.map(lane => laneLines(ctx, lane, rect.w).lines.length + 2);
   const heights = bandHeights(least, h);
   if (least.reduce((sum, rows) => sum + rows, 0) < h) {
+    // Rows left over go round the lanes one at a time, so every lane can tell more before any tells all.
     let spare = h - least.reduce((sum, rows) => sum + rows, 0);
     lanes.forEach((_, index) => {
-      const more = Math.min(spare, Math.max(0, most[index]! - least[index]!));
-      heights[index] = least[index]! + more;
-      spare -= more;
+      heights[index] = least[index]!;
     });
+    let wanting = true;
+    while (spare > 0 && wanting) {
+      wanting = false;
+      lanes.forEach((_, index) => {
+        if (spare > 0 && heights[index]! < most[index]!) {
+          heights[index]! += 1;
+          spare -= 1;
+          wanting = true;
+        }
+      });
+    }
     heights[heights.length - 1]! += spare;
   }
   let y = top;

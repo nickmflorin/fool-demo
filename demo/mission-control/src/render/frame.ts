@@ -87,13 +87,13 @@ export const renderShow = (ctx: FrameContext): Grid => {
   if (ctx.live?.waiting === true) {
     drawLiveWaiting(grid, ctx);
   } else {
-    // Toasts ride at the foot of the story, below its lanes, or inside the panel filling the screen.
+    // A toast is one line in the header's blank span, where it covers nothing; a narrow header takes the footer's
+    // left end instead.
     const map = drawDesk(grid, ctx);
-    const story = map.panels.find(entry => entry.id === 'story') ?? map.panels[0];
     const area =
-      story === undefined
-        ? { h: 8, w: ctx.cols - 1, x: 0, y: 3 }
-        : { h: 4, w: story.rect.w - 3, x: story.rect.x + 1, y: story.rect.y + story.rect.h - 5 };
+      map.gap.w >= 30
+        ? { h: 1, w: map.gap.w, x: map.gap.x, y: 0 }
+        : { h: 1, w: Math.min(60, ctx.cols - 2), x: 0, y: ctx.rows - 1 };
     drawToasts(grid, ctx, area);
   }
   return grid;
