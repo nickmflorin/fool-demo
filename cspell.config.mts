@@ -62,6 +62,7 @@ const AlwaysIgnored: string[] = [
   '**/*.svg',
   'cspell.config.mts',
   '**/package.json',
+  'demo/mission-control/recordings/**',
 ];
 
 /**

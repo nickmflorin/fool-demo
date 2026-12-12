@@ -1,27 +1,279 @@
-import type { World, WorldOptions } from './types.mts';
+import type { SimEvent } from './events.mts';
+import type { Process } from './scheduler.mts';
+import type { PrState } from './state.mts';
+import type { Action, Developer, Issue, Pr, World, WorldOptions } from './types.mts';
+
+import { availableKinds, refusalOf, runAction, textOf } from './actions.mts';
+import { Autopilot } from './autopilot.mts';
+import { startCi } from './flows/ci.mts';
+import { post } from './flows/review.mts';
+import { paceOf } from './pace.mts';
+import { Nick, seedOf, Teammate } from './scenario.mts';
+import { wait } from './scheduler.mts';
+import { Sim } from './state.mts';
+
+const WatchSeconds = 0.25;
+
+const SessionTitles = {
+  agents: { label: 'orchestrator', role: 'orchestrator' },
+  hand: { label: 'works by hand', role: 'by hand' },
+} as const satisfies Record<Developer['works'], { label: string; role: string }>;
 
 /**
- * Builds a world for a scenario and seed. A stub until the engine lands: it compiles against the
- * contract so Mission Control can build its ACTION panel.
+ * Turns what has happened on each open pull request into follow-ups or prompts, as the options
+ * and standing orders that cover it say.
+ */
+function* watch(sim: Sim): Process {
+  for (;;) {
+    for (const pr of [...sim.prs.values()]) {
+      switch (pr.state) {
+        case 'closed':
+        case 'merged':
+          break;
+        case 'open':
+          evaluate(sim, pr);
+      }
+    }
+    yield wait(WatchSeconds);
+  }
+}
+
+const evaluate = (sim: Sim, pr: PrState): void => {
+  const n = `#${String(pr.number)}`;
+  const developer = pr.author;
+  const quiet = !pr.busy && pr.reviewing.size === 0 && sim.now >= pr.holdUntil;
+  if (!pr.selfReviewed && pr.reviewing.size === 0) {
+    sim.occur(
+      pr,
+      'opened',
+      'opened',
+      { developer, do: 'reviewPrs', options: [], prs: [pr.number] },
+      `Self-review ${n}`,
+    );
+  }
+  switch (pr.checks) {
+    case 'failing':
+      if (!pr.busy && pr.ci !== null) {
+        sim.occur(
+          pr,
+          'ciFailed',
+          pr.ci.runId,
+          { developer, do: 'fixCi', pr: pr.number },
+          `${n} CI failed: fix it`,
+        );
+      }
+      break;
+    case 'none':
+    case 'passing':
+    case 'pending':
+      break;
+  }
+  const open = pr.threads.filter(thread => !thread.resolved);
+  if (open.length > 0 && quiet) {
+    sim.occur(
+      pr,
+      'feedback',
+      open.map(thread => thread.id).join(','),
+      { developer, do: 'addressFeedback', pr: pr.number },
+      `${n} has ${String(open.length)} review comments: address them`,
+    );
+  }
+  if (pr.conflict && !pr.busy) {
+    sim.occur(
+      pr,
+      'conflict',
+      String(pr.conflictCount),
+      { developer, do: 'rebase', pr: pr.number },
+      `${n} needs a rebase: rebase it`,
+    );
+  }
+  if (quiet && sim.gateOf(pr) === null) {
+    sim.occur(
+      pr,
+      'mergeable',
+      pr.head,
+      { developer, do: 'merge', pr: pr.number },
+      `${n} is approved and green: merge it`,
+    );
+  }
+};
+
+const issueOf = (sim: Sim, number: number): Issue => {
+  const issue = sim.issues.get(number);
+  if (issue === undefined) {
+    throw new Error(`No issue #${String(number)}.`);
+  }
+  return {
+    author: issue.author,
+    labels: [...issue.labels],
+    number: issue.number,
+    owner: issue.owner,
+    pr: issue.pr,
+    ready: issue.labels.includes('ready'),
+    state: issue.state,
+    title: issue.title,
+  };
+};
+
+const prOf = (sim: Sim, pr: PrState): Pr => ({
+  author: pr.author,
+  base: sim.baseOf(pr),
+  branch: pr.branch,
+  checks: pr.checks,
+  conflict: pr.conflict,
+  head: pr.head,
+  issue: pr.issue,
+  number: pr.number,
+  review: sim.reviewOf(pr),
+  stackedOn: pr.stackedOn,
+  state: pr.state,
+  title: pr.title,
+  unresolvedThreads: sim.unresolvedOf(pr),
+});
+
+const opening = (sim: Sim): void => {
+  const developers = sim.seed.developers.map(developer => ({
+    login: developer.id,
+    name: developer.name,
+  }));
+  sim.emit('scenario', {
+    agentCap: 24,
+    developers,
+    kind: 'run.started',
+    label: 'SIMULATED RUN',
+    product: 'larder',
+    runDate: '2026-12-11',
+    scenario: sim.seed.name,
+    session: 'fleet-larder',
+    teammate: Teammate,
+    you: Nick,
+  });
+  sim.emit('sessions', {
+    kind: 'session.state',
+    name: 'fleets',
+    session: 'fleet-larder',
+    state: 'working',
+  });
+  for (const state of sim.developers.values()) {
+    const { developer } = state;
+    const titles = SessionTitles[developer.works];
+    sim.startNodeWithId(state.root, {
+      developer: developer.id,
+      kind: 'session',
+      label: titles.label,
+      name: `${developer.name} · ${titles.role}`,
+      parent: null,
+    });
+    sim.nodeState(state.root, 'queued', 'idle');
+  }
+  for (const issue of sim.issues.values()) {
+    sim.emitIssue(issue);
+  }
+  for (const seed of sim.seed.prs) {
+    const pr = sim.pr(seed.number);
+    sim.emitPr(pr);
+    if (seed.seededReview !== null) {
+      post(sim, seed.seededReview.by, pr, seed.seededReview.plan, 'teammate');
+      pr.holdUntil = 0;
+    }
+  }
+  for (const pr of sim.prs.values()) {
+    if (sim.baseOf(pr) === 'main') {
+      startCi(sim, pr);
+    }
+  }
+  sim.caption('A pantry app, a backlog of issues, and pull requests already open', 'info');
+};
+
+/**
+ * Builds a world for a scenario and seed. Every demo run comes from one: the autopilot submits
+ * the actions in an autonomous run, and the presenter in a manual one.
  */
 export const createWorld = (options: WorldOptions): World => {
-  let time = 0;
+  const sim = new Sim({
+    mode: options.mode,
+    pace: paceOf(options.pace),
+    runner: runAction,
+    seed: seedOf(options.scenario),
+    seedNumber: options.seed,
+  });
+  opening(sim);
+  sim.spawn(watch(sim));
+  let autopilot: Autopilot | null = null;
+
+  const startAutopilot = (): void => {
+    if (autopilot === null) {
+      autopilot = Autopilot.of(sim);
+      sim.spawn(autopilot.run());
+    }
+  };
+
+  switch (options.mode) {
+    case 'autonomous':
+      startAutopilot();
+      break;
+    case 'manual':
+      break;
+  }
+  let ended = false;
+
+  const finished = (): boolean => {
+    if (
+      sim.busy ||
+      sim.prompts().length !== 0 ||
+      ![...sim.prs.values()].every(pr => pr.state !== 'open')
+    ) {
+      return false;
+    }
+    switch (sim.mode) {
+      case 'autonomous':
+        return autopilot === null || autopilot.done;
+      case 'manual':
+        return true;
+    }
+  };
   return {
-    answer: () => undefined,
-    available: () => ({ actions: [], issues: [], prs: [] }),
-    developers: [],
-    finished: false,
-    prompts: () => [],
-    queue: () => [],
-    setMode: () => undefined,
-    standingOrders: () => [],
-    submit: () => ({ ok: false, reason: `the ${options.scenario} engine is not built yet` }),
-    tick: seconds => {
-      time += seconds;
-      return [];
+    answer: (promptId, choice) => sim.answer(promptId, choice),
+    available: developer => ({
+      actions: availableKinds(sim, developer),
+      issues: [...sim.issues.keys()].map(number => issueOf(sim, number)),
+      prs: [...sim.prs.values()].map(pr => prOf(sim, pr)),
+    }),
+    developers: sim.seed.developers,
+    get finished() {
+      return finished();
+    },
+    prompts: () => sim.prompts(),
+    queue: () => sim.queue(),
+    setMode: mode => {
+      sim.mode = mode;
+      switch (mode) {
+        case 'autonomous':
+          startAutopilot();
+          break;
+        case 'manual':
+          break;
+      }
+    },
+    standingOrders: developer => [...(sim.developers.get(developer)?.orders ?? [])],
+    submit: (action: Action) => {
+      const refusal = refusalOf(sim, action);
+      if (refusal !== null) {
+        return { ok: false, reason: refusal };
+      }
+      return { id: sim.start(action, { by: 'presenter', under: null }, textOf(action)), ok: true };
+    },
+    tick: (seconds): SimEvent[] => {
+      sim.scheduler.advance(sim.now + seconds);
+      if (!ended && finished()) {
+        ended = true;
+        sim.caption('Every pull request is merged. Nothing is waiting on anyone', 'good');
+        sim.emit('scenario', { kind: 'run.finished' });
+      }
+      return sim.drain();
     },
     get time() {
-      return time;
+      return sim.now;
     },
   };
 };

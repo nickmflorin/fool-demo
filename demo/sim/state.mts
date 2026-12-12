@@ -1,0 +1,817 @@
+import type {
+  Model,
+  NodeKind,
+  NodeState,
+  NodeStepKind,
+  SimEvent,
+  SimEventBody,
+} from './events.mts';
+import type { Planted, ReviewPlan, ScenarioSeed, WorkSpec } from './scenario.mts';
+import type { Handle, Process } from './scheduler.mts';
+import type {
+  Action,
+  Developer,
+  DeveloperId,
+  Option,
+  Pace,
+  Pr,
+  Prompt,
+  QueueItem,
+  StandingOrder,
+} from './types.mts';
+import type {
+  CaptionTone,
+  Severity,
+  Source,
+  Stage,
+  StageStatus,
+} from '../mission-control/src/events.ts';
+
+import { Rng } from './rng.mts';
+import { codeAround } from './scenario.mts';
+import { Scheduler, until, wait } from './scheduler.mts';
+
+export const StartMs = Date.parse('2026-12-11T14:00:00.000Z');
+
+export interface Thread {
+  body: string;
+  excerpt: string[];
+  file: string;
+  id: string;
+  line: number;
+  reply: null | { body: string; outcome: 'declined' | 'fixed' };
+  resolved: boolean;
+  reviewer: DeveloperId;
+  severity: Severity;
+}
+
+export interface CiRun {
+  attempt: number;
+  cancelled: boolean;
+  done: boolean;
+  runId: string;
+  sha: string;
+}
+
+export interface IssueState {
+  author: DeveloperId;
+  labels: string[];
+  number: number;
+  owner: DeveloperId | null;
+  pr: null | number;
+  short: string;
+  state: 'closed' | 'open';
+  title: string;
+  work: null | WorkSpec;
+}
+
+export interface PrState {
+  approvedBy: Set<DeveloperId>;
+  author: DeveloperId;
+  branch: string;
+  busy: boolean;
+  changesBy: Set<DeveloperId>;
+  checks: Pr['checks'];
+  ci: CiRun | null;
+  commented: boolean;
+  conflict: boolean;
+  /**
+   * Counts the conflicts the pull request has met, so each one is a separate occurrence.
+   */
+  conflictCount: number;
+  /**
+   * The files both sides changed, where a merge left the pull request in conflict.
+   */
+  conflictFiles: string[];
+  files: string[];
+  firstReview: null | ReviewPlan;
+  /**
+   * The options of the action that opened it: the follow-ups it does without asking.
+   */
+  follow: Set<Option>;
+  head: string;
+  holdUntil: number;
+  /**
+   * The node follow-ups on this pull request grow under: the session that opened it.
+   */
+  home: null | string;
+  homeIsSession: boolean;
+  issue: null | number;
+  number: number;
+  openedAt: number;
+  planted: Planted[];
+  reviewedHeads: Map<DeveloperId, string>;
+  reviewing: Set<DeveloperId>;
+  selfReviewed: boolean;
+  short: string;
+  stackedOn: null | number;
+  state: Pr['state'];
+  threads: Thread[];
+  title: string;
+}
+
+/**
+ * Defines what happened on a pull request that an option or a standing order would handle.
+ */
+export type OccurrenceKind = 'ciFailed' | 'conflict' | 'feedback' | 'mergeable' | 'opened';
+
+export const OrderOfOccurrence: Record<OccurrenceKind, StandingOrder> = {
+  ciFailed: 'fixCi',
+  conflict: 'keepRebased',
+  feedback: 'addressFeedback',
+  mergeable: 'mergeWhenReady',
+  opened: 'selfReview',
+};
+
+const OptionOfOccurrence: Partial<Record<OccurrenceKind, Option>> = {
+  ciFailed: 'fixCi',
+  feedback: 'addressFeedback',
+  mergeable: 'mergeWhenReady',
+  opened: 'selfReview',
+};
+
+interface PendingPrompt extends Prompt {
+  kind: OccurrenceKind;
+}
+
+/**
+ * Describes who started an action and where in the tree it grows.
+ */
+export interface Origin {
+  by: 'autopilot' | 'presenter';
+  /**
+   * The node the action's skill node grows under; the orchestrator where null.
+   */
+  under: null | string;
+}
+
+export interface DeveloperState {
+  active: number;
+  developer: Developer;
+  orders: Set<StandingOrder>;
+  root: string;
+}
+
+export type ActionRunner = (sim: Sim, action: Action, origin: Origin, queueId: string) => Process;
+
+export const ModelOf = {
+  haiku: 'haiku',
+  opus: 'opus',
+  sonnet: 'sonnet',
+} as const satisfies Record<Model, string>;
+
+export const StageForOperation = {
+  address: 'address',
+  ci: 'ci',
+  land: 'land',
+  open: 'open',
+  rebase: 'rebase',
+  review: 'review',
+} as const satisfies Record<Stage, string>;
+
+const ProgressOfStatus = {
+  active: 0.5,
+  done: 1,
+  failed: 1,
+  fixed: 1,
+  skipped: 1,
+} as const satisfies Record<StageStatus, number>;
+
+const OriginOfMode = {
+  autonomous: 'autopilot',
+  manual: 'presenter',
+} as const satisfies Record<'autonomous' | 'manual', Origin['by']>;
+
+/**
+ * Holds the world's state and the primitives every flow uses: emitting events, growing the tree,
+ * the merge gate, and turning what happens into follow-ups or prompts.
+ */
+export class Sim {
+  public readonly developers = new Map<DeveloperId, DeveloperState>();
+  public readonly issues = new Map<number, IssueState>();
+  public mode: 'autonomous' | 'manual';
+  public readonly pace: Pace;
+  public readonly prs = new Map<number, PrState>();
+  public readonly rng: Rng;
+  public readonly scheduler = new Scheduler();
+  public readonly seed: ScenarioSeed;
+
+  public get busy(): boolean {
+    return [...this.developers.values()].some(state => state.active > 0);
+  }
+
+  public get now(): number {
+    return this.scheduler.now;
+  }
+  #events: SimEvent[] = [];
+  #ids = new Map<string, number>();
+  #nodeCount = 0;
+  #nodeDepth = new Map<string, number>();
+  #nodeDeveloper = new Map<string, DeveloperId>();
+  #nodeTopics = new Map<string, Record<string, number>>();
+  #occurrences = new Set<string>();
+  #promptCount = 0;
+  #prompts: PendingPrompt[] = [];
+  #queue: QueueItem[] = [];
+  #runner: ActionRunner;
+  #seq = 0;
+  #threadCount = 0;
+
+  public constructor(options: {
+    mode: 'autonomous' | 'manual';
+    pace: Pace;
+    runner: ActionRunner;
+    seed: ScenarioSeed;
+    seedNumber: number;
+  }) {
+    this.mode = options.mode;
+    this.pace = options.pace;
+    this.rng = Rng.of(options.seedNumber);
+    this.seed = options.seed;
+    this.#runner = options.runner;
+    for (const developer of options.seed.developers) {
+      this.developers.set(developer.id, {
+        active: 0,
+        developer,
+        orders: new Set(),
+        root: `${developer.id}/orchestrator`,
+      });
+    }
+    for (const issue of options.seed.issues) {
+      this.issues.set(issue.number, {
+        author: issue.author,
+        labels: issue.labels,
+        number: issue.number,
+        owner: null,
+        pr: null,
+        short: issue.short,
+        state: 'open',
+        title: issue.title,
+        work: issue.work,
+      });
+    }
+    for (const seed of options.seed.prs) {
+      const issue = this.issues.get(seed.issue);
+      if (issue !== undefined) {
+        issue.pr = seed.number;
+        issue.owner = seed.author;
+      }
+      this.prs.set(seed.number, {
+        approvedBy: new Set(),
+        author: seed.author,
+        branch: seed.branch,
+        busy: false,
+        changesBy: new Set(),
+        checks: 'none',
+        ci: null,
+        commented: false,
+        conflict: false,
+        conflictCount: 0,
+        conflictFiles: [],
+        files: seed.files,
+        firstReview: seed.firstReview,
+        follow: new Set(),
+        head: this.rng.sha(),
+        holdUntil: 0,
+        home: null,
+        homeIsSession: false,
+        issue: seed.issue,
+        number: seed.number,
+        openedAt: 0,
+        planted: [],
+        reviewedHeads: new Map(),
+        reviewing: new Set(),
+        selfReviewed: true,
+        short: seed.short,
+        stackedOn: seed.stackedOn,
+        state: 'open',
+        threads: [],
+        title: seed.title,
+      });
+    }
+  }
+
+  public actorOf(developer: DeveloperId): 'agent' | 'teammate' | 'you' {
+    switch (this.developer(developer).developer.works) {
+      case 'agents':
+        return 'agent';
+      case 'hand':
+        return 'teammate';
+    }
+  }
+
+  public addThread(
+    pr: PrState,
+    reviewer: DeveloperId,
+    comment: {
+      body: string;
+      file: string;
+      line: number;
+      reply: Thread['reply'];
+      severity: Severity;
+    },
+  ): Thread {
+    this.#threadCount += 1;
+    const thread: Thread = {
+      ...comment,
+      excerpt: codeAround(comment.file, comment.line),
+      id: `c${String(this.#threadCount)}`,
+      resolved: false,
+      reviewer,
+    };
+    pr.threads.push(thread);
+    return thread;
+  }
+
+  public answer(promptId: string, choice: 'always' | 'no' | 'once'): void {
+    const prompt = this.#prompts.find(entry => entry.id === promptId);
+    if (prompt === undefined) {
+      return;
+    }
+    switch (choice) {
+      case 'always':
+        this.#resolvePrompt(prompt, true);
+        this.setOrder(prompt.developer, OrderOfOccurrence[prompt.kind], true);
+        return;
+      case 'no':
+        this.#prompts = this.#prompts.filter(entry => entry !== prompt);
+        this.decide(prompt.text, 'not now');
+        return;
+      case 'once':
+        this.#resolvePrompt(prompt, true);
+    }
+  }
+
+  public baseOf(pr: PrState): string {
+    if (pr.stackedOn === null) {
+      return 'main';
+    }
+    const below = this.prs.get(pr.stackedOn);
+    if (below === undefined) {
+      return 'main';
+    }
+    switch (below.state) {
+      case 'closed':
+      case 'open':
+        return below.branch;
+      case 'merged':
+        return 'main';
+    }
+  }
+
+  public caption(text: string, tone: CaptionTone, developer: DeveloperId | null = null): void {
+    this.emit('scenario', { developer, kind: 'caption', text, tone });
+  }
+
+  public childrenOf(pr: PrState): number[] {
+    return [...this.prs.values()].flatMap(other => {
+      if (other.stackedOn !== pr.number) {
+        return [];
+      }
+      switch (other.state) {
+        case 'closed':
+        case 'merged':
+          return [];
+        case 'open':
+          return [other.number];
+      }
+    });
+  }
+
+  public clearConflict(pr: PrState): void {
+    pr.conflict = false;
+    pr.conflictFiles = [];
+  }
+
+  public clearPlanted(pr: PrState): void {
+    pr.planted = [];
+  }
+
+  /**
+   * Records a choice the autopilot made. The presenter's own choices are visible as they happen,
+   * so a manual run records none.
+   */
+  public decide(question: string, chosen: string): void {
+    switch (this.mode) {
+      case 'autonomous':
+        this.emit('sessions', { by: 'autopilot', chosen, kind: 'decision', question });
+
+      case 'manual':
+    }
+  }
+
+  public depthOf(id: string): number {
+    return this.#nodeDepth.get(id) ?? 0;
+  }
+
+  public developer(id: DeveloperId): DeveloperState {
+    const state = this.developers.get(id);
+    if (state === undefined) {
+      throw new Error(`No developer ${id}.`);
+    }
+    return state;
+  }
+
+  public drain(): SimEvent[] {
+    const events = this.#events;
+    this.#events = [];
+    return events;
+  }
+
+  // The work tree.
+
+  public emit(source: Source, body: SimEventBody): void {
+    this.#seq += 1;
+    this.#events.push({
+      ...body,
+      at: new Date(StartMs + Math.round(this.now * 1000)).toISOString(),
+      seq: this.#seq,
+      source,
+    } as SimEvent);
+  }
+
+  public emitIssue(issue: IssueState): void {
+    this.emit('github', {
+      author: issue.author,
+      issue: issue.number,
+      kind: 'issue.state',
+      labels: issue.labels,
+      pullRequest: issue.pr,
+      state: issue.state,
+      title: issue.title,
+    });
+  }
+
+  public emitPr(pr: PrState): void {
+    this.emit('github', {
+      author: pr.author,
+      base: this.baseOf(pr),
+      behindBase: pr.conflict ? 1 : 0,
+      checks: pr.checks,
+      children: this.childrenOf(pr),
+      conflict: pr.conflict ? 'conflicting' : 'clean',
+      head: pr.head,
+      isDraft: false,
+      isOwn: pr.author === this.seed.developers[0]?.id,
+      issue: pr.issue,
+      kind: 'pr.state',
+      leftOpen: false,
+      merged: pr.state === 'merged',
+      pullRequest: pr.number,
+      review: this.reviewOf(pr),
+      title: pr.title,
+      unresolvedThreads: this.unresolvedOf(pr),
+    });
+  }
+
+  public endNode(id: string, state: 'done' | 'failed', summary?: string): void {
+    this.emit('sessions', {
+      id,
+      kind: 'node.ended',
+      state,
+      ...(summary === undefined ? {} : { summary }),
+    });
+  }
+
+  public enqueue(developer: DeveloperId, text: string, by: QueueItem['by']): QueueItem {
+    const item: QueueItem = {
+      at: this.now,
+      by,
+      developer,
+      id: `q${String(this.#queue.length + 1)}`,
+      state: 'queued',
+      text,
+    };
+    this.#queue.push(item);
+    return item;
+  }
+
+  /**
+   * Returns the reason the merge gate refuses a pull request, or null where it would merge.
+   */
+  public gateOf(pr: PrState): null | string {
+    switch (pr.state) {
+      case 'closed':
+      case 'merged':
+        return `#${String(pr.number)} is already ${pr.state}`;
+      case 'open':
+        break;
+    }
+    if (pr.stackedOn !== null) {
+      switch (this.prs.get(pr.stackedOn)?.state) {
+        case 'closed':
+        case 'open':
+        case undefined:
+          return (
+            `#${String(pr.number)} is stacked on #${String(pr.stackedOn)}, ` +
+            'which has not merged'
+          );
+        case 'merged':
+          break;
+      }
+    }
+    if (pr.conflict) {
+      return `#${String(pr.number)} conflicts with main`;
+    }
+    switch (pr.checks) {
+      case 'failing':
+        return `CI is failing on #${String(pr.number)}`;
+      case 'none':
+      case 'pending':
+        return `CI has not passed on #${String(pr.number)}`;
+      case 'passing':
+        break;
+    }
+    switch (this.reviewOf(pr)) {
+      case 'approved':
+        break;
+      case 'changes-requested':
+      case 'commented':
+      case 'none':
+        return `#${String(pr.number)} has no approval`;
+    }
+    const open = this.unresolvedOf(pr);
+    if (open > 0) {
+      return `#${String(pr.number)} has ${String(open)} unanswered review comments`;
+    }
+    return null;
+  }
+
+  public *hold(pr: PrState): Process {
+    yield until(() => this.now >= pr.holdUntil);
+  }
+
+  public *lock(pr: PrState): Process {
+    yield until(() => !pr.busy);
+    pr.busy = true;
+  }
+
+  // GitHub state.
+
+  public nameOf(id: DeveloperId): string {
+    return this.developers.get(id)?.developer.name ?? id;
+  }
+
+  public nextId(prefix: string): string {
+    const next = (this.#ids.get(prefix) ?? 0) + 1;
+    this.#ids.set(prefix, next);
+    return `${prefix}${String(next)}`;
+  }
+
+  public nextPrNumber(): number {
+    return Math.max(...[...this.issues.keys()], ...[...this.prs.keys()]) + 1;
+  }
+
+  public nodeRules(id: string, topic: string, count = 1): void {
+    const topics = this.#nodeTopics.get(id) ?? {};
+    topics[topic] = (topics[topic] ?? 0) + count;
+    this.#nodeTopics.set(id, topics);
+    this.emit('sessions', { id, kind: 'node.rules', topics: { ...topics } });
+  }
+
+  public nodeState(id: string, state: NodeState, detail?: string): void {
+    this.emit('sessions', {
+      id,
+      kind: 'node.state',
+      state,
+      ...(detail === undefined ? {} : { detail }),
+    });
+  }
+
+  public nodeStep(
+    id: string,
+    step: NodeStepKind,
+    text: string,
+    state: 'done' | 'failed' | 'held' | 'running' = 'done',
+  ): void {
+    this.emit('sessions', { id, kind: 'node.step', state, step, text });
+  }
+
+  /**
+   * Hands what happened on a pull request to the option or standing order that covers it, or
+   * puts a prompt in the queue. Each occurrence is handled or asked about once.
+   */
+  public occur(pr: PrState, kind: OccurrenceKind, key: string, would: Action, text: string): void {
+    const id = `${kind}:${String(pr.number)}:${key}`;
+    if (this.#occurrences.has(id)) {
+      return;
+    }
+    this.#occurrences.add(id);
+    const developer = would.developer;
+    const option = OptionOfOccurrence[kind];
+    const covered =
+      (option !== undefined && pr.follow.has(option)) ||
+      this.developer(developer).orders.has(OrderOfOccurrence[kind]);
+    if (covered) {
+      this.start(would, { by: OriginOfMode[this.mode], under: pr.home }, text);
+      return;
+    }
+    this.#promptCount += 1;
+    this.#prompts.push({
+      developer,
+      id: `p${String(this.#promptCount)}`,
+      kind,
+      text: `${text}?`,
+      would,
+    });
+  }
+
+  /**
+   * True the first time a key is seen, and false after.
+   */
+  public once(key: string): boolean {
+    if (this.#occurrences.has(`once:${key}`)) {
+      return false;
+    }
+    this.#occurrences.add(`once:${key}`);
+    return true;
+  }
+
+  public *pause(seconds: number): Process {
+    yield wait(seconds);
+  }
+
+  public pr(number: number): PrState {
+    const pr = this.prs.get(number);
+    if (pr === undefined) {
+      throw new Error(`No pull request #${String(number)}.`);
+    }
+    return pr;
+  }
+
+  public prompts(): Prompt[] {
+    return this.#prompts.map(({ developer, id, text, would }) => ({ developer, id, text, would }));
+  }
+
+  // Locks.
+
+  public prStage(
+    pr: PrState,
+    operation: Stage,
+    status: StageStatus,
+    text: string,
+    actor: 'agent' | 'teammate' | 'you' = 'agent',
+    writer: null | string = null,
+  ): void {
+    this.emit('board', {
+      actor,
+      kind: 'pr.stage',
+      operation,
+      progress: ProgressOfStatus[status],
+      pullRequest: pr.number,
+      queuePosition: null,
+      status,
+      step: StageForOperation[operation],
+      text,
+      writer,
+    });
+  }
+
+  public queue(): QueueItem[] {
+    return this.#queue.map(item => ({ ...item }));
+  }
+
+  public release(pr: PrState): void {
+    pr.busy = false;
+  }
+
+  public reviewOf(pr: PrState): Pr['review'] {
+    if (pr.changesBy.size > 0) {
+      return 'changes-requested';
+    }
+    if (pr.approvedBy.size > 0) {
+      return 'approved';
+    }
+    return pr.commented ? 'commented' : 'none';
+  }
+
+  // The queue, prompts and standing orders.
+
+  public setOrder(developer: DeveloperId, order: StandingOrder, on: boolean): void {
+    const state = this.developer(developer);
+    if (on) {
+      state.orders.add(order);
+    } else {
+      state.orders.delete(order);
+    }
+    if (!on) {
+      return;
+    }
+    for (const prompt of this.#prompts.filter(
+      entry => entry.developer === developer && OrderOfOccurrence[entry.kind] === order,
+    )) {
+      this.#resolvePrompt(prompt, true);
+    }
+  }
+
+  public setQueueState(id: string, state: NodeState): void {
+    const item = this.#queue.find(entry => entry.id === id);
+    if (item !== undefined) {
+      item.state = state;
+    }
+  }
+
+  public spawn(process: Process): Handle {
+    return this.scheduler.spawn(process);
+  }
+
+  public stackDepthOf(pr: PrState): number {
+    const below = pr.stackedOn === null ? undefined : this.prs.get(pr.stackedOn);
+    return below === undefined ? 0 : 1 + this.stackDepthOf(below);
+  }
+
+  public start(action: Action, origin: Origin, text: string): string {
+    if (action.do === 'workOnIssues') {
+      for (const number of action.issues) {
+        const issue = this.issues.get(number);
+        if (issue !== undefined) {
+          issue.owner = action.developer;
+        }
+      }
+    }
+    const item = this.enqueue(action.developer, text, origin.by);
+    const state = this.developer(action.developer);
+    state.active += 1;
+    if (state.active === 1) {
+      this.nodeState(state.root, 'running');
+    }
+    this.spawn(this.#run(action, origin, item.id, state));
+    return item.id;
+  }
+
+  public startNode(options: {
+    developer: DeveloperId;
+    kind: NodeKind;
+    label?: string;
+    model?: Model;
+    name: string;
+    parent: null | string;
+  }): string {
+    this.#nodeCount += 1;
+    return this.startNodeWithId(`n${String(this.#nodeCount)}`, options);
+  }
+
+  public startNodeWithId(
+    id: string,
+    options: {
+      developer: DeveloperId;
+      kind: NodeKind;
+      label?: string;
+      model?: Model;
+      name: string;
+      parent: null | string;
+    },
+  ): string {
+    const depth = options.parent === null ? 0 : (this.#nodeDepth.get(options.parent) ?? 0) + 1;
+    this.#nodeDepth.set(id, depth);
+    this.#nodeDeveloper.set(id, options.developer);
+    this.emit('sessions', {
+      depth,
+      developer: options.developer,
+      id,
+      kind: 'node.started',
+      ...(options.label === undefined ? {} : { label: options.label }),
+      ...(options.model === undefined ? {} : { model: options.model }),
+      name: options.name,
+      node: options.kind,
+      parent: options.parent,
+    });
+    return id;
+  }
+
+  public topicsOf(id: string): Record<string, number> {
+    return { ...(this.#nodeTopics.get(id) ?? {}) };
+  }
+
+  public unresolvedOf(pr: PrState): number {
+    return pr.threads.filter(thread => !thread.resolved).length;
+  }
+
+  #resolvePrompt(prompt: PendingPrompt, run: boolean): void {
+    this.#prompts = this.#prompts.filter(entry => entry !== prompt);
+    if (run) {
+      this.start(
+        prompt.would,
+        { by: OriginOfMode[this.mode], under: null },
+        prompt.text.replace(/\?$/, ''),
+      );
+    }
+  }
+
+  *#run(action: Action, origin: Origin, queueId: string, state: DeveloperState): Process {
+    this.setQueueState(queueId, 'running');
+    let ok = true;
+    try {
+      yield* this.#runner(this, action, origin, queueId);
+    } catch (error) {
+      ok = false;
+      throw error;
+    } finally {
+      this.setQueueState(queueId, ok ? 'done' : 'failed');
+      state.active -= 1;
+      if (state.active === 0) {
+        this.nodeState(state.root, 'queued', 'idle');
+      }
+    }
+  }
+}

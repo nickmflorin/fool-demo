@@ -1,0 +1,465 @@
+import type { CaptionTone, ReviewComment, Severity } from '../../mission-control/src/events.ts';
+import type { FindingSeed } from '../catalogue.mts';
+import type { CommentSeed, ReviewPlan } from '../scenario.mts';
+import type { Handle, Process } from '../scheduler.mts';
+import type { Origin, PrState, Sim } from '../state.mts';
+import type { DeveloperId } from '../types.mts';
+
+import { GenericFindings, LensNames } from '../catalogue.mts';
+import { until, wait } from '../scheduler.mts';
+
+import { agent, say } from './common.mts';
+
+interface Worker {
+  key: string;
+  label: string;
+  rules: number;
+  topics: string[];
+  type: 'pr-lens-reviewer' | 'pr-rule-reviewer';
+}
+
+interface Raw {
+  comment: CommentSeed | null;
+  refutable: boolean;
+  seed: FindingSeed;
+  worker: number;
+}
+
+const VerdictText: Record<ReviewPlan['verdict'], string> = {
+  APPROVE: 'approved',
+  COMMENT: 'commented',
+  REQUEST_CHANGES: 'changes requested',
+};
+
+const LensTopics: Record<string, string[]> = {
+  correctness: ['TypeScript'],
+  'error handling': ['Error Handling'],
+  'naming & shape': ['Style', 'Code Organization'],
+  types: ['TypeScript'],
+};
+
+const ToneOfVerdict = {
+  APPROVE: 'good',
+  COMMENT: 'info',
+  REQUEST_CHANGES: 'warn',
+} as const satisfies Record<ReviewPlan['verdict'], CaptionTone>;
+
+const declineOf = (sim: Sim, severity: Severity): CommentSeed['reply'] => {
+  switch (severity) {
+    case 'high':
+    case 'medium':
+      return null;
+    case 'low':
+      return sim.rng.chance(0.35)
+        ? {
+            body:
+              'Leaving this one: the rest of the module reads the same way, and changing it ' +
+              'here alone would make it the odd one out.',
+            outcome: 'declined',
+          }
+        : null;
+  }
+};
+
+const genericComment = (sim: Sim, pr: PrState, seed: FindingSeed): CommentSeed => {
+  const file = pr.files[sim.rng.int(0, Math.max(0, pr.files.length - 1))] ?? 'src/index.mts';
+  const reply = declineOf(sim, seed.severity);
+  return {
+    body: seed.body,
+    file,
+    line: sim.rng.int(6, 80),
+    reply,
+    severity: seed.severity,
+    title: seed.title,
+  };
+};
+
+const seedOfComment = (comment: CommentSeed): FindingSeed => ({
+  body: comment.body,
+  severity: comment.severity,
+  title: comment.title,
+});
+
+/**
+ * Plans the review a developer gives a pull request now: the scenario's planned one, an approval
+ * on a re-review, or one drawn from the generic findings.
+ */
+const planOf = (sim: Sim, reviewer: DeveloperId, pr: PrState): ReviewPlan => {
+  const self = reviewer === pr.author;
+  if (!self && pr.reviewedHeads.has(reviewer)) {
+    return {
+      comments: [],
+      summary: 'Every comment is answered and the fix is in. Approving.',
+      verdict: 'APPROVE',
+    };
+  }
+  if (!self && pr.firstReview !== null) {
+    const plan = pr.firstReview;
+    pr.firstReview = null;
+    return plan;
+  }
+  const pool = sim.rng.shuffled(Object.values(GenericFindings).flat());
+  if (self) {
+    const count = sim.rng.int(2, 3);
+    return {
+      comments: pool.slice(0, count).map(seed => genericComment(sim, pr, seed)),
+      summary: `A self-review before anyone else reads it: ${String(count)} things to tidy.`,
+      verdict: 'COMMENT',
+    };
+  }
+  if (sim.rng.chance(0.25)) {
+    const serious = pool.find(seed => seed.severity !== 'low');
+    return {
+      comments: serious === undefined ? [] : [{ ...genericComment(sim, pr, serious), reply: null }],
+      summary: 'One thing to fix before this goes in.',
+      verdict: 'REQUEST_CHANGES',
+    };
+  }
+  const nit = pool.find(seed => seed.severity === 'low');
+  return {
+    comments: nit === undefined || sim.rng.chance(0.4) ? [] : [genericComment(sim, pr, nit)],
+    summary: 'Reads well, and the specs pin the behaviour. Approving.',
+    verdict: 'APPROVE',
+  };
+};
+
+const workersOf = (sim: Sim, pr: PrState): Worker[] => {
+  const lenses = sim.rng.shuffled(LensNames).slice(0, sim.rng.int(2, 3));
+  const lensWorkers: Worker[] = lenses.map(lens => ({
+    key: lens,
+    label: `lens: ${lens}`,
+    rules: sim.rng.int(3, 6),
+    topics: LensTopics[lens] ?? ['TypeScript'],
+    type: 'pr-lens-reviewer',
+  }));
+  const slices = pr.files.length > 2 ? 2 : sim.rng.int(1, 2);
+  const sizes = [40, 38];
+  return [
+    ...lensWorkers,
+    ...Array.from(
+      { length: slices },
+      (_slot, index): Worker => ({
+        key: 'rules',
+        label: `rules ${String.fromCharCode(65 + index)} · ${String(sizes[index] ?? 36)} rules`,
+        rules: sizes[index] ?? 36,
+        topics:
+          index === 0
+            ? ['TypeScript', 'Code Organization']
+            : ['Style', 'Commenting', 'Error Handling'],
+        type: 'pr-rule-reviewer',
+      }),
+    ),
+    {
+      key: 'tests',
+      label: 'tests',
+      rules: 4,
+      topics: ['Testing'],
+      type: 'pr-rule-reviewer',
+    },
+  ];
+};
+
+const workerFor = (workers: readonly Worker[], comment: CommentSeed, index: number): number => {
+  const text = comment.body.toLowerCase();
+  const wanted =
+    text.includes('spec') || text.includes('test')
+      ? 'tests'
+      : index % 2 === 0
+        ? 'correctness'
+        : 'rules';
+  const found = workers.findIndex(worker => worker.key === wanted);
+  return found >= 0 ? found : index % workers.length;
+};
+
+/**
+ * Reviews pull requests: one pr-reviewer per pull request, all at once, under one skill node.
+ */
+export function* reviewPrs(
+  sim: Sim,
+  developer: DeveloperId,
+  numbers: readonly number[],
+  refute: boolean,
+  origin: Origin,
+): Process {
+  const prs = numbers.map(number => sim.pr(number));
+  const self = prs.every(pr => pr.author === developer);
+  const skill = self ? 'pr-self-reviewing' : 'pr-reviewing';
+  const skillNode = sim.startNode({
+    developer,
+    kind: 'skill',
+    label: prs.map(pr => `#${String(pr.number)}`).join(', ') + (refute ? ' · refute findings' : ''),
+    name: skill,
+    parent: origin.under ?? sim.developer(developer).root,
+  });
+  sim.nodeState(skillNode, 'running');
+  const handles: Handle[] = prs.map((pr, index) =>
+    sim.spawn(reviewOne(sim, developer, pr, skillNode, skill, refute, index * 0.8)),
+  );
+  yield until(() => handles.every(handle => handle.done));
+  sim.endNode(skillNode, 'done', `${String(prs.length)} reviews posted`);
+}
+
+function* reviewOne(
+  sim: Sim,
+  developer: DeveloperId,
+  pr: PrState,
+  parent: string,
+  skill: string,
+  refute: boolean,
+  delay: number,
+): Process {
+  yield wait(delay);
+  pr.reviewing.add(developer);
+  const self = developer === pr.author;
+  sim.prStage(
+    pr,
+    'review',
+    'active',
+    self ? 'Reviewing its own work' : `${sim.nameOf(developer)} reviews`,
+  );
+  const plan = planOf(sim, developer, pr);
+  yield* agent(
+    sim,
+    {
+      description: `Review #${String(pr.number)}: ${pr.short}`,
+      developer,
+      issue: pr.issue,
+      label: `#${String(pr.number)} ${pr.short}`,
+      model: 'opus',
+      parent,
+      pr: pr.number,
+      skill,
+      station: 'review',
+      type: 'pr-reviewer',
+    },
+    function* body(reviewer) {
+      const workers = workersOf(sim, pr);
+      const ruleCount = workers.reduce((sum, worker) => sum + worker.rules, 0);
+      say(
+        sim,
+        reviewer,
+        `Reading the diff of #${String(pr.number)}: ${String(pr.files.length)} files`,
+      );
+      sim.nodeStep(
+        reviewer,
+        'review',
+        `prepare: diff of ${String(pr.files.length)} files · ${String(ruleCount)} rules · ${String(
+          workers.length,
+        )} reviewers`,
+      );
+      sim.nodeRules(reviewer, 'Workflow', 2);
+      yield wait(sim.rng.around(sim.pace.reviewStage));
+
+      const kept: Raw[] = plan.comments.map((comment, index) => ({
+        comment,
+        refutable: false,
+        seed: seedOfComment(comment),
+        worker: workerFor(workers, comment, index),
+      }));
+      const duplicates = Math.min(kept.length, sim.rng.int(1, 2));
+      const raws: Raw[] = [
+        ...kept,
+        ...kept
+          .slice(0, duplicates)
+          .map(original => ({ ...original, worker: (original.worker + 1) % workers.length })),
+        ...(refute
+          ? [
+              {
+                comment: null,
+                refutable: true,
+                seed: sim.rng.pick(
+                  Object.values(GenericFindings)
+                    .flat()
+                    .filter(seed => seed.severity !== 'low'),
+                ),
+                worker: sim.rng.int(0, workers.length - 1),
+              },
+            ]
+          : []),
+      ];
+
+      sim.nodeStep(
+        reviewer,
+        'review',
+        `fan out: ${String(workers.length)} reviewers at once`,
+        'running',
+      );
+      const handles: Handle[] = workers.map((worker, index) =>
+        sim.spawn(
+          agent(
+            sim,
+            {
+              description: `${worker.label} on #${String(pr.number)}`,
+              developer,
+              issue: pr.issue,
+              label: worker.label,
+              model: 'sonnet',
+              parent: reviewer,
+              pr: pr.number,
+              skill,
+              station: 'review',
+              type: worker.type,
+            },
+            function* work(id) {
+              for (const topic of worker.topics) {
+                sim.nodeRules(
+                  id,
+                  topic,
+                  Math.max(1, Math.round(worker.rules / worker.topics.length)),
+                );
+              }
+              const mine = raws.filter(raw => raw.worker === index);
+              const span = sim.rng.around(sim.pace.reviewWorker);
+              const slice = span / (mine.length + 1);
+              for (const raw of mine) {
+                yield wait(slice);
+                sim.nodeStep(id, 'review', `found (${raw.seed.severity}): ${raw.seed.title}`);
+              }
+              yield wait(slice);
+              return `${String(mine.length)} found`;
+            },
+          ),
+        ),
+      );
+      yield until(() => handles.every(handle => handle.done));
+
+      let refuted = 0;
+      if (refute) {
+        const serious = raws
+          .filter((raw, index) => raws.findIndex(other => other.seed === raw.seed) === index)
+          .filter(raw => raw.seed.severity !== 'low');
+        sim.nodeStep(
+          reviewer,
+          'review',
+          `challenge: ${String(serious.length)} serious findings, one refuter each`,
+          'running',
+        );
+        const verdicts: boolean[] = [];
+        const refuters: Handle[] = serious.map((raw, index) =>
+          sim.spawn(
+            agent(
+              sim,
+              {
+                description: `Refute: ${raw.seed.title}`,
+                developer,
+                issue: pr.issue,
+                label: `refute: ${raw.seed.title}`,
+                model: 'sonnet',
+                parent: reviewer,
+                pr: pr.number,
+                skill,
+                station: 'review',
+                type: 'pr-finding-refuter',
+              },
+              function* challenge(id) {
+                sim.nodeRules(id, 'TypeScript', 1);
+                yield wait(sim.rng.around(sim.pace.reviewWorker * 0.6));
+                verdicts[index] = raw.refutable;
+                sim.nodeStep(
+                  id,
+                  'review',
+                  raw.refutable
+                    ? 'refuted: no input reaches it'
+                    : 'confirmed: a failing input exists',
+                );
+                return raw.refutable ? 'refuted' : 'confirmed';
+              },
+            ),
+          ),
+        );
+        yield until(() => refuters.every(handle => handle.done));
+        refuted = verdicts.filter(Boolean).length;
+      }
+
+      sim.nodeStep(
+        reviewer,
+        'review',
+        `merged ${String(raws.length)} findings → ${String(kept.length)} kept (${String(
+          duplicates,
+        )} duplicates, ${String(refuted)} refuted)`,
+      );
+      yield wait(sim.rng.around(sim.pace.reviewStage));
+      sim.nodeStep(
+        reviewer,
+        'review',
+        `compose: ${VerdictText[plan.verdict]}, ${String(kept.length)} inline comments`,
+      );
+      yield wait(sim.rng.around(sim.pace.reviewStage));
+      post(sim, developer, pr, plan, 'agent');
+      sim.nodeStep(
+        reviewer,
+        'review',
+        `posted on #${String(pr.number)}: ${VerdictText[plan.verdict]}`,
+      );
+      return `${VerdictText[plan.verdict]} · ${String(kept.length)} comments`;
+    },
+  );
+  pr.reviewing.delete(developer);
+  if (self) {
+    pr.selfReviewed = true;
+  }
+}
+
+/**
+ * Posts a review: its threads, the review event, and the pull request's new review state. The
+ * screen holds on it for a moment before anything else moves the pull request.
+ */
+export const post = (
+  sim: Sim,
+  reviewer: DeveloperId,
+  pr: PrState,
+  plan: ReviewPlan,
+  kind: 'agent' | 'teammate',
+): void => {
+  const comments: ReviewComment[] = plan.comments.map(comment => {
+    const thread = sim.addThread(pr, reviewer, comment);
+    return {
+      body: thread.body,
+      excerpt: thread.excerpt,
+      file: thread.file,
+      id: thread.id,
+      line: thread.line,
+      severity: thread.severity,
+    };
+  });
+  switch (plan.verdict) {
+    case 'APPROVE':
+      pr.approvedBy.add(reviewer);
+      pr.changesBy.delete(reviewer);
+      break;
+    case 'COMMENT':
+      pr.commented = true;
+      break;
+    case 'REQUEST_CHANGES':
+      pr.changesBy.add(reviewer);
+      pr.approvedBy.delete(reviewer);
+      break;
+  }
+  pr.reviewedHeads.set(reviewer, pr.head);
+  sim.emit('github', {
+    comments,
+    findings: plan.comments.map(comment => ({
+      severity: comment.severity as Severity,
+      text: seedOfComment(comment).title,
+    })),
+    kind: 'review.posted',
+    pullRequest: pr.number,
+    reviewer,
+    reviewerKind: kind,
+    verdict: plan.verdict,
+  });
+  pr.holdUntil = sim.now + sim.pace.postHold;
+  sim.prStage(pr, 'review', 'done', `${sim.nameOf(reviewer)}: ${VerdictText[plan.verdict]}`, kind);
+  const who =
+    reviewer === pr.author
+      ? `${sim.nameOf(reviewer)}'s agent reviewed its own`
+      : `${sim.nameOf(reviewer)} reviewed`;
+  sim.caption(
+    `${who} #${String(pr.number)}: ${VerdictText[plan.verdict]}${
+      comments.length > 0 ? `, ${String(comments.length)} comments` : ''
+    }`,
+    ToneOfVerdict[plan.verdict],
+    reviewer,
+  );
+  sim.emitPr(pr);
+};

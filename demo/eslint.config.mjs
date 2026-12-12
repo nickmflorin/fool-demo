@@ -10,7 +10,7 @@ export default withGrandfatheredRules(
       /* The demo is never deployed: the variables it reads are switches the developer's shell sets,
          which no environment declaration describes, so the environment-variables rule leaves the
          demo outside it. */
-      files: ['clients/**', 'hooks/**', 'recorder/**', 'scenario/**'],
+      files: ['clients/**', 'hooks/**', 'recorder/**', 'scenario/**', 'sim/**'],
       rules: {
         'larder/no-process-env': 'off',
       },
