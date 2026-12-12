@@ -739,8 +739,37 @@ export interface DeskMap {
  * Renders the desk: the header, every panel in its place (or the open one filling the screen), and the footer. The
  * work tree stays in its place while its rows are picked, and fills the screen with a node's detail.
  */
+/**
+ * The pull request the panel in focus is about: the one its tab shows, the review's, or the one the tree's cursor is
+ * working on.
+ */
+const focusedPullRequest = (ctx: FrameContext): null | number => {
+  switch (ctx.desk.focus) {
+    case 'pulls': {
+      const tab = tabIndex('pulls', ctx);
+      return tab === 0 ? null : (pullRows(ctx)[tab - 1]?.number ?? null);
+    }
+    case 'reviews':
+      return ctx.state.activity.reviewCards[tabIndex('reviews', ctx)]?.pullRequest ?? null;
+    case 'tree': {
+      let node = cursorNode(ctx, treeBodyHeight(ctx.cols, ctx.rows));
+      while (node !== undefined) {
+        const named = /#(\d+)/.exec(`${node.label ?? ''} ${node.name}`);
+        if (named !== null) {
+          return Number(named[1]);
+        }
+        node = node.parent === null ? undefined : ctx.state.tree.nodes[node.parent];
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
+};
+
 export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   const { cols, rows } = ctx;
+  grid.pullRequest = ctx.halt?.pr ?? focusedPullRequest(ctx);
   const map: DeskMap = { gap: { w: 0, x: 0 }, panels: [] };
   const focus = shownPanel(ctx.desk);
   const open = isOpen(ctx.desk) && !(focus === 'tree' && ctx.desk.level === 'panel');

@@ -12,6 +12,11 @@ export interface ShowUi {
   cols: number;
   desk: Desk;
   focused: boolean;
+  /**
+   * The pause point the run stands at, if any.
+   */
+  halt?: null | { pr: null | number; reason: string };
+
   paused: boolean;
   profile?: ProfileBadge;
   rows: number;
@@ -37,6 +42,7 @@ export const drawShow = (show: Show, state: BoardState, at: number, ui: ShowUi):
     displayDuration: timeline.displayDuration,
     factor: timeline.factor,
     focused: ui.focused,
+    halt: ui.halt ?? undefined,
     paused: ui.paused,
     profile: ui.profile,
     rows: ui.rows,

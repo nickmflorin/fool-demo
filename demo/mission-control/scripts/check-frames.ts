@@ -197,6 +197,15 @@ for (const scenario of ['single', 'team'] as const) {
           `engine ${scenario} ${view} at ${run.clock.toFixed(1)}`,
         );
       }
+      if (step % 20 === 0) {
+        const halt = { pr: 27, reason: 'review posted on #27 by the teammate, three comments' };
+        check(
+          drawEngine(run, { cols, desk: initialDesk(), focused: false, halt, paused: true, rows, selected: null }),
+          cols,
+          rows,
+          `engine ${scenario} paused at ${run.clock.toFixed(1)}`,
+        );
+      }
       run = stepEngine(run, 0.5);
     }
     engineRuns += 1;

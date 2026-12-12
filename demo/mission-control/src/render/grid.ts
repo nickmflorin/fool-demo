@@ -121,6 +121,10 @@ export class Grid {
    */
   footerRight: null | number = null;
   /**
+   * The pull request `o` opens on GitHub from this frame: the one a pause point is about, else the one in focus.
+   */
+  pullRequest: null | number = null;
+  /**
    * The clickable parts of the frame, in drawing order: a later one lies on top.
    */
   readonly targets: HitTarget[] = [];

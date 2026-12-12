@@ -28,8 +28,10 @@ import { initialDesk, nextPanel } from './render/context.ts';
 import { renderControl } from './render/control.ts';
 import { panelTabs } from './render/desk.ts';
 import { MenuItems, renderHome } from './render/home.ts';
+import { spawn } from 'node:child_process';
+
 import { steerTree } from './render/tree.ts';
-import { drawEngine, startEngine, stepEngine } from './engine.ts';
+import { drawEngine, engineRepo, startEngine, stepEngine } from './engine.ts';
 import type { EngineRun } from './engine.ts';
 import { deskHelp, deskKey } from './render/nav.ts';
 import { recordedScenario } from './scenarios.ts';
@@ -74,7 +76,15 @@ export interface AppProps {
   timeline: TimelineOptions;
 }
 
-interface Player {
+/**
+ * What a run holds to stop at its pause points: the one it stands at, and the last one it has already stopped at.
+ */
+interface Halting {
+  halt: null | { pr: null | number; reason: string };
+  seenPause: number;
+}
+
+interface Player extends Halting {
   at: number;
   desk: Desk;
   focused: boolean;
@@ -85,7 +95,7 @@ interface Player {
   speed: number;
 }
 
-interface Watcher {
+interface Watcher extends Halting {
   desk: Desk;
   focused: boolean;
   held: number;
@@ -101,6 +111,8 @@ const LivePollMs = 150;
 const newWatcher = (file: string): Watcher => ({
   desk: initialDesk(),
   focused: false,
+  halt: null,
+  seenPause: -1,
   held: 0,
   lastPoll: 0,
   paused: false,
@@ -112,7 +124,7 @@ const newWatcher = (file: string): Watcher => ({
 /**
  * A run the simulation engine plays in this process, with the desk it is shown on.
  */
-interface EngineHost {
+interface EngineHost extends Halting {
   desk: Desk;
   focused: boolean;
   paused: boolean;
@@ -273,6 +285,8 @@ const newPlayer = (scenario: Scenario, timeline: TimelineOptions): Player => ({
   at: 0,
   desk: initialDesk(),
   focused: false,
+  halt: null,
+  seenPause: -1,
   fold: { count: 0, state: initialState() },
   paused: false,
   selected: null,
@@ -508,6 +522,8 @@ export const App = ({
         model.engine = {
           desk: initialDesk(),
           focused: false,
+          halt: null,
+          seenPause: -1,
           paused: false,
           run: startEngine(scenario.engine.scenario, scenario.engine.mode, EngineSeed),
           selected: null,
@@ -681,6 +697,16 @@ export const App = ({
       const shown = view();
       if (shown !== null) {
         shown.on.desk.tree = steerTree(shown.on.desk.tree, shown.state.tree, shown.display);
+        // A pause point the run has just reached stops it there, to show the moment on GitHub.
+        const point = shown.state.pausePoint;
+        if (point !== null && point.display > shown.on.seenPause) {
+          shown.on.seenPause = point.display;
+          shown.on.halt = { pr: point.pr, reason: point.reason };
+          if ('held' in shown.on) {
+            shown.on.held = shown.display;
+          }
+          shown.on.paused = true;
+        }
       }
       model.last = current;
       setTick(tick => (tick + 1) % 1_000_000);
@@ -1024,6 +1050,10 @@ export const App = ({
       }
       return;
     }
+    if (letter === 'o' && view() !== null) {
+      openOnGitHub();
+      return;
+    }
     if (model.screen === 'live') {
       const watcher = model.watcher;
       if (watcher === null) {
@@ -1041,6 +1071,7 @@ export const App = ({
       if (input === ' ') {
         watcher.held = liveNow(watcher.run, Date.now());
         watcher.paused = !watcher.paused;
+        watcher.halt = null;
         return;
       }
       const move =
@@ -1088,6 +1119,7 @@ export const App = ({
       }
     } else if (input === ' ') {
       player.paused = !player.paused;
+      player.halt = null;
     } else if (letter === 'n' && direct === null && scenarios.length > 0) {
       // The next scripted run, wrapping round, from the start.
       const index = model.playing === null ? -1 : scenarios.indexOf(model.playing);
@@ -1133,6 +1165,7 @@ export const App = ({
       goHome();
     } else if (input === ' ') {
       engine.paused = !engine.paused;
+      engine.halt = null;
     } else if (input === '+' || input === '=' || input === '-' || input === '_') {
       const index = EngineSpeeds.indexOf(engine.run.speed);
       const next = Math.max(
@@ -1152,6 +1185,26 @@ export const App = ({
         noSuchKey(input, key);
       }
     }
+  }
+
+  /**
+   * Opens the pull request the frame is about in the default browser: the one a pause point names, else the one in
+   * focus. Says why where there is none, or where the run names no GitHub repository.
+   */
+  function openOnGitHub(): void {
+    const shown = view();
+    const pr = model.grid?.pullRequest ?? null;
+    const repo = shown?.state.run?.repo ?? (model.engine === null ? null : engineRepo(model.engine.run));
+    if (pr === null || repo === null) {
+      model.help = true;
+      model.helpNote =
+        pr === null
+          ? 'o opens a pull request on GitHub: pick one in PULL REQUESTS, REVIEWS or the work tree first.'
+          : 'This run names no GitHub repository, so there is nothing to open. These keys do:';
+      return;
+    }
+    const url = `https://github.com/${repo}/pull/${pr}`;
+    spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
   }
 
   /**
@@ -1194,6 +1247,7 @@ export const App = ({
       cols,
       desk: engine.desk,
       focused: engine.focused,
+      halt: engine.halt,
       paused: engine.paused,
       profile: badge(),
       rows,
@@ -1206,6 +1260,7 @@ export const App = ({
       cols,
       desk: player.desk,
       focused: player.focused,
+      halt: player.halt,
       paused: player.paused,
       profile: badge(),
       rows,
@@ -1220,6 +1275,7 @@ export const App = ({
       cols,
       desk: watcher.desk,
       focused: watcher.focused,
+      halt: watcher.halt,
       paused: watcher.paused,
       profile: badge(),
       rows,

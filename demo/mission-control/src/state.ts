@@ -341,6 +341,7 @@ export interface RunInfo {
   agentCap: number;
   label: RunLabel;
   product: string;
+  repo: null | string;
   runDate: string;
   scenario: string;
   session: string;
@@ -383,6 +384,10 @@ export interface BoardState {
   pushes: number;
   reviews: { approve: number; changes: number; comment: number };
   run: null | RunInfo;
+  /**
+   * The last pause point the run reached, at the display second it was reached.
+   */
+  pausePoint: null | { display: number; pr: null | number; reason: string };
   samples: Sample[];
   /**
    * Each developer's work told as plain-English steps, for the story panel.
@@ -438,6 +443,7 @@ export const initialState = (): BoardState => ({
   pushes: 0,
   reviews: { approve: 0, changes: 0, comment: 0 },
   run: null,
+  pausePoint: null,
   samples: [],
   story: initialStory(),
   summaryDisplay: null,
@@ -1751,6 +1757,8 @@ const reduceEvent = (
         finished: true,
         summaryDisplay: state.summaryDisplay ?? display,
       };
+    case 'run.paused':
+      return { ...state, pausePoint: { display, pr: event.pr, reason: event.reason } };
     case 'run.started': {
       let next: BoardState = {
         ...state,
@@ -1758,6 +1766,7 @@ const reduceEvent = (
           agentCap: event.agentCap,
           label: event.label,
           product: event.product,
+          repo: event.repo ?? null,
           runDate: event.runDate,
           scenario: event.scenario,
           session: event.session,

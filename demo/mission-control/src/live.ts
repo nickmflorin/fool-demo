@@ -169,6 +169,11 @@ export interface LiveUi {
   cols: number;
   desk: Desk;
   focused: boolean;
+  /**
+   * The pause point the run stands at, if any.
+   */
+  halt?: null | { pr: null | number; reason: string };
+
   paused: boolean;
   profile?: ProfileBadge;
   rows: number;
@@ -199,6 +204,7 @@ export const drawLive = (live: LiveRun, display: number, ui: LiveUi): Grid => {
     displayDuration: display,
     factor: 1,
     focused: ui.focused,
+    halt: ui.halt ?? undefined,
     live: {
       finished,
       idle: ui.run?.idle,

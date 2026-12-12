@@ -142,6 +142,10 @@ export interface FrameContext {
   factor: number;
   focused: boolean;
   /**
+   * Set while the run stands at a pause point, to show the moment on GitHub.
+   */
+  halt?: { pr: null | number; reason: string };
+  /**
    * Set when the frame follows a run as it happens rather than replaying a finished log.
    */
   live?: LiveInfo;
@@ -151,6 +155,10 @@ export interface FrameContext {
    */
   profile?: ProfileBadge;
   rows: number;
+  /**
+   * Set while the engine waits for a write to GitHub to land.
+   */
+  syncing?: boolean;
   runClock: number;
   runDuration: number;
   /**

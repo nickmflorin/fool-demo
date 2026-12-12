@@ -197,11 +197,26 @@ export type RunEventBody =
       kind: 'run.started';
       label: RunLabel;
       product: string;
+      /**
+       * The GitHub repository the run works on, as owner/name, where GitHub is real. Absent in older logs.
+       */
+      repo?: string;
       runDate: string;
       scenario: string;
       session: string;
       teammate: string;
       you: string;
+    }
+  | {
+      kind: 'run.paused';
+      /**
+       * The pull request the moment is about, to show on GitHub, or null.
+       */
+      pr: null | number;
+      /**
+       * What just happened, as the footer says it: "review posted on #27".
+       */
+      reason: string;
     }
   | {
       agentId: null | string;

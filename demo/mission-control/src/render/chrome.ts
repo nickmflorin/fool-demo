@@ -82,8 +82,12 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
             ...labelSegments(ctx),
             { fg: Palette.muted, text: '  TIME-LAPSE ' },
             { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
-            { fg: Palette.muted, text: '  run clock ' },
-            { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
+            ...(ctx.syncing === true
+              ? [{ fg: Palette.muted, text: '  syncing with GitHub' }]
+              : [
+                  { fg: Palette.muted, text: '  run clock ' },
+                  { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
+                ]),
           ]
         : [
             { bold: true, text: ' MOTLEY FOOL DEMO ' },
@@ -302,14 +306,15 @@ const drawLiveFooter = (grid: Grid, ctx: FrameContext): void => {
 };
 
 export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
-  if (ctx.live !== undefined) {
+  if (ctx.live !== undefined && ctx.halt === undefined) {
     drawLiveFooter(grid, ctx);
     return;
   }
   const y = ctx.rows - 1;
   const wide = ctx.cols >= 140;
   const chipsFit = ctx.cols >= 180 || ctx.show.active !== 'run';
-  if (ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
+  // A run with no known end (duration 0, as an engine run under way) never reads as finished.
+  if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
     // The run has played out and stays on its last frame; the footer says what can happen next.
     const parts = navSegments(['Home', 'Run', 'Finished'], null, [
       ['←', 'home'],
@@ -327,6 +332,29 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
       { kind: 'back' },
       'back to Home',
     );
+  } else if (ctx.halt !== undefined) {
+    // A pause point names the moment and how to show it on GitHub, in place of the trail.
+    const keys: Segment[] = [
+      ...(ctx.halt.pr === null
+        ? []
+        : [
+            { fg: Palette.faint, text: ' · ' },
+            { bold: true, fg: Palette.title, text: 'o' },
+            { fg: Palette.muted, text: ' open on GitHub' },
+          ]),
+      { fg: Palette.faint, text: ' · ' },
+      { bold: true, fg: Palette.title, text: 'space' },
+      { fg: Palette.muted, text: ' resume' },
+    ];
+    grid.segments(
+      0,
+      y,
+      [{ bold: true, fg: Palette.amber, text: ` ⏸ Paused: ${ctx.halt.reason}` }, ...keys],
+      ctx.cols,
+    );
+    if (ctx.live !== undefined) {
+      return;
+    }
   } else {
     deskFooter(grid, ctx, 'Run', [['space', ctx.paused ? 'play' : 'pause']]);
   }
@@ -351,10 +379,14 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
     ...(wide && chipsFit ? chips : []),
     ...seekChip(ctx),
     { bold: true, fg: ctx.paused ? Palette.amber : Palette.green, text: status },
-    { fg: Palette.text, text: `${shortClock(show.at)} / ${shortClock(show.duration)} ` },
-    { fg: Palette.accent, text: '━'.repeat(filled) },
-    { fg: Palette.faint, text: '─'.repeat(barW - filled) },
-    { text: ' ' },
+    ...(show.duration > 0
+      ? [
+          { fg: Palette.text, text: `${shortClock(show.at)} / ${shortClock(show.duration)} ` },
+          { fg: Palette.accent, text: '━'.repeat(filled) },
+          { fg: Palette.faint, text: '─'.repeat(barW - filled) },
+          { text: ' ' },
+        ]
+      : [{ fg: Palette.text, text: `${shortClock(show.at)} ` }]),
   ];
   const total = segmentsWidth(right);
   const x = ctx.cols - total;
@@ -362,6 +394,8 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
     grid.put(x - 1, y, ' ');
     grid.segments(x, y, right, total);
     grid.footerRight = x;
+  }
+  if (x > 0 && show.duration > 0) {
     grid.hit(
       ctx.cols - 1 - barW,
       y,

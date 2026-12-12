@@ -110,6 +110,11 @@ export interface EngineUi {
   cols: number;
   desk: Desk;
   focused: boolean;
+  /**
+   * The pause point the run stands at, if any.
+   */
+  halt?: null | { pr: null | number; reason: string };
+
   paused: boolean;
   profile?: ProfileBadge;
   rows: number;
@@ -127,6 +132,7 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid =>
     displayDuration: run.clock,
     factor: 1,
     focused: ui.focused,
+    halt: ui.halt ?? undefined,
     paused: ui.paused,
     profile: ui.profile,
     rows: ui.rows,
@@ -136,10 +142,24 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid =>
     show: {
       active: 'run',
       at: run.clock,
-      duration: run.clock,
+      // Under way, the run has no known end; once the world finishes, it ends where it stands.
+      duration: run.world.finished ? run.clock : 0,
       local: run.clock,
       segments: [{ id: 'run', name: run.mode === 'manual' ? 'MANUAL' : 'ENGINE' }],
     },
     speed: run.speed,
     state: run.state,
+    syncing: syncing(run),
   });
+
+/**
+ * The GitHub repository the engine mirrors to, as owner/name, where it names one.
+ */
+export const engineRepo = (run: EngineRun): null | string => {
+  const repo = (run.world as Partial<{ repo: null | string | { name: string; owner: string } }>).repo;
+  return repo === undefined || repo === null
+    ? null
+    : typeof repo === 'string'
+      ? repo
+      : `${repo.owner}/${repo.name}`;
+};
