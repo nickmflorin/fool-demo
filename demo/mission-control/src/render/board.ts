@@ -1,14 +1,14 @@
 import type { FrameContext } from './context.ts';
+import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
 import type { Stage } from '../events.ts';
 import type { Lane, PullRequestRow } from '../state.ts';
 
+import { isSettled } from '../outcome.ts';
 import { Lanes, shownRow } from '../state.ts';
 import { baseName, plainTitle, plural } from '../words.ts';
 
-import { drawCaption, drawFooter, drawHeader, segmentsWidth } from './chrome.ts';
 import { clip, fit, width, wrap } from './grid.ts';
-import { drawProgress, nowSegments } from './progress.ts';
 import { developerColor, easeInOut, mix, Palette, SpinnerFrames } from './theme.ts';
 
 /**
@@ -20,7 +20,7 @@ const EnterSeconds = 0.7;
 const Gutter = 3;
 
 const LaneStyle: Record<Lane, { color: string; short: string; title: string }> = {
-  changes: { color: Palette.amber, short: 'CHANGES', title: 'CHANGES REQUESTED' },
+  changes: { color: Palette.amber, short: 'ANSWERING', title: 'ANSWERING REVIEW' },
   ci: { color: Palette.violet, short: 'CI', title: 'CI' },
   draft: { color: Palette.muted, short: 'DRAFT', title: 'DRAFT' },
   merged: { color: Palette.green, short: 'MERGED', title: 'MERGED' },
@@ -133,7 +133,10 @@ const placeCards = (
     shown.forEach((row, index) => {
       const target = layout.laneX(lane);
       const progress =
-        row.laneFrom === null ? 1 : easeInOut((ctx.display - row.laneMovedDisplay) / SlideSeconds);
+        // A run at rest holds its last frame, so no card is left between two lanes.
+        row.laneFrom === null || isSettled(ctx.state)
+          ? 1
+          : easeInOut((ctx.display - row.laneMovedDisplay) / SlideSeconds);
       const from = row.laneFrom === null ? target : layout.laneX(row.laneFrom);
       placed.push({
         lines: step === 4 ? 3 : step === 1 ? 1 : 2,
@@ -449,39 +452,31 @@ const drawTrain = (grid: Grid, ctx: FrameContext, y: number): void => {
 };
 
 /**
- * Draws the board view: every pull request as a card in its lane, sliding as it moves, with stacks,
- * collisions and the merge train.
+ * Defines the rows one card takes in each lane: a merged one its name alone, the others three and
+ * a blank under them.
  */
-export const drawBoard = (grid: Grid, ctx: FrameContext, end: number): { w: number; x: number } => {
-  const { cols, rows: height } = ctx;
-  const gap = drawHeader(grid, ctx);
-  drawProgress(grid, ctx, 1);
+const CardRows = {
+  changes: 4,
+  ci: 4,
+  draft: 4,
+  merged: 1,
+  ready: 4,
+  review: 4,
+} as const satisfies Record<Lane, number>;
+
+const cardRows = (rows: PullRequestRow[]): number =>
+  Math.max(1, ...Lanes.map(lane => rows.filter(row => row.lane === lane).length * CardRows[lane]));
+
+/**
+ * Draws the board: every pull request as a card in its lane, sliding as it moves, with stacks,
+ * collisions and the merge train. Returns the rows it took, no more than its cards need.
+ */
+export const drawBoard = (grid: Grid, ctx: FrameContext, rect: Rect): number => {
   const rows = Object.values(ctx.state.pullRequests).map(row => shownRow(row, ctx.display));
   const train = rows.some(row => row.queuePosition !== null);
-  const footerY = height - 1;
-  const captionY = footerY - 1;
-  const trainY = train ? end - 3 : end;
-  const titleY = 3;
-  const layout = layoutOf(cols, titleY + 2, trainY - 1);
-
-  const busy = nowSegments(ctx.state, cols < 140, true);
-  const landing = rows.some(row => row.queuePosition !== null && !row.merged);
-  const idle: Segment = landing
-    ? {
-        bold: true,
-        fg: Palette.green,
-        text: 'the agents are done: the merge train is landing their work',
-      }
-    : {
-        fg: Palette.muted,
-        text:
-          rows.length > 0 && rows.every(row => row.merged)
-            ? 'everything has landed'
-            : 'no agent is working',
-      };
-  const now = busy.length > 0 ? nowSegments(ctx.state, cols < 140) : [idle];
-  const nowLabel: Segment[] = [{ bold: true, fg: Palette.muted, text: 'RIGHT NOW  ' }, ...now];
-  grid.segments(Math.max(2, cols - segmentsWidth(nowLabel) - 1), 2, nowLabel, cols - 2);
+  const used = Math.min(rect.h, 2 + cardRows(rows) + (train ? 4 : 0));
+  const trainY = rect.y + used - 3;
+  const layout = layoutOf(ctx.cols, rect.y + 2, train ? trainY - 1 : rect.y + used);
 
   for (const lane of Lanes) {
     const x = layout.laneX(lane);
@@ -493,14 +488,14 @@ export const drawBoard = (grid: Grid, ctx: FrameContext, end: number): { w: numb
     );
     grid.segments(
       x,
-      titleY,
+      rect.y,
       [
         { bold: true, fg: arrived ? Palette.white : style.color, text: name },
         { bold: true, fg: count > 0 ? Palette.text : Palette.faint, text: ` ${count}` },
       ],
       layout.laneW,
     );
-    grid.put(x, titleY + 1, '━'.repeat(layout.laneW), {
+    grid.put(x, rect.y + 1, '━'.repeat(layout.laneW), {
       fg: mix(Palette.background, style.color, count > 0 ? 0.85 : 0.35),
     });
     if (count === 0) {
@@ -566,7 +561,5 @@ export const drawBoard = (grid: Grid, ctx: FrameContext, end: number): { w: numb
   if (train) {
     drawTrain(grid, ctx, trainY);
   }
-  drawCaption(grid, ctx, captionY, 1);
-  drawFooter(grid, ctx);
-  return gap;
+  return used;
 };

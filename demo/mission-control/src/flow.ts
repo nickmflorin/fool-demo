@@ -66,6 +66,22 @@ const SkillOrigin = {
 } as const satisfies Record<SkillId, null | SkillId>;
 
 /**
+ * Tells whether an agent stands waiting for an answer, which the header does not count as running.
+ */
+const isHeld = ({ state }: TreeNode): boolean => {
+  switch (state) {
+    case 'done':
+    case 'failed':
+    case 'queued':
+    case 'retrying':
+    case 'running':
+      return false;
+    case 'held':
+      return true;
+  }
+};
+
+/**
  * Collects the agents under a node that run at a moment, outermost first.
  */
 const runningUnder = (tree: WorkTree, node: TreeNode, display: number): SkillVisit['agents'] =>
@@ -77,7 +93,7 @@ const runningUnder = (tree: WorkTree, node: TreeNode, display: number): SkillVis
     switch (child.kind) {
       case 'agent':
         return [
-          ...(child.ended === null || child.ended > display
+          ...((child.ended === null || child.ended > display) && !isHeld(child)
             ? [{ hollow: child.hollow, id: child.id, kind: agentKindOf(child.name) }]
             : []),
           ...runningUnder(tree, child, display),
@@ -179,7 +195,7 @@ export const skillVisits = (
                 {
                   ...common,
                   agents:
-                    common.ended === null
+                    common.ended === null && !isHeld(node)
                       ? [{ hollow: false, id: node.id, kind: 'implementer' }]
                       : [],
                   label: issue === null ? '' : `#${issue}`,

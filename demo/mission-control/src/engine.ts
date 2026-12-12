@@ -225,6 +225,12 @@ const ModeName = { autonomous: 'ENGINE', manual: 'MANUAL' } as const;
  */
 export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
   const grid = renderShow({
+    asked: run.world.prompts().flatMap(({ developer, would }) =>
+      ('pr' in would ? [would.pr] : 'prs' in would ? would.prs : []).map(pullRequest => ({
+        developer,
+        pullRequest,
+      })),
+    ),
     cols: ui.cols,
     conversation: talks(run.scenario),
     desk: ui.desk,

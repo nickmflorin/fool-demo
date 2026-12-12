@@ -9,8 +9,9 @@ import { developerTotals, isSettled } from '../outcome.ts';
 import { aheadOf, isUnderWay } from '../story.ts';
 import { plainTitle, plural } from '../words.ts';
 
-import { width, wrap } from './grid.ts';
-import { developerColor, Palette, SpinnerFrames } from './theme.ts';
+import { isOpen as isDeskOpen } from './context.ts';
+import { clip, width, wrap } from './grid.ts';
+import { developerColor, developerName, Palette, SpinnerFrames } from './theme.ts';
 
 /**
  * Defines the narrowest a lane is drawn as a column of its own; narrower, the lanes stack as bands.
@@ -86,7 +87,7 @@ const isOver = (mark: StoryMark): boolean => {
 };
 
 /**
- * Returns what the agent on a change is waiting for a person to say, or null while it works.
+ * Returns what a change is waiting for a person to say, or null while it moves.
  */
 const waitsFor = (ctx: FrameContext, flow: StoryFlow): null | string => {
   const agent = ctx.state.agents.find(
@@ -95,7 +96,17 @@ const waitsFor = (ctx: FrameContext, flow: StoryFlow): null | string => {
       (flow.pullRequest === null ? issue === flow.issue : pullRequest === flow.pullRequest),
   );
   const told = agent === undefined ? null : (nodeAt(ctx.state.tree, agent.id)?.detail ?? null);
-  return told?.startsWith('waits for') === true ? told : null;
+  if (told?.startsWith('waits for') === true) {
+    return told;
+  }
+  // A question about a change waits for its answer only while no agent is at work on it.
+  const question =
+    agent === undefined
+      ? ctx.asked?.find(({ pullRequest }) => pullRequest === flow.pullRequest)
+      : undefined;
+  return question === undefined
+    ? null
+    : `waits for ${developerName(ctx.state, question.developer)} to answer`;
 };
 
 /**
@@ -316,6 +327,11 @@ const fit = (lines: Line[], room: number): Line[] => {
 };
 
 /**
+ * Defines the rows a developer's totals take.
+ */
+const TotalRows = 8;
+
+/**
  * Returns what a developer's agents did over the whole run, a count to a line, for a lane with
  * nothing left to tell.
  */
@@ -346,6 +362,22 @@ const totalLines = (ctx: FrameContext, lane: StoryLane, w: number): Line[] => {
 };
 
 /**
+ * Returns the last row shown of a wrapped name, with the rows that did not fit run on into its cut.
+ */
+const restOf = (rows: readonly Line[], w: number): Segment[] =>
+  rows.length === 1
+    ? rows.flatMap(row => row.parts)
+    : [
+        {
+          fg: Palette.text,
+          text: clip(
+            rows.flatMap(row => row.parts.map(part => part.text)).join(' '),
+            w - (rows.at(0)?.indent ?? 0),
+          ),
+        },
+      ];
+
+/**
  * Returns the lines a lane tells, before any give way: the change under way step by step, then the
  * others under way, then the finished ones.
  */
@@ -361,6 +393,8 @@ const laneLines = (
      are told too, newest first, while the lane has room, and fold to a line each once it has
      not. */
   const folded = [...finished].reverse().map(flow => foldedLine(ctx, flow, w));
+  // Opened over the screen, the lane has the rows to tell the finished changes step by step too.
+  const isWhole = isDeskOpen(ctx.desk);
   const lines: Line[] = [];
   open.forEach((flow, index) => {
     const after = open.length - index - 1 + folded.length;
@@ -380,19 +414,30 @@ const laneLines = (
       priority: 0,
     });
   }
-  lines.push(...folded);
+  [...finished].reverse().forEach((flow, index) => {
+    const full = isWhole ? openLines(ctx, flow, w, false) : [];
+    const after = finished.length - index - 1;
+    if (isWhole && lines.length + 1 + full.length + after + TotalRows <= room) {
+      lines.push({ indent: 0, parts: [], priority: 0 }, ...full);
+    } else {
+      lines.push(...folded.slice(index, index + 1));
+    }
+  });
   if (isSettled(ctx.state)) {
     lines.push(...totalLines(ctx, lane, w));
   }
-  // Names cut to one row are wrapped instead, from the top, while the lane has rows to spare.
+  // Names cut to one row are wrapped instead, from the top, for as many rows as the lane can spare.
   let spare = room - lines.length;
   const whole = lines.flatMap(line => {
-    const more = (line.whole?.length ?? 1) - 1;
-    if (line.whole === undefined || more > spare) {
+    const rows = line.whole ?? [];
+    const shown = rows.slice(0, spare + 1);
+    if (shown.length < 2) {
       return [line];
     }
-    spare -= more;
-    return line.whole;
+    spare -= shown.length - 1;
+    return shown.map((row, index) =>
+      index === shown.length - 1 ? { ...row, parts: restOf(rows.slice(index), w) } : row,
+    );
   });
   return { finished, lines: whole, open };
 };

@@ -316,6 +316,33 @@ export interface TabSpan {
 }
 
 /**
+ * Finds the tab of the row picked in the open panel, or null where no row is.
+ */
+const pickedTab = (ctx: FrameContext, tabs: readonly Tab[]): null | number => {
+  switch (ctx.desk.level) {
+    case 'detail':
+    case 'grid':
+      return null;
+    case 'panel':
+      switch (ctx.desk.focus) {
+        case 'chart':
+        case 'flow':
+        case 'rules':
+        case 'story':
+        case 'tree':
+          return null;
+        case 'ci':
+        case 'code':
+        case 'pulls':
+          // Their first tab is the overview, which is no row.
+          return tabs.length < 2 ? null : Math.min(ctx.desk.item + 1, tabs.length - 1);
+        case 'reviews':
+          return Math.min(ctx.desk.item, tabs.length - 1);
+      }
+  }
+};
+
+/**
  * Draws a panel's frame: its title and tab strip set into the top edge, lit when it has focus.
  */
 const drawFrame = (
@@ -408,6 +435,7 @@ const drawFrame = (
   if (from > 0) {
     cursor = grid.put(cursor, y, '‹', { fg: Palette.muted });
   }
+  const picked = focused ? pickedTab(ctx, tabs) : null;
   for (const [offset, tab] of tabs.slice(from, to + 1).entries()) {
     const index = from + offset;
     const open = index === active;
@@ -423,7 +451,15 @@ const drawFrame = (
       { index, kind: 'tab', panel: id },
       `show ${tab.label.trim()}`,
     );
-    cursor = grid.put(cursor, y, ` ${tab.label} `, style);
+    // The row → would open carries the footer's own mark.
+    const isPicked = index === picked;
+    cursor = grid.segments(cursor, y, [
+      {
+        ...style,
+        ...(isPicked ? { bold: true, fg: open ? style.fg : Palette.accent } : {}),
+        text: `${isPicked ? '▸' : ' '}${tab.label} `,
+      },
+    ]);
   }
   if (to < tabs.length - 1) {
     grid.put(cursor, y, '›', { fg: Palette.muted });
@@ -550,11 +586,6 @@ const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] =>
       },
     ];
   });
-
-/**
- * Defines the rows the board takes where the pull requests and their reviews are listed under it.
- */
-const BoardRows = 22;
 
 /**
  * Defines how each state of a CI run reads.
@@ -985,6 +1016,24 @@ const chartFocus = (ctx: FrameContext): TreeNode | undefined => {
 };
 
 /**
+ * Draws the pull requests opened over the screen: the board, and under it every pull request with
+ * the stages it has been through and its test runs, beside the latest reviews.
+ */
+const drawPullsOverview = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
+  const listW = Math.floor(rect.w * 0.42);
+  // The board gives way to the lists, which hold what its cards say in full.
+  const board = drawBoard(grid, ctx, { ...rect, h: Math.floor(rect.h / 2) });
+  const below = { h: rect.h - board - 1, y: rect.y + board + 1 };
+  drawPulls(grid, ctx, { ...below, w: listW, x: rect.x }, 0);
+  drawReviews(
+    grid,
+    ctx,
+    { ...below, w: rect.w - listW - 4, x: rect.x + listW + 4 },
+    tabIndex('reviews', ctx),
+  );
+};
+
+/**
  * Draws one panel's body into its rect, then its frame over the edges so the bodies that frame
  * themselves share one look.
  */
@@ -1032,7 +1081,11 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       drawSkillFlow(grid, ctx, body);
       break;
     case 'pulls':
-      drawPulls(grid, ctx, body, tab);
+      if (tab === 0 && isOpen(ctx.desk)) {
+        drawPullsOverview(grid, ctx, body);
+      } else {
+        drawPulls(grid, ctx, body, tab);
+      }
       break;
     case 'reviews':
       drawReviews(grid, ctx, body, tab);
@@ -1133,26 +1186,7 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   const map: DeskMap = { gap: { w: 0, x: 0 }, panels: [] };
   const focus = shownPanel(ctx.desk);
   const open = isOpen(ctx.desk);
-  // The pull requests' overview opens as the board, and CI as its run view.
-  if (open && focus === 'pulls' && tabIndex('pulls', ctx) === 0) {
-    /* Under the board, every pull request with the stages it has been through, and the latest
-       reviews beside them. */
-    const end = rows - 2;
-    const listW = Math.floor(cols * 0.42);
-    const below = { h: end - BoardRows - 1, y: BoardRows + 1 };
-    const shared = below.h >= 12 && pullRows(ctx).length > 0;
-    map.gap = drawBoard(grid, ctx, shared ? BoardRows : end);
-    if (shared) {
-      drawPulls(grid, ctx, { ...below, w: listW - 3, x: 2 }, 0);
-      drawReviews(
-        grid,
-        ctx,
-        { ...below, w: cols - listW - 4, x: listW + 2 },
-        tabIndex('reviews', ctx),
-      );
-    }
-    return map;
-  }
+  // CI opens as its run view.
   if (open && focus === 'ci') {
     map.gap = drawCi(grid, ctx, chosenRun(ctx, tabIndex('ci', ctx)));
     return map;

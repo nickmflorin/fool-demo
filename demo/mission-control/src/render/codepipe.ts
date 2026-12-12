@@ -1,4 +1,4 @@
-import type { FrameContext } from './context.ts';
+import type { FrameContext, ProfileBadge } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
 import type { Dossier, FindingRow } from '../activity.ts';
@@ -99,6 +99,15 @@ const WordLook = {
 >;
 
 /**
+ * Defines how a problem planted for the demo is marked. A run whose agents are simulated says so in
+ * the header, so only a real one marks each.
+ */
+const PlantedWord = {
+  live: '⚑ planted for the demo ',
+  scripted: '',
+} as const satisfies Record<NonNullable<ProfileBadge['agents']>, string>;
+
+/**
  * Returns what the pull request and the gate say of the stages an agent's own checks do not: the
  * gate while it holds a write for its rules, then, once the agent is done, the push and the CI run
  * it left to its session.
@@ -114,10 +123,11 @@ const stagesBeside = (
   }
   const number = pullRequestOf(agent, ctx.state.pullRequests);
   const row = number === null ? undefined : lookup(ctx.state.pullRequests, number);
-  // A draft starts no CI run, so nothing is said of one until it is ready.
+  /* A draft starts no CI run, and neither does a pull request stacked on another, so
+     nothing is said of one until it is ready and sits on main. */
   return row === undefined
     ? {}
-    : { ...(row.isDraft ? {} : { ci: CiWord[row.checks] }), push: 'clean' };
+    : { ...(row.isDraft || row.base !== 'main' ? {} : { ci: CiWord[row.checks] }), push: 'clean' };
 };
 
 /**
@@ -437,7 +447,7 @@ export const drawCodePipeline = (
     const parts: Segment[] = [
       { fg: Palette.faint, text: `${StageName[finding.stage]}`.padEnd(12) },
       ...(finding.injected
-        ? [{ bold: true, fg: Palette.violet, text: w >= 76 ? '⚑ planted ' : '⚑ ' }]
+        ? [{ bold: true, fg: Palette.violet, text: PlantedWord[ctx.profile?.agents ?? 'live'] }]
         : []),
       {
         bold: true,
