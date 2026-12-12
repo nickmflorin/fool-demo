@@ -67,7 +67,7 @@ Toasts appear at the foot of the story.
 ## Commands for Building It
 
 ```bash
-yarn workspace @larder/demo mission-control replay mission-control/recordings/scenario.jsonl
+yarn workspace @larder/demo mission-control replay mission-control/recordings/scenario-v2.jsonl
 yarn workspace @larder/demo mission-control live [<log.jsonl>]
 yarn workspace @larder/demo mission-control snapshot <screen> [<log.jsonl>] [--at 30] [--columns 150] [--rows 42]
 yarn workspace @larder/demo mission-control:simulate [<source.jsonl>] [<target.jsonl>]

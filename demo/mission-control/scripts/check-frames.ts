@@ -9,7 +9,7 @@ import { lastIndexAtOrBefore } from '../src/player.ts';
 import { BuiltInProfiles } from '../src/profiles.ts';
 import { initialForm } from '../src/render/action.ts';
 import { initialDesk, initialTreeView, PanelIds } from '../src/render/context.ts';
-import { availableScenarios } from '../src/scenarios.ts';
+import { defaultRecording } from '../src/scenarios.ts';
 import { loadShow, renderScreen } from '../src/screens.ts';
 import { locate } from '../src/segments.ts';
 import { drawShow } from '../src/show.ts';
@@ -61,18 +61,7 @@ const check = (grid: Grid, cols: number, rows: number, what: string): void => {
   }
 };
 
-const files =
-  process.argv.slice(2).length > 0
-    ? process.argv.slice(2)
-    : availableScenarios()
-        .filter(scenario => scenario.engine === undefined)
-        .map(scenario => scenario.file);
-if (files.length === 0) {
-  process.stdout.write(
-    'No log to check: run `yarn workspace @larder/demo mission-control:scenario` first.\n',
-  );
-  process.exit(1);
-}
+const files = process.argv.length > 2 ? process.argv.slice(2) : [defaultRecording];
 
 for (const [cols, rows] of Sizes) {
   const base: ScreenOptions = {

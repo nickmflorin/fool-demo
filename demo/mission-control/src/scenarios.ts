@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -19,14 +18,10 @@ export interface Scenario {
 
 const recordings = join(dirname(fileURLToPath(import.meta.url)), '..', 'recordings');
 
-const Known: Scenario[] = [
-  {
-    blurb: "The engine's recording: Nick and the Teammate, with the work tree",
-    file: join(recordings, 'scenario-v2.jsonl'),
-    id: 'single-v2',
-    name: 'Nick and the Teammate',
-  },
-];
+/**
+ * Defines the engine's recording of a run, which the snapshots and the frame check draw.
+ */
+export const defaultRecording = join(recordings, 'scenario-v2.jsonl');
 
 /**
  * Defines the log "Watch a live run" follows unless `live <file>` names another;
@@ -36,7 +31,7 @@ export const defaultLiveFile = join(recordings, 'live.jsonl');
 
 /**
  * Finds the scenario a scripted profile's `recording` names, by id or file; `scripted` is the first
- * log. Undefined when the profile names none, and Run the demo offers the chooser.
+ * run. Undefined when the profile names none, and Run the demo offers the chooser.
  */
 export const recordedScenario = (
   recording: string | undefined,
@@ -52,11 +47,10 @@ const EngineRuns: { blurb: string; name: string; scenario: EngineScenario }[] = 
 ];
 
 /**
- * Lists the runs the control room can play: every known log on disk, then each engine scenario
- * autonomous and manual, once the engine can play it.
+ * Lists the runs the control room can play: each engine scenario, autonomous and manual,
+ * once the engine can play it.
  */
 export const availableScenarios = (): Scenario[] => [
-  ...Known.filter(scenario => existsSync(scenario.file)),
   ...EngineRuns.filter(run => engineReady(run.scenario)).flatMap(run =>
     (['autonomous', 'manual'] as const).map(mode => ({
       blurb:
