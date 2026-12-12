@@ -310,7 +310,8 @@ const readPrRequests = (text: Text, open: OpenPullRequests): Reading => {
 
 const YesReply = new RegExp(
   '^\\s*(?:y|yes|yep|yeah|yup|sure|ok|okay|approved?|go ahead|go for it|do it|please do|' +
-    'sounds good|looks good|lgtm)\\b',
+    'sounds good|looks good|lgtm|(?:the |your |that )?plan (?:is |looks |sounds )?' +
+    '(?:approved|fine|good|great))\\b',
   'i',
 );
 const NoReply = new RegExp(
@@ -321,9 +322,11 @@ const NoReply = new RegExp(
 const Agreement = new Set(
   (
     'ahead all and approve approved do for fine go good great is it lgtm looks me now perfect ' +
-    'please sounds sure thank thanks that the this to very with yes you'
+    'plan please sounds start sure thank thanks that the this to very with write yes you your'
   ).split(' '),
 );
+
+const Refusal = new Set('alone don hold later leave not off on skip stop t wait yet'.split(' '));
 
 /**
  * Reads a typed answer to a question: a plain yes or no, or words that ask for something else.
@@ -338,7 +341,9 @@ export const readReply = (text: string): 'no' | 'words' | 'yes' => {
   if (YesReply.test(text) && rest(YesReply).every(word => Agreement.has(word))) {
     return 'yes';
   }
-  return NoReply.test(text) && rest(NoReply).every(word => Agreement.has(word)) ? 'no' : 'words';
+  return NoReply.test(text) && rest(NoReply).every(word => Agreement.has(word) || Refusal.has(word))
+    ? 'no'
+    : 'words';
 };
 
 /**

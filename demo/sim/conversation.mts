@@ -32,6 +32,11 @@ export const TalkLabel = 'talks to Claude';
  */
 const OtherWords = ['colleague', 'teammate'];
 
+/**
+ * Defines how long nothing of a developer's runs before it is their move, in seconds.
+ */
+const PauseSeconds = 1;
+
 const StillStands = ' My question still stands.';
 
 const WatchSeconds = 0.5;
@@ -58,6 +63,19 @@ const idOf = (name: string): DeveloperId => {
 
 const isNamed = (developer: Developer, name: string): boolean =>
   [developer.id, developer.name.toLowerCase()].includes(name.trim().toLowerCase());
+
+/**
+ * True where words said to a plan ask for other work by number rather than for a change to it.
+ */
+const asksForOther = (text: string): boolean => {
+  const reading = readPrompt(text, { openOf: () => [], own: [] });
+  switch (reading.kind) {
+    case 'read':
+      return true;
+    case 'unread':
+      return false;
+  }
+};
 
 /**
  * Returns the pull request an action is on, or null where it is on none or several.
@@ -97,7 +115,13 @@ export class Conversation {
     );
   }
   readonly #asked = new Set<string>();
+  readonly #idleSince = new Map<DeveloperId, number>();
+  /**
+   * The prompts each developer has sent that Claude has not started on.
+   */
+  readonly #replying = new Map<DeveloperId, number>();
   readonly #sim: Sim;
+  readonly #turns = new Map<DeveloperId, 'working' | 'yours'>();
   #watches: ReviewWatch[] = [];
 
   private constructor(sim: Sim) {
@@ -110,6 +134,9 @@ export class Conversation {
       narrator.hear(body);
     });
     const conversation = new Conversation(sim);
+    for (const { id } of conversation.developers) {
+      conversation.#turn(id);
+    }
     sim.spawn(conversation.#watch());
     return conversation;
   }
@@ -131,13 +158,13 @@ export class Conversation {
     }
     switch (words === '' || prompt === undefined ? 'no' : readReply(words)) {
       case 'no':
-        this.#sim.answer(promptId, 'no', words);
+        this.#sim.answer(promptId, 'no');
         break;
       case 'words':
         if (prompt !== undefined && this.#sim.setAside(promptId, words)) {
           this.#act(prompt.developer, words, prPromptOf(prompt.would));
         } else {
-          this.#sim.answer(promptId, 'no', words);
+          this.#sim.answer(promptId, 'no');
         }
         break;
       case 'yes':
@@ -187,6 +214,8 @@ export class Conversation {
       throw new Error(`No developer ${id} in the conversation.`);
     }
     this.#sim.emit('sessions', { developer: id, kind: 'chat.prompt', text });
+    this.#replying.set(id, (this.#replying.get(id) ?? 0) + 1);
+    this.#turn(id);
     this.#sim.spawn(this.#reply(id, text, actions));
   }
 
@@ -283,6 +312,51 @@ export class Conversation {
   }
 
   /**
+   * Takes words said while a plan waits as the answer to it: go ahead, stop, or a change to make.
+   * Returns false where no plan waits, or the words ask for other work instead.
+   */
+  #heardOnPlan(id: DeveloperId, text: string): boolean {
+    const plans = this.#sim.plansOf(id);
+    const named = plans.filter(({ issue }) =>
+      new RegExp(`(?:#|\\bissue\\s+)${String(issue)}\\b`, 'i').test(text),
+    );
+    const meant = named.length === 0 ? plans : named;
+    if (meant.length === 0) {
+      return false;
+    }
+    switch (readReply(text)) {
+      case 'no':
+        for (const plan of meant) {
+          plan.answered = { verdict: 'dropped' };
+        }
+        return true;
+      case 'words':
+        break;
+      case 'yes':
+        for (const plan of meant) {
+          plan.answered = { verdict: 'approved' };
+        }
+        return true;
+    }
+    if (named.length === 0 && asksForOther(text)) {
+      return false;
+    }
+    if (meant.length > 1) {
+      const issues = meant
+        .map(({ issue }) => issue)
+        .toSorted((left, right) => left - right)
+        .map(issue => `#${String(issue)}`)
+        .join(' or ');
+      this.#sim.tell(id, `Which plan should I change, ${issues}?`);
+      return true;
+    }
+    for (const plan of meant) {
+      plan.answered = { change: text, verdict: 'change' };
+    }
+    return true;
+  }
+
+  /**
    * Returns the name a developer means, the other developer's where they say "my teammate".
    */
   #nameMeant(speaker: DeveloperId, name: string): string {
@@ -310,13 +384,14 @@ export class Conversation {
 
   *#reply(id: DeveloperId, text: string, actions?: readonly SayAction[]): Process {
     yield wait(ReplySeconds);
+    this.#replying.set(id, (this.#replying.get(id) ?? 1) - 1);
     if (actions !== undefined) {
       for (const said of actions) {
         this.#carryOut(id, said);
       }
-      return;
+    } else if (!this.#heardOnPlan(id, text)) {
+      this.#act(id, text, null);
     }
-    this.#act(id, text, null);
   }
 
   #reviewWhenOpened(reviewer: DeveloperId, name: string): void {
@@ -362,8 +437,34 @@ export class Conversation {
     this.#sim.start(action, { by: 'presenter', under: null }, textOf(action));
   }
 
+  /**
+   * Tells a developer's conversation whose move it is, where that has changed. It is theirs once
+   * nothing of theirs has run for a moment, so a step that follows another is no pause.
+   */
+  #turn(id: DeveloperId): void {
+    const working = (this.#replying.get(id) ?? 0) > 0 || this.#sim.isWorking(id);
+    if (working) {
+      this.#idleSince.delete(id);
+    } else if (!this.#idleSince.has(id)) {
+      this.#idleSince.set(id, this.#sim.now);
+    }
+    const idleFor = this.#sim.now - (this.#idleSince.get(id) ?? this.#sim.now);
+    const state = working ? 'working' : 'yours';
+    if (
+      this.#turns.get(id) === state ||
+      (!working && this.#turns.has(id) && idleFor < PauseSeconds)
+    ) {
+      return;
+    }
+    this.#turns.set(id, state);
+    this.#sim.emit('sessions', { developer: id, kind: 'chat.turn', state });
+  }
+
   *#watch(): Process {
     for (;;) {
+      for (const { id } of this.developers) {
+        this.#turn(id);
+      }
       yield wait(WatchSeconds);
       this.#sim.lapse(({ kind, would }) => {
         switch (kind) {

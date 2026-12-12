@@ -118,6 +118,7 @@ export class Narrator {
       case 'chat.prompt':
       case 'chat.question':
       case 'chat.tool':
+      case 'chat.turn':
       case 'ci.job':
       case 'ci.step':
       case 'decision':
