@@ -78,7 +78,9 @@ After a self-review, or when the developer asks you to answer a review, use pr-a
 Make each small fix yourself in the pull request's worktree, and never through a pr-writer agent:
 commit and push once, then reply on each thread with
 yarn workspace @tooling/agents pr-feedback reply --pull-request <n> --comment <id> --body "<reply>"
-and resolve it.
+and resolve it. On the other developer's review leave the threads for them to resolve, answer the
+review's summary in one line, and then ask them to look again, which their approval waits for:
+gh api -X POST repos/{owner}/{repo}/pulls/<n>/requested_reviewers -f "reviewers[]=<their login>"
 
 ## Merges
 

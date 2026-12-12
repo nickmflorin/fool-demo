@@ -385,6 +385,7 @@ export class LiveSession {
           },
         ],
       },
+      includeHookEvents: true,
       mcpServers: {},
       model: this.#options.level.model,
       permissionMode: 'default',

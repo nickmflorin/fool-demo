@@ -72,4 +72,22 @@ describe('the board of a live run', () => {
     ]);
     await expect(changes('review.posted')).resolves.toStrictEqual([]);
   });
+
+  it('knows an author has answered once they ask for another review', async () => {
+    expect.hasAssertions();
+    const [{ number }] = fixture.github.read().issues.filter(({ pull }) => pull !== undefined);
+    await changes('pr.state');
+    expect(board.verdicts.get(number)).toBe('REQUEST_CHANGES');
+    expect(board.answered.has(number)).toBe(false);
+    await fetch(
+      `${server.address}/repos/nickmflorin/fool-demo/pulls/${String(number)}/requested_reviewers`,
+      {
+        body: JSON.stringify({ reviewers: [Teammate] }),
+        headers: { authorization: `token ${fakeTokenOf(Presenter)}` },
+        method: 'POST',
+      },
+    );
+    await changes('pr.state');
+    expect(board.answered.has(number)).toBe(true);
+  });
 });
