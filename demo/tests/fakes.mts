@@ -37,7 +37,7 @@ interface FakeIssue extends RepositoryIssue {
 export class FakeRepository {
   public readonly branches = new Map<string, string>([['main', BaseSha]]);
   public readonly collaborators: string[] = [Presenter.login];
-  public readonly commitsAhead: { sha: string; subject: string }[] = [];
+  public readonly commitsAhead: { parents?: string[]; sha: string; subject: string }[] = [];
   public readonly issues: FakeIssue[] = [];
   public readonly labels: string[] = ['bug'];
   public readonly milestones: RepositoryMilestone[] = [];
@@ -184,7 +184,7 @@ class FakeGitHub implements IScenarioGitHub {
       data: {
         aheadBy: this.#repository.commitsAhead.length,
         behindBy: 0,
-        commits: this.#repository.commitsAhead,
+        commits: this.#repository.commitsAhead.map(commit => ({ parents: [], ...commit })),
       },
     };
   }

@@ -126,12 +126,19 @@ export const ComparisonSchema = z
   .object({
     ahead_by: z.number(),
     behind_by: z.number(),
-    commits: z.array(z.object({ commit: z.object({ message: z.string() }), sha: z.string() })),
+    commits: z.array(
+      z.object({
+        commit: z.object({ message: z.string() }),
+        parents: z.array(z.object({ sha: z.string() })),
+        sha: z.string(),
+      }),
+    ),
   })
   .transform(comparison => ({
     aheadBy: comparison.ahead_by,
     behindBy: comparison.behind_by,
-    commits: comparison.commits.map(({ commit, sha }) => ({
+    commits: comparison.commits.map(({ commit, parents, sha }) => ({
+      parents: parents.map(parent => parent.sha),
       sha,
       subject: commit.message.split('\n').at(0) ?? '',
     })),
