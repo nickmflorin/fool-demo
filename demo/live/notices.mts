@@ -173,9 +173,9 @@ export class Notices {
         login,
         note: `#${String(number)} can be merged`,
         text:
-          `Your pull request #${String(number)} is approved and its checks passed. Merge it with ` +
-          'the pr-merging skill if the developer asked for that already, and otherwise ask with ' +
-          'AskUserQuestion whether to merge it.',
+          `Your pull request #${String(number)} is approved and its checks passed. Land it ` +
+          'with the pr-landing skill if the developer asked for the merge already, and otherwise ' +
+          'ask with AskUserQuestion whether to merge it first.',
       });
     }
     return notices;

@@ -68,6 +68,11 @@ After a self-review, or when the developer asks you to answer a review, use pr-a
 make each small fix, commit and push once, then reply on each thread with
 yarn workspace @tooling/agents pr-feedback reply --pull-request <n> --comment <id> --body "<reply>"
 and resolve it.
+
+## Merges
+
+Merge with the pr-landing skill, which answers what the merge gate still holds on before it merges.
+A review's summary counts as feedback there, an approval's included: answer it in one line.
 `.trim();
 
 /**
