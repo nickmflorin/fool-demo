@@ -100,6 +100,8 @@ yarn workspace @larder/demo mission-control:scenario   # writes both scripted lo
 yarn workspace @larder/demo mission-control:check      # a sample of every screen at ten sizes, in each log and engine run
 yarn workspace @larder/demo mission-control:export --profile dev [--preset 1] --out <dir> [--speeds 0:20s@x20,...] [--keys 0:41s:x,...]
 yarn workspace @larder/demo mission-control:export --title-card --subtitle '<text>' --out <dir>
+yarn workspace @larder/demo tour:export --plan <tour.json> --out <dir> [--scenes 4,5]
+yarn workspace @larder/demo tour:export --plan <tour.json> --frame 5:12.5 --png <file>
 ```
 
 `mission-control:export` films an engine run (or a recording, with `--log`) at 30 frames a second:
@@ -110,6 +112,11 @@ a live run's does not, is held at its first self-review, its first failed CI run
 request ready to merge after that. A profile's `engine` block gives the scenario, seed and
 mirroring, the same in the app's engine runs and the exporter; `--scenario`, `--seed`, `--mirror`
 and `--no-mirror` override it for one export. `--help`-style usage prints on any missing option.
+
+`tour:export` films the video's code tour from a repository's own files: a plan names each scene's
+length and the moments it opens folders, marks entries or shows a file, and each scene becomes a
+silent `scene-<id>.mp4`, a second longer than the plan's length. Only files git tracks are shown, as
+they are on disk, and a plan that names anything else is refused with every problem listed.
 
 `snapshot` prints one frame as text; `mission-control snapshot --help` lists the screens, among them
 `entry`, `entry-panels`, `menu`, `flow` (the grid), `max-<panel>`, `seed-confirm-real` and `live`.

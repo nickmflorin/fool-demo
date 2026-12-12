@@ -1,6 +1,5 @@
-import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { linkSync, mkdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { World, WorldOptions } from '../../../sim/types.mts';
@@ -10,8 +9,6 @@ import type { RunProfile } from '../profiles.ts';
 import type { KeyCue, SpeedSpan } from './timeline.ts';
 import type { Preset } from '../entry/presets.ts';
 import type { ProfileBadge } from '../render/context.ts';
-import type { Grid } from '../render/grid.ts';
-import type { Writable } from 'node:stream';
 
 import {
   drawEngine,
@@ -34,7 +31,7 @@ import { NoKey } from '../keys.ts';
 import { initialForm } from '../render/action.ts';
 import { initialDesk } from '../render/context.ts';
 
-import { encodePng } from './png.ts';
+import { frameKey, openFilm } from './film.ts';
 import { rasterize, Rasterizer } from './raster.ts';
 import { NamedKeys, speedAt } from './timeline.ts';
 
@@ -92,79 +89,6 @@ export interface ExportOptions {
   width: number;
 }
 
-/**
- * Defines where frames go: piped to ffmpeg as raw video when it is installed, else written as a
- * numbered PNG sequence in which a repeated frame is a hard link to the first copy.
- */
-interface FrameSink {
-  close(): Promise<string>;
-  write(rgb: Buffer, key: string): Promise<void>;
-}
-
-const hasFfmpeg = (): boolean =>
-  spawnSync('ffmpeg', ['-version'], { stdio: 'ignore' }).status === 0;
-
-const ffmpegSink = (options: ExportOptions): FrameSink => {
-  const file = join(options.out, 'run.mp4');
-  const child = spawn(
-    'ffmpeg',
-    [
-      ...['-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24'],
-      ...['-s', `${options.width}x${options.height}`, '-r', String(options.fps), '-i', '-'],
-      // cspell:disable-next-line
-      ...['-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p', file],
-    ],
-    { stdio: ['pipe', 'inherit', 'inherit'] },
-  );
-  const input = child.stdin as Writable;
-  const done = new Promise<void>((resolve, reject) => {
-    child.on('exit', code => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited ${code}`))));
-  });
-  return {
-    close: async () => {
-      input.end();
-      await done;
-      return file;
-    },
-    write: rgb =>
-      new Promise(resolve => {
-        if (input.write(rgb)) {
-          resolve();
-        } else {
-          input.once('drain', () => resolve());
-        }
-      }),
-  };
-};
-
-const pngSink = (options: ExportOptions): FrameSink => {
-  const dir = join(options.out, 'frames');
-  mkdirSync(dir, { recursive: true });
-  const written = new Map<string, string>();
-  let index = 0;
-  return {
-    close: () => Promise.resolve(join(dir, '%06d.png')),
-    write: (rgb, key) => {
-      const file = join(dir, `${String(index).padStart(6, '0')}.png`);
-      index += 1;
-      const first = written.get(key);
-      if (first === undefined) {
-        writeFileSync(file, encodePng(rgb, options.width, options.height));
-        written.set(key, file);
-      } else {
-        linkSync(first, file);
-      }
-      return Promise.resolve();
-    },
-  };
-};
-
-/**
- * Names a frame by what it draws: the same text in the same styles draws the same pixels.
- */
-const frameKey = (grid: Grid): string =>
-  createHash('sha1').update(JSON.stringify(grid.toLines())).digest('hex');
-
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
@@ -219,7 +143,7 @@ export const exportRun = async (
 ): Promise<{ cues: Cue[]; output: string }> => {
   mkdirSync(options.out, { recursive: true });
   const raster = new Rasterizer(options.cols, options.rows, options.width, options.height);
-  const sink = hasFfmpeg() ? ffmpegSink(options) : pngSink(options);
+  const sink = openFilm({ ...options, name: 'run' });
   const session =
     options.preset === null ? null : startConversation(options.runProfile, options.preset);
   if (options.preset !== null && session === null) {
@@ -432,9 +356,7 @@ export const exportTitle = async (options: TitleOptions): Promise<string> => {
         );
   const titleY = Math.round(height / 2 - titleH * 0.75);
   const subtitleY = titleY + titleH;
-  const sink = hasFfmpeg()
-    ? ffmpegSink({ fps: options.fps, height, out: options.out, width } as ExportOptions)
-    : pngSink({ fps: options.fps, height, out: options.out, width } as ExportOptions);
+  const sink = openFilm({ ...options, name: 'run' });
   const total = Math.round(options.seconds * options.fps);
   for (let frame = 0; frame < total; frame += 1) {
     const at = frame / options.fps;
