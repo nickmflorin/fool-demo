@@ -11,7 +11,7 @@ import { selectableLines, treeDeveloper, treeTab, treeViewport } from './tree.ts
 /**
  * Describes what the navigation reads from a frame: the board, its clock and the desk.
  */
-export type NavContext = Pick<FrameContext, 'desk' | 'display' | 'state'> & {
+export type NavContext = Pick<FrameContext, 'cols' | 'desk' | 'display' | 'rows' | 'state'> & {
   selected?: null | string;
 };
 
@@ -307,7 +307,7 @@ export const deskKey = (
   rows: number,
 ): DeskMove => {
   const { desk } = view;
-  const ctx: NavContext = { desk, display, selected: view.selected, state };
+  const ctx: NavContext = { cols, desk, display, rows, selected: view.selected, state };
   const back = key.leftArrow || key.escape;
   const enter = key.rightArrow || key.return;
   if (input.toLowerCase() === 'm') {
