@@ -47,6 +47,11 @@ export interface WorkSpec {
   build: string;
   files: string[];
   planted?: Planted;
+  /**
+   * A defect a rebase brings in when it resolves a conflict in the defect's file: the resolution
+   * keeps this pull request's side and drops what main added there.
+   */
+  rebaseDefect?: Planted;
   slug: string;
   topics: string[];
 }
@@ -170,6 +175,19 @@ const Work: Record<string, WorkSpec> = {
       received: '"$4.51"',
       rule: 'rounds a partial unit up',
       spec: 'services/api/tests/handlers.test.mts',
+    },
+    rebaseDefect: {
+      cause: "The rebase kept this branch's formatMoney and dropped the sign handling main added",
+      defect: 'rebase-dropped-sign',
+      expected: '"-$1.20"',
+      file: 'packages/units/src/money.mts',
+      fix: "Restore main's sign handling in formatMoney",
+      line: 9,
+      message: 'puts the minus sign after the currency symbol',
+      name: 'money > formats a negative amount with a leading minus',
+      received: '"$-1.20"',
+      rule: 'formats a negative amount',
+      spec: 'packages/units/tests/money.test.mts',
     },
     slug: 'shopping-list',
     topics: ['TypeScript', 'Error Handling', 'Testing', 'Architecture'],

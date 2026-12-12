@@ -1,3 +1,4 @@
+import type { Planted } from '../scenario.mts';
 import type { Process } from '../scheduler.mts';
 import type { Origin, PrState, Sim, Thread } from '../state.mts';
 import type { DeveloperId } from '../types.mts';
@@ -152,10 +153,6 @@ export function* addressFeedback(
           false,
         );
         sha = yield* push(sim, id, pr, `answers ${String(fixes.length)} comments`);
-        const changed = fixes.at(0)?.file;
-        if (changed !== undefined) {
-          leaveStackBehind(sim, pr, changed);
-        }
       }
       return `${String(fixes.length)} fixed · ${String(threads.length - fixes.length)} declined`;
     },
@@ -169,33 +166,22 @@ export function* addressFeedback(
 }
 
 /**
- * Marks each open pull request stacked on one that just took a new commit as in conflict on the
- * file that commit changed, since the stacked branch still carries that file's old version.
+ * Returns the files a pull request's review fixes changed. A pull request stacked on it still
+ * carries their old versions, so its rebase onto main after the squash-merge conflicts there.
  */
-const leaveStackBehind = (sim: Sim, pr: PrState, file: string): void => {
-  for (const other of sim.prs.values()) {
-    switch (other.state) {
-      case 'closed':
-      case 'merged':
-        continue;
-      case 'open':
-        break;
-    }
-    if (other.stackedOn !== pr.number) {
-      continue;
-    }
-    other.conflict = true;
-    other.conflictFiles = [file];
-    other.conflictCount += 1;
-    sim.emitPr(other);
-    sim.caption(
-      `#${String(pr.number)} took a fix, so #${String(other.number)} stacked on it ` +
-        `now conflicts in ${baseName(file)}`,
-      'warn',
-      other.author,
-    );
-  }
-};
+const fixedFilesOf = (pr: PrState): string[] => [
+  ...new Set(
+    pr.threads.flatMap(thread => {
+      switch (thread.reply?.outcome) {
+        case 'declined':
+        case undefined:
+          return [];
+        case 'fixed':
+          return [thread.file];
+      }
+    }),
+  ),
+];
 
 /**
  * Fixes a failing CI run: reads the failed job, repairs it, pushes, and watches the new run.
@@ -309,7 +295,7 @@ export function* rebase(
       function* body(id) {
         for (const file of pr.conflictFiles) {
           say(sim, id, `Both sides changed ${baseName(file)}: keeping both`);
-          yield* writeFile(sim, id, pr.number, file, { gate: null, tool: 'Edit' });
+          yield* writeFile(sim, id, pr.number, file, { gate: null, pace: 'fix', tool: 'Edit' });
         }
         return `${String(pr.conflictFiles.length)} files resolved`;
       },
@@ -326,6 +312,11 @@ export function* rebase(
           .join(', ')}`
       : `rebased #${String(pr.number)} onto ${onto}, no conflicts`,
   );
+  const dropped = rebaseDefectOf(sim, pr);
+
+  if (dropped !== undefined && sim.once(`rebase-defect-${String(pr.number)}`)) {
+    pr.planted = [...pr.planted, dropped];
+  }
   pr.conflict = false;
   pr.conflictFiles = [];
   yield* push(sim, node, pr, `rebased onto ${onto}`, { force: true });
@@ -335,6 +326,15 @@ export function* rebase(
     sim.endNode(node, 'done', `rebased onto ${onto}`);
   }
 }
+
+/**
+ * Returns the defect a rebase brings into the pull request, where it resolves a conflict in the
+ * file the issue's work names for one.
+ */
+const rebaseDefectOf = (sim: Sim, pr: PrState): Planted | undefined => {
+  const defect = (pr.issue === null ? undefined : sim.issues.get(pr.issue))?.work?.rebaseDefect;
+  return defect !== undefined && pr.conflictFiles.includes(defect.file) ? defect : undefined;
+};
 
 /**
  * Rebases every one of the developer's pull requests that needs it, bottom of the stack first.
@@ -416,6 +416,7 @@ const landPr = (sim: Sim, developer: DeveloperId, pr: PrState): void => {
     other.state satisfies 'open';
     if (other.stackedOn === pr.number) {
       other.conflict = true;
+      other.conflictFiles = fixedFilesOf(pr);
       other.conflictCount += 1;
       sim.emitPr(other);
       continue;

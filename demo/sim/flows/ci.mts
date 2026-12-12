@@ -81,7 +81,7 @@ function* ciRun(sim: Sim, pr: PrState, run: CiRun): Process {
     state: 'started',
   });
   sim.prStage(pr, 'ci', 'active', 'CI is running', 'agent');
-  yield wait(sim.rng.around(0.6));
+  yield wait(sim.rng.around(sim.pace.ciStep * 0.5));
 
   const cancelled = (): boolean => run.cancelled;
 
@@ -171,7 +171,7 @@ function* ciRun(sim: Sim, pr: PrState, run: CiRun): Process {
     needs: ['checks'],
     state: 'started',
   });
-  yield wait(sim.rng.around(0.4));
+  yield wait(sim.rng.around(sim.pace.ciStep * 0.3));
   if (cancelled()) {
     cancel();
     return;

@@ -22,11 +22,11 @@ describe('recordRun', () => {
     expect(other).not.toBe(first);
   });
 
-  it('plays the single scenario to the end, in 80 to 130 seconds', () => {
+  it('plays the single scenario to the end, in 50 to 100 world-minutes', () => {
     const recording = recordRun({ scenario: 'single', seed: 7 });
     expect(recording.finished).toBe(true);
-    expect(recording.seconds).toBeGreaterThan(80);
-    expect(recording.seconds).toBeLessThan(130);
+    expect(recording.seconds).toBeGreaterThan(50 * 60);
+    expect(recording.seconds).toBeLessThan(100 * 60);
     expect(recording.events.at(-1)?.kind).toBe('run.finished');
   });
 

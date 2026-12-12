@@ -128,6 +128,10 @@ export interface Pace {
    */
   codeWrite: number;
   /**
+   * An agent fixing one problem a check found.
+   */
+  fix: number;
+  /**
    * A push, a commit, a merge or a rebase.
    */
   gitOp: number;
@@ -135,6 +139,10 @@ export interface Pace {
    * One step a developer working by hand takes.
    */
   handStep: number;
+  /**
+   * How long a pull request ready for another developer's review waits before they start it.
+   */
+  pickup: number;
   /**
    * The pause after a review posts, before anything else on that pull request moves.
    */

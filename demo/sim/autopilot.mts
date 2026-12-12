@@ -84,6 +84,10 @@ export class Autopilot {
    * The follow-ups taken back from the presenter's open pull requests, by number, to give back.
    */
   #handedBack = new Map<number, Option[]>();
+  /**
+   * When each reviewer gets to a pull request that is ready for them, by the same key as `#asked`.
+   */
+  #pickedUpAt = new Map<string, number>();
   readonly #sim: Sim;
 
   private constructor(sim: Sim) {
@@ -166,6 +170,12 @@ export class Autopilot {
             if (state.active > 0) {
               continue;
             }
+        }
+        if (!this.#pickedUpAt.has(key)) {
+          this.#pickedUpAt.set(key, sim.now + sim.rng.around(sim.pace.pickup));
+        }
+        if (sim.now < (this.#pickedUpAt.get(key) ?? 0)) {
+          continue;
         }
         this.#asked.add(key);
         const again = pr.reviewedHeads.has(reviewer);

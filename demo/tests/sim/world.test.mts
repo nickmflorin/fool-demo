@@ -64,9 +64,9 @@ const issuesRun = once(() => {
   const events = runUntil(
     world,
     () => prOpenedFor(world, 1) !== null && prOpenedFor(world, 4) !== null,
-    120,
+    4800,
   );
-  events.push(...run(world, 5));
+  events.push(...run(world, 200));
   return events;
 });
 
@@ -74,7 +74,7 @@ const reviewRun = once(() => {
   const world = manual();
   world.submit({ developer: Nick, do: 'reviewPrs', options: ['refuteFindings'], prs: [12] });
   return {
-    events: runUntil(world, () => world.queue().every(item => item.state === 'done'), 120),
+    events: runUntil(world, () => world.queue().every(item => item.state === 'done'), 4800),
     world,
   };
 });
@@ -84,15 +84,15 @@ const reviewerOf = (events: readonly SimEvent[]) =>
 
 const mergedParent = once(() => {
   const world = manual();
-  run(world, 1);
+  run(world, 40);
   world.submit({ developer: Nick, do: 'addressFeedback', pr: 14 });
-  runUntil(world, () => prMatches(world, 14, { checks: 'passing', unresolvedThreads: 0 }), 60);
+  runUntil(world, () => prMatches(world, 14, { checks: 'passing', unresolvedThreads: 0 }), 2400);
   const review = world.submit({ developer: Teammate, do: 'reviewPrs', options: [], prs: [14] });
-  runUntil(world, () => prMatches(world, 14, { review: 'approved' }), 60);
-  run(world, 5);
+  runUntil(world, () => prMatches(world, 14, { review: 'approved' }), 2400);
+  run(world, 200);
   const merge = world.submit({ developer: Nick, do: 'merge', pr: 14 });
-  const merging = runUntil(world, () => prMatches(world, 14, { state: 'merged' }), 30);
-  run(world, 1);
+  const merging = runUntil(world, () => prMatches(world, 14, { state: 'merged' }), 1200);
+  run(world, 40);
   return {
     merge,
     merging,
@@ -106,15 +106,15 @@ const mergedParent = once(() => {
 const rebasedStack = once(() => {
   const { world } = mergedParent();
   const submitted = world.submit({ developer: Nick, do: 'rebase', pr: 15 });
-  const rebasing = runUntil(world, () => !prState(world, 15).conflict, 30);
-  rebasing.push(...run(world, 3));
+  const rebasing = runUntil(world, () => !prState(world, 15).conflict, 1200);
+  rebasing.push(...run(world, 120));
   return { rebasing, submitted };
 });
 
 describe('createWorld in manual mode', () => {
   it('opens with idle orchestrators and nothing started', () => {
     const world = manual();
-    const events = run(world, 20);
+    const events = run(world, 800);
     expect(
       startedOf(events)
         .filter(node => node.parent === null)
@@ -232,9 +232,9 @@ describe('the tree each action grows', () => {
 
   it('address feedback: a code-fixer, one push, then a reply on every thread', () => {
     const world = manual();
-    run(world, 1);
+    run(world, 40);
     world.submit({ developer: Nick, do: 'addressFeedback', pr: 14 });
-    const events = runUntil(world, () => prState(world, 14).unresolvedThreads === 0, 60);
+    const events = runUntil(world, () => prState(world, 14).unresolvedThreads === 0, 2400);
     expect(only(childrenOf(events, only(named(events, 'pr-addressing')).id))).toMatchObject({
       model: 'sonnet',
       name: 'code-fixer',
@@ -251,7 +251,7 @@ describe('the tree each action grows', () => {
   it('fix CI: the planted rounding defect fails CI, and pr-fixing-ci repairs it', () => {
     const world = manual();
     world.submit({ developer: Nick, do: 'workOnIssues', issues: [3], options: [] });
-    const before = runUntil(world, () => prOfIssueMatches(world, 3, { checks: 'failing' }), 120);
+    const before = runUntil(world, () => prOfIssueMatches(world, 3, { checks: 'failing' }), 4800);
     const number = prOpenedFor(world, 3) ?? 0;
     expect(
       only(eventsOf(before, 'finding.raised').filter(event => event.stage === 'ci')),
@@ -266,7 +266,7 @@ describe('the tree each action grows', () => {
       ),
     ).toBe(true);
     expect(world.submit({ developer: Nick, do: 'fixCi', pr: number })).toMatchObject({ ok: true });
-    const after = runUntil(world, () => prMatches(world, number, { checks: 'passing' }), 60);
+    const after = runUntil(world, () => prMatches(world, number, { checks: 'passing' }), 2400);
     expect(
       childrenOf(after, only(named(after, 'pr-fixing-ci')).id).map(node => node.name),
     ).toStrictEqual(['code-fixer', 'pr-watching-ci']);
@@ -306,7 +306,7 @@ describe('the tree each action grows', () => {
   it('work the backlog: backlog-working picks the planned issues and opens a session each', () => {
     const world = manual();
     world.submit({ count: 2, developer: Nick, do: 'workBacklog' });
-    const events = run(world, 8);
+    const events = run(world, 320);
     const skill = only(named(events, 'backlog-working'));
     expect(childrenOf(events, skill.id).map(node => node.name)).toStrictEqual([
       '#1 Low-stock boundary',
@@ -323,7 +323,7 @@ describe('the tree each action grows', () => {
   it('the teammate works by hand: steps on one session, and no agent nodes', () => {
     const world = manual();
     world.submit({ developer: Teammate, do: 'reviewPrs', options: [], prs: [14] });
-    const events = runUntil(world, () => world.queue().every(item => item.state === 'done'), 60);
+    const events = runUntil(world, () => world.queue().every(item => item.state === 'done'), 2400);
     expect(
       startedOf(events).filter(node => node.developer === Teammate && node.parent !== null),
     ).toStrictEqual([]);
@@ -337,15 +337,15 @@ describe('the tree each action grows', () => {
 describe('follow-ups, prompts and standing orders', () => {
   const openShoppingList = (world: World): { events: SimEvent[]; number: number } => {
     world.submit({ developer: Nick, do: 'workOnIssues', issues: [3], options: [] });
-    const events = runUntil(world, () => prOfIssueMatches(world, 3, { checks: 'failing' }), 120);
-    events.push(...run(world, 1));
+    const events = runUntil(world, () => prOfIssueMatches(world, 3, { checks: 'failing' }), 4800);
+    events.push(...run(world, 40));
     return { events, number: prOpenedFor(world, 3) ?? 0 };
   };
 
   it('never does an unchecked follow-up, and queues each one as a prompt instead', () => {
     const world = manual();
     const { events, number } = openShoppingList(world);
-    const later = run(world, 30);
+    const later = run(world, 1200);
     for (const skill of ['pr-self-reviewing', 'pr-fixing-ci', 'pr-addressing', 'pr-merging']) {
       expect(named([...events, ...later], skill)).toStrictEqual([]);
     }
@@ -368,8 +368,8 @@ describe('follow-ups, prompts and standing orders', () => {
     const world = manual();
     world.submit({ developer: Nick, do: 'workOnIssues', issues: [3], options: ['fixCi'] });
     const events: SimEvent[] = [];
-    while (named(events, 'pr-fixing-ci').length === 0 && world.time < 150) {
-      events.push(...world.tick(0.1));
+    while (named(events, 'pr-fixing-ci').length === 0 && world.time < 150 * 40) {
+      events.push(...world.tick(1));
     }
     expect(named(events, 'pr-fixing-ci')).toHaveLength(1);
     expect(world.prompts().map(prompt => prompt.would)).not.toContainEqual({
@@ -385,7 +385,7 @@ describe('follow-ups, prompts and standing orders', () => {
     const prompt = world.prompts().find(entry => entry.would.do === 'fixCi');
     expect(prompt).toBeDefined();
     world.answer(prompt?.id ?? '', 'no');
-    const later = run(world, 20);
+    const later = run(world, 800);
     expect(world.prompts().some(entry => entry.would.do === 'fixCi')).toBe(false);
     expect(named(later, 'pr-fixing-ci')).toStrictEqual([]);
     expect(prState(world, number).checks).toBe('failing');
@@ -395,7 +395,7 @@ describe('follow-ups, prompts and standing orders', () => {
     const world = manual();
     const { number } = openShoppingList(world);
     world.answer(world.prompts().find(entry => entry.would.do === 'fixCi')?.id ?? '', 'once');
-    const events = runUntil(world, () => prMatches(world, number, { checks: 'passing' }), 60);
+    const events = runUntil(world, () => prMatches(world, number, { checks: 'passing' }), 2400);
     expect(named(events, 'pr-fixing-ci')).toHaveLength(1);
     expect(world.standingOrders(Nick)).toStrictEqual([]);
   });
@@ -405,10 +405,10 @@ describe('follow-ups, prompts and standing orders', () => {
     const { number } = openShoppingList(world);
     world.answer(world.prompts().find(entry => entry.would.do === 'fixCi')?.id ?? '', 'always');
     expect(world.standingOrders(Nick)).toStrictEqual(['fixCi']);
-    runUntil(world, () => prMatches(world, number, { checks: 'passing' }), 60);
+    runUntil(world, () => prMatches(world, number, { checks: 'passing' }), 2400);
     expect(world.prompts().find(entry => entry.would.do === 'reviewPrs')).toBeDefined();
     world.submit({ developer: Nick, do: 'standingOrder', on: true, order: 'selfReview' });
-    const events = run(world, 2);
+    const events = run(world, 80);
     expect(named(events, 'pr-self-reviewing')).toHaveLength(1);
     expect(world.prompts().some(entry => entry.would.do === 'reviewPrs')).toBe(false);
     expect(world.standingOrders(Nick)).toStrictEqual(['fixCi', 'selfReview']);
@@ -419,7 +419,7 @@ describe('the merge gate', () => {
   it('refuses a red pull request', () => {
     const world = manual();
     world.submit({ developer: Nick, do: 'workOnIssues', issues: [3], options: [] });
-    runUntil(world, () => prOfIssueMatches(world, 3, { checks: 'failing' }), 120);
+    runUntil(world, () => prOfIssueMatches(world, 3, { checks: 'failing' }), 4800);
     expect(
       world.submit({ developer: Nick, do: 'merge', pr: prOpenedFor(world, 3) ?? 0 }),
     ).toStrictEqual({
@@ -430,7 +430,7 @@ describe('the merge gate', () => {
 
   it('refuses a green pull request nobody has approved', () => {
     const world = manual();
-    runUntil(world, () => prMatches(world, 11, { checks: 'passing' }), 30);
+    runUntil(world, () => prMatches(world, 11, { checks: 'passing' }), 1200);
     expect(world.submit({ developer: Teammate, do: 'merge', pr: 11 })).toStrictEqual({
       ok: false,
       reason: '#11 has no approval',

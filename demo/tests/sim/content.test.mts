@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { SimEvent } from '../../sim/events.mts';
+import type { World } from '../../sim/types.mts';
 
 import { LibraryCounts, PlantedLintDefects } from '../../sim/catalogue.mts';
 import { recordRun } from '../../sim/record.mts';
@@ -21,9 +22,22 @@ const teamRun = (() => {
   };
 })();
 
+/**
+ * Defines the world minute the video presses `p` at, handing the presenter's decisions back.
+ */
+const SceneFourteenAt = 45 * 60;
+
+interface SceneFourteen {
+  answeredAt: number;
+  events: SimEvent[];
+  pausedAt: number;
+  promptedAt: number;
+  world: World;
+}
+
 const sceneFourteen = (() => {
-  let cache: null | SimEvent[] = null;
-  return () => {
+  let cache: null | SceneFourteen = null;
+  return (): SceneFourteen => {
     if (cache === null) {
       const world = createWorld({
         mode: 'autonomous',
@@ -31,14 +45,25 @@ const sceneFourteen = (() => {
         scenario: 'team',
         seed: 7,
       });
-      const events = run(world, 60);
+      const events = run(world, SceneFourteenAt);
       world.setMode('manual');
       world.submit({ developer: Nick, do: 'workOnIssues', issues: [2], options: [] });
       const ciPrompt = () => world.prompts().find(prompt => prompt.text.includes('CI failed'));
-      events.push(...runUntil(world, () => ciPrompt() !== undefined, 60));
-      world.answer(ciPrompt()?.id ?? '', 'once');
-      events.push(...run(world, 1));
-      cache = events;
+      events.push(...runUntil(world, () => ciPrompt() !== undefined, 20 * 60));
+      const promptedAt = world.time;
+      world.answer(ciPrompt()?.id ?? '', 'always');
+      const answeredAt = world.time;
+
+      const paused = (): boolean =>
+        eventsOf(events, 'run.paused').some(event => event.reason.includes('merge it'));
+
+      while (!paused() && world.time < answeredAt + 20 * 60) {
+        events.push(...world.tick(1));
+      }
+      const pausedAt = world.time;
+      world.setMode('autonomous');
+      events.push(...world.tick(0));
+      cache = { answeredAt, events, pausedAt, promptedAt, world };
     }
     return cache;
   };
@@ -128,26 +153,39 @@ describe('the team run the video narrates', () => {
     ).toStrictEqual([]);
   });
 
-  it('rebases the stacked pull request through a conflict', () => {
+  it('rebases the stacked pull request through a conflict once its parent merges', () => {
     expect(
       eventsOf(teamRun(), 'node.step').some(event =>
-        /^rebased #15 onto feat\/.*, resolved /.test(event.text),
+        event.text.startsWith('rebased #15 onto main, resolved '),
       ),
     ).toBe(true);
   });
 
   it('pauses on the first self-review, then on the planted CI failure', () => {
     expect(eventsOf(teamRun(), 'run.paused').map(event => event.reason)).toStrictEqual([
-      'review posted on #20',
+      'review posted on #21',
       'CI failed on #26: shopping list > totals the lines, then rounds once',
     ]);
   });
 });
 
 describe('scene 14, in manual mode', () => {
-  it('pauses on a merge waiting on the presenter once they answer the failed CI run', () => {
-    expect(eventsOf(sceneFourteen(), 'run.paused').at(-1)).toMatchObject({
-      reason: expect.stringContaining('merge it') as string,
-    });
+  it('asks about a failed CI run within six world-minutes of the switch', () => {
+    const { promptedAt } = sceneFourteen();
+    expect(promptedAt - SceneFourteenAt).toBeLessThanOrEqual(6 * 60);
+  });
+
+  it('pauses on a merge waiting on the presenter after they answer always', () => {
+    const { answeredAt, events, pausedAt } = sceneFourteen();
+    expect(eventsOf(events, 'run.paused').at(-1)?.reason).toContain('merge it');
+    expect(pausedAt - answeredAt).toBeGreaterThanOrEqual(150);
+  });
+
+  it('leaves no prompt waiting once the presenter switches back to autonomous', () => {
+    const { world } = sceneFourteen();
+    expect(world.prompts()).toStrictEqual([]);
+    expect(world.standingOrders(Nick)).toStrictEqual(
+      expect.arrayContaining(['fixCi', 'mergeWhenReady']) as string[],
+    );
   });
 });

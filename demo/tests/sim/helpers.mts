@@ -8,11 +8,11 @@ export type Started = Extract<SimEvent, { kind: 'node.started' }>;
 /**
  * Ticks a world until `done` holds or `limit` run seconds pass, and returns the events.
  */
-export const runUntil = (world: World, done: () => boolean, limit = 200): SimEvent[] => {
+export const runUntil = (world: World, done: () => boolean, limit = 8000): SimEvent[] => {
   const events: SimEvent[] = [];
   const end = world.time + limit;
   while (!done() && world.time < end) {
-    events.push(...world.tick(0.1));
+    events.push(...world.tick(1));
   }
   return events;
 };

@@ -145,10 +145,10 @@ const ProblemNounOf = {
 } as const satisfies Record<CheckName, string>;
 
 const PaceOfFixer = {
-  agent: 'codeWrite',
+  agent: 'fix',
   autofix: 'check',
   formatter: 'check',
-} as const satisfies Record<(typeof WriteFindings)[number]['by'], 'check' | 'codeWrite'>;
+} as const satisfies Record<(typeof WriteFindings)[number]['by'], 'check' | 'fix'>;
 
 /**
  * Raises one problem a check found, and its repair, at the stage the check runs.
@@ -230,7 +230,7 @@ export function* writeFile(
   agentId: string,
   pr: null | number,
   file: string,
-  options: { gate: null | string; tool: 'Edit' | 'Write' },
+  options: { gate: null | string; pace?: 'codeWrite' | 'fix'; tool: 'Edit' | 'Write' },
 ): Generator<ReturnType<typeof wait>, number, void> {
   const lines = sim.rng.int(18, 140);
   if (options.gate !== null) {
@@ -281,7 +281,7 @@ export function* writeFile(
     sim.nodeState(agentId, 'running');
   }
   sim.emit('hook', { agentId, kind: 'agent.activity', target: file, tool: options.tool });
-  yield wait(sim.rng.around(sim.pace.codeWrite));
+  yield wait(sim.rng.around(sim.pace[options.pace ?? 'codeWrite']));
   sim.emit('hook', {
     agentId,
     file,

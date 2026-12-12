@@ -1,20 +1,22 @@
 import type { Pace } from './types.mts';
 
 /**
- * Defines the default pace: fast through code, slow through a review's fan-out, and a held
- * pause once a review posts.
+ * Defines the default pace in real seconds, as a team works: an issue takes eight to fifteen
+ * minutes, a review four to six with its workers running at once, and a CI run about five.
  */
 export const DefaultPace: Pace = {
-  check: 0.9,
-  ciStep: 1.0,
-  codeWrite: 1.5,
-  gitOp: 1.0,
-  handStep: 4.0,
-  postHold: 4.5,
-  read: 2.2,
-  reviewStage: 1.8,
-  reviewWorker: 8.5,
-  ruleRead: 0.55,
+  check: 8,
+  ciStep: 45,
+  codeWrite: 230,
+  fix: 60,
+  gitOp: 30,
+  handStep: 120,
+  pickup: 240,
+  postHold: 60,
+  read: 60,
+  reviewStage: 20,
+  reviewWorker: 210,
+  ruleRead: 8,
 };
 
 export const paceOf = (overrides: Partial<Pace> | undefined): Pace => ({

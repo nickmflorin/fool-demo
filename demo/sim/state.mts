@@ -179,6 +179,12 @@ const ProgressOfStatus = {
   skipped: 1,
 } as const satisfies Record<StageStatus, number>;
 
+/**
+ * Defines how long after a failed CI run is answered a merge waiting on a person may pause the
+ * run, in seconds.
+ */
+const MergePauseDelay = 150;
+
 const OriginOfMode = {
   autonomous: 'autopilot',
   manual: 'presenter',
@@ -205,12 +211,13 @@ export class Sim {
   public get now(): number {
     return this.scheduler.now;
   }
-  /**
-   * Whether a person has answered a failed CI run, after which a merge waiting on them pauses.
-   */
-  #ciAnswered = false;
   #events: SimEvent[] = [];
   #ids = new Map<string, number>();
+  /**
+   * From when a merge that comes to wait on a person pauses the run: a little after they answer a
+   * failed CI run, so the narration has room between the two.
+   */
+  #mergePauseFrom: null | number = null;
   #nodeCount = 0;
   #nodeDepth = new Map<string, number>();
   #nodeDeveloper = new Map<string, DeveloperId>();
@@ -338,9 +345,22 @@ export class Sim {
     if (prompt === undefined) {
       return;
     }
+    switch (choice) {
+      case 'always':
+        this.#resolvePrompt(prompt, true);
+        this.setOrder(prompt.developer, OrderOfOccurrence[prompt.kind], true);
+        break;
+      case 'no':
+        this.#prompts = this.#prompts.filter(entry => entry !== prompt);
+        this.decide(prompt.text, 'not now');
+        break;
+      case 'once':
+        this.#resolvePrompt(prompt, true);
+        break;
+    }
     switch (prompt.kind) {
       case 'ciFailed':
-        this.#ciAnswered = true;
+        this.#armMergePause();
         break;
       case 'conflict':
       case 'feedback':
@@ -348,19 +368,6 @@ export class Sim {
       case 'opened':
         break;
     }
-    switch (choice) {
-      case 'always':
-        this.#resolvePrompt(prompt, true);
-        this.setOrder(prompt.developer, OrderOfOccurrence[prompt.kind], true);
-        return;
-      case 'no':
-        this.#prompts = this.#prompts.filter(entry => entry !== prompt);
-        this.decide(prompt.text, 'not now');
-        return;
-      case 'once':
-        this.#resolvePrompt(prompt, true);
-    }
-    this.#reachMergePrompt();
   }
 
   public baseOf(pr: PrState): string {
@@ -823,12 +830,31 @@ export class Sim {
   }
 
   /**
-   * Reaches the merge pause point on the first merge that waits on a person once they have
-   * answered a failed CI run, so the pause follows the answer rather than coming before it.
+   * Arms the merge pause point when a person first answers a failed CI run.
+   */
+  #armMergePause(): void {
+    if (this.#mergePauseFrom !== null) {
+      return;
+    }
+    this.#mergePauseFrom = this.now + MergePauseDelay;
+    this.spawn(
+      (function* settle(sim: Sim): Process {
+        yield wait(MergePauseDelay);
+        sim.#reachMergePrompt();
+      })(this),
+    );
+  }
+
+  /**
+   * Reaches the merge pause point where it is armed and a merge waits on a person, so the pause
+   * follows the answer to a failed CI run rather than coming before it.
    */
   #reachMergePrompt(): void {
+    if (this.#mergePauseFrom === null || this.now < this.#mergePauseFrom) {
+      return;
+    }
     const waiting = this.#prompts.find(prompt => prompt.kind === 'mergeable');
-    if (this.#ciAnswered && waiting !== undefined) {
+    if (waiting !== undefined) {
       const number = waiting.would.do === 'merge' ? waiting.would.pr : null;
       this.reach('mergePrompt', `${waiting.text.replace(/\?$/, '')}`, number);
     }

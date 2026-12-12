@@ -3,12 +3,12 @@ import type { Pace, PauseTrigger } from './types.mts';
 
 import { createWorld } from './world.mts';
 
-export const TickSeconds = 0.1;
+export const TickSeconds = 1;
 
 /**
  * Defines the longest run a recording plays before it stops, finished or not.
  */
-export const MaxRunSeconds = 400;
+export const MaxRunSeconds = 4 * 60 * 60;
 
 export interface Recording {
   events: SimEvent[];

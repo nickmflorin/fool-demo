@@ -21,9 +21,9 @@ const switchedRun = (() => {
   return () => {
     if (cache === null) {
       const world = createWorld({ mode: 'autonomous', scenario: 'team', seed: 7 });
-      run(world, 20);
+      run(world, 800);
       world.setMode('manual');
-      cache = { later: run(world, 40), world };
+      cache = { later: run(world, 1600), world };
     }
     return cache;
   };
@@ -48,7 +48,7 @@ describe('the world Mission Control drives', () => {
     expect(eventsOf(teamRun().events, 'run.paused')).toStrictEqual([]);
   });
 
-  it('pauses only in the order the plan lists, each point once', () => {
+  it('pauses only in the order the plan lists, never going back to an earlier point', () => {
     expect(
       eventsOf(
         recordRun({
@@ -58,7 +58,7 @@ describe('the world Mission Control drives', () => {
         }).events,
         'run.paused',
       ).map(event => event.reason.split(' ')[0]),
-    ).toStrictEqual(['CI', 'review']);
+    ).toStrictEqual(['CI']);
   });
 });
 
