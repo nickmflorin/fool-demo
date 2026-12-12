@@ -46,7 +46,7 @@ const evaluate = (sim: Sim, pr: PrState): void => {
   const n = `#${String(pr.number)}`;
   const developer = pr.author;
   const quiet = !pr.busy && pr.reviewing.size === 0 && sim.now >= pr.holdUntil;
-  if (!pr.selfReviewed && pr.reviewing.size === 0) {
+  if (!pr.selfReviewed && !pr.declinedSelfReview && pr.reviewing.size === 0) {
     sim.occur(
       pr,
       'opened',
@@ -92,15 +92,23 @@ const evaluate = (sim: Sim, pr: PrState): void => {
       `${n} needs a rebase: rebase it`,
     );
   }
+  if (pr.draft && quiet && open.length === 0 && (pr.selfReviewed || pr.declinedSelfReview)) {
+    sim.occur(
+      pr,
+      'ready',
+      pr.head,
+      { developer, do: 'markReady', pr: pr.number },
+      `${n} is ${pr.selfReviewed ? 'self-reviewed, still' : 'still'} a draft: ` +
+        'mark it ready for review',
+    );
+  }
   if (quiet && sim.gateOf(pr) === null) {
     sim.occur(
       pr,
       'mergeable',
       pr.head,
       { developer, do: 'merge', pr: pr.number },
-      pr.draft
-        ? `${n} is approved and green, still a draft: mark it ready and merge it`
-        : `${n} is approved and green: merge it`,
+      `${n} is approved and green: merge it`,
     );
   }
 };
@@ -111,7 +119,9 @@ const issueOf = (sim: Sim, number: number): Issue => {
     throw new Error(`No issue #${String(number)}.`);
   }
   return {
+    assignee: issue.assignee,
     author: issue.author,
+    key: issue.key,
     labels: [...issue.labels],
     number: issue.number,
     owner: issue.owner,
