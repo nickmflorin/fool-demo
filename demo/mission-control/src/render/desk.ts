@@ -21,7 +21,7 @@ import { agentLabel } from './inspector.ts';
 import { drawRules } from './rules.ts';
 import { drawSkillFlow } from './skillflow.ts';
 import { drawStory } from './story.ts';
-import { developerColor, developerName, KindVerb, Palette } from './theme.ts';
+import { developerColor, developerName, KindVerb, Palette, SeverityColor } from './theme.ts';
 import {
   cursorNode,
   drawNodeDetail,
@@ -68,15 +68,15 @@ export const deskLayout = (cols: number, rows: number): DeskLayout => {
   if (cols < ChartColumns || rows < ChartRows) {
     return smallLayout(cols, rows);
   }
-  const flowH = 14;
+  const flowH = 9;
   const bandH = Math.round((h - flowH) * 0.375);
   const middleH = h - flowH - bandH;
   const treeW = Math.round(cols * 0.33);
   const widths: [PanelId, number][] = [
-    ['story', 0.26],
-    ['pulls', 0.33],
-    ['reviews', 0.17],
-    ['rules', 0.11],
+    ['story', 0.25],
+    ['pulls', 0.32],
+    ['reviews', 0.16],
+    ['rules', 0.14],
     ['code', 0.13],
   ];
   const starts = widths.map((_entry, index) =>
@@ -502,11 +502,20 @@ const StageStarts = TrackStages.map((_entry, index) =>
 const StagesWidth = TrackStages.reduce((sum, { text }) => sum + text.length + 1, 0);
 
 /**
- * Draws the head of the list's stage columns, with what a dash means.
+ * Draws the head of the list's stage columns, with what its marks mean.
  */
-const drawStageHead = (grid: Grid, rect: Rect): void => {
+const drawStageHead = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const x = rect.x + rect.w - StagesWidth;
-  grid.put(rect.x, rect.y, fit('– not needed', x - rect.x - 1), { fg: Palette.faint });
+  grid.segments(
+    rect.x,
+    rect.y,
+    [
+      { fg: Palette.muted, text: '· next  ' },
+      { bold: true, fg: Palette.amber, text: spinner(ctx.display) },
+      { fg: Palette.muted, text: ' now  – not needed' },
+    ],
+    x - rect.x - 1,
+  );
   TrackStages.forEach(({ text }, index) => {
     grid.put(x + (StageStarts[index] ?? 0), rect.y, text, { fg: Palette.muted });
   });
@@ -542,7 +551,7 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
     const order = [...rows].sort(
       (a, b) => Number(a.merged) - Number(b.merged) || b.number - a.number,
     );
-    drawStageHead(grid, rect);
+    drawStageHead(grid, ctx, rect);
     y += 1;
     const room = rect.h - 1;
     const shown = order.length > room ? order.slice(0, room - 1) : order;
@@ -674,12 +683,6 @@ const VerdictStyle: Record<ReviewCard['verdict'], { color: string; text: string 
   APPROVE: { color: Palette.green, text: 'APPROVED' },
   COMMENT: { color: Palette.accent, text: 'COMMENTED' },
   REQUEST_CHANGES: { color: Palette.red, text: 'CHANGES REQUESTED' },
-};
-
-const SeverityColor: Record<string, string> = {
-  high: Palette.red,
-  low: Palette.faint,
-  medium: Palette.amber,
 };
 
 /**

@@ -12,7 +12,7 @@ import { shownState } from '../tree.ts';
 import { plural } from '../words.ts';
 
 import { fit, width, wrap } from './grid.ts';
-import { developerColor, Palette, span } from './theme.ts';
+import { developerColor, Palette, SeverityColor, span } from './theme.ts';
 import { ancestry, glyphOf, markOf, rulesLoaded, shownName } from './tree.ts';
 import { Wires } from './wires.ts';
 
@@ -84,10 +84,7 @@ const drawBox = (grid: Grid, ctx: FrameContext, rect: Rect, box: BoxSpec): void 
       { text: ' ' },
       {
         ...titleStyleOf(box.state, box.color),
-        text: fit(
-          rect.h === 3 ? box.title.replace(/^lens: /, '') : box.title,
-          inside - 2 - (time === '' ? 0 : time.length + 1),
-        ),
+        text: fit(box.title, inside - 2 - (time === '' ? 0 : time.length + 1)),
       },
       { fg: Palette.faint, text: time === '' ? '' : ` ${time}` },
     ],
@@ -197,6 +194,15 @@ const progressBar = ({ progress }: AgentRow, size: number): Segment[] => {
 };
 
 /**
+ * Lists the problems a reviewer has found so far, read from its steps.
+ */
+const problemsFound = (ctx: FrameContext, node: TreeNode): { severity: string; title: string }[] =>
+  shownChildren(ctx.state.tree, node, ctx.display).flatMap(step => {
+    const [, severity = '', title = ''] = /^found \((\w+)\): (.+)/.exec(step.name) ?? [];
+    return title === '' ? [] : [{ severity, title }];
+  });
+
+/**
  * Counts the agents running anywhere under a node.
  */
 const runningBelow = (tree: WorkTree, node: TreeNode): number =>
@@ -236,15 +242,7 @@ const nodeBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
               .replace(/^challenge: (\d+) .*/, '$1 to refute')
               .replace(/^(?:fan out|compose|prepare): /, '') ??
             (node.hollow ? 'reading' : ''))));
-  const readers = agentsWhere(shownChildren(tree, node, ctx.display), false);
-  const bar =
-    node.ended === null
-      ? shape.agent && readers.length > 0
-        ? barOf(readers.filter(child => child.ended !== null).length, readers.length, 12)
-        : agent === undefined
-          ? []
-          : progressBar(agent, 12)
-      : [];
+  const bar = node.ended === null && agent !== undefined ? progressBar(agent, 12) : [];
   return {
     color: shape.color,
     id: node.id,
@@ -269,6 +267,11 @@ const workerBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
     ...box,
     lines: [
       [...(box.lines.at(0) ?? []), { fg: Palette.faint, text: ' · ' }, ...(box.lines.at(1) ?? [])],
+      // What it found, where the box is high enough to say so.
+      ...problemsFound(ctx, node).map(({ severity, title }): Segment[] => [
+        { fg: lookup(SeverityColor, severity) ?? Palette.muted, text: '● ' },
+        { fg: Palette.text, text: title },
+      ]),
     ],
   };
 };
@@ -281,6 +284,9 @@ const refuterBox = (ctx: FrameContext, node: TreeNode): BoxSpec => ({
   lines: [
     [{ fg: Palette.text, text: shownName(node).replace(/^refute: /, '') }],
     [{ fg: Palette.muted, text: node.model ?? '' }],
+    ...shownChildren(ctx.state.tree, node, ctx.display)
+      .filter(child => /^(?:confirmed|refuted): /.test(child.name))
+      .map((child): Segment[] => [{ fg: Palette.muted, text: child.name }]),
   ],
   title: `${glyphOf(node)} ${node.summary ?? 'refute it'}`,
 });
@@ -441,19 +447,52 @@ const drawReview = (
     return rects;
   };
 
-  const readerRects = place(readerX, readerW, readerBoxes, 4);
-  const refuterRects = place(refuterX, refuterW, refuterBoxes, 5);
+  /* Opened full screen, every box grows to the rows its stage has, up to the fullest one. */
+  const rowsFor = (boxes: readonly BoxSpec[], least: number): number =>
+    Math.max(
+      least,
+      Math.min(
+        Math.floor(area.h / boxes.length) - 1,
+        Math.max(...boxes.map(box => box.lines.length)) + 3,
+      ),
+    );
+
+  const readerRects = place(readerX, readerW, readerBoxes, rowsFor(readerBoxes, 4));
+  const refuterRects = place(refuterX, refuterW, refuterBoxes, rowsFor(refuterBoxes, 5));
 
   const [, total = '?', kept = '?', dropped = ''] =
     /merged (\d+) findings? → (\d+) kept(?: \((.*)\))?/.exec(merged?.name ?? '') ?? [];
+  // Two reviewers can report one problem, which is told once with how many found it.
+  const found = new Map<string, { count: number; severity: string }>();
+  for (const { severity, title } of readers.flatMap(node => problemsFound(ctx, node))) {
+    found.set(title, { count: (found.get(title)?.count ?? 0) + 1, severity });
+  }
+
+  const findings = [...found].flatMap(([title, { count, severity }]): Segment[][] => {
+    const refuted = refuters.some(
+      node =>
+        node.summary?.startsWith('refuted') === true && shownName(node).endsWith(`: ${title}`),
+    );
+    const color = lookup(SeverityColor, severity) ?? Palette.muted;
+    return wrap(count > 1 ? `${title} ×${count}` : title, endW - 6).map(
+      (text, index): Segment[] => [
+        { fg: refuted ? Palette.faint : color, text: index === 0 ? '● ' : '  ' },
+        { fg: refuted ? Palette.faint : Palette.text, strike: refuted, text },
+      ],
+    );
+  });
   const mergeBox: BoxSpec =
     merged === undefined
-      ? pendingBox('merge', 'merge findings', 'waits for reviewers')
+      ? {
+          ...pendingBox('merge', 'merge findings', 'waits for reviewers'),
+          ...(findings.length > 0 ? { lines: findings } : {}),
+        }
       : {
           id: merged.id,
           lines: [
             [{ bold: true, fg: Palette.text, text: `${total} found → ${kept} kept` }],
             [{ fg: Palette.muted, text: dropped }],
+            ...findings,
           ],
           state: 'done',
           time: '',
@@ -483,8 +522,15 @@ const drawReview = (
           time: '',
           title: posted.name.split(': ')[0] ?? posted.name,
         };
-  const mergeRect: Rect = { h: 5, w: endW, x: endX, y: area.y + Math.floor(area.h / 2) - 6 };
-  const postedRect: Rect = { ...mergeRect, y: mergeRect.y + 7 };
+  // The findings gather where they are merged, so the box grows with them and the post stays below.
+  const mergeH = Math.max(5, Math.min(area.h - 7, mergeBox.lines.length + 3));
+  const mergeRect: Rect = {
+    h: mergeH,
+    w: endW,
+    x: endX,
+    y: area.y + Math.floor((area.h - mergeH - 7) / 2),
+  };
+  const postedRect: Rect = { ...mergeRect, h: 5, y: mergeRect.y + mergeH + 2 };
   drawBox(grid, ctx, mergeRect, mergeBox);
   drawBox(grid, ctx, postedRect, postedBox);
   joinStages(
@@ -661,7 +707,13 @@ const drawOthers = (
   shown.forEach((node, index) => {
     const x = area.x + lead + index * (w + gap);
     const state = shownState(tree, node);
-    const agent = ctx.state.agents.find(row => row.id === node.id);
+    // A skill has no steps of its own, so it shows how far the agent it launched is.
+    const agent = ctx.state.agents.find(
+      row =>
+        row.progress !== null &&
+        nodeAt(tree, row.id)?.ended === null &&
+        ancestry(tree, nodeAt(tree, row.id) ?? node).some(above => above.id === node.id),
+    );
     const bar = agent === undefined ? [] : progressBar(agent, 4);
     const barW = bar.reduce((sum, part) => sum + width(part.text), 0);
     grid.box(x, area.y, w, 3, borderOf(state));

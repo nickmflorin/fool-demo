@@ -1,13 +1,13 @@
 import type { RunEvent } from './events.ts';
 import type { TimedEvent } from './player.ts';
 import type { RunProfile } from './profiles.ts';
-import type { BoardState } from './state.ts';
-import type { World, WorldOptions } from '../../sim/index.mts';
-
-import { createWorld } from '../../sim/index.mts';
-import type { Desk, ProfileBadge } from './render/context.ts';
 import type { ActionForm } from './render/action.ts';
+import type { Desk, ProfileBadge } from './render/context.ts';
 import type { Grid } from './render/grid.ts';
+import type { BoardState } from './state.ts';
+import type { World, WorldOptions } from '../../sim/types.mts';
+
+import { createWorld } from '../../sim/world.mts';
 
 import { actionRect, drawActionPanel, promptSegments } from './render/action.ts';
 import { renderShow, tooSmall } from './render/frame.ts';
@@ -17,13 +17,14 @@ export type EngineScenario = WorldOptions['scenario'];
 export type EngineMode = WorldOptions['mode'];
 
 /**
- * The run second 0 the engine stamps its events from, per the control contract.
+ * Defines the run second 0 the engine stamps its events from, per the control contract.
  */
 const EngineEpoch = Date.parse('2026-12-11T14:00:00.000Z');
 
 /**
- * A run the simulation engine plays in process. Its display clock is its own: it moves only while the run plays and
- * the world is not waiting on GitHub, so a pause or a slow write never makes the screen jump ahead on resume.
+ * Defines a run the simulation engine plays in process. Its display clock is its own: it moves only
+ * while the run plays and the world is not waiting on GitHub, so a pause or a slow write never
+ * makes the screen jump ahead on resume.
  */
 export interface EngineRun {
   /**
@@ -36,12 +37,13 @@ export interface EngineRun {
    */
   mirror: boolean;
   mode: EngineMode;
-  scenario: EngineScenario;
-  seed: number;
   /**
-   * The speed before the last change, which the header names so a change reads against what it came from.
+   * The speed before the last change, which the header names so a change reads against what it came
+   * from.
    */
   previousSpeed: null | number;
+  scenario: EngineScenario;
+  seed: number;
   /**
    * Run seconds the world moves per display second.
    */
@@ -57,7 +59,8 @@ export const startEngine = (
   speed = 1,
   make: (options: WorldOptions) => World = createWorld,
   /**
-   * Further options for the world, such as whether it mirrors to GitHub, passed through as the engine names them.
+   * Further options for the world, such as whether it mirrors to GitHub, passed through as the
+   * engine names them.
    */
   extra: Readonly<Record<string, unknown>> = {},
 ): EngineRun => ({
@@ -74,13 +77,20 @@ export const startEngine = (
 });
 
 /**
- * Starts an engine run under a profile, the same way in the app and in the exporter: the profile's engine block gives
- * the seed and whether the run mirrors to GitHub, and the world reads its pause points and repository from the profile
- * itself. What the caller picks (a scenario, a seed, mirroring) wins over the profile.
+ * Starts an engine run under a profile, the same way in the app and in the exporter: the profile's
+ * engine block gives the seed and whether the run mirrors to GitHub, and the world reads its pause
+ * points and repository from the profile itself. What the caller picks (a scenario, a seed,
+ * mirroring) wins over the profile.
  */
 export const startProfileRun = (
   profile: Pick<RunProfile, 'engine' | 'name'>,
-  pick: { mirror?: boolean; mode: EngineMode; scenario?: EngineScenario; seed?: number; speed: number },
+  pick: {
+    mirror?: boolean;
+    mode: EngineMode;
+    scenario?: EngineScenario;
+    seed?: number;
+    speed: number;
+  },
   make: (options: WorldOptions) => World = createWorld,
 ): EngineRun =>
   startEngine(
@@ -93,8 +103,8 @@ export const startProfileRun = (
   );
 
 /**
- * Defines the seed a run starts from where neither the presenter nor the profile names one, so a retake plays the same
- * run.
+ * Defines the seed a run starts from where neither the presenter nor the profile names one, so a
+ * retake plays the same run.
  */
 export const DefaultSeed = 7;
 
@@ -105,8 +115,9 @@ export const syncing = (run: EngineRun): boolean =>
   (run.world as Partial<{ syncing: boolean }>).syncing === true;
 
 /**
- * Moves the run on by `seconds` of display time: the world ticks `seconds × speed`, and each event it returns lands at
- * the display second its own stamp falls on within the step, folded into the board as it lands.
+ * Moves the run on by `seconds` of display time: the world ticks `seconds × speed`, and each event
+ * it returns lands at the display second its own stamp falls on within the step, folded into the
+ * board as it lands.
  */
 export const stepEngine = (run: EngineRun, seconds: number): EngineRun => {
   if (seconds <= 0 || syncing(run)) {
@@ -123,9 +134,14 @@ export const stepEngine = (run: EngineRun, seconds: number): EngineRun => {
   let { state } = run;
   for (const event of events) {
     const stamped = Date.parse(event.at);
-    const logAt = Number.isFinite(stamped) ? Math.max(0, (stamped - EngineEpoch) / 1000) : run.world.time;
+    const logAt = Number.isFinite(stamped)
+      ? Math.max(0, (stamped - EngineEpoch) / 1000)
+      : run.world.time;
     const previous = entries[entries.length - 1]?.displayAt ?? 0;
-    const displayAt = Math.min(clock, Math.max(previous, fromClock + (logAt - fromLog) / run.speed));
+    const displayAt = Math.min(
+      clock,
+      Math.max(previous, fromClock + (logAt - fromLog) / run.speed),
+    );
     entries.push({ displayAt, event, logAt });
     state = reduce(state, event, logAt, displayAt);
   }
@@ -153,29 +169,29 @@ export interface EngineUi {
   desk: Desk;
   focused: boolean;
   /**
-   * The pause point the run stands at, if any.
-   */
-  halt?: null | { pr: null | number; reason: string };
-
-  paused: boolean;
-  profile?: ProfileBadge;
-  /**
    * The ACTION panel's form while it is open.
    */
   form?: ActionForm | null;
+
+  /**
+   * The pause point the run stands at, if any.
+   */
+  halt?: null | { pr: null | number; reason: string };
+  paused: boolean;
+  profile?: ProfileBadge;
   rows: number;
   selected: null | string;
 }
 
 /**
- * The run at a new speed, remembering the one it left.
+ * Returns the run at a new speed, remembering the one it left.
  */
 export const withSpeed = (run: EngineRun, speed: number): EngineRun =>
   speed === run.speed ? run : { ...run, previousSpeed: run.speed, speed };
 
 /**
- * What an engine run really uses, whatever the profile says: the engine's autopilot plays every agent and it simulates
- * CI, and GitHub is real only while the run mirrors to it.
+ * Returns what an engine run really uses, whatever the profile says: the engine's autopilot plays
+ * every agent and it simulates CI, and GitHub is real only while the run mirrors to it.
  */
 export const engineBadge = (profile: ProfileBadge, mirror: boolean): ProfileBadge => ({
   ...profile,
@@ -185,12 +201,26 @@ export const engineBadge = (profile: ProfileBadge, mirror: boolean): ProfileBadg
 });
 
 /**
- * One frame of an engine run, through the same screens the replay draws, with the ACTION panel over its corner when
- * open, and otherwise the first ⏸ prompt waiting for an answer on the footer.
+ * One frame of an engine run, through the same screens the replay draws, with the ACTION panel over
+ * its corner when open, and otherwise the first ⏸ prompt waiting for an answer on the footer.
  */
+/**
+ * Tells whether the developers' conversations drive a scenario.
+ */
+const talks = (scenario: EngineScenario): boolean => {
+  switch (scenario) {
+    case 'conversation':
+      return true;
+    case 'single':
+    case 'team':
+      return false;
+  }
+};
+
 export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
   const grid = renderShow({
     cols: ui.cols,
+    conversation: talks(run.scenario),
     desk: ui.desk,
     display: run.clock,
     displayDuration: run.clock,
@@ -199,6 +229,7 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
     halt: ui.halt ?? undefined,
     mode: run.mode,
     paused: ui.paused,
+    previousSpeed: run.previousSpeed,
     profile: ui.profile === undefined ? undefined : engineBadge(ui.profile, run.mirror),
     rows: ui.rows,
     runClock: engineRunClock(run),
@@ -212,7 +243,6 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
       local: run.clock,
       segments: [{ id: 'run', name: run.mode === 'manual' ? 'MANUAL' : 'ENGINE' }],
     },
-    previousSpeed: run.previousSpeed,
     speed: run.speed,
     state: run.state,
     syncing: syncing(run),
@@ -223,7 +253,7 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
   if (ui.form !== undefined && ui.form !== null) {
     drawActionPanel(grid, run.world, ui.form, actionRect(ui.cols, ui.rows), run.clock);
   } else if (ui.halt === undefined || ui.halt === null) {
-    const prompt = run.world.prompts()[0];
+    const prompt = run.world.prompts().at(0);
     if (prompt !== undefined) {
       const y = ui.rows - 1;
       const room = (grid.footerRight ?? ui.cols) - 1;
@@ -238,7 +268,8 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
  * The GitHub repository the engine mirrors to, as owner/name, where it names one.
  */
 export const engineRepo = (run: EngineRun): null | string => {
-  const repo = (run.world as Partial<{ repo: null | string | { name: string; owner: string } }>).repo;
+  const repo = (run.world as Partial<{ repo: null | string | { name: string; owner: string } }>)
+    .repo;
   return repo === undefined || repo === null
     ? null
     : typeof repo === 'string'

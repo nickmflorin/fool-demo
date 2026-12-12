@@ -360,6 +360,12 @@ const modeKeys = (mode: 'autonomous' | 'manual'): KeyHint[] => {
 };
 
 /**
+ * Names the screen a run goes back to.
+ */
+const homeName = (ctx: FrameContext): 'Conversations' | 'Home' =>
+  ctx.conversation === true ? 'Conversations' : 'Home';
+
+/**
  * Draws the footer's left part on the run and live screens: where the desk is, from Home down, and
  * the keys that work there. A click on the trail goes back one level.
  */
@@ -370,9 +376,9 @@ const deskFooter = (grid: Grid, ctx: FrameContext, root: string, extra: KeyHint[
     ctx.desk.level === 'grid' && !shownPanels(ctx.cols, ctx.rows).includes(ctx.desk.focus)
       ? `${trailed.cursor} (no room in the grid at this width; → opens it)`
       : trailed.cursor;
-  const trail = ['Home', ...crumbs];
+  const trail = [homeName(ctx), ...crumbs];
   const keys: KeyHint[] = [
-    ...deskKeys(ctx.desk),
+    ...deskKeys(ctx.desk, ctx.conversation),
     ...extra,
     // Names the mouse's state, since m toggles it and the label alone would not say which way.
     ['m', ctx.desk.mouse === false ? 'mouse: off' : 'mouse: on'],
@@ -445,8 +451,8 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
   if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
     /* The run has played out and stays on its last frame; the footer says what can happen next.
        An engine run plays once: it has no replay and no next demo to offer. */
-    const parts = navSegments(['Home', 'Run', 'Finished'], null, [
-      ['←', 'home'],
+    const parts = navSegments([homeName(ctx), 'Run', 'Finished'], null, [
+      ['←', homeName(ctx).toLowerCase()],
       ...(ctx.mode === undefined
         ? ([
             ['r', 'replay'],
@@ -460,10 +466,10 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
     grid.hit(
       0,
       y,
-      segmentsWidth(navSegments(['Home', 'Run', 'Finished'], null, [])),
+      segmentsWidth(navSegments([homeName(ctx), 'Run', 'Finished'], null, [])),
       1,
       { kind: 'back' },
-      'back to Home',
+      `back to ${homeName(ctx)}`,
     );
   } else if (ctx.halt === undefined) {
     deskFooter(grid, ctx, 'Run', [

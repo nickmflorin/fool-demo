@@ -48,13 +48,13 @@ export const drawRules = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const nameW = Math.min(
     18,
     rect.w - 4,
-    Math.max(...topics.map(([topic]) => shownTopic(topic).length)) + 2,
+    Math.max(...topics.map(([topic]) => shownTopic(topic).length)) + 1,
   );
   const most = topics[0][1];
   const nowW = short ? 0 : 13;
   const spare = rect.w - nameW - 4 - nowW;
   // Too narrow for a bar worth comparing, the count stands alone and takes the bar's color.
-  const barW = spare < 4 ? 0 : spare;
+  const barW = spare < 3 ? 0 : spare;
   const room = rect.y + rect.h - y;
   const shown = topics.length > room ? topics.slice(0, room - 1) : topics;
   for (const [topic, count] of shown) {

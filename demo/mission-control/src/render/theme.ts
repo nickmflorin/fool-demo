@@ -2,8 +2,9 @@ import type { Actor } from '../events.ts';
 import type { AgentKind, BoardState, Tone } from '../state.ts';
 
 /**
- * Defines the only colors a frame reaches the terminal in: a terminal's data on black, amber labels, grey for what is
- * secondary, and green, red and amber only for what passed, failed or waits.
+ * Defines the only colors a frame reaches the terminal in: a terminal's data on black, amber
+ * labels, grey for what is secondary, and green, red and amber only for what passed, failed or
+ * waits.
  */
 export const Terminal = {
   amber: '#ffb000',
@@ -15,8 +16,8 @@ export const Terminal = {
 } as const;
 
 /**
- * Defines one hue per developer, dealt in the order the log names them, for the small marks that say whose work a row
- * is. None is a status color.
+ * Defines one hue per developer, dealt in the order the log names them, for the small marks that
+ * say whose work a row is. None is a status color.
  */
 export const DeveloperColors = [
   '#4aa8ff',
@@ -28,7 +29,8 @@ export const DeveloperColors = [
 ] as const;
 
 /**
- * Defines the names the renderers draw with, each mapped onto the terminal palette by what it means.
+ * Defines the names the renderers draw with, each mapped onto the terminal palette by what it
+ * means.
  */
 export const Palette = {
   accent: Terminal.amber,
@@ -66,7 +68,8 @@ const Allowed: readonly string[] = [...Object.values(Terminal), ...DeveloperColo
 const nearestCache = new Map<string, string>();
 
 /**
- * The allowed color nearest to any color a renderer computed, so a fade or a blend lands on a palette color.
+ * Finds the allowed color nearest to any color a renderer computed, so a fade or a blend lands on a
+ * palette color.
  */
 const nearest = (hex: string): string => {
   const known = nearestCache.get(hex);
@@ -89,22 +92,27 @@ const nearest = (hex: string): string => {
 };
 
 /**
- * The colors a cell reaches the terminal in. The background is always black, so no fill, tint or glow survives; a
- * badge drawn as dark text on a colored fill becomes text in that color instead; every foreground is the nearest
- * palette color.
+ * Returns the colors a cell reaches the terminal in. The background is always black, so no fill,
+ * tint or glow survives; a badge drawn as dark text on a colored fill becomes text in that color
+ * instead; every foreground is the nearest palette color.
  */
-export const terminalColors = (fg: string | undefined, bg: string | undefined): { bg: string; fg: string } => {
+export const terminalColors = (
+  fg: string | undefined,
+  bg: string | undefined,
+): { bg: string; fg: string } => {
   const fill = bg === undefined ? Terminal.background : nearest(bg);
   const ink = fg === undefined ? Terminal.text : nearest(fg);
-  // Ink on a fill is a badge: its words take the fill's color, as a terminal draws no fill, so none goes unseen.
+  /* Ink on a fill is a badge: its words take the fill's color, as a terminal draws no fill, so none
+     goes unseen. */
   const badge = fill !== Terminal.background && ink === Terminal.background;
   return { bg: Terminal.background, fg: badge ? fill : ink };
 };
 
-
 export const developerColor = (state: BoardState, login: string): string => {
   const index = state.developers.findIndex(developer => developer.login === login);
-  return index < 0 ? Palette.muted : DeveloperColors[index % DeveloperColors.length]!;
+  return index < 0
+    ? Palette.muted
+    : (DeveloperColors.at(index % DeveloperColors.length) ?? Palette.muted);
 };
 
 export const developerName = (state: BoardState, login: string): string =>
@@ -130,7 +138,6 @@ export const easeInOut = (p: number): number => {
 };
 
 export const easeOut = (p: number): number => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
-
 
 export const ActorColor: Record<Actor, string> = {
   agent: Palette.agent,
@@ -166,15 +173,6 @@ export const mix = (from: string, to: string, amount: number): string => {
   return `#${[16, 8, 0].map(shift => channel(shift).toString(16).padStart(2, '0')).join('')}`;
 };
 
-export const gradientAt = (stops: readonly string[], position: number): string => {
-  const p = ((position % 1) + 1) % 1;
-  const scaled = p * stops.length;
-  const index = Math.floor(scaled);
-  return mix(stops[index % stops.length]!, stops[(index + 1) % stops.length]!, scaled - index);
-};
-
-export const BannerStops = ['#38bdf8', '#a78bfa', '#f472b6', '#fbbf24', '#22c55e'] as const;
-
 export const clock = (seconds: number): string => {
   const total = Math.max(0, Math.floor(seconds));
   const h = Math.floor(total / 3600);
@@ -208,3 +206,12 @@ export const tokens = (count: number): string =>
     : count >= 1e3
       ? `${Math.round(count / 1e3)}k`
       : String(count);
+
+/**
+ * Defines the color each severity of a finding is marked in.
+ */
+export const SeverityColor: Record<string, string> = {
+  high: Palette.red,
+  low: Palette.faint,
+  medium: Palette.amber,
+};
