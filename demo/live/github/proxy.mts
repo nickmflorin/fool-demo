@@ -1,14 +1,20 @@
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { TLSSocket } from 'node:tls';
+import { promisify } from 'node:util';
 
 import type { Refusal } from './policy.mts';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
 
 import { apiRefusal, gitRefusal } from './policy.mts';
+
+const run = promisify(execFile);
 
 /**
  * Defines what a session has in place of a token. `gh` only checks that there is one.
@@ -37,20 +43,28 @@ export interface GitHubProxyOptions {
 }
 
 /**
- * Defines the address git asks for in place of GitHub's. It is not encrypted, so the proxy can read
- * what is asked, and it never leaves this machine.
+ * Defines the address a session's git reaches GitHub at, which is GitHub's own: `gh` and the
+ * repository's tools read the repository from it.
  */
-const GitHost = 'http://github.com';
+const GitHost = 'https://github.com';
 
 const GitHubItself = { api: 'https://api.github.com', git: 'https://github.com' };
+
+const basicOf = (login: string): string => `Basic ${Buffer.from(login).toString('base64')}`;
 
 /**
  * Defines how each side of GitHub takes a token.
  */
 const Authorizations = {
   api: token => `token ${token}`,
-  git: token => `Basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`,
+  git: token => basicOf(`x-access-token:${token}`),
 } as const satisfies Record<Side, (token: string) => string>;
+
+/**
+ * Defines the files that hold the certificate a run's git takes GitHub by. Only that git trusts it.
+ */
+const Certificate = 'github.com.pem';
+const CertificateKey = 'github.com.key';
 
 /**
  * Defines the most a request may carry, in bytes.
@@ -108,14 +122,16 @@ export class GitHubProxy {
    */
   public get environment(): Readonly<Record<string, string>> {
     const { port } = this.#git.address() as AddressInfo;
-    // The host stays github.com, since `gh` and the repository's tools read it from the remote.
     const config = [
-      ...['git@github.com:', 'ssh://git@github.com/', 'https://github.com/'].map(
+      ...['git@github.com:', 'ssh://git@github.com/'].map(
         address => [`url.${GitHost}/.insteadOf`, address] as const,
       ),
       [`http.${GitHost}.proxy`, `http://session:${this.#key}@127.0.0.1:${String(port)}`],
       [`http.${GitHost}.proxyAuthMethod`, 'basic'],
+      [`http.${GitHost}.sslCAInfo`, join(this.#directory, Certificate)],
       ['credential.helper', ''],
+      ['lfs.locksverify', 'false'],
+      [`lfs.${GitHost}/${this.#options.repository}.git/info/lfs.locksverify`, 'false'],
       ['core.sshCommand', '/usr/bin/false'],
     ] as const;
     return {
@@ -145,6 +161,10 @@ export class GitHubProxy {
    * What git signs in to the proxy with, so no other program on this machine can use it.
    */
   readonly #key = randomBytes(16).toString('hex');
+  /**
+   * The connections that signed in as the session's.
+   */
+  readonly #known = new WeakSet<object>();
   readonly #options: GitHubProxyOptions;
 
   private constructor(options: GitHubProxyOptions) {
@@ -156,11 +176,20 @@ export class GitHubProxy {
     this.#git = createServer((request, response) => {
       void this.#answer(request, response, 'git');
     });
+    this.#git.on('connect', (request: IncomingMessage, socket: Duplex) => {
+      this.#connect(request, socket);
+    });
   }
 
   public static async start(options: GitHubProxyOptions): Promise<GitHubProxy> {
     const proxy = new GitHubProxy(options);
     const config = join(proxy.#directory, 'gh');
+    await run('openssl', [
+      ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2'],
+      ...['-subj', '/CN=github.com', '-addext', 'subjectAltName=DNS:github.com'],
+      ...['-keyout', join(proxy.#directory, CertificateKey)],
+      ...['-out', join(proxy.#directory, Certificate)],
+    ]);
     mkdirSync(config);
     writeFileSync(
       join(config, 'config.yml'),
@@ -203,6 +232,32 @@ export class GitHubProxy {
     }
   }
 
+  /**
+   * Takes git's connection to GitHub as GitHub would, with the certificate made for this run, so
+   * what is asked can be read. Anything that does not sign in, or asks for another host, is cut
+   * off.
+   */
+  #connect(request: IncomingMessage, socket: Duplex): void {
+    if (
+      request.url !== 'github.com:443' ||
+      request.headers['proxy-authorization'] !== basicOf(`session:${this.#key}`)
+    ) {
+      socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      return;
+    }
+    socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+    const secure = new TLSSocket(socket, {
+      cert: readFileSync(join(this.#directory, Certificate)),
+      isServer: true,
+      key: readFileSync(join(this.#directory, CertificateKey)),
+    });
+    secure.on('error', () => {
+      secure.destroy();
+    });
+    this.#known.add(secure);
+    this.#git.emit('connection', secure);
+  }
+
   async #forward(
     request: IncomingMessage,
     response: ServerResponse,
@@ -241,13 +296,8 @@ export class GitHubProxy {
     switch (side) {
       case 'api':
         return url;
-      case 'git': {
-        const login = Buffer.from(`session:${this.#key}`).toString('base64');
-        return request.headers['proxy-authorization'] === `Basic ${login}` &&
-          url.startsWith(`${GitHost}/`)
-          ? url.slice(GitHost.length)
-          : null;
-      }
+      case 'git':
+        return this.#known.has(request.socket) ? url : null;
     }
   }
 

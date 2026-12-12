@@ -7,9 +7,10 @@
   "teammate": true,
   "pace": 20,
   "agents": "live",
+  "live": { "model": "sonnet", "effort": "low", "minutes": 60 },
   "engine": {
     "scenario": "single",
     "seed": 7,
-    "pausePoints": ["selfReviewPosted", "plantedCiFailure", "mergePrompt"]
+    "pausePoints": []
   }
 }
