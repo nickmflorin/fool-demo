@@ -1,0 +1,202 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import type { StreamMessage } from '../../live/stream.mts';
+import type { RunEventBody } from '../../mission-control/src/events.ts';
+
+import { SessionView } from '../../live/session-view.mts';
+
+type BodyOf<Kind extends RunEventBody['kind']> = Extract<RunEventBody, { kind: Kind }>;
+
+/**
+ * Reads messages a real session streamed on 2026-12-12, cut down to the fields that are read and
+ * with this machine's paths taken out.
+ */
+const recorded = (name: 'issue' | 'nested'): StreamMessage[] =>
+  readFileSync(join(import.meta.dirname, 'fixtures', `${name}.jsonl`), 'utf8')
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line) as StreamMessage);
+
+const open = (): { body: RunEventBody[]; view: SessionView } => {
+  const view = SessionView.of({ id: 'nick', name: 'Nick' }, '/checkout');
+  return { body: view.open().map(({ body }) => body), view };
+};
+
+/**
+ * Plays a recording from its developer's first words, replying once where the turn first ends.
+ */
+const played = (name: 'issue' | 'nested'): RunEventBody[] => {
+  const { body, view } = open();
+  body.push(...view.prompt('go').map(told => told.body));
+  let replied = false;
+  for (const message of recorded(name)) {
+    body.push(...view.take(message).map(told => told.body));
+    if (!replied && turnsOf(body).at(-1) === 'yours') {
+      replied = true;
+      body.push(...view.prompt('yes, go ahead').map(told => told.body));
+    }
+  }
+  return body;
+};
+
+const of = <Kind extends RunEventBody['kind']>(
+  bodies: readonly RunEventBody[],
+  kind: Kind,
+): BodyOf<Kind>[] => bodies.filter((body): body is BodyOf<Kind> => body.kind === kind);
+
+const turnsOf = (bodies: readonly RunEventBody[]): string[] =>
+  of(bodies, 'chat.turn').map(({ state }) => state);
+
+const said = (text: string) => ({
+  message: { content: [{ text, type: 'text' }] },
+  type: 'assistant',
+});
+
+const Ended = { is_error: false, subtype: 'success', type: 'result' };
+
+describe('the work tree of a live session', () => {
+  it('puts each agent under the skill that launched it, and a later one too', () => {
+    const nodes = of(played('issue'), 'node.started');
+    const nameOf = new Map(nodes.map(({ id, name }) => [id, name]));
+    expect(
+      nodes.map(({ depth, name, parent }) => [depth, name, nameOf.get(parent ?? '') ?? null]),
+    ).toStrictEqual([
+      [0, 'Nick · orchestrator', null],
+      [1, 'test-writer', 'Nick · orchestrator'],
+      [1, 'pr-self-reviewing', 'Nick · orchestrator'],
+      [2, 'pr-reviewer', 'pr-self-reviewing'],
+      [2, 'pr-rule-reviewer', 'pr-self-reviewing'],
+      [1, 'code-review', 'Nick · orchestrator'],
+      [2, 'general-purpose', 'code-review'],
+      [2, 'feedback-triager', 'pr-self-reviewing'],
+      [2, 'feedback-triager', 'pr-self-reviewing'],
+    ]);
+  });
+
+  it('puts an agent another agent launched under that agent', () => {
+    expect(
+      of(played('nested'), 'node.started').map(({ depth, model, name }) => [depth, name, model]),
+    ).toStrictEqual([
+      [0, 'Nick · orchestrator', undefined],
+      [1, 'worker', 'sonnet'],
+      [2, 'Explore', 'haiku'],
+    ]);
+  });
+
+  it('ends every node but the session, and leaves shell commands out', () => {
+    const bodies = played('issue');
+    const ended = new Set(of(bodies, 'node.ended').map(({ id }) => id));
+    const started = of(bodies, 'node.started');
+    expect(started.filter(({ id }) => !ended.has(id)).map(({ name }) => name)).toStrictEqual([
+      'Nick · orchestrator',
+    ]);
+    expect(started.some(({ label }) => label === 'Commit the fix and specs')).toBe(false);
+  });
+
+  it('tells the held write, the commit, the push and the pull request', () => {
+    expect(of(played('issue'), 'node.step').map(({ state, text }) => [state, text])).toStrictEqual([
+      ['held', 'write held: quantity.mts → 29 rules'],
+      ['done', 'released: quantity.mts'],
+      ['done', 'committed: fix/1-reorder-at-threshold'],
+      ['done', 'pushed fix/1-reorder-at-threshold'],
+      ['done', 'created pull request #11'],
+    ]);
+  });
+
+  it('counts a rule once, however it was read', () => {
+    const { view } = open();
+
+    const read = (id: string, path: string) => ({
+      message: { content: [{ id, input: { file_path: path }, name: 'Read', type: 'tool_use' }] },
+      type: 'assistant',
+    });
+
+    const bodies = [
+      read('a', '/checkout/.rule-library/code-quality/typescript/exhaustiveness.md'),
+      read('b', '/checkout/.rule-cards/code-quality/typescript/exhaustiveness.md'),
+    ].flatMap(message => view.take(message).map(({ body }) => body));
+    expect(of(bodies, 'node.rules')).toMatchObject([{ topics: { TypeScript: 1 } }]);
+  });
+});
+
+describe('the conversation of a live session', () => {
+  it('ends every line it opens, and gives a nested agent none', () => {
+    for (const name of ['issue', 'nested'] as const) {
+      const lines = of(played(name), 'chat.tool');
+      const last = new Map(lines.map(({ id, state }) => [id, state]));
+      expect([...last.values()]).not.toContain('running');
+      expect(lines.some(({ detail }) => detail.startsWith('Explore'))).toBe(false);
+    }
+  });
+
+  it('names files as the repository does, not where this machine keeps them', () => {
+    const details = of(played('issue'), 'chat.tool').map(({ detail }) => detail);
+    expect(details).toContain('packages/units/src/quantity.mts');
+    expect(details.filter(detail => detail.includes('/checkout'))).toStrictEqual([]);
+  });
+
+  it('says why a call failed', () => {
+    const failed = of(played('issue'), 'chat.tool').filter(({ state }) => state === 'failed');
+    expect(failed.map(({ result }) => result)).toStrictEqual([
+      'held by the write gate: 29 rules to meet first',
+      expect.stringMatching(/^rule-reminder: this call is governed by/),
+    ]);
+  });
+
+  it('says it stopped where the session ends on an error', () => {
+    const { view } = open();
+    view.prompt('go');
+    const bodies = view
+      .take({ is_error: true, subtype: 'error_max_budget_usd', type: 'result' })
+      .map(({ body }) => body);
+    expect(of(bodies, 'chat.message' as 'chat.message' & 'chat.prompt')).toMatchObject([
+      { text: 'I had to stop: I reached the limit set for this session.' },
+    ]);
+  });
+
+  it('tells nothing from a message it does not know', () => {
+    const { view } = open();
+    expect(
+      [{ type: 'new_kind' }, null, 'text', { type: 'system' }].flatMap(m => view.take(m)),
+    ).toStrictEqual([]);
+  });
+});
+
+describe('whose move it is in a live session', () => {
+  it('is handed over after the plan and at the end, and at no other time', () => {
+    expect(turnsOf(played('issue'))).toStrictEqual([
+      'yours',
+      'working',
+      'yours',
+      'working',
+      'yours',
+    ]);
+  });
+
+  it('stays with Claude where its turn ends while an agent still runs', () => {
+    const { view } = open();
+    view.prompt('go');
+    const started = {
+      description: 'Review',
+      subagent_type: 'pr-reviewer',
+      subtype: 'task_started',
+      task_id: 'a1',
+      type: 'system',
+    };
+    const report = {
+      status: 'completed',
+      subtype: 'task_notification',
+      task_id: 'a1',
+      type: 'system',
+    };
+
+    const turns = (messages: unknown[]): string[] =>
+      turnsOf(messages.flatMap(message => view.take(message).map(({ body }) => body)));
+
+    expect(turns([started, Ended, report])).toStrictEqual([]);
+    expect(turns([said('The review is in.'), Ended])).toStrictEqual(['yours']);
+  });
+});
