@@ -246,7 +246,7 @@ export class Conversation {
       return;
     }
     this.#watches.push({ by: 'author', name, reviewer });
-    this.#sim.tell(reviewer, `I'll review ${calledOf(name)} pull request once it is open.`);
+    this.#sim.tell(reviewer, `I'll review ${calledOf(name)} pull request once it is ready.`);
   }
 
   #startSaid(

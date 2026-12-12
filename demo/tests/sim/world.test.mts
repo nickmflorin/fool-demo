@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../sim/events.mts';
 import type { World } from '../../sim/types.mts';
 
+import { recordRun } from '../../sim/record.mts';
 import { Nick, Teammate } from '../../sim/scenario.mts';
 import { createWorld } from '../../sim/world.mts';
 
@@ -331,6 +332,26 @@ describe('the tree each action grows', () => {
     expect(eventsOf(events, 'review.posted')).toContainEqual(
       expect.objectContaining({ pullRequest: 14, reviewerKind: 'teammate', verdict: 'APPROVE' }),
     );
+  });
+});
+
+describe('how far along an agent is', () => {
+  it('moves every agent from its first step to its last, never backwards', () => {
+    const { events } = recordRun({ scenario: 'team', seed: 7 });
+    const stepsById = new Map<string, number[]>();
+    for (const { agentId, step, steps } of eventsOf(events, 'agent.progress')) {
+      stepsById.set(agentId, [...(stepsById.get(agentId) ?? []), step / steps]);
+    }
+    expect(
+      eventsOf(events, 'agent.launched').filter(
+        ({ agentId }) => stepsById.get(agentId)?.at(-1) !== 1,
+      ),
+    ).toStrictEqual([]);
+    expect(
+      [...stepsById.values()].filter(steps =>
+        steps.some((step, index) => step < (steps[index - 1] ?? 0)),
+      ),
+    ).toStrictEqual([]);
   });
 });
 
