@@ -8,6 +8,10 @@
       "turns": [
         {
           "prompt": "pick up issue {{shopping-list-endpoint}} and create a plan for me to approve"
+        },
+        {
+          "when": "your move",
+          "prompt": "yes, go ahead"
         }
       ]
     },

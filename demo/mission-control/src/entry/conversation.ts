@@ -30,9 +30,9 @@ export type OpenQuestion = Extract<ChatEntry, { kind: 'question' }>;
 export interface Conversation {
   entries: readonly ChatEntry[];
   /**
-   * Whether Claude has ended its turn, or null until the run says.
+   * Whether nothing of this developer's runs, so the next words are theirs.
    */
-  isYourMove: boolean | null;
+  isYourMove: boolean;
   login: string;
   /**
    * The place of the developer's color in the palette.
@@ -58,7 +58,7 @@ export const initialChat = (
 ): Chat => ({
   conversations: developers.map(({ id, name }, mark) => ({
     entries: [],
-    isYourMove: null,
+    isYourMove: true,
     login: id,
     mark,
     name,

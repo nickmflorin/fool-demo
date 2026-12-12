@@ -382,10 +382,7 @@ const workOf = (conversation: Conversation, state: BoardState): Work => {
     activity:
       call?.kind === 'tool' ? `${ToolWords.get(call.tool) ?? call.tool} ${call.detail}` : null,
     agents,
-    busy:
-      conversation.isYourMove === null
-        ? agents > 0 || call !== undefined
-        : !conversation.isYourMove,
+    busy: !conversation.isYourMove,
   };
 };
 

@@ -104,30 +104,33 @@ describe('a rehearsed reply', () => {
   });
 });
 
-describe('a question in a tile', () => {
-  const asking = (): ConversationSession => {
+describe('a plan in a tile', () => {
+  it("ends Claude's turn, and the words typed next are the reply", () => {
     const session = open();
+    const isYourMove = () => session.entry.chat.conversations.at(0)?.isYourMove;
     type(session, 'pick up issue 3 and create a plan for me to approve');
-    play(session, 0, 40);
-    return session;
-  };
-
-  it('is answered by a lone y', () => {
-    const session = asking();
-    expect(session.world.prompts()).toHaveLength(1);
-    press(session, 'y', {}, 41);
-    play(session, 41, 1);
+    play(session, 0, 1);
+    expect(isYourMove()).toBe(false);
+    play(session, 1, 40);
+    expect(isYourMove()).toBe(true);
     expect(session.world.prompts()).toHaveLength(0);
+    type(session, 'yes, go ahead');
+    play(session, 41, 5);
+    expect(isYourMove()).toBe(false);
   });
+});
 
-  it('takes typed words as a change to the plan', () => {
-    const session = asking();
-    type(session, 'yes but leave the API alone');
-    play(session, 41, 1);
+describe('a question in a tile', () => {
+  it('is answered by a lone y', () => {
+    const session = open();
+    type(session, 'pick up issue 4 and get a draft PR open and do a self review');
+    play(session, 0, 300);
+    expect(session.world.prompts()).toHaveLength(1);
+    press(session, 'y', {}, 301);
+    play(session, 301, 1);
+    expect(session.world.prompts()).toHaveLength(0);
     expect(
-      entriesOf(session, 0).some(
-        entry => entry.kind === 'question' && entry.answer !== null && entry.answer !== 'yes',
-      ),
+      entriesOf(session, 0).some(entry => entry.kind === 'question' && entry.answer === 'yes'),
     ).toBe(true);
   });
 });

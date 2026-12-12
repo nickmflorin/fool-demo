@@ -43,7 +43,7 @@ describe('a preset', () => {
 
   describe('loading a preset', () => {
     it.each(['1', '2'])('reads preset %s, with a prompt for each developer', name => {
-      expect(loadPreset(name).developers.map(({ turns }) => turns.length)).toStrictEqual([1, 1]);
+      expect(loadPreset(name).developers.every(({ turns }) => turns.length > 0)).toBe(true);
     });
 
     it('names the presets there are where one is missing', () => {
