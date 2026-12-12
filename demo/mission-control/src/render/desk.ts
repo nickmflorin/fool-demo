@@ -1,4 +1,4 @@
-import type { CiRunRow, ReviewCard, TabActivity, ThreadOutcome } from '../activity.ts';
+import type { CiRunRow, CiRunState, ReviewCard, TabActivity, ThreadOutcome } from '../activity.ts';
 import type { Stage, StageStatus } from '../events.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
@@ -7,21 +7,23 @@ import type { FrameContext, PanelId } from './context.ts';
 import type { TreeNode } from '../tree.ts';
 
 import { lookup } from '../lookup.ts';
+import { isQuiet, isSettled } from '../outcome.ts';
 import { laneOf } from '../state.ts';
 import { plainTitle, plural } from '../words.ts';
 
 import { drawBoard } from './board.ts';
 import { drawFooter, drawHeader } from './chrome.ts';
 import { ciFocus, drawCi, drawCiRun } from './ci.ts';
-import { drawCodePipeline, pipelineHeight } from './codepipe.ts';
+import { drawCodePipeline, drawCodeTotals, pipelineHeight } from './codepipe.ts';
 import { isOpen, PanelIds, PanelNames, shownPanel } from './context.ts';
 import { drawFlowchart } from './flowchart.ts';
 import { fit, width, wrap } from './grid.ts';
 import { agentLabel } from './inspector.ts';
+import { drawOutcome } from './outcome.ts';
 import { drawRules } from './rules.ts';
 import { drawSkillFlow } from './skillflow.ts';
 import { drawStory } from './story.ts';
-import { developerColor, developerName, KindVerb, Palette, SeverityColor } from './theme.ts';
+import { developerColor, developerName, KindVerb, Palette, SeverityColor, span } from './theme.ts';
 import {
   cursorNode,
   drawNodeDetail,
@@ -555,6 +557,48 @@ const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] =>
 const BoardRows = 22;
 
 /**
+ * Defines how each state of a CI run reads.
+ */
+const CiRunLook = {
+  cancelled: { color: Palette.faint, mark: '–', text: 'cancelled' },
+  failed: { color: Palette.red, mark: '✗', text: 'failed' },
+  passed: { color: Palette.green, mark: '✓', text: 'passed' },
+  started: { color: Palette.amber, mark: '●', text: 'running' },
+} as const satisfies Record<CiRunState, { color: string; mark: string; text: string }>;
+
+/**
+ * Lists the test runs of every pull request, newest first, in the rows left under the table.
+ */
+const drawCiRuns = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
+  const runs = [...ctx.state.activity.ciRuns].sort((a, b) => b.startedLog - a.startedLog);
+  if (runs.length === 0 || rect.h < 3) {
+    return;
+  }
+  grid.put(rect.x, rect.y, fit('TEST RUNS, NEWEST FIRST', rect.w), {
+    bold: true,
+    fg: Palette.title,
+  });
+  runs.slice(0, rect.h - 1).forEach((run, index) => {
+    const look = CiRunLook[run.state];
+    grid.segments(
+      rect.x,
+      rect.y + 1 + index,
+      [
+        { bold: true, fg: look.color, text: `${look.mark} ` },
+        { bold: true, fg: Palette.title, text: `#${run.pullRequest} `.padEnd(5) },
+        { fg: look.color, text: look.text.padEnd(10) },
+        {
+          fg: Palette.muted,
+          text: span((run.endedLog ?? ctx.runClock) - run.startedLog).padEnd(7),
+        },
+        { fg: Palette.muted, text: plural(run.jobs.length, 'job') },
+      ],
+      rect.w,
+    );
+  });
+};
+
+/**
  * Renders the pull requests: each with the stages it has been through, or one of them whole, with
  * its reviews under it where the panel is opened.
  */
@@ -628,6 +672,7 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
         },
       );
     }
+    drawCiRuns(grid, ctx, { h: last - y, w, x, y: y + 1 });
     return;
   }
   const row = rows.at(tab - 1);
@@ -949,7 +994,12 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
   const body = inner(rect);
   switch (id) {
     case 'chart':
-      drawFlowchart(grid, ctx, body, chartFocus(ctx));
+      // With nothing left to follow the chart tells the whole run, until a tree row is picked.
+      if (ctx.desk.tree.follow && isQuiet(ctx.state, ctx.runClock)) {
+        drawOutcome(grid, ctx, body);
+      } else {
+        drawFlowchart(grid, ctx, body, chartFocus(ctx));
+      }
       break;
     case 'ci': {
       const { number, run } = ciFocus(ctx.state.activity.ciRuns, chosenRun(ctx, tab));
@@ -959,6 +1009,10 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
     case 'code': {
       const recent = [...writers(ctx)].sort((a, b) => lastWrite(ctx, b) - lastWrite(ctx, a));
       const picked = tab === 0 ? (pickedWriter(ctx) ?? recent.at(0)) : writers(ctx).at(tab - 1);
+      if (tab === 0 && ctx.desk.tree.follow && !isOpen(ctx.desk) && isSettled(ctx.state)) {
+        drawCodeTotals(grid, ctx, body);
+        break;
+      }
       drawCodePipeline(grid, ctx, body, picked);
       // Opened, the latest one has the others under it, as many as the screen holds whole.
       if (picked !== undefined && tab === 0 && isOpen(ctx.desk)) {

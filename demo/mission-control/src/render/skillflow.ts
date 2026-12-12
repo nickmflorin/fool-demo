@@ -6,6 +6,7 @@ import type { TreeNode, WorkTree } from '../tree.ts';
 
 import { nodeAt, SkillNodes, skillVisits } from '../flow.ts';
 import { lookup } from '../lookup.ts';
+import { isSettled } from '../outcome.ts';
 import { plainTitle, plural } from '../words.ts';
 
 import { fit, width } from './grid.ts';
@@ -136,7 +137,7 @@ const drawEdges = (grid: Grid, geo: Geometry, busy: ReadonlySet<SkillId>): void 
  * on its way has arrived.
  */
 const arrivedAt = (ctx: FrameContext, visit: SkillVisit): number =>
-  visit.from === null || ctx.state.finished ? visit.arrived : visit.arrived + TravelSeconds;
+  visit.from === null || isSettled(ctx.state) ? visit.arrived : visit.arrived + TravelSeconds;
 
 /**
  * Builds the marks one piece of work shows in a box: a dot in its developer's color and its number.
@@ -280,7 +281,7 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
       visit.ended === null ||
       (visit.latest &&
         ctx.display - Math.max(visit.ended, arrivedAt(ctx, visit)) <
-          (ctx.state.finished ? 0 : LingerSeconds)),
+          (isSettled(ctx.state) ? 0 : LingerSeconds)),
   );
   const busy = new Set(live.filter(visit => visit.ended === null).map(visit => visit.skill));
   drawEdges(grid, geo, busy);
@@ -323,7 +324,7 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
     const lit = busy.has(node.id);
     grid.box(box.x, box.y, box.w, box.h, { fg: lit ? Palette.accent : Palette.rail });
     const through = visits.filter(visit => visit.skill === node.id).length;
-    const count = through === 0 ? '' : ` ${through} ${ctx.state.finished ? 'in all' : 'so far'} `;
+    const count = through === 0 ? '' : ` ${through} ${isSettled(ctx.state) ? 'in all' : 'so far'} `;
     grid.segments(
       box.x + 1,
       box.y,

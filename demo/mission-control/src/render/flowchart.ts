@@ -63,7 +63,10 @@ const titleStyleOf = (state: ShownState, color: string | undefined): Style => {
   }
 };
 
-const drawBox = (grid: Grid, ctx: FrameContext, rect: Rect, box: BoxSpec): void => {
+/**
+ * Draws one box of a chart: its mark, title and time, then its lines.
+ */
+export const drawBox = (grid: Grid, ctx: FrameContext, rect: Rect, box: BoxSpec): void => {
   grid.box(rect.x, rect.y, rect.w, rect.h, borderOf(box.state));
   const inside = rect.w - 4;
   // A box of one row says what came of it in place of how long it took.

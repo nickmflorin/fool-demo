@@ -35,7 +35,11 @@ const drawReaders = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   if (readers.length === 0 || rect.h < 2) {
     return;
   }
-  grid.put(rect.x, rect.y, 'WHO READ WHAT, NEWEST FIRST', { bold: true, fg: Palette.title });
+  const short = rect.w < 42;
+  grid.put(rect.x, rect.y, short ? 'READ BY, NEWEST FIRST' : 'WHO READ WHAT, NEWEST FIRST', {
+    bold: true,
+    fg: Palette.title,
+  });
   readers.slice(0, rect.h - 1).forEach((node, index) => {
     const topics = Object.entries(node.topics)
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -48,10 +52,14 @@ const drawReaders = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
         {
           bold: node.ended === null,
           fg: node.ended === null ? Palette.text : Palette.muted,
-          text: fit(workOf(ctx, node), 44).padEnd(46),
+          text: short ? fit(workOf(ctx, node), rect.w - 5) : fit(workOf(ctx, node), 44).padEnd(46),
         },
-        { fg: Palette.text, text: plural(rulesLoaded(node), 'rule').padEnd(10) },
-        { fg: Palette.muted, text: topics.join(' · ') },
+        ...(short
+          ? [{ fg: Palette.text, text: String(rulesLoaded(node)).padStart(3) }]
+          : [
+              { fg: Palette.text, text: plural(rulesLoaded(node), 'rule').padEnd(10) },
+              { fg: Palette.muted, text: topics.join(' · ') },
+            ]),
       ],
       rect.w,
     );
@@ -148,7 +156,5 @@ export const drawRules = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
     });
     return;
   }
-  if (!short) {
-    drawReaders(grid, ctx, { ...rect, h: rect.y + rect.h - y - 1, y: y + 1 });
-  }
+  drawReaders(grid, ctx, { ...rect, h: rect.y + rect.h - y - 1, y: y + 1 });
 };

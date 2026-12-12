@@ -4,10 +4,11 @@ import type { Grid, Segment } from './grid.ts';
 import type { StoryFlow, StoryKey, StoryLane, StoryMark, StoryStep } from '../story.ts';
 
 import { nodeAt } from '../flow.ts';
+import { developerTotals, isSettled } from '../outcome.ts';
 import { aheadOf, isUnderWay } from '../story.ts';
 import { plainTitle, plural } from '../words.ts';
 
-import { width } from './grid.ts';
+import { width, wrap } from './grid.ts';
 import { developerColor, Palette, SpinnerFrames } from './theme.ts';
 
 /**
@@ -137,7 +138,7 @@ const foldedLine = (ctx: FrameContext, flow: StoryFlow, w: number): Line => {
           2,
         ];
   const room = w - width(mark);
-  const names = wrapOnce(name, room);
+  const names = wrap(name, room);
   return {
     indent: 0,
     parts: [
@@ -308,6 +309,36 @@ const fit = (lines: Line[], room: number): Line[] => {
 };
 
 /**
+ * Returns what a developer's agents did over the whole run, a count to a line, for a lane with
+ * nothing left to tell.
+ */
+const totalLines = (ctx: FrameContext, lane: StoryLane, w: number): Line[] => {
+  const totals = developerTotals(ctx.state, lane.login);
+  const rows: readonly (readonly [label: string, count: number])[] = [
+    ['PRs merged', totals.merged],
+    ['reviews given', totals.reviews],
+    ['problems fixed', totals.problems],
+    ['comments fixed', totals.fixed],
+    ['declined', totals.declined],
+    ['CI failures fixed', totals.ciFixed],
+  ];
+  return [
+    { indent: 0, parts: [], priority: 1 },
+    { indent: 0, parts: [{ bold: true, fg: Palette.title, text: 'IN ALL' }], priority: 1 },
+    ...rows.map(
+      ([label, count], index): Line => ({
+        indent: 0,
+        parts: [
+          { fg: Palette.muted, text: label.padEnd(Math.min(19, w - 3)) },
+          { bold: count > 0, fg: count > 0 ? Palette.text : Palette.faint, text: String(count) },
+        ],
+        priority: index < 2 ? 1 : 2,
+      }),
+    ),
+  ];
+};
+
+/**
  * Returns the lines a lane tells, before any give way: the change under way step by step, then the
  * others under way, then the finished ones.
  */
@@ -335,7 +366,7 @@ const laneLines = (
       lines.push(foldedLine(ctx, flow, w));
     }
   });
-  if (open.length === 0) {
+  if (open.length === 0 && !isSettled(ctx.state)) {
     lines.push({
       indent: 1,
       parts: [{ fg: Palette.muted, text: 'Nothing to do now' }],
@@ -343,6 +374,9 @@ const laneLines = (
     });
   }
   lines.push(...folded);
+  if (isSettled(ctx.state)) {
+    lines.push(...totalLines(ctx, lane, w));
+  }
   // Names cut to one row are wrapped instead, from the top, while the lane has rows to spare.
   let spare = room - lines.length;
   const whole = lines.flatMap(line => {
