@@ -4,9 +4,10 @@ import type { Segment } from './grid.ts';
 import type { Key } from 'ink';
 
 import { nextPanel, PanelIds, PanelNames } from './context.ts';
-import { panelTabs, tabIndex, treeBodyHeight, writers } from './desk.ts';
+import { panelTabs, tabIndex, treeBodyHeight } from './desk.ts';
 import { Palette } from './theme.ts';
 import { followedIn, selectableLines, treeDeveloper, treeTab, treeViewport } from './tree.ts';
+import { writersOf } from './writers.ts';
 
 /**
  * Describes what the navigation reads from a frame: the board, its clock and the desk.
@@ -63,7 +64,7 @@ export const panelItems = (panel: PanelId, ctx: NavContext): NavItem[] => {
     case 'code':
       // The first tab of code checks and of pull requests is their overview, which is no row.
       return tabs.slice(1).map((tab, index) => ({
-        agent: writers(ctx).at(index)?.id,
+        agent: writersOf(ctx.state).at(index)?.id,
         label: tab.label,
         tab: index + 1,
       }));

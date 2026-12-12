@@ -9,9 +9,10 @@ import type {
 import type { Stage, StageStatus } from '../events.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
-import type { AgentRow, Lane, PullRequestRow } from '../state.ts';
+import type { Lane, PullRequestRow } from '../state.ts';
 import type { FrameContext, PanelId } from './context.ts';
 import type { TreeNode } from '../tree.ts';
+import type { Writer } from './writers.ts';
 
 import { latestRuns } from '../activity.ts';
 import { lookup } from '../lookup.ts';
@@ -26,12 +27,11 @@ import { drawCodePipeline, drawCodeTotals, pipelineHeight } from './codepipe.ts'
 import { isOpen, PanelIds, PanelNames, shownPanel } from './context.ts';
 import { drawFlowchart } from './flowchart.ts';
 import { fit, width, wrap } from './grid.ts';
-import { agentLabel } from './inspector.ts';
 import { drawOutcome } from './outcome.ts';
 import { drawRules } from './rules.ts';
 import { drawSkillFlow } from './skillflow.ts';
 import { drawFlowStory, drawStory } from './story.ts';
-import { developerColor, developerName, KindVerb, Palette, SeverityColor, span } from './theme.ts';
+import { developerColor, developerName, Palette, SeverityColor, span } from './theme.ts';
 import {
   cursorNode,
   drawNodeDetail,
@@ -42,6 +42,7 @@ import {
   treeTab,
   treeTabs,
 } from './tree.ts';
+import { writersOf } from './writers.ts';
 
 export interface Tab {
   bad?: boolean;
@@ -157,16 +158,11 @@ const distinctLabels = (labels: readonly string[]): string[] =>
     return seen === 0 ? label : `${label} · ${seen + 1}`;
   });
 
-export const writers = (ctx: Pick<FrameContext, 'state'>): AgentRow[] =>
-  ctx.state.agents.filter(
-    agent => (lookup(ctx.state.activity.dossiers, agent.id)?.writes.length ?? 0) > 0,
-  );
-
 /**
- * When an agent last wrote or had a finding on its writes, or 0.
+ * Returns when a writer last wrote or had a finding on its writes, or 0.
  */
-const lastWrite = (ctx: FrameContext, agent: AgentRow): number => {
-  const dossier = lookup(ctx.state.activity.dossiers, agent.id);
+const lastWrite = (ctx: FrameContext, writer: Writer): number => {
+  const dossier = lookup(ctx.state.activity.dossiers, writer.id);
   if (dossier === undefined) {
     return 0;
   }
@@ -208,14 +204,7 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
     case 'code':
       return [
         { label: 'latest' },
-        ...distinctLabels(
-          writers(ctx).map(
-            /* The work it is on, then what it does there, so two agents on one pull request read
-               apart. */
-            agent =>
-              `${agentLabel(agent, ctx.state.pullRequests).slice(2)} ${KindVerb[agent.kind]}`,
-          ),
-        ).map(label => ({ label })),
+        ...distinctLabels(writersOf(ctx.state).map(writer => writer.tab)).map(label => ({ label })),
       ];
     case 'pulls':
       return [
@@ -1096,8 +1085,9 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       break;
     }
     case 'code': {
-      const recent = [...writers(ctx)].sort((a, b) => lastWrite(ctx, b) - lastWrite(ctx, a));
-      const picked = tab === 0 ? (pickedWriter(ctx) ?? recent.at(0)) : writers(ctx).at(tab - 1);
+      const recent = writersOf(ctx.state).sort((a, b) => lastWrite(ctx, b) - lastWrite(ctx, a));
+      const picked =
+        tab === 0 ? (pickedWriter(ctx) ?? recent.at(0)) : writersOf(ctx.state).at(tab - 1);
       if (tab === 0 && ctx.desk.tree.follow && !isOpen(ctx.desk) && isSettled(ctx.state)) {
         drawCodeTotals(grid, ctx, body);
         break;
@@ -1106,12 +1096,12 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       // Opened, the latest one has the others under it, as many as the screen holds whole.
       if (picked !== undefined && tab === 0 && isOpen(ctx.desk)) {
         let y = body.y + pipelineHeight(ctx, picked) + 1;
-        for (const agent of recent.filter(other => other !== picked)) {
-          const h = pipelineHeight(ctx, agent);
+        for (const writer of recent.filter(other => other.id !== picked.id)) {
+          const h = pipelineHeight(ctx, writer);
           if (y + h > body.y + body.h) {
             break;
           }
-          drawCodePipeline(grid, ctx, { ...body, h, y }, agent);
+          drawCodePipeline(grid, ctx, { ...body, h, y }, writer);
           y += h + 1;
         }
       }
@@ -1159,14 +1149,14 @@ export const treeBodyHeight = (cols: number, rows: number): number =>
   (deskLayout(cols, rows).rects.tree?.h ?? 3) - 2;
 
 /**
- * The agent picked in the work tree, when the presenter has picked one that writes code.
+ * Returns who is picked in the work tree, when the presenter has picked one that writes code.
  */
-const pickedWriter = (ctx: FrameContext): AgentRow | undefined => {
+const pickedWriter = (ctx: FrameContext): undefined | Writer => {
   if (ctx.desk.tree.follow) {
     return undefined;
   }
   const node = cursorNode(ctx, treeBodyHeight(ctx.cols, ctx.rows));
-  return node === undefined ? undefined : writers(ctx).find(agent => agent.id === node.id);
+  return node === undefined ? undefined : writersOf(ctx.state).find(({ id }) => id === node.id);
 };
 
 /**

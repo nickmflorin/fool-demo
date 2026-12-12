@@ -32,8 +32,8 @@ const boardAfter = (...bodies: RunEventBody[]): BoardState =>
  * Draws the totals in a panel of their own and returns its three lists, the stages, the tools and
  * the pull requests, each row as its words with one space between them.
  */
-const totalsOf = (state: BoardState, rows: number): string[][] => {
-  const grid = new Grid(30, rows);
+const totalsOf = (state: BoardState, rows: number, cols = 30): string[][] => {
+  const grid = new Grid(cols, rows);
   drawCodeTotals(
     grid,
     {
@@ -151,6 +151,19 @@ describe('the totals of what the checks caught', () => {
       ...['lint', 'first', 'second', 'third'].map(fixed),
     );
     expect(totalsOf(board, 24).at(2)).toStrictEqual(['■ #11 2 fixed', '■ #12 2 fixed']);
+  });
+
+  it('keep a count of two digits whole in the panel of a 200-column terminal', () => {
+    const ids = Array.from({ length: 12 }, (_, index) => `finding-${index}`);
+    const board = boardAfter(
+      pull(11),
+      ...writer('a', 11),
+      ...ids.map(id => raised(id, { agentId: 'a', stage: 'commit', tool: 'typescript' })),
+      ...ids.map(fixed),
+    );
+    const lists = totalsOf(board, 24, 22);
+    expect(lists.at(0)).toContain('✓ commit hook 12 fixed');
+    expect(lists.slice(1)).toStrictEqual([['✓ TypeScript 12 fixed'], ['■ #11 12 fixed']]);
   });
 
   describe('of a whole run', () => {

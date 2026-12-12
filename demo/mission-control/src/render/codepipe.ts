@@ -3,7 +3,8 @@ import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
 import type { Dossier, FindingRow } from '../activity.ts';
 import type { CodeStage } from '../events.ts';
-import type { AgentRow, PullRequestRow } from '../state.ts';
+import type { PullRequestRow } from '../state.ts';
+import type { Writer } from './writers.ts';
 
 import { StageName, ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
@@ -14,6 +15,7 @@ import { baseName, plainRule, plural } from '../words.ts';
 import { fit, squeeze, width } from './grid.ts';
 import { agentLabel, pullRequestOf } from './inspector.ts';
 import { developerColor, easeInOut, mix, Palette } from './theme.ts';
+import { writersOf } from './writers.ts';
 
 /**
  * The stages as the pipeline names them: the stage, then what runs there.
@@ -108,27 +110,34 @@ const PlantedWord = {
 } as const satisfies Record<NonNullable<ProfileBadge['agents']>, string>;
 
 /**
- * Returns what the pull request and the gate say of the stages an agent's own checks do not: the
- * gate while it holds a write for its rules, then, once the agent is done, the push and the CI run
- * it left to its session.
+ * Returns what is said of the stages a writer's own checks do not tell: the gate while it holds a
+ * write for its rules, then the commit and the push its steps name, and the CI run of the pull
+ * request its writes went out on.
  */
 const stagesBeside = (
   ctx: FrameContext,
-  agent: AgentRow,
+  { id, isOver, passed, pushedTo }: Writer,
 ): Partial<Record<CodeStage, keyof typeof WordLook>> => {
-  if (!ctx.state.finished && agent.finished === null) {
-    return dossierOf(ctx, agent.id)?.writes.some(write => write.writtenDisplay === null) === true
-      ? { 'write-gate': 'held' }
-      : {};
+  if (!isOver && dossierOf(ctx, id)?.writes.some(write => write.writtenDisplay === null) === true) {
+    return { 'write-gate': 'held' };
   }
-  const number = pullRequestOf(agent, ctx.state.pullRequests);
-  const row = number === null ? undefined : lookup(ctx.state.pullRequests, number);
+  const row = pushedTo === null ? undefined : lookup(ctx.state.pullRequests, pushedTo);
   /* A draft starts no CI run, and neither does a pull request stacked on another, so
      nothing is said of one until it is ready and sits on main. */
   return row === undefined
-    ? {}
-    : { ...(row.isDraft || row.base !== 'main' ? {} : { ci: CiWord[row.checks] }), push: 'clean' };
+    ? passed
+    : {
+        ...passed,
+        ...(row.isDraft || row.base !== 'main' ? {} : { ci: CiWord[row.checks] }),
+        push: 'clean',
+      };
 };
+
+/**
+ * Returns the columns a row of a list gives its name, between its mark and its count: twelve, or as
+ * many as leave a count of two digits whole.
+ */
+const nameRoom = (w: number): number => Math.min(12, w - width('✓  99 fixed'));
 
 /**
  * Draws the checks as a list, one stage a row with what it caught, then the tools that caught
@@ -169,7 +178,10 @@ const drawStageList = (
           fg: look.color,
           text: look.mark,
         },
-        { fg: lit ? Palette.title : Palette.faint, text: ` ${StageLabel[stage].name}`.padEnd(13) },
+        {
+          fg: lit ? Palette.title : Palette.faint,
+          text: ` ${StageLabel[stage].name}`.padEnd(1 + nameRoom(rect.w)),
+        },
         { fg: here.length > 0 ? Palette.text : Palette.faint, text: ` ${told[stage] ?? caught}` },
       ],
       rect.w,
@@ -189,7 +201,11 @@ const drawStageList = (
           open > 0
             ? { bold: true, fg: Palette.amber, text: '● ' }
             : { fg: Palette.green, text: '✓ ' },
-          { bold: true, fg: Palette.text, text: ToolName[tool].replace(/^the /, '').padEnd(12) },
+          {
+            bold: true,
+            fg: Palette.text,
+            text: ToolName[tool].replace(/^the /, '').padEnd(nameRoom(rect.w)),
+          },
           {
             fg: Palette.muted,
             text: open > 0 ? ` ${open} open` : ` ${caught.length} fixed`,
@@ -252,9 +268,7 @@ const countOf = (findings: readonly FindingRow[]): string => {
  */
 export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const { activity } = ctx.state;
-  const wrote = ctx.state.agents.filter(
-    agent => (dossierOf(ctx, agent.id)?.writes.length ?? 0) > 0,
-  );
+  const wrote = writersOf(ctx.state);
   /* A test that failed on a change that merged passed before it did, though no check says who fixed
      it. */
   const merged = Object.values(ctx.state.pullRequests).every(row => row.merged);
@@ -277,7 +291,7 @@ export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void 
     rect.w,
   );
   const reached: Dossier['reached'] = wrote.reduce(
-    (stages, agent) => ({ ...stages, ...dossierOf(ctx, agent.id)?.reached }),
+    (stages, { id }) => ({ ...stages, ...dossierOf(ctx, id)?.reached }),
     {},
   );
   const { failed = 0 } = tally(activity.ciRuns.map(run => run.state));
@@ -303,7 +317,8 @@ export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void 
       rect.x,
       y + shown.length,
       fit(
-        `${fit(`… ${rest.length} more`, 14)} ${countOf(rest.flatMap(row => row.findings))}`,
+        `… ${rest.length} more`.padEnd(2 + nameRoom(rect.w)) +
+          ` ${countOf(rest.flatMap(row => row.findings))}`,
         rect.w,
       ),
       { fg: Palette.muted },
@@ -315,7 +330,7 @@ export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void 
       y + index,
       [
         { fg: developerColor(ctx.state, developer), text: '■ ' },
-        { fg: Palette.text, text: fit(name, 12) },
+        { fg: Palette.text, text: fit(name, nameRoom(rect.w)) },
         { fg: Palette.muted, text: ` ${countOf(own)}` },
       ],
       rect.w,
@@ -324,33 +339,33 @@ export const drawCodeTotals = (grid: Grid, ctx: FrameContext, rect: Rect): void 
 };
 
 /**
- * Returns the rows an agent's checks take side by side: its name, the stages, the track, up to two
+ * Returns the rows a writer's checks take side by side: its name, the stages, the track, up to two
  * rows of badges, then a row for each thing caught.
  */
-export const pipelineHeight = (ctx: FrameContext, agent: AgentRow): number =>
-  6 + (dossierOf(ctx, agent.id)?.findings.length ?? 0);
+export const pipelineHeight = (ctx: FrameContext, { id }: Writer): number =>
+  6 + (dossierOf(ctx, id)?.findings.length ?? 0);
 
 /**
- * Renders one agent's writes passing left to right through the checks, each finding a badge at the
+ * Renders one writer's work passing left to right through the checks, each finding a badge at the
  * stage that caught it, struck through once fixed.
  */
 export const drawCodePipeline = (
   grid: Grid,
   ctx: FrameContext,
   rect: Rect,
-  agent: AgentRow | undefined,
+  writer: undefined | Writer,
 ): void => {
   const { w, x, y: top } = rect;
   const last = top + rect.h - 1;
-  if (agent === undefined) {
-    grid.put(x, top, fit(w < 30 ? 'No code written yet.' : 'No agent has written code yet.', w), {
+  if (writer === undefined) {
+    grid.put(x, top, fit('No code written yet.', w), {
       fg: Palette.muted,
     });
     return;
   }
   const { display } = ctx;
-  const dossier = dossierOf(ctx, agent.id);
-  const color = developerColor(ctx.state, agent.developer);
+  const dossier = dossierOf(ctx, writer.id);
+  const color = developerColor(ctx.state, writer.developer);
   const writes = dossier?.writes ?? [];
   const files = writes.map(
     write =>
@@ -361,10 +376,10 @@ export const drawCodePipeline = (
     x,
     top,
     [
-      { bold: true, fg: color, text: agentLabel(agent, ctx.state.pullRequests) },
-      { fg: Palette.muted, text: w < 60 ? '' : ` ${agent.type}  ` },
+      { bold: true, fg: color, text: writer.label },
+      { fg: Palette.muted, text: w < 60 ? '' : ` ${writer.role}  ` },
       w < 60
-        ? { fg: Palette.muted, text: ` ${agent.type.replace('issue-', '')}` }
+        ? { fg: Palette.muted, text: ` ${writer.role.replace('issue-', '')}` }
         : {
             fg: files.length === 0 ? Palette.faint : Palette.text,
             text: files.length === 0 ? 'has not written yet' : files.join(' · '),
@@ -378,7 +393,7 @@ export const drawCodePipeline = (
 
   const cw = Math.max(6, Math.floor(w / CodeStages.length));
   const reached = dossier?.reached ?? {};
-  const beside = stagesBeside(ctx, agent);
+  const beside = stagesBeside(ctx, writer);
   let frontier = -1;
   let frontierAt = 0;
   CodeStages.forEach((stage, index) => {
@@ -399,8 +414,8 @@ export const drawCodePipeline = (
       { ...rect, h: rect.h - 2, y: top + 2 },
       findings,
       reached,
-      stagesBeside(ctx, agent),
-      ctx.state.finished || agent.finished !== null,
+      beside,
+      writer.isOver,
     );
     return;
   }
