@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
-import type { SeededIssue } from '../../../scenario/seeded-issues.mts';
+import type { PromptNames, SeededIssue } from '../../../scenario/seeded-issues.mts';
 
 import { withIssueNumbers } from '../../../scenario/seeded-issues.mts';
 
@@ -15,7 +15,8 @@ const Turn = z.strictObject({
    */
   delay: z.number().nonnegative().optional(),
   /**
-   * The words typed, where `{{<issue key>}}` stands for the number the board gave that issue.
+   * The words typed, where `{{<issue key>}}` stands for the number the board gave that issue, and
+   * `{{presenter}}` and `{{teammate}}` for the two developers.
    */
   prompt: z.string().min(1),
   /**
@@ -68,18 +69,19 @@ export const loadPreset = (name: string, directory: string = PresetsDirectory): 
 };
 
 /**
- * Writes each prompt of a preset with the numbers a board gave its issues, or throws on an issue
- * the board does not have.
+ * Writes each prompt of a preset with the numbers a board gave its issues and the developers'
+ * names, or throws on an issue the board does not have.
  */
-export const numberPrompts = (
+export const fillPrompts = (
   preset: Preset,
   issues: readonly Pick<SeededIssue, 'key' | 'number'>[],
+  names: PromptNames,
 ): Preset => ({
   ...preset,
   developers: preset.developers.map(developer => ({
     ...developer,
     turns: developer.turns.map(turn => {
-      const { data, error } = withIssueNumbers(turn.prompt, issues);
+      const { data, error } = withIssueNumbers(turn.prompt, issues, names);
       if (error !== undefined) {
         throw new Error(`Preset ${preset.name}, ${developer.name}: ${error.message}`);
       }

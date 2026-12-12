@@ -4,6 +4,7 @@ import type { RunProfile } from '../../mission-control/src/profiles.ts';
 
 import { shownProfile } from '../../mission-control/src/agents/live.ts';
 import { drawEngine } from '../../mission-control/src/engine.ts';
+import { loadPreset } from '../../mission-control/src/entry/presets.ts';
 import {
   drawConversation,
   startConversation,
@@ -53,6 +54,20 @@ describe('the tiles', () => {
     expect(opened(name, false).tiles.find(row => row.includes('■'))).toMatch(
       /■ ▶ Nick @nickmflorin .*■ Teammate @nicksfriend-ai /,
     );
+  });
+});
+
+describe('a prompt of preset 1', () => {
+  it.each(['dev', 'live'])('names the other developer as their tile does in %s', name => {
+    const profile = profileNamed(name);
+    const preset = loadPreset('1');
+    const { entry } =
+      startConversation(profile, preset) ??
+      startLiveConversation(profile, preset, scriptedLiveWorld());
+    expect(entry.tiles.map(({ turns }) => turns.at(0)?.prompt)).toStrictEqual([
+      expect.stringContaining(`my teammate @${entry.tiles.at(1)?.login} is working on`),
+      expect.stringContaining(`@${entry.tiles.at(0)?.login} is fixing`),
+    ]);
   });
 });
 

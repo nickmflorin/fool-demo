@@ -81,7 +81,8 @@ In `live` the agents do the work, and the demo adds one failing check:
   until the first one merges and its base becomes `main`.
 - **Issue numbers**: GitHub gives every reseed new ones, so a saved prompt names an issue by its
   key, as in "pick up issue {{grams-to-ounces}}". `withIssueNumbers` in `scenario/seeded-issues.mts`
-  fills in the number, and `scenario issues` lists them.
+  fills in the number, and `scenario issues` lists them. `{{presenter}}` and `{{teammate}}` name the
+  two developers by the login their tiles and their pull requests show.
 
 ### Live run checklist
 

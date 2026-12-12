@@ -17,7 +17,7 @@ import { renderEntry } from '../render/entry.ts';
 import { treeDeveloper, treeTab } from '../render/tree.ts';
 
 import { createEntry, entryKey, focusDeveloper, isWriting, tickEntry } from './host.ts';
-import { numberPrompts } from './presets.ts';
+import { fillPrompts } from './presets.ts';
 
 /**
  * Defines how many run seconds a conversation's run moves per second on screen as it opens.
@@ -70,6 +70,19 @@ export const startEngine = (
   selected: null,
 });
 
+/**
+ * Returns what the prompts call a developer: the login their tile and their pull requests show.
+ *
+ * @param {number} seat The developer's place, the presenter first and the teammate second.
+ */
+const promptName = ({ developers }: Pick<World, 'developers'>, seat: number): string => {
+  const developer = developers.at(seat);
+  if (developer === undefined) {
+    throw new Error('A preset needs two developers.');
+  }
+  return `@${developer.id}`;
+};
+
 const converse = (
   engine: EngineHost,
   profile: string,
@@ -83,13 +96,14 @@ const converse = (
       world,
       preset === null
         ? null
-        : numberPrompts(
+        : fillPrompts(
             preset,
             world.developers.flatMap(({ id }) =>
               world
                 .available(id)
                 .issues.flatMap(({ key, number }) => (key === null ? [] : [{ key, number }])),
             ),
+            { presenter: promptName(world, 0), teammate: promptName(world, 1) },
           ),
       live !== null,
     ),
