@@ -84,6 +84,35 @@ describe('main', () => {
     expect(parsedOutput().at(-2)).toMatchObject({ kind: 'status', seeded: false });
   });
 
+  it("counts its own changes where GitHub's lists still show what was there before", () => {
+    repository.tags.set('seed-base', BaseSha);
+
+    const run = (command: readonly string[]) => {
+      output.length = 0;
+      const lagging = repository.clientFor(Presenter);
+      const branches = [...repository.branches].map(([name, sha]) => ({ name, sha }));
+      const issues = [...repository.issues];
+      const pullRequests = [...repository.pullRequests];
+      lagging.readBranches = () => ({ data: branches });
+      lagging.readIssuesAndPullRequests = () => ({ data: issues });
+      lagging.readPullRequests = () => ({ data: pullRequests });
+      main(command, environment({ github: lagging }));
+      return parsedOutput().at(-2);
+    };
+
+    const seeded = run(['seed', '--json']);
+    repository.addPullRequest({ body: 'Closes #1', branch: 'feat/1-low-stock' });
+    const reset = run(['reset', '--yes', '--json']);
+
+    expect(seeded).toMatchObject({ issues: { closed: 0, open: 6 }, kind: 'status' });
+    expect(reset).toMatchObject({
+      branches: 0,
+      issues: { closed: 6, open: 0 },
+      kind: 'status',
+      pullRequests: { closed: 1, open: 0 },
+    });
+  });
+
   it('ends on the failed line and exits 1 when the command fails', () => {
     const status = main(['seed', '--json'], environment());
 

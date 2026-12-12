@@ -6,7 +6,9 @@ import type { Author, IssueSpec } from './content.mts';
 import type { LockData, LockItem } from './lock.mts';
 import type { IScenarioGitHub, PlanLine, ScenarioOptions, StatusLine } from './types.mts';
 import type {
+  RepositoryBranch,
   RepositoryCoordinates,
+  RepositoryIssue,
   RepositoryPullRequest,
 } from '../clients/repository-content.mts';
 
@@ -82,6 +84,14 @@ const byState = <Item extends { readonly state: 'closed' | 'open' }>(
  * and the reset that removes them with everything a run made from them.
  */
 export class Scenario {
+  /**
+   * What this command closed, deleted and filed, which GitHub's lists can lag behind by seconds.
+   */
+  readonly #changed = {
+    closed: new Set<number>(),
+    deletedBranches: new Set<string>(),
+    filed: new Map<number, RepositoryIssue>(),
+  };
   readonly #lock: ScenarioLock;
   readonly #options: ScenarioOptions;
   readonly #repository: RepositoryCoordinates;
@@ -199,11 +209,11 @@ export class Scenario {
     if (base.data === null) {
       return failure(`The ${BaseTag} tag does not exist. Run mark-base first.`);
     }
-    const branches = this.#options.github.readBranches(this.#repository);
+    const branches = this.#readBranches();
     if (branches.error !== undefined) {
       return branches;
     }
-    const existing = this.#options.github.readIssuesAndPullRequests(this.#repository);
+    const existing = this.#readIssuesAndPullRequests();
     if (existing.error !== undefined) {
       return existing;
     }
@@ -288,6 +298,13 @@ export class Scenario {
         return filed;
       }
       lock.items[id] = { number: filed.data };
+      this.#changed.filed.set(filed.data, {
+        isPullRequest: false,
+        labels: [...issue.labels],
+        number: filed.data,
+        state: 'open',
+        title: issue.title,
+      });
       this.#lock.write(lock);
     }
 
@@ -310,15 +327,15 @@ export class Scenario {
     if (base.error !== undefined) {
       return base;
     }
-    const issues = this.#options.github.readIssuesAndPullRequests(this.#repository);
+    const issues = this.#readIssuesAndPullRequests();
     if (issues.error !== undefined) {
       return issues;
     }
-    const pullRequests = this.#options.github.readPullRequests(this.#repository);
+    const pullRequests = this.#readPullRequests();
     if (pullRequests.error !== undefined) {
       return pullRequests;
     }
-    const branches = this.#options.github.readBranches(this.#repository);
+    const branches = this.#readBranches();
     if (branches.error !== undefined) {
       return branches;
     }
@@ -407,7 +424,7 @@ export class Scenario {
       const closed = this.#step(
         `close-pull-request:${number}`,
         `Closing pull request #${number}: ${title}`,
-        () => this.#discarding(this.#options.github.closeIssue({ ...this.#repository, number })),
+        () => this.#close(number),
       );
       if (closed.error !== undefined) {
         return closed;
@@ -415,9 +432,7 @@ export class Scenario {
     }
     for (const branch of targets.plan.deletesBranches) {
       const deleted = this.#step(`delete-branch:${branch}`, `Deleting the branch: ${branch}`, () =>
-        this.#discarding(
-          this.#options.github.deleteRef({ ...this.#repository, ref: `heads/${branch}` }),
-        ),
+        this.#deleteBranch(branch),
       );
       if (deleted.error !== undefined) {
         return deleted;
@@ -425,7 +440,7 @@ export class Scenario {
     }
     for (const { number, title } of targets.issues) {
       const closed = this.#step(`close-issue:${number}`, `Closing issue #${number}: ${title}`, () =>
-        this.#discarding(this.#options.github.closeIssue({ ...this.#repository, number })),
+        this.#close(number),
       );
       if (closed.error !== undefined) {
         return closed;
@@ -509,8 +524,25 @@ export class Scenario {
       : { data: null };
   }
 
-  #discarding(result: Result<unknown, Error>): Result<undefined, Error> {
-    return result.error === undefined ? { data: undefined } : result;
+  #close(number: number): Result<undefined, Error> {
+    const closed = this.#options.github.closeIssue({ ...this.#repository, number });
+    if (closed.error !== undefined) {
+      return closed;
+    }
+    this.#changed.closed.add(number);
+    return { data: undefined };
+  }
+
+  #deleteBranch(branch: string): Result<undefined, Error> {
+    const deleted = this.#options.github.deleteRef({
+      ...this.#repository,
+      ref: `heads/${branch}`,
+    });
+    if (deleted.error !== undefined) {
+      return deleted;
+    }
+    this.#changed.deletedBranches.add(branch);
+    return { data: undefined };
   }
 
   #ensureLabels(): Result<null, Error> {
@@ -564,7 +596,7 @@ export class Scenario {
   }
 
   #mainSha(): Result<string, Error> {
-    const branches = this.#options.github.readBranches(this.#repository);
+    const branches = this.#readBranches();
     if (branches.error !== undefined) {
       return branches;
     }
@@ -572,6 +604,34 @@ export class Scenario {
     return main === undefined
       ? failure(`The repository has no ${MainBranch} branch.`)
       : { data: main.sha };
+  }
+
+  #readBranches(): Result<readonly RepositoryBranch[], Error> {
+    const listed = this.#options.github.readBranches(this.#repository);
+    return listed.error === undefined
+      ? { data: listed.data.filter(({ name }) => !this.#changed.deletedBranches.has(name)) }
+      : listed;
+  }
+
+  #readIssuesAndPullRequests(): Result<readonly RepositoryIssue[], Error> {
+    const listed = this.#options.github.readIssuesAndPullRequests(this.#repository);
+    if (listed.error !== undefined) {
+      return listed;
+    }
+    const numbers = new Set(listed.data.map(({ number }) => number));
+    return {
+      data: [
+        ...listed.data.map(issue => this.#settled(issue)),
+        ...[...this.#changed.filed.values()].filter(({ number }) => !numbers.has(number)),
+      ],
+    };
+  }
+
+  #readPullRequests(): Result<readonly RepositoryPullRequest[], Error> {
+    const listed = this.#options.github.readPullRequests(this.#repository);
+    return listed.error === undefined
+      ? { data: listed.data.map(pullRequest => this.#settled(pullRequest)) }
+      : listed;
   }
 
   #resetTargets(): Result<ResetTargets, Error> {
@@ -582,15 +642,15 @@ export class Scenario {
     if (base.data === null) {
       return failure(`The ${BaseTag} tag does not exist. Run mark-base first.`);
     }
-    const issues = this.#options.github.readIssuesAndPullRequests(this.#repository);
+    const issues = this.#readIssuesAndPullRequests();
     if (issues.error !== undefined) {
       return issues;
     }
-    const pullRequests = this.#options.github.readPullRequests(this.#repository);
+    const pullRequests = this.#readPullRequests();
     if (pullRequests.error !== undefined) {
       return pullRequests;
     }
-    const branches = this.#options.github.readBranches(this.#repository);
+    const branches = this.#readBranches();
     if (branches.error !== undefined) {
       return branches;
     }
@@ -665,6 +725,12 @@ export class Scenario {
       };
     }
     return { data: { github: this.#options.peer.github } };
+  }
+
+  #settled<Item extends { readonly number: number; readonly state: 'closed' | 'open' }>(
+    item: Item,
+  ): Item {
+    return this.#changed.closed.has(item.number) ? { ...item, state: 'closed' } : item;
   }
 
   #step<Data>(
