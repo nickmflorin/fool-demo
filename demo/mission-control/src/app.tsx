@@ -99,6 +99,10 @@ const newWatcher = (file: string): Watcher => ({
 });
 
 interface Model {
+  /**
+   * When the last status check started or ended, for the timed refresh on Home.
+   */
+  checkedAt: number;
   checking: boolean;
   choosing: null | number;
   /**
@@ -157,6 +161,11 @@ interface Model {
  * Milliseconds between two clicks that make a double-click.
  */
 const DoubleClickMs = 400;
+
+/**
+ * Milliseconds between two reads of the repository's state while Home is showing.
+ */
+const StatusRefreshMs = 15_000;
 
 const SeekSeconds = 5;
 /**
@@ -301,6 +310,7 @@ export const App = ({
   const [, setTick] = useState(0);
   const now = performance.now();
   const model = useRef<Model>({
+    checkedAt: now,
     checking: false,
     choosing: null,
     click: null,
@@ -399,14 +409,26 @@ export const App = ({
     model.openedAt = performance.now();
   };
 
-  const checkStatus = (): void => {
+  /**
+   * Reads the repository's state again. After something may have changed it, the old answer is cleared so the panel
+   * says it is checking rather than showing what was true before; a timed refresh keeps it until the new one lands.
+   */
+  const checkStatus = (stale = false): void => {
+    if (stale) {
+      model.status = null;
+    }
+    if (model.checking) {
+      return;
+    }
     model.checking = true;
+    model.checkedAt = performance.now();
     control.run('status', { yes: false }, line => {
       if (line.kind === 'status') {
         model.status = line;
       }
       if (line.kind === 'done' || line.kind === 'failed') {
         model.checking = false;
+        model.checkedAt = performance.now();
       }
     });
   };
@@ -438,6 +460,8 @@ export const App = ({
         model.phase = line.kind === 'done' ? 'done' : 'failed';
         model.endedAt = seconds();
         model.handle = null;
+        // Seed and reset print no status line of their own, so the state is read again once they end.
+        checkStatus(true);
       }
     });
   };
@@ -450,6 +474,7 @@ export const App = ({
     model.choosing = null;
     model.notice = notice;
     open('home');
+    checkStatus(true);
   };
 
   const play = (scenario: Scenario): void => {
@@ -520,6 +545,15 @@ export const App = ({
       }
       if (model.player !== null && model.player.desk.seek !== null && current > model.seekUntil) {
         model.player.desk.seek = null;
+      }
+      if (
+        model.screen === 'home' &&
+        direct === null &&
+        !directLive &&
+        !model.checking &&
+        current - model.checkedAt >= StatusRefreshMs
+      ) {
+        checkStatus();
       }
       model.last = current;
       setTick(tick => (tick + 1) % 1_000_000);
