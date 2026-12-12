@@ -24,6 +24,11 @@ This session is a live demo, and the developer wants it quick and light on usage
 - Keep a plan to a few lines, and end your turn on it.
 - Make the smallest change that meets the issue, with one or two specs and no new dependency, and
   write it yourself instead of launching agents for it.
+- Do not wait for CI, for a review or for the other developer, and do not poll for them: end your
+  turn. You are told when CI fails, when a review arrives, when the other developer's pull request
+  is ready and when yours can be merged. Where the developer asks for something once that has
+  happened, say that you will do it then.
+- Open a pull request as a draft only where the developer says draft.
 - The GitHub MCP server is not part of this session: use \`gh\` and git for everything on GitHub.
 
 ## Reviews
@@ -64,7 +69,7 @@ and resolve it.
  * question before a CI failure or a conflict is acted on.
  */
 export const WorkflowConfig = `export default {
-  afterPush: { ci: 'ask', conflicts: 'ask' },
+  afterPush: { ci: 'ask', conflicts: 'ask', feedback: { 'peer-review': 'ask' } },
   review: {
     checks: { correctness: { effort: { code: 'low' }, tests: 'none' } },
   },

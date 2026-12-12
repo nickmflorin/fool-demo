@@ -5,6 +5,7 @@ import { query } from '@anthropic-ai/claude-agent-sdk';
 import { DateTime } from 'luxon';
 
 import type { LiveAccount } from './accounts.mts';
+import type { Checkout } from './checkout.mts';
 import type { Launch, SessionUsage } from './session.mts';
 import type { SessionLevel } from './settings.mts';
 import type { RunEventBody, Source } from '../mission-control/src/events.ts';
@@ -29,6 +30,7 @@ import { LiveDirectory, prepareCheckout } from './checkout.mts';
 import { LiveBoard } from './github/board.mts';
 import { GitHubProxy } from './github/proxy.mts';
 import { Masker } from './mask.mts';
+import { Notices } from './notices.mts';
 import { SessionView } from './session-view.mts';
 import { LiveSession } from './session.mts';
 import { keptEnvironment } from './settings.mts';
@@ -68,7 +70,7 @@ export interface LiveWorldOptions {
    */
   pollSeconds?: number;
   /**
-   * Makes a developer's checkout ready, and returns its path.
+   * Starts making a developer's checkout ready.
    */
   prepare?: typeof prepareCheckout;
   repository: string;
@@ -84,14 +86,10 @@ export interface LiveWorldOptions {
  */
 interface LiveDeveloper {
   account: LiveAccount;
-  checkout: Promise<string>;
+  checkout: Checkout;
   environment: Readonly<Record<string, string>>;
   proxy: GitHubProxy;
   session: LiveSession | null;
-  /**
-   * What was said before the checkout was ready.
-   */
-  waiting: string[];
 }
 
 /**
@@ -149,6 +147,7 @@ class LiveRun implements LiveWorld {
   readonly #developers: ReadonlyMap<string, LiveDeveloper>;
   #events: SimEvent[] = [];
   readonly #masker: Masker;
+  readonly #notices: Notices;
   readonly #options: LiveWorldOptions;
   #polling: NodeJS.Timeout | null = null;
   #problem: null | string = null;
@@ -167,6 +166,8 @@ class LiveRun implements LiveWorld {
     this.#developers = developers;
     this.#board = board;
     this.#snapshot = opening.snapshot;
+    this.#notices = Notices.of(options.accounts);
+    this.#notices.after(opening.snapshot, [], board.verdicts);
     this.#masker = Masker.of(options.accounts.map(({ token }) => token));
     this.#open(opening.changes);
     process.on('exit', this.#kill);
@@ -217,8 +218,8 @@ class LiveRun implements LiveWorld {
       repository,
     });
     // It is waited for where the session starts, and a failure is told there.
-    checkout.catch(() => undefined);
-    return { account, checkout, environment: own, proxy, session: null, waiting: [] };
+    checkout.ready.catch(() => undefined);
+    return { account, checkout, environment: own, proxy, session: null };
   }
 
   public addDeveloper(): Developer {
@@ -286,14 +287,9 @@ class LiveRun implements LiveWorld {
     if (developer === undefined || this.#stopped) {
       return;
     }
-    if (developer.session !== null) {
-      developer.session.say(text);
-      return;
-    }
-    developer.waiting.push(text);
-    if (developer.waiting.length === 1) {
-      void this.#start(developer);
-    }
+    this.#notices.heard(login, text);
+    developer.session ??= this.#start(developer);
+    developer.session.say(text);
   }
 
   public setMode(): void {
@@ -384,6 +380,13 @@ class LiveRun implements LiveWorld {
       for (const body of changes) {
         this.#tell('github', body);
       }
+      for (const { login, note, text } of this.#notices.after(
+        snapshot,
+        changes,
+        this.#board.verdicts,
+      )) {
+        this.#developers.get(login)?.session?.notify(text, note);
+      }
     } catch {
       // The next read makes up for one that failed: it tells what changed since the last good one.
     }
@@ -396,29 +399,21 @@ class LiveRun implements LiveWorld {
     return new Date(StartMs + Math.round(this.time * 1000)).toISOString();
   }
 
-  async #start(developer: LiveDeveloper): Promise<void> {
-    let checkout: string;
-    try {
-      checkout = await developer.checkout;
-    } catch {
-      this.#problem = `The checkout of ${developer.account.name} could not be made ready.`;
-      return;
-    }
-    if (!this.#stopped) {
-      this.#startIn(checkout, developer);
-    }
-  }
-
-  #startIn(checkout: string, developer: LiveDeveloper): void {
-    const session = LiveSession.start({
-      checkout,
+  #start(developer: LiveDeveloper): LiveSession {
+    return LiveSession.start({
+      checkout: developer.checkout,
       developer: { id: developer.account.login, name: developer.account.name },
       environment: developer.environment,
       folders: [
         '/tmp',
         '/private/tmp',
         tmpdir(),
-        join(homedir(), '.claude', 'projects', checkout.replaceAll(/[^a-zA-Z0-9]/g, '-')),
+        join(
+          homedir(),
+          '.claude',
+          'projects',
+          developer.checkout.path.replaceAll(/[^a-zA-Z0-9]/g, '-'),
+        ),
       ],
       launch: this.#options.launch ?? query,
       level: this.#options.level,
@@ -431,10 +426,6 @@ class LiveRun implements LiveWorld {
       repository: this.#options.repository,
       socket: developer.proxy.socket,
     });
-    developer.session = session;
-    for (const text of developer.waiting.splice(0)) {
-      session.say(text);
-    }
   }
 
   #tell(source: Source, body: RunEventBody): void {

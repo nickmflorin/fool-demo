@@ -81,7 +81,7 @@ export const openStandIn = async (secondsBetween?: number): Promise<LiveWorld> =
       await github.close();
       await rm(root, { force: true, recursive: true });
     },
-    prepare: async () => Promise.resolve(root),
+    prepare: () => ({ path: root, ready: Promise.resolve() }),
     repository: 'nickmflorin/fool-demo',
     upstream: { api: github.address, git: github.address },
   });

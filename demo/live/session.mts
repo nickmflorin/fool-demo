@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 
 import { z } from 'zod';
 
+import type { Checkout } from './checkout.mts';
 import type { Verdict } from './guard.mts';
 import type { Masker } from './mask.mts';
 import type { Told } from './session-view.mts';
@@ -22,9 +23,9 @@ export type Launch = typeof startQuery;
 
 export interface LiveSessionOptions {
   /**
-   * The session's own clone of the repository.
+   * The session's own clone of the repository. The session starts once it is ready.
    */
-  checkout: string;
+  checkout: Checkout;
   developer: { id: string; name: string };
   environment: Readonly<Record<string, string>>;
   /**
@@ -150,7 +151,7 @@ export class LiveSession {
 
   private constructor(options: LiveSessionOptions) {
     this.#options = options;
-    this.#view = SessionView.of(options.developer, options.checkout);
+    this.#view = SessionView.of(options.developer, options.checkout.path);
   }
 
   public static start(options: LiveSessionOptions): LiveSession {
@@ -201,6 +202,15 @@ export class LiveSession {
         // It has ended already.
       }
     }
+  }
+
+  /**
+   * Passes on something that happened on GitHub, which the developer did not type.
+   */
+  public notify(text: string, note: string): void {
+    this.#tell(this.#view.notice(note));
+    this.#inbox.push(text);
+    this.#wake();
   }
 
   public say(text: string): void {
@@ -269,6 +279,36 @@ export class LiveSession {
     return { behavior: 'allow', updatedInput: { ...input, answers } };
   }
 
+  /**
+   * Runs the session to its end, telling each message of it.
+   */
+  async #listen(): Promise<void> {
+    const timer = setTimeout(() => {
+      this.#problem = 'The session reached its time limit.';
+      void this.stop();
+    }, this.#options.level.minutes * 60_000);
+    try {
+      const messages = this.#options.launch({
+        options: this.#queryOptions(),
+        prompt: this.#prompts(),
+      });
+      for await (const message of messages) {
+        this.#reportUsage(message);
+        this.#tell(this.#view.take(message));
+      }
+      if (!this.#over) {
+        this.#problem = 'The session ended by itself.';
+      }
+    } catch (error) {
+      if (!this.#over) {
+        this.#problem = `The session ended: ${this.#options.masker.text(String(error))}`;
+      }
+    } finally {
+      clearTimeout(timer);
+      this.#over = true;
+    }
+  }
+
   async *#prompts(): AsyncGenerator<SDKUserMessage> {
     for (;;) {
       const content = this.#inbox.shift();
@@ -285,7 +325,7 @@ export class LiveSession {
   }
 
   #queryOptions(): Options {
-    const folders = [this.#options.checkout, ...this.#options.folders];
+    const folders = [this.#options.checkout.path, ...this.#options.folders];
 
     const judge = (tool: string, input: Readonly<Record<string, unknown>>) =>
       judgeCall(tool, input, {
@@ -304,7 +344,7 @@ export class LiveSession {
           ? { behavior: 'allow', updatedInput: input }
           : { behavior: 'deny', message: refusalOf(verdict) };
       },
-      cwd: this.#options.checkout,
+      cwd: this.#options.checkout.path,
       disallowedTools: RemovedTools,
       env: {
         ...this.#options.environment,
@@ -375,29 +415,14 @@ export class LiveSession {
   }
 
   async #run(): Promise<void> {
-    const timer = setTimeout(() => {
-      this.#problem = 'The session reached its time limit.';
-      void this.stop();
-    }, this.#options.level.minutes * 60_000);
     try {
-      const messages = this.#options.launch({
-        options: this.#queryOptions(),
-        prompt: this.#prompts(),
-      });
-      for await (const message of messages) {
-        this.#reportUsage(message);
-        this.#tell(this.#view.take(message));
-      }
-      if (!this.#over) {
-        this.#problem = 'The session ended by itself.';
-      }
-    } catch (error) {
-      if (!this.#over) {
-        this.#problem = `The session ended: ${this.#options.masker.text(String(error))}`;
-      }
-    } finally {
-      clearTimeout(timer);
-      this.#over = true;
+      await this.#options.checkout.ready;
+    } catch {
+      this.#problem = `The checkout of ${this.#options.developer.name} could not be made ready.`;
+      return;
+    }
+    if (!this.#over) {
+      await this.#listen();
     }
   }
 

@@ -26,7 +26,7 @@ const started = () => {
   };
 
   const session = LiveSession.start({
-    checkout: '/checkout',
+    checkout: { path: '/checkout', ready: Promise.resolve() },
     developer: { id: 'nick', name: 'Nick' },
     environment: { GH_TOKEN: 'held-by-the-demo' },
     folders: ['/tmp'],
@@ -38,11 +38,15 @@ const started = () => {
     socket: '/tmp/api.sock',
   });
 
-  const use = async (tool: string, input: Record<string, unknown>) =>
-    (given.options.canUseTool as CanUseTool)(tool, input, {
+  const use = async (tool: string, input: Record<string, unknown>) => {
+    await vi.waitFor(() => {
+      expect(given.options.canUseTool).toBeDefined();
+    });
+    return (given.options.canUseTool as CanUseTool)(tool, input, {
       signal: new AbortController().signal,
       toolUseID: 't1',
     } as Parameters<CanUseTool>[2]);
+  };
   return { given, session, told, use };
 };
 
@@ -113,8 +117,12 @@ describe('a live session', () => {
     expect(told.at(0)).toMatchObject({ text: 'use [hidden] to sign in' });
   });
 
-  it('starts with no key of its own, in a sandbox', () => {
+  it('starts with no key of its own, in a sandbox', async () => {
+    expect.hasAssertions();
     const { given } = started();
+    await vi.waitFor(() => {
+      expect(given.options.env).toBeDefined();
+    });
     expect(given.options.env).toMatchObject({ GH_TOKEN: 'held-by-the-demo' });
     expect(given.options.sandbox?.enabled).toBe(true);
     expect(given.options.settingSources).toStrictEqual(['project', 'local']);

@@ -13,6 +13,14 @@ const run = promisify(execFile);
  */
 export const LiveDirectory = join(homedir(), '.local', 'share', 'fool-demo', 'live');
 
+/**
+ * Defines a developer's clone: where it is, and when it can be worked in.
+ */
+export interface Checkout {
+  path: string;
+  ready: Promise<void>;
+}
+
 export interface CheckoutOptions {
   directory: string;
   /**
@@ -23,17 +31,14 @@ export interface CheckoutOptions {
 }
 
 /**
- * Makes a developer's clone ready for a new run and returns its path: cloned where there is none,
- * and otherwise put back to main, with the branches, worktrees and records of earlier runs gone.
- * Nothing but live sessions works in it.
+ * Makes a clone ready for a new run: cloned where there is none, and otherwise put back to main,
+ * with the branches, worktrees and records of earlier runs gone. Nothing but live sessions works in
+ * it.
  */
-export const prepareCheckout = async ({
-  directory,
-  environment,
-  repository,
-}: CheckoutOptions): Promise<string> => {
-  const checkout = join(directory, repository.split('/').at(-1) ?? 'repository');
-
+const prepare = async (
+  checkout: string,
+  { environment, repository }: CheckoutOptions,
+): Promise<void> => {
   const git = async (...args: string[]): Promise<string> => {
     const { stdout } = await run('git', args, {
       cwd: checkout,
@@ -67,5 +72,12 @@ export const prepareCheckout = async ({
     env: environment,
     maxBuffer: 64 * 1024 * 1024,
   });
-  return checkout;
+};
+
+/**
+ * Starts making a developer's clone ready.
+ */
+export const prepareCheckout = (options: CheckoutOptions): Checkout => {
+  const path = join(options.directory, options.repository.split('/').at(-1) ?? 'repository');
+  return { path, ready: prepare(path, options) };
 };

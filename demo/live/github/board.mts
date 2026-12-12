@@ -8,11 +8,10 @@ import type {
   StageStatus,
 } from '../../mission-control/src/events.ts';
 import type { RunGitHubSnapshot, RunSurroundings } from '../../recorder/model/index.mts';
+import type { ReviewVerdict } from '../notices.mts';
 
 import { RunSnapshotQuery } from '../../clients/run-queries.mts';
 import { RunGitHubResponseSchema } from '../../recorder/model/index.mts';
-
-type ReviewVerdict = Extract<RunEventBody, { kind: 'review.posted' }>['verdict'];
 
 /**
  * Returns what a table holds under a name GitHub or a person wrote, or null where it has none.
@@ -106,10 +105,11 @@ const Verdicts = {
 } as const satisfies Record<string, ReviewVerdict>;
 
 /**
- * Defines the review states that say nothing without words, and the pull request states nothing is
- * told of where a run finds them already there.
+ * Defines the review states that say nothing without words, those that settle a pull request one
+ * way or the other, and the pull request states nothing is told of where a run finds them there.
  */
 const Wordless = { COMMENTED: true } as const;
+const Deciding = { APPROVED: true, CHANGES_REQUESTED: true } as const;
 const Settled = { CLOSED: true, MERGED: true } as const;
 
 interface Step {
@@ -199,6 +199,9 @@ const commentOf = (comment: Comment): ReviewComment => ({
  * events a simulated run emits: issues, pull requests, their checks, reviews and replies.
  */
 export class LiveBoard {
+  public get verdicts(): Map<number, ReviewVerdict> {
+    return this.#verdicts;
+  }
   readonly #options: LiveBoardOptions;
   /**
    * What each pull request looked like when its reviews were last read.
@@ -210,6 +213,10 @@ export class LiveBoard {
   readonly #seen = new Set<string>();
   readonly #stages = new Map<number, string>();
   #surroundings: RunSurroundings;
+  /**
+   * What another developer last said of each pull request they reviewed.
+   */
+  readonly #verdicts = new Map<number, ReviewVerdict>();
 
   private constructor(options: LiveBoardOptions) {
     this.#options = options;
@@ -325,6 +332,15 @@ export class LiveBoard {
     }
     const { data } = ReviewsSchema.parse(await this.#ask(ReviewsQuery, { number: pr.number }));
     this.#read.set(pr.number, looks);
+    const last = data.repository.pullRequest.reviews.nodes.findLast(
+      ({ author, state }) => author?.login !== pr.author?.login && state in Deciding,
+    );
+    const verdict = found(Verdicts, last?.state);
+    if (verdict === null) {
+      this.#verdicts.delete(pr.number);
+    } else {
+      this.#verdicts.set(pr.number, verdict);
+    }
     return [
       ...this.#newReviews(pr.number, data.repository.pullRequest),
       ...this.#newReplies(pr.number, data.repository.pullRequest),
