@@ -3,10 +3,10 @@ import type { Grid } from '../src/render/grid.ts';
 import type { ScreenName, ScreenOptions } from '../src/screens.ts';
 
 import { fakeLines } from '../src/control/fake.ts';
+import { drawEngine, startEngine, stepEngine } from '../src/engine.ts';
 import { liveFrameAt } from '../src/live.ts';
 import { lastIndexAtOrBefore } from '../src/player.ts';
 import { BuiltInProfiles } from '../src/profiles.ts';
-import { drawEngine, startEngine, stepEngine } from '../src/engine.ts';
 import { initialForm } from '../src/render/action.ts';
 import { initialDesk, initialTreeView, PanelIds } from '../src/render/context.ts';
 import { availableScenarios } from '../src/scenarios.ts';
@@ -16,7 +16,8 @@ import { drawShow } from '../src/show.ts';
 import { foldEntries, initialState } from '../src/state.ts';
 
 /**
- * Draws every screen at every size, live ones included, and checks each frame is exactly the size asked for, with no stray control bytes.
+ * Defines the sizes every screen is drawn at, live ones included, where each frame must be exactly
+ * the size asked for, with no stray control bytes.
  */
 const Sizes = [
   [220, 64],
@@ -104,6 +105,12 @@ for (const [cols, rows] of Sizes) {
   for (let at = 0; at <= 2; at += 0.5) {
     still('live-waiting', { at }, `live-waiting at ${at}`);
   }
+  // The conversations, as prompts type, questions wait and work runs.
+  for (const name of ['entry', 'entry-panels', 'entry-plan'] as const) {
+    for (const at of [0, 3, 14, 20, 60]) {
+      still(name, { at }, `${name} at ${at}`);
+    }
+  }
   const desks: [string, Desk][] = [
     ['desk', initialDesk()],
     [
@@ -124,7 +131,8 @@ for (const [cols, rows] of Sizes) {
       `open-${id}`,
       { ...initialDesk(), focus: id, item: 0, level: 'detail', tabs: { [id]: 1 } },
     ]),
-    // The work tree scrolled away from the most active node, every developer's tab, and the All tab.
+    /* The work tree scrolled away from the most active node, every developer's tab, and the All
+       tab. */
     [
       'tree-scrolled',
       {
@@ -179,8 +187,8 @@ for (const [cols, rows] of Sizes) {
     }
   }
 }
-// Each engine scenario, ticked at a fixed step so the frames are the same every check, on the grid and with the tree
-// open; before the engine is built it is the empty run.
+/* Each engine scenario, ticked at a fixed step so the frames are the same every check, on the grid
+   and with the tree open; before the engine is built it is the empty run. */
 let engineRuns = 0;
 for (const scenario of ['single', 'team'] as const) {
   for (const [cols, rows] of Sizes) {
@@ -199,15 +207,31 @@ for (const scenario of ['single', 'team'] as const) {
         );
       }
       if (step % 20 === 0) {
-        const halt = { pr: 27, reason: 'review posted on #27 by the teammate, three comments' };
+        const halt = { pr: 27, reason: 'review posted by the teammate, three comments' };
         check(
-          drawEngine(run, { cols, desk: initialDesk(), focused: false, halt, paused: true, rows, selected: null }),
+          drawEngine(run, {
+            cols,
+            desk: initialDesk(),
+            focused: false,
+            halt,
+            paused: true,
+            rows,
+            selected: null,
+          }),
           cols,
           rows,
           `engine ${scenario} paused at ${run.clock.toFixed(1)}`,
         );
         check(
-          drawEngine(run, { cols, desk: initialDesk(), focused: false, form: initialForm(), paused: false, rows, selected: null }),
+          drawEngine(run, {
+            cols,
+            desk: initialDesk(),
+            focused: false,
+            form: initialForm(),
+            paused: false,
+            rows,
+            selected: null,
+          }),
           cols,
           rows,
           `engine ${scenario} action panel at ${run.clock.toFixed(1)}`,
@@ -219,6 +243,7 @@ for (const scenario of ['single', 'team'] as const) {
   }
 }
 process.stdout.write(
-  `${frames} frames drawn at ${Sizes.length} sizes for ${files.length} logs and ${engineRuns / Sizes.length} engine runs, ${failures} bad frames\n`,
+  `${frames} frames drawn at ${Sizes.length} sizes for ${files.length} logs and ` +
+    `${engineRuns / Sizes.length} engine runs, ${failures} bad frames\n`,
 );
 process.exit(failures > 0 ? 1 : 0);

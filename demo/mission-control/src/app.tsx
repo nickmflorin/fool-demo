@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { Box, Text, useApp, useInput } from 'ink';
@@ -5,6 +6,9 @@ import { Box, Text, useApp, useInput } from 'ink';
 import type { Command, ScenarioControl, StatusLine } from './control/contract.ts';
 import type { LiveRuns, Recording } from './control/real.ts';
 import type { ControlRun } from './control/state.ts';
+import type { Preset } from './entry/presets.ts';
+import type { ConversationSession } from './entry/session.ts';
+import type { EngineHost, Halting } from './host.ts';
 import type { LiveRun } from './live.ts';
 import type { MouseEvent } from './mouse.ts';
 import type { TimelineOptions } from './player.ts';
@@ -20,21 +24,26 @@ import type { Key } from 'ink';
 
 import { crashMessage } from './control/real.ts';
 import { applyLine, startRun } from './control/state.ts';
+import { drawEngine, engineRepo, startProfileRun, stepEngine } from './engine.ts';
+import {
+  conversationKey,
+  conversationMouse,
+  drawConversation,
+  EntryHelp,
+  flipView,
+  startConversation,
+  tickConversation,
+} from './entry/session.ts';
+import { engineKey as hostEngineKey, tickView } from './host.ts';
 import { drawLive, liveNow, LogTail, pollLive, startLive } from './live.ts';
 import { lastIndexAtOrBefore } from './player.ts';
 import { EditorFields, stepField } from './profiles.ts';
+import { initialForm } from './render/action.ts';
 import { drawHelp, drawHover } from './render/chrome.ts';
-import { initialDesk, nextPanel } from './render/context.ts';
+import { initialDesk } from './render/context.ts';
 import { renderControl } from './render/control.ts';
 import { panelTabs } from './render/desk.ts';
 import { MenuItems, renderHome } from './render/home.ts';
-import { spawn } from 'node:child_process';
-
-import { engineKey as hostEngineKey, tickView } from './host.ts';
-import type { EngineHost, Halting } from './host.ts';
-import { drawEngine, engineRepo, startProfileRun, stepEngine } from './engine.ts';
-import { initialForm } from './render/action.ts';
-import type { EngineRun } from './engine.ts';
 import { deskHelp, deskKey } from './render/nav.ts';
 import { recordedScenario } from './scenarios.ts';
 import { loadShow } from './screens.ts';
@@ -58,13 +67,18 @@ export interface AppProps {
    */
   liveFile: string;
   /**
-   * Starts and finds the runs live agents record; null under the stand-in, or when the command line named the log.
+   * Starts and finds the runs live agents record; null under the stand-in, or when the command line
+   * named the log.
    */
   liveRuns: LiveRuns | null;
   /**
    * Where the mouse reports arrive, when the terminal sends them; null leaves the mouse off.
    */
   mouse: null | { handle: (event: MouseEvent) => void };
+  /**
+   * What each developer says in a rehearsed run, where the command line named one.
+   */
+  preset: null | Preset;
   /**
    * The run profiles, read and switched from Home.
    */
@@ -106,11 +120,11 @@ const newWatcher = (file: string): Watcher => ({
   desk: initialDesk(),
   focused: false,
   halt: null,
-  seenPause: -1,
   held: 0,
   lastPoll: 0,
   paused: false,
   run: startLive(file),
+  seenPause: -1,
   selected: null,
   tail: new LogTail(file),
 });
@@ -119,7 +133,6 @@ const newWatcher = (file: string): Watcher => ({
  * A run the simulation engine plays in this process, with the desk it is shown on.
  */
 interface Model {
-  engine: EngineHost | null;
   /**
    * When the last status check started or ended, for the timed refresh on Home.
    */
@@ -132,10 +145,15 @@ interface Model {
   click: null | { at: number; key: string };
   command: 'reset' | 'seed';
   /**
+   * The run driven from the developers' conversations, whose engine is the one on screen.
+   */
+  conversation: ConversationSession | null;
+  /**
    * The profile being written, and the field the cursor is on.
    */
   editing: null | { field: number; profile: RunProfile };
   endedAt: null | number;
+  engine: EngineHost | null;
   error: string;
   /**
    * The last frame drawn, whose targets a click is matched against.
@@ -229,7 +247,8 @@ const DoubleClickMs = 400;
 const StatusRefreshMs = 15_000;
 
 /**
- * Milliseconds between two questions to the recorder while the live screen waits for a run to start.
+ * Defines the milliseconds between two questions to the recorder while the live screen waits for a
+ * run to start.
  */
 const LiveAskMs = 3000;
 
@@ -240,6 +259,30 @@ const SeekSeconds = 5;
 const SeekChipMs = 1200;
 
 const Speeds = [0.5, 1, 2, 3, 5, 8];
+
+/**
+ * Defines the command that opens a link in the default browser, where it is not `xdg-open`.
+ */
+const Openers: Partial<Record<NodeJS.Platform, string>> = { darwin: 'open' };
+
+const GitHubWords = {
+  real: 'REAL GitHub',
+  simulated: 'simulated GitHub',
+} as const satisfies Record<RunProfile['github'], string>;
+
+/**
+ * Defines the list of keys each screen shows, by what it is drawn from.
+ */
+const HelpSources = {
+  control: 'log',
+  engine: 'engine',
+  home: 'log',
+  live: 'live',
+  run: 'log',
+} as const satisfies Record<Model['screen'], Parameters<typeof deskHelp>[1]>;
+
+const reasonOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 const Line = ({ segments }: { segments: Segment[] }) => (
   <Text wrap='truncate'>
@@ -261,17 +304,18 @@ const newPlayer = (scenario: Scenario, timeline: TimelineOptions): Player => ({
   at: 0,
   desk: initialDesk(),
   focused: false,
-  halt: null,
-  seenPause: -1,
   fold: { count: 0, state: initialState() },
+  halt: null,
   paused: false,
+  seenPause: -1,
   selected: null,
   show: loadShow(scenario.file, timeline),
   speed: 1,
 });
 
 /**
- * Brings the folded state level with the player's position, folding forward or starting over after a seek back.
+ * Brings the folded state level with the player's position, folding forward or starting over after
+ * a seek back.
  */
 const syncFold = (player: Player): number => {
   const { display } = locate(player.show, player.at);
@@ -296,6 +340,7 @@ export const App = ({
   liveFile,
   liveRuns,
   mouse,
+  preset,
   profiles,
   rows: fixedRows,
   scenarios,
@@ -305,15 +350,21 @@ export const App = ({
   const { exit } = useApp();
   const [, setTick] = useState(0);
   const now = performance.now();
-  const model = useRef<Model>({
+  /* The app opens on the developers' conversations, where the engine plays them and no log was
+     named. */
+  const [opening] = useState(() =>
+    direct === null && !directLive ? startConversation(profiles.active(), preset) : null,
+  );
+  const { current: model } = useRef<Model>({
     checkedAt: now,
     checking: false,
     choosing: null,
     click: null,
-    engine: null,
     command: 'seed',
+    conversation: opening,
     editing: null,
     endedAt: null,
+    engine: opening?.engine ?? null,
     error: '',
     grid: null,
     handle: null,
@@ -336,14 +387,14 @@ export const App = ({
     profileList: profiles.list(),
     recording: null,
     run: startRun([]),
-    screen: directLive ? 'live' : direct === null ? 'home' : 'run',
+    screen: directLive ? 'live' : direct === null ? (opening === null ? 'home' : 'engine') : 'run',
     seekUntil: 0,
     status: null,
     statusError: '',
     stopping: false,
     stoppingRun: false,
     watcher: directLive ? newWatcher(liveFile) : null,
-  }).current;
+  });
   const badge = (): ProfileBadge => ({
     agents: model.profile.agents,
     ci: model.profile.ci,
@@ -359,17 +410,19 @@ export const App = ({
       profiles.use(name);
       model.profileList = profiles.list();
       model.profile = profiles.active();
-      model.notice = `Run profile: ${model.profile.name}, ${model.profile.github === 'real' ? 'REAL GitHub' : 'simulated GitHub'}`;
-      // A different profile can mean a different GitHub, so the old answer goes and the panel reads it again.
+      model.notice = `Run profile: ${model.profile.name}, ${GitHubWords[model.profile.github]}`;
+      /* A different profile can mean a different GitHub, so the old answer goes and the panel reads
+         it again. */
       checkStatus(true);
     } catch (error) {
-      model.notice = `The profile could not be switched: ${error instanceof Error ? error.message : String(error)}`;
+      model.notice = `The profile could not be switched: ${reasonOf(error)}`;
     }
     model.picking = null;
   };
 
   /**
-   * The scenario the active profile's `recording` names: by id or file, and `scripted` is the first log.
+   * Finds the scenario the active profile's `recording` names: by id or file, and `scripted` is the
+   * first log.
    */
   const recorded = (): Scenario | undefined => recordedScenario(model.profile.recording, scenarios);
 
@@ -399,19 +452,21 @@ export const App = ({
       model.editing = null;
       useProfile(name);
     } catch (error) {
-      model.notice = `The profile could not be saved: ${error instanceof Error ? error.message : String(error)}`;
+      model.notice = `The profile could not be saved: ${reasonOf(error)}`;
     }
   };
 
   const seconds = (): number => (performance.now() - model.openedAt) / 1000;
-  const open = (screen: Model['screen']): void => {
-    model.screen = screen;
+
+  const open = (next: Model['screen']): void => {
+    model.screen = next;
     model.openedAt = performance.now();
   };
 
   /**
-   * Reads the repository's state again. After something may have changed it, the old answer is cleared so the panel
-   * says it is checking rather than showing what was true before; a timed refresh keeps it until the new one lands.
+   * Reads the repository's state again. After something may have changed it, the old answer is
+   * cleared so the panel says it is checking rather than showing what was true before; a timed
+   * refresh keeps it until the new one lands.
    */
   const checkStatus = (stale = false): void => {
     if (stale) {
@@ -457,7 +512,8 @@ export const App = ({
     model.stopping = false;
     model.idleKey = null;
     model.handle = control.run(command as Command, { yes }, line => {
-      // A reset without --yes prints its plan and ends; the confirmation still waits for the presenter.
+      /* A reset without --yes prints its plan and ends; the confirmation still waits for the
+         presenter. */
       if (!yes && model.phase === 'confirm' && line.kind === 'done') {
         model.handle = null;
         return;
@@ -475,7 +531,8 @@ export const App = ({
         model.phase = line.kind === 'done' ? 'done' : 'failed';
         model.endedAt = seconds();
         model.handle = null;
-        // Seed and reset print no status line of their own, so the state is read again once they end.
+        /* Seed and reset print no status line of their own, so the state is read again once they
+           end. */
         checkStatus(true);
       }
     });
@@ -487,6 +544,7 @@ export const App = ({
     model.player = null;
     model.watcher = null;
     model.engine = null;
+    model.conversation = null;
     model.choosing = null;
     model.stopping = false;
     model.notice = notice;
@@ -503,20 +561,20 @@ export const App = ({
           form: initialForm(),
           formOpen: false,
           halt: null,
-          seenPause: -1,
           paused: false,
           run: startProfileRun(model.profile, {
             mode: scenario.engine.mode,
             scenario: scenario.engine.scenario,
             speed: 1,
           }),
+          seenPause: -1,
           selected: null,
         };
         model.playing = scenario;
         model.help = false;
         open('engine');
       } catch (error) {
-        model.notice = `The engine could not start: ${error instanceof Error ? error.message : String(error)}`;
+        model.notice = `The engine could not start: ${reasonOf(error)}`;
       }
       return;
     }
@@ -526,17 +584,18 @@ export const App = ({
       model.help = false;
       open('run');
     } catch (error) {
-      model.notice = `That log could not be played: ${error instanceof Error ? error.message : String(error)}`;
+      model.notice = `That log could not be played: ${reasonOf(error)}`;
     }
   };
 
   /**
-   * Opens the live screen on the default log, then follows the log the recorder names for the active profile once it
-   * answers.
+   * Opens the live screen on the default log, then follows the log the recorder names for the
+   * active profile once it answers.
    */
   const watchLive = (): void => {
     model.watcher = newWatcher(liveFile);
-    // Until the recorder answers, nothing is known to be recording, so the default log is not shown as a live run.
+    /* Until the recorder answers, nothing is known to be recording, so the default log is not shown
+       as a live run. */
     model.liveIdle = liveRuns !== null;
     model.stoppingRun = false;
     open('live');
@@ -544,8 +603,8 @@ export const App = ({
   };
 
   /**
-   * Asks the recorder which log a run in progress writes, and follows it; with none, the screen says it waits for a
-   * run to start, and asks again a few seconds later.
+   * Asks the recorder which log a run in progress writes, and follows it; with none, the screen
+   * says it waits for a run to start, and asks again a few seconds later.
    */
   const findRun = (): void => {
     if (liveRuns === null) {
@@ -565,7 +624,8 @@ export const App = ({
   };
 
   /**
-   * Starts a run of live agents and follows the log it writes. Where a run is already recording, follows that one.
+   * Starts a run of live agents and follows the log it writes. Where a run is already recording,
+   * follows that one.
    */
   const startLiveRun = (): void => {
     if (liveRuns === null) {
@@ -597,6 +657,23 @@ export const App = ({
     });
   };
 
+  /**
+   * Plays the run at a place in the list, where there is one.
+   */
+  const playAt = (index: number): void => {
+    const scenario = scenarios.at(index);
+    if (scenario !== undefined) {
+      play(scenario);
+    }
+  };
+
+  const chooseAt = (index: number): void => {
+    const item = MenuItems.at(index);
+    if (item !== undefined) {
+      choose(item.id);
+    }
+  };
+
   const choose = (id: (typeof MenuItems)[number]['id']): void => {
     if (id === 'quit') {
       exit();
@@ -616,11 +693,13 @@ export const App = ({
       startLiveRun();
     } else if (scenarios.length === 0) {
       model.notice =
-        'No scripted run is on disk. Run `yarn workspace @larder/demo mission-control:scenario` to write them.';
+        'No scripted run is on disk. Run ' +
+        '`yarn workspace @larder/demo mission-control:scenario` to write them.';
     } else if (scenarios.length === 1) {
-      play(scenarios[0]!);
+      playAt(0);
     } else {
-      // Every run is offered, with the profile's own one under the cursor, so another can be picked after any demo.
+      /* Every run is offered, with the profile's own one under the cursor, so another can be picked
+         after any demo. */
       const own = recorded();
       model.choosing = Math.max(0, own === undefined ? 0 : scenarios.indexOf(own));
     }
@@ -644,8 +723,12 @@ export const App = ({
       }
       const engine = model.engine;
       if (model.screen === 'engine' && engine !== null && !engine.paused) {
-        // The engine's display clock moves by the frame's own time, capped so a stalled frame never jumps the run.
+        /* The engine's display clock moves by the frame's own time, capped so a stalled frame never
+           jumps the run. */
         engine.run = stepEngine(engine.run, Math.min(0.25, (current - model.last) / 1000));
+      }
+      if (model.conversation !== null && engine !== null) {
+        tickConversation(model.conversation);
       }
       const watcher = model.watcher;
       if (
@@ -677,7 +760,8 @@ export const App = ({
       ) {
         checkStatus();
       }
-      // The work tree moves to the busiest developer on the timer, slowly, so the frame stays a pure drawing.
+      /* The work tree moves to the busiest developer on the timer, slowly, so the frame stays a
+         pure drawing. */
       const shown = view();
       if (shown !== null) {
         tickView(shown.on, shown.state, shown.display);
@@ -691,8 +775,10 @@ export const App = ({
     };
   }, []);
 
-  const cols = columns ?? process.stdout.columns ?? 150;
-  const rows = fixedRows ?? Math.max(1, (process.stdout.rows ?? 43) - (screen === null ? 1 : 0));
+  // Output that is not a terminal has no size, although Node's types give it one.
+  const terminal: Partial<Pick<NodeJS.WriteStream, 'columns' | 'rows'>> = process.stdout;
+  const cols = columns ?? terminal.columns ?? 150;
+  const rows = fixedRows ?? Math.max(1, (terminal.rows ?? 43) - (screen === null ? 1 : 0));
 
   /**
    * Moves the show by `delta` seconds and shows the ⏪/⏩ chip for a moment.
@@ -746,6 +832,10 @@ export const App = ({
       return;
     }
     const target = model.grid?.targetAt(event.x, event.y);
+    if (model.conversation?.entry.isPanelView === false) {
+      conversationMouse(model.conversation, event, target?.action);
+      return;
+    }
     const desk = view();
     if (event.kind === 'wheel') {
       if (model.screen === 'home') {
@@ -755,7 +845,8 @@ export const App = ({
       if (desk === null) {
         return;
       }
-      // The wheel steps whatever is under it: the agent selection over the flow or inspector, otherwise that panel's tabs.
+      /* The wheel steps whatever is under it: the agent selection over the flow or inspector,
+         otherwise that panel's tabs. */
       const panel = model.grid?.targets
         .filter(
           entry =>
@@ -766,12 +857,12 @@ export const App = ({
             event.y < entry.y + entry.h,
         )
         .pop();
-      if (panel === undefined || panel.action.kind !== 'panel') {
+      if (panel?.action.kind !== 'panel') {
         return;
       }
       const id = panel.action.panel as PanelId;
-      /* The wheel steps what is under it: the cursor through the work tree, which stops it following, otherwise that
-         panel's tabs. */
+      /* The wheel steps what is under it: the cursor through the work tree, which stops it
+         following, otherwise that panel's tabs. */
       if (id === 'tree') {
         if (desk.on.desk.focus !== 'tree' || desk.on.desk.level === 'grid') {
           desk.on.desk.focus = 'tree';
@@ -790,18 +881,18 @@ export const App = ({
       return;
     }
     // A right-click goes back one level, as ← does.
-    if (event.kind === 'down' && event.button === 2) {
+    if (event.button === 2) {
       onKey('', { ...noKey, leftArrow: true } as Key);
       return;
     }
     if (event.button !== 0 || target === undefined) {
       return;
     }
-    const now = performance.now();
+    const clickedAt = performance.now();
     const key = `${target.action.kind}:${JSON.stringify(target.action)}`;
     const double =
-      model.click !== null && model.click.key === key && now - model.click.at < DoubleClickMs;
-    model.click = double ? null : { at: now, key };
+      model.click !== null && model.click.key === key && clickedAt - model.click.at < DoubleClickMs;
+    model.click = double ? null : { at: clickedAt, key };
     const action = target.action;
     switch (action.kind) {
       case 'back':
@@ -811,11 +902,11 @@ export const App = ({
         if (model.screen === 'home' && model.choosing === null) {
           model.menu = action.index;
           model.notice = '';
-          choose(MenuItems[action.index]!.id);
+          chooseAt(action.index);
         }
         return;
       case 'profile': {
-        const profile = model.profileList[action.index];
+        const profile = model.profileList.at(action.index);
         if (model.screen === 'home' && model.picking !== null && profile !== undefined) {
           useProfile(profile.name);
         }
@@ -823,7 +914,7 @@ export const App = ({
       }
       case 'scenario':
         if (model.screen === 'home' && model.choosing !== null) {
-          play(scenarios[action.index]!);
+          playAt(action.index);
         }
         return;
       case 'seek': {
@@ -881,6 +972,25 @@ export const App = ({
    */
   const onKey = (input: string, key: Key): void => {
     const letter = input.toLowerCase();
+    const left =
+      model.conversation === null || model.help
+        ? null
+        : conversationKey(model.conversation, input, key, Math.floor(rows / 2));
+    switch (left) {
+      case 'handled':
+        return;
+      case 'help':
+        model.help = true;
+        model.helpNote = null;
+        return;
+      case null:
+        break;
+      case 'speed':
+        if (model.engine !== null) {
+          hostEngineKey(model.engine, input, key, cols, rows);
+        }
+        return;
+    }
     if (
       letter === 'm' &&
       mouse !== null &&
@@ -894,8 +1004,9 @@ export const App = ({
     if (model.screen === 'home') {
       if (model.editing !== null) {
         const draft = model.editing;
-        const field = EditorFields[draft.field]!;
-        // ← changes a value field, so only the name field, which has no values to step, takes it as back.
+        const field = EditorFields.at(draft.field) ?? 'name';
+        /* ← changes a value field, so only the name field, which has no values to step, takes it as
+           back. */
         if (key.escape || (key.leftArrow && field === 'name')) {
           model.editing = null;
         } else if (key.return) {
@@ -925,11 +1036,14 @@ export const App = ({
         } else if (key.downArrow || letter === 'j') {
           model.picking = (model.picking + 1) % list.length;
         } else if (key.return) {
-          useProfile(list[model.picking]!.name);
+          const picked = list.at(model.picking);
+          if (picked !== undefined) {
+            useProfile(picked.name);
+          }
         } else if (letter === 'n') {
           model.editing = {
             field: 0,
-            profile: { ...list[model.picking]!, description: '', name: '' },
+            profile: { ...(list.at(model.picking) ?? model.profile), description: '', name: '' },
           };
         }
         return;
@@ -943,9 +1057,9 @@ export const App = ({
         } else if (key.downArrow || letter === 'j') {
           model.choosing = (model.choosing + 1) % scenarios.length;
         } else if (key.return) {
-          play(scenarios[model.choosing]!);
+          playAt(model.choosing);
         } else if (digit >= 1 && digit <= scenarios.length) {
-          play(scenarios[digit - 1]!);
+          playAt(digit - 1);
         }
         return;
       }
@@ -955,14 +1069,16 @@ export const App = ({
       } else if (key.downArrow || letter === 'j') {
         model.menu = (model.menu + 1) % MenuItems.length;
       } else if (key.return) {
-        choose(MenuItems[model.menu]!.id);
+        chooseAt(model.menu);
       } else {
         const index = MenuItems.findIndex(item => item.key.toLowerCase() === letter);
         if (index >= 0) {
           model.menu = index;
-          choose(MenuItems[index]!.id);
+          chooseAt(index);
         } else if (keyName(input, key) !== '') {
-          model.notice = `${keyName(input, key)} does nothing here. Press a letter from the list, or ↑↓ and ⏎.`;
+          model.notice =
+            `${keyName(input, key)} does nothing here. ` +
+            'Press a letter from the list, or ↑↓ and ⏎.';
         }
       }
       return;
@@ -1000,7 +1116,8 @@ export const App = ({
         if (letter === 'y') {
           goHome(
             model.command === 'seed'
-              ? 'Stopped partway: the repository is half-seeded. Press R to reset it before seeding again.'
+              ? 'Stopped partway: the repository is half-seeded. ' +
+                  'Press R to reset it before seeding again.'
               : 'Stopped partway: the reset is not finished. Press R to run it again.',
           );
         } else {
@@ -1016,7 +1133,8 @@ export const App = ({
       }
       return;
     }
-    // ? lists every key at this level; while it is open, ? ← and esc close it and nothing else acts.
+    /* ? lists every key at this level; while it is open, ? ← and esc close it and nothing else
+       acts. */
     if (view() !== null && (model.help || input === '?')) {
       if (!model.help || input === '?' || key.escape || key.leftArrow) {
         model.help = !model.help;
@@ -1097,7 +1215,7 @@ export const App = ({
     } else if (letter === 'n' && direct === null && scenarios.length > 0) {
       // The next scripted run, wrapping round, from the start.
       const index = model.playing === null ? -1 : scenarios.indexOf(model.playing);
-      play(scenarios[(index + 1) % scenarios.length]!);
+      playAt((index + 1) % scenarios.length);
     } else if (letter === 'r') {
       player.at = 0;
       player.paused = false;
@@ -1115,7 +1233,7 @@ export const App = ({
           (index < 0 ? 1 : index) + (input === '-' || input === '_' ? -1 : 1),
         ),
       );
-      player.speed = Speeds[next]!;
+      player.speed = Speeds.at(next) ?? 1;
     } else {
       const move = deskKey(player, input, key, player.fold.state, syncFold(player), cols, rows);
       if (move === 'out') {
@@ -1130,37 +1248,52 @@ export const App = ({
       }
     }
   };
+
   /**
-   * A key on an engine run: space pauses, + and - change how fast the world moves, p switches between the autopilot
-   * and the presenter choosing each action, and the rest move round the desk.
+   * Takes a key on an engine run: space pauses, + and - change how fast the world moves, p switches
+   * between the autopilot and the presenter choosing each action, and the rest move round the desk.
    */
   function engineKey(engine: EngineHost, input: string, key: Key): void {
     const move = hostEngineKey(engine, input, key, cols, rows);
-    if (move === 'home') {
-      goHome();
-    } else if (move === 'unhandled') {
-      noSuchKey(input, key);
+    switch (move) {
+      case 'handled':
+        return;
+      case 'home':
+        if (model.conversation === null) {
+          goHome();
+        } else {
+          flipView(model.conversation);
+        }
+        return;
+      case 'unhandled':
+        noSuchKey(input, key);
     }
   }
 
   /**
-   * Opens the pull request the frame is about in the default browser: the one a pause point names, else the one in
-   * focus. Says why where there is none, or where the run names no GitHub repository.
+   * Opens the pull request the frame is about in the default browser: the one a pause point names,
+   * else the one in focus. Says why where there is none, or where the run names no GitHub
+   * repository.
    */
   function openOnGitHub(): void {
     const shown = view();
     const pr = model.grid?.pullRequest ?? null;
-    const repo = shown?.state.run?.repo ?? (model.engine === null ? null : engineRepo(model.engine.run));
+    const repo =
+      shown?.state.run?.repo ?? (model.engine === null ? null : engineRepo(model.engine.run));
     if (pr === null || repo === null) {
       model.help = true;
       model.helpNote =
         pr === null
-          ? 'o opens a pull request on GitHub: pick one in PULL REQUESTS, REVIEWS or the work tree first.'
+          ? 'o opens a pull request on GitHub: ' +
+            'pick one in PULL REQUESTS, REVIEWS or the work tree first.'
           : 'This run names no GitHub repository, so there is nothing to open. These keys do:';
       return;
     }
     const url = `https://github.com/${repo}/pull/${pr}`;
-    spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+    spawn(Openers[process.platform] ?? 'xdg-open', [url], {
+      detached: true,
+      stdio: 'ignore',
+    }).unref();
   }
 
   /**
@@ -1184,7 +1317,8 @@ export const App = ({
   }
 
   /**
-   * Opens the list of keys for a key that does nothing where the viewer is, naming it, so no key is silently ignored.
+   * Opens the list of keys for a key that does nothing where the viewer is, naming it, so no key is
+   * silently ignored.
    */
   function noSuchKey(input: string, key: Key): void {
     const name = keyName(input, key);
@@ -1199,17 +1333,25 @@ export const App = ({
   let grid: Grid;
   if (model.screen === 'engine' && model.engine !== null) {
     const engine = model.engine;
-    grid = drawEngine(engine.run, {
-      cols,
-      desk: engine.desk,
-      focused: engine.focused,
-      form: engine.formOpen ? engine.form : null,
-      halt: engine.halt,
-      paused: engine.paused,
-      profile: badge(),
-      rows,
-      selected: engine.selected,
-    });
+    grid =
+      model.conversation?.entry.isPanelView === false
+        ? drawConversation(model.conversation, {
+            cols,
+            now: performance.now() / 1000,
+            profile: badge(),
+            rows,
+          })
+        : drawEngine(engine.run, {
+            cols,
+            desk: engine.desk,
+            focused: engine.focused,
+            form: engine.formOpen ? engine.form : null,
+            halt: engine.halt,
+            paused: engine.paused,
+            profile: badge(),
+            rows,
+            selected: engine.selected,
+          });
   } else if (model.screen === 'run' && model.player !== null) {
     const player = model.player;
     syncFold(player);
@@ -1226,7 +1368,8 @@ export const App = ({
     });
   } else if (model.screen === 'live' && model.watcher !== null) {
     const watcher = model.watcher;
-    // With nothing recording, no event of an old log on disk reaches the screen: not the body, the header or the tabs.
+    /* With nothing recording, no event of an old log on disk reaches the screen: not the body, the
+       header or the tabs. */
     const run = model.liveIdle ? startLive(watcher.run.path) : watcher.run;
     grid = drawLive(run, watcher.paused ? watcher.held : liveNow(run, Date.now()), {
       cols,
@@ -1288,10 +1431,13 @@ export const App = ({
   }
   const shown = view();
   if (model.help && shown !== null) {
-    drawHelp(grid, deskHelp(
-        shown.on.desk,
-        model.screen === 'live' ? 'live' : model.screen === 'engine' ? 'engine' : 'log',
-      ), model.helpNote);
+    drawHelp(
+      grid,
+      model.conversation?.entry.isPanelView === false
+        ? EntryHelp
+        : deskHelp(shown.on.desk, HelpSources[model.screen]),
+      model.helpNote,
+    );
   }
   model.grid = grid;
   useEffect(() => {

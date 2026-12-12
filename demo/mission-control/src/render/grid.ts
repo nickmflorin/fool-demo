@@ -27,7 +27,8 @@ export const chars = (text: string): string[] => Array.from(text);
 export const width = (text: string): number => chars(text).length;
 
 /**
- * The text cut to `size` columns with an ellipsis, at the last word break when one is near, so no word is cut in half.
+ * Cuts text to `size` columns with an ellipsis, at the last word break when one is near, so no
+ * word is cut in half.
  */
 const shorten = (list: string[], size: number): string => {
   if (size === 1) {
@@ -36,15 +37,15 @@ const shorten = (list: string[], size: number): string => {
   const kept = list.slice(0, size - 1);
   const space = list[size - 1] === ' ' ? kept.length : kept.lastIndexOf(' ');
   const cut = space >= Math.max(3, Math.floor(size * 0.3)) ? kept.slice(0, space) : kept;
-  while (cut.length > 0 && /[\s,:;·—-]/.test(cut[cut.length - 1]!)) {
+  while (/[\s,:;·—-]/.test(cut.at(-1) ?? '')) {
     cut.pop();
   }
   return `${cut.join('')}…`;
 };
 
 /**
- * Shortens text to a width by cutting its middle, so its start and its outcome both stay: the part after the last
- * arrow is kept whole where it fits, and otherwise the end is.
+ * Shortens text to a width by cutting its middle, so its start and its outcome both stay: the part
+ * after the last arrow is kept whole where it fits, and otherwise the end is.
  */
 export const cutMiddle = (text: string, size: number): string => {
   const list = chars(text);
@@ -68,24 +69,25 @@ export const cutMiddle = (text: string, size: number): string => {
 };
 
 /**
- * Fits segments to a width by cutting the middle of one of them, the one that carries the detail, rather than the end.
+ * Fits segments to a width by cutting the middle of one of them, the one that carries the detail,
+ * rather than the end.
  */
 export const squeeze = (segments: Segment[], size: number, index: number): Segment[] => {
   const total = segments.reduce((sum, part) => sum + width(part.text), 0);
-  const target = segments[index];
+  const target = segments.at(index);
   if (total <= size || target === undefined) {
     return segments;
   }
   const room = width(target.text) - (total - size);
+  // A segment that ends in a space keeps it, so it stays apart from the next one.
   return room < 4
     ? segments
     : segments.map((part, at) =>
-        at !== index
-          ? part
-          : // A segment that ends in a space keeps it, so it stays apart from the next one.
-            part.text.endsWith(' ')
+        at === index
+          ? part.text.endsWith(' ')
             ? { ...part, text: `${cutMiddle(part.text.trimEnd(), room - 1)} ` }
-            : { ...part, text: cutMiddle(part.text, room) },
+            : { ...part, text: cutMiddle(part.text, room) }
+          : part,
       );
 };
 
@@ -102,7 +104,8 @@ export const fit = (text: string, size: number): string => {
 };
 
 /**
- * The text broken into lines of at most `size` columns at word breaks; a word longer than a line is cut.
+ * Breaks text into lines of at most `size` columns at word breaks; a word longer than a line is
+ * cut.
  */
 export const wrap = (text: string, size: number): string[] => {
   if (size <= 0) {
@@ -140,11 +143,13 @@ export const clip = (text: string, size: number): string => {
  */
 export type HitAction =
   | { id: string; kind: 'agent' }
-  | { kind: 'back' }
   | { index: number; kind: 'menu' }
   | { index: number; kind: 'profile' }
   | { index: number; kind: 'scenario' }
   | { index: number; kind: 'tab'; panel: string }
+  | { kind: 'back' }
+  | { kind: 'developer'; login: string }
+  | { kind: 'flip-view' }
   | { kind: 'panel'; panel: string }
   | { kind: 'seek'; w: number; x: number }
   | { kind: 'title'; panel: string };
@@ -164,11 +169,13 @@ export interface HitTarget {
 export class Grid {
   readonly cells: Cell[][];
   /**
-   * The first column of the footer's right-hand block (chips, clock, progress), once the footer is drawn.
+   * The first column of the footer's right-hand block (chips, clock, progress), once the footer is
+   * drawn.
    */
   footerRight: null | number = null;
   /**
-   * The pull request `o` opens on GitHub from this frame: the one a pause point is about, else the one in focus.
+   * The pull request `o` opens on GitHub from this frame: the one a pause point is about, else the
+   * one in focus.
    */
   pullRequest: null | number = null;
   /**
@@ -216,8 +223,7 @@ export class Grid {
     if (y < 0 || y >= this.rows) {
       return;
     }
-    for (let column = Math.max(0, x); column < Math.min(this.cols, x + size); column += 1) {
-      const cell = this.cells[y]![column]!;
+    for (const cell of (this.cells.at(y) ?? []).slice(Math.max(0, x), Math.max(0, x + size))) {
       cell.style = { ...cell.style, ...style };
     }
   }
@@ -228,8 +234,8 @@ export class Grid {
     }
     let column = x;
     for (const ch of chars(text)) {
-      if (column >= 0 && column < this.cols) {
-        const cell = this.cells[y]![column]!;
+      const cell = column < 0 ? undefined : this.cells.at(y)?.at(column);
+      if (cell !== undefined) {
         cell.ch = ch;
         cell.style = { ...cell.style, ...style };
       }
@@ -247,7 +253,8 @@ export class Grid {
       }
       const room = end - column;
       const list = chars(part.text);
-      // A part whose first word cannot fit is left out, so a line never ends on a word cut to a letter or two.
+      /* A part whose first word cannot fit is left out, so a line never ends on a word cut to a
+         letter or two. */
       if (
         list.length > room &&
         chars(part.text.trimStart().split(' ')[0] ?? '').length +
@@ -275,17 +282,15 @@ export class Grid {
    * The topmost clickable part under a cell, if any.
    */
   targetAt(x: number, y: number): HitTarget | undefined {
-    for (let index = this.targets.length - 1; index >= 0; index -= 1) {
-      const target = this.targets[index]!;
-      if (x >= target.x && x < target.x + target.w && y >= target.y && y < target.y + target.h) {
-        return target;
-      }
-    }
-    return undefined;
+    return this.targets.findLast(
+      target =>
+        x >= target.x && x < target.x + target.w && y >= target.y && y < target.y + target.h,
+    );
   }
 
   /**
-   * The grid as ANSI text, one line per row, each cut at `limit` columns so nothing is written past a narrower terminal.
+   * Writes the grid as ANSI text, one line per row, each cut at `limit` columns so nothing is
+   * written past a narrower terminal.
    */
   toAnsi(limit = this.cols): string {
     const rgb = (hex: string): string => {
@@ -337,9 +342,10 @@ export class Grid {
     return this.cells.map(row => {
       const out: Segment[] = [];
       for (const cell of row) {
-        // Every cell leaves through the terminal palette, so no screen can draw a fill or a color outside it.
+        /* Every cell leaves through the terminal palette, so no screen can draw a fill or a color
+           outside it. */
         const style = { ...cell.style, ...terminalColors(cell.style.fg, cell.style.bg) };
-        const last = out[out.length - 1];
+        const last = out.at(-1);
         if (last !== undefined && sameStyle(last, style)) {
           last.text += cell.ch;
         } else {

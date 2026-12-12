@@ -9,6 +9,7 @@ import type { Show } from './segments.ts';
 
 import { fakeExpectedSteps, fakeLines, fakeStatus } from './control/fake.ts';
 import { applyLine, startRun } from './control/state.ts';
+import { entryFrameAt } from './entry/frames.ts';
 import { drawLive, liveFrameAt, startLive } from './live.ts';
 import { buildTimeline, loadLog } from './player.ts';
 import { BuiltInProfiles } from './profiles.ts';
@@ -42,13 +43,17 @@ export const ScreenNames = [
   'live',
   'live-board',
   'live-waiting',
+  'entry',
+  'entry-plan',
+  'entry-panels',
 ] as const;
 
 export type ScreenName = (typeof ScreenNames)[number];
 
 export interface ScreenOptions {
   /**
-   * Seconds into the screen. For the run screens and `summary` it is the log's display clock, so 30 is beat 30.
+   * Seconds into the screen. For the run screens and `summary` it is the log's display clock, so 30
+   * is beat 30.
    */
   at: null | number;
   cols: number;
@@ -74,7 +79,9 @@ export interface ScreenOptions {
   timeline: TimelineOptions;
 }
 
-const profileOf = (options: ScreenOptions): RunProfile => options.profile ?? BuiltInProfiles[0]!;
+const [DefaultProfile] = BuiltInProfiles;
+
+const profileOf = (options: ScreenOptions): RunProfile => options.profile ?? DefaultProfile;
 const badgeOf = (options: ScreenOptions) => ({
   agents: profileOf(options).agents,
   ci: profileOf(options).ci,
@@ -85,7 +92,8 @@ const badgeOf = (options: ScreenOptions) => ({
 const StandIn = { name: 'built-in stand-in', standIn: true };
 
 /**
- * The stand-in's command replayed to a moment, so a snapshot shows the same checklist the live screen would.
+ * Replays the stand-in's command to a moment, so a snapshot shows the same checklist the live
+ * screen would.
  */
 export const scriptedRun = (
   command: Command,
@@ -125,7 +133,8 @@ export const loadShow = (file: string, options: TimelineOptions): Show =>
   buildShow(buildTimeline(loadLog(file), options));
 
 /**
- * The desk a snapshot shows: the panel named by `--panel` focused, maximized for a `max-` screen, with `--tab` open in it.
+ * Builds the desk a snapshot shows: the panel named by `--panel` focused, maximized for a `max-`
+ * screen, with `--tab` open in it.
  */
 const deskOf = (name: string, options: ScreenOptions): Desk => {
   const max = name.startsWith('max-')
@@ -143,10 +152,11 @@ const deskOf = (name: string, options: ScreenOptions): Desk => {
 };
 
 const runScreen = (name: ScreenName, options: ScreenOptions): Grid => {
-  const file = options.file ?? availableScenarios()[0]?.file;
+  const file = options.file ?? availableScenarios().at(0)?.file;
   if (file === undefined) {
     throw new Error(
-      'No log to play: pass a .jsonl file, or run `yarn workspace @larder/demo mission-control:scenario` first.',
+      'No log to play: pass a .jsonl file, or run ' +
+        '`yarn workspace @larder/demo mission-control:scenario` first.',
     );
   }
   const show = loadShow(file, options.timeline);
@@ -156,10 +166,17 @@ const runScreen = (name: ScreenName, options: ScreenOptions): Grid => {
   const desk = deskOf(name, options);
   if (options.tab !== undefined) {
     // A tab past the last is an error, never a silent fallback to another tab.
-    const tabs = panelTabs(desk.focus, { cols: options.cols, desk, display: at, rows: options.rows, state } as FrameContext);
+    const tabs = panelTabs(desk.focus, {
+      cols: options.cols,
+      desk,
+      display: at,
+      rows: options.rows,
+      state,
+    } as FrameContext);
     if (options.tab < 0 || options.tab >= tabs.length) {
       throw new Error(
-        `--tab ${options.tab} is past the last tab of ${desk.focus}: ${tabs.map((tab, index) => `${index} ${tab.label}`).join(', ')}`,
+        `--tab ${options.tab} is past the last tab of ${desk.focus}: ` +
+          tabs.map((tab, index) => `${index} ${tab.label}`).join(', '),
       );
     }
   }
@@ -175,12 +192,42 @@ const runScreen = (name: ScreenName, options: ScreenOptions): Grid => {
   });
 };
 
+const entryScreen = (
+  preset: string,
+  options: ScreenOptions,
+  view: 'panels' | 'tiles' = 'tiles',
+): Grid =>
+  entryFrameAt(
+    preset,
+    options.at ?? 30,
+    { cols: options.cols, profile: badgeOf(options), rows: options.rows },
+    view,
+  );
+
 /**
- * Any screen of the app at a given moment, as a grid. The snapshot command and the frame check both draw through it.
+ * Draws any screen of the app at a given moment. The snapshot command and the frame check both
+ * draw through it.
  */
 export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => {
   const { cols, rows } = options;
   switch (name) {
+    case 'board':
+    case 'end':
+    case 'flow':
+    case 'max-ci':
+    case 'max-code':
+    case 'max-pulls':
+    case 'max-reviews':
+    case 'max-rules':
+    case 'max-story':
+    case 'max-tree':
+      return runScreen(name, options);
+    case 'entry':
+      return entryScreen('1', options);
+    case 'entry-panels':
+      return entryScreen('1', options, 'panels');
+    case 'entry-plan':
+      return entryScreen('2', options);
     case 'home':
     case 'profile-new':
     case 'profiles':
@@ -214,7 +261,7 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
       });
     case 'live':
     case 'live-board': {
-      const file = options.file ?? availableScenarios()[0]?.file;
+      const file = options.file ?? availableScenarios().at(0)?.file;
       if (file === undefined) {
         throw new Error('No log to follow: pass a .jsonl file.');
       }
@@ -289,7 +336,5 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
         time: at,
       });
     }
-    default:
-      return runScreen(name, options);
   }
 };

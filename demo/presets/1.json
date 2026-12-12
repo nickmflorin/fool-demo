@@ -1,0 +1,51 @@
+{
+  "name": "1",
+  "mode": "dev",
+  "seed": 7,
+  "developers": [
+    {
+      "name": "Nick",
+      "turns": [
+        {
+          "prompt": "pick up issue 1 and get a PR open, self reviewed, stack on top of it for issue 2, get them self reviewed and ready to go, and at the same time please review my colleague's PR once he opens it",
+          "actions": [
+            {
+              "kind": "work-on-issues",
+              "issues": [1, 2],
+              "options": {
+                "selfReview": true,
+                "stack": true
+              }
+            },
+            {
+              "kind": "review-when-opened",
+              "author": "Teammate"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Teammate",
+      "turns": [
+        {
+          "prompt": "pick up issue 3, get a draft PR open and do a self review, and review Nick's PR once it's ready",
+          "actions": [
+            {
+              "kind": "work-on-issues",
+              "issues": [3],
+              "options": {
+                "draft": true,
+                "selfReview": true
+              }
+            },
+            {
+              "kind": "review-when-opened",
+              "author": "Nick"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

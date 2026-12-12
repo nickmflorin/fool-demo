@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import React from 'react';
@@ -5,6 +6,7 @@ import React from 'react';
 import { render } from 'ink';
 import { mainCheckoutOf, workTreeRootOf } from '@tooling/github/checkouts';
 
+import type { Preset } from './entry/presets.ts';
 import type { MouseEvent } from './mouse.ts';
 import type { PanelId } from './render/context.ts';
 import type { ScreenName } from './screens.ts';
@@ -12,6 +14,9 @@ import type { ScreenName } from './screens.ts';
 import { App } from './app.tsx';
 import { createFakeControl } from './control/fake.ts';
 import { createLiveRuns, createScenarioControl } from './control/real.ts';
+import { loadPreset } from './entry/presets.ts';
+import { encodePng } from './export/png.ts';
+import { Rasterizer } from './export/raster.ts';
 import { mouseStdin } from './mouse.ts';
 import { BuiltInProfiles, fileProfiles } from './profiles.ts';
 import { PanelIds } from './render/context.ts';
@@ -20,16 +25,20 @@ import { Screen } from './screen.ts';
 import { renderScreen, ScreenNames } from './screens.ts';
 
 const usage = `Usage:
-  mission-control                          open the control room (\`yarn workspace @larder/demo start\`)
+  mission-control                          open the control room
+                                           (\`yarn workspace @larder/demo start\`)
   mission-control replay <file.jsonl>      play one log straight away; q quits
-  mission-control live [file.jsonl]        follow a log as another process writes it (default recordings/live.jsonl)
-  mission-control snapshot <screen> [file.jsonl] [--at <seconds>] [--columns 150] [--rows 42] [--focus <agent id>]
+  mission-control live [file.jsonl]        follow a log as another process writes it
+                                           (default recordings/live.jsonl)
+  mission-control snapshot <screen> [file.jsonl] [--at <seconds>]
+                                           [--columns 150] [--rows 42] [--focus <agent id>]
                                            [--panel <panel>] [--tab <n>] [--profile <name>]
-                                           [--seeded] [--ansi]
+                                           [--seeded] [--ansi] [--png <file>]
       screens: ${ScreenNames.join(', ')}
       \`snapshot <file.jsonl> --at 30\` is the flow map of that log
 
-  Shared: [--fake] keeps the stand-in for Seed, Reset and status   [--profiles <dir>] [--duration 55] [--max-gap 3] [--speed <x>]`;
+  Shared: [--fake] keeps the stand-in for Seed, Reset and status
+          [--profiles <dir>] [--duration 55] [--max-gap 3] [--speed <x>]`;
 
 const fail = (message: string): never => {
   process.stderr.write(`${message}\n\n${usage}\n`);
@@ -43,7 +52,7 @@ const parse = (argv: string[]) => {
   const flags = new Map<string, string>();
   const switches = new Set<string>();
   for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index]!;
+    const arg = argv.at(index) ?? '';
     if (!arg.startsWith('--')) {
       positional.push(arg);
       continue;
@@ -53,14 +62,11 @@ const parse = (argv: string[]) => {
       switches.add(name);
       continue;
     }
-    const value = inline ?? argv[index + 1];
+    const value = inline ?? argv.at(index + 1) ?? fail(`--${name} needs a value`);
     if (inline === undefined) {
       index += 1;
     }
-    if (value === undefined) {
-      fail(`--${name} needs a value`);
-    }
-    flags.set(name, value!);
+    flags.set(name, value);
   }
   const number = (name: string): null | number => {
     const value = flags.get(name);
@@ -89,20 +95,20 @@ const parse = (argv: string[]) => {
 
 const args = parse(process.argv.slice(2));
 /**
- * Where the run profiles live: `--profiles <dir>`, or this package's own profiles/ folder.
- */
-/**
- * The repository root this checkout is, and the main checkout, which keeps the shared `active` profile pointer.
+ * Defines the repository root this checkout is, and the main checkout, which keeps the shared
+ * `active` profile pointer.
  */
 const repoRoot = workTreeRootOf(fileURLToPath(new URL('.', import.meta.url)));
 const mainRoot = mainCheckoutOf(repoRoot) ?? repoRoot;
 /**
- * `--profiles <dir>` keeps the profiles and the pointer in one folder of its own, so a rehearsal or a test never
- * writes the shared pointer.
+ * Defines the one folder `--profiles <dir>` keeps the profiles and the pointer in, so a rehearsal
+ * or a test never writes the shared pointer.
  */
 const profileDir = args.flags.get('profiles');
 const profiles =
-  profileDir === undefined ? fileProfiles(undefined, join(mainRoot, 'demo', 'profiles')) : fileProfiles(profileDir, profileDir);
+  profileDir === undefined
+    ? fileProfiles(undefined, join(mainRoot, 'demo', 'profiles'))
+    : fileProfiles(profileDir, profileDir);
 /**
  * The real scenario command, run under the active profile; the built-in stand-in under `--fake`.
  */
@@ -111,11 +117,24 @@ const control = args.switches.has('fake')
   : createScenarioControl(repoRoot, () => profiles.active());
 const [command = 'start', ...rest] = args.positional;
 
+/**
+ * Loads the rehearsed conversations `--preset <name>` names, which nothing on screen gives away. A
+ * name that is wrong stops the command before the screen is taken.
+ */
+const presetNamed = (name: string | undefined): null | Preset => {
+  try {
+    return name === undefined ? null : loadPreset(name);
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exit(2);
+  }
+};
+
 if (args.switches.has('help') || command === 'help') {
   process.stdout.write(`${usage}\n`);
 } else if (command === 'snapshot') {
-  const first = rest[0];
-  const isFile = first !== undefined && first.endsWith('.jsonl');
+  const first = rest.at(0);
+  const isFile = first?.endsWith('.jsonl') === true;
   const name = (isFile ? 'flow' : (first ?? 'home')) as ScreenName;
   if (!ScreenNames.includes(name)) {
     fail(`Unknown screen "${name}".`);
@@ -135,35 +154,44 @@ if (args.switches.has('help') || command === 'help') {
         .join(', ')}`,
     );
   }
-  const render = (): ReturnType<typeof renderScreen> => renderScreen(name, {
-    at: args.number('at'),
-    cols: args.number('columns') ?? 150,
-    file: (isFile ? first : rest[1]) ?? null,
-    focus: args.flags.get('focus') ?? null,
-    panel: panel as PanelId | undefined,
-    profile: profile ?? BuiltInProfiles[0],
-    rows: args.number('rows') ?? 42,
-    seeded: args.switches.has('seeded'),
-    tab: args.number('tab') ?? undefined,
-    timeline: args.timeline,
-  });
   let grid: ReturnType<typeof renderScreen>;
   try {
-    grid = render();
+    grid = renderScreen(name, {
+      at: args.number('at'),
+      cols: args.number('columns') ?? 150,
+      file: (isFile ? first : rest.at(1)) ?? null,
+      focus: args.flags.get('focus') ?? null,
+      panel: panel as PanelId | undefined,
+      profile: profile ?? BuiltInProfiles[0],
+      rows: args.number('rows') ?? 42,
+      seeded: args.switches.has('seeded'),
+      tab: args.number('tab') ?? undefined,
+      timeline: args.timeline,
+    });
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exit(1);
   }
-  process.stdout.write(`${args.switches.has('ansi') ? grid.toAnsi() : grid.toPlain()}\n`);
-} else if (command === 'start' || command === 'replay' || command === 'live') {
-  if (command === 'replay' && rest[0] === undefined) {
-    fail('replay needs a log file.');
+  const image = args.flags.get('png');
+  if (image === undefined) {
+    process.stdout.write(`${args.switches.has('ansi') ? grid.toAnsi() : grid.toPlain()}\n`);
+  } else {
+    writeFileSync(
+      image,
+      encodePng(new Rasterizer(grid.cols, grid.rows, 2640, 1600).frame(grid), 2640, 1600),
+    );
   }
-  const liveFile = command === 'live' && rest[0] !== undefined ? rest[0] : defaultLiveFile;
+} else if (command === 'start' || command === 'replay' || command === 'live') {
+  const log = rest.at(0);
+  const replayed =
+    command === 'replay' ? scenarioFor(log ?? fail('replay needs a log file.')) : null;
+  const preset = presetNamed(args.flags.get('preset'));
+  const liveFile = command === 'live' && log !== undefined ? log : defaultLiveFile;
   const screen = process.stdout.isTTY === true ? new Screen() : null;
   screen?.enter();
-  // The mouse reports are taken out of stdin before Ink reads it, and passed to the app through this hook.
-  const mouse = { handle: (_event: MouseEvent): void => {} };
+  /* The mouse reports are taken out of stdin before Ink reads it, and passed to the app through
+     this hook. */
+  const mouse: { handle: (event: MouseEvent) => void } = { handle: () => undefined };
   const stdin =
     screen !== null && process.stdin.isTTY === true
       ? mouseStdin(process.stdin, event => mouse.handle(event))
@@ -173,11 +201,12 @@ if (args.switches.has('help') || command === 'help') {
       <App
         columns={args.number('columns')}
         control={control}
-        direct={command === 'replay' ? scenarioFor(rest[0]!) : null}
+        direct={replayed}
         directLive={command === 'live'}
+        liveFile={liveFile}
         liveRuns={
           // The stand-in starts nothing, and `live <file>` follows only the file it names.
-          args.switches.has('fake') || (command === 'live' && rest[0] !== undefined)
+          args.switches.has('fake') || (command === 'live' && log !== undefined)
             ? null
             : createLiveRuns(
                 repoRoot,
@@ -185,8 +214,8 @@ if (args.switches.has('help') || command === 'help') {
                 join(repoRoot, '.store', '.data.local', 'mission-control', 'runs'),
               )
         }
-        liveFile={liveFile}
         mouse={stdin === null ? null : mouse}
+        preset={preset}
         profiles={profiles}
         rows={args.number('rows')}
         scenarios={availableScenarios()}
