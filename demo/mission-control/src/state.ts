@@ -286,27 +286,6 @@ export interface Caption {
   tone: CaptionTone;
 }
 
-/**
- * Seconds a scripted caption holds before news from the fold may replace it.
- */
-export const CaptionHoldSeconds = 1.6;
-
-/**
- * The caption on screen: the scripted one, unless newer news has come in since it had its moment.
- */
-export const currentCaption = (
-  state: Pick<BoardState, 'autoCaption' | 'caption'>,
-): Caption | null => {
-  const { autoCaption, caption } = state;
-  if (caption === null) {
-    return autoCaption;
-  }
-  if (autoCaption?.news !== true) {
-    return caption;
-  }
-  return autoCaption.display >= caption.display + CaptionHoldSeconds ? autoCaption : caption;
-};
-
 export interface SystemStats {
   checks: number;
   checksFailed: number;

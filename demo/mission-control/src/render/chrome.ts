@@ -4,7 +4,6 @@ import type { Segment, Style } from './grid.ts';
 import type { KeyHint } from './nav.ts';
 
 import { liveToasts, ToastSeconds } from '../activity.ts';
-import { currentCaption } from '../state.ts';
 import { runningAgents } from '../tree.ts';
 import { baseName } from '../words.ts';
 
@@ -636,53 +635,6 @@ export const drawHover = (grid: Grid, hover: null | { x: number; y: number }): v
       { fg: Palette.faint, text: '   ⌥ drag selects text' },
     ],
     room,
-  );
-};
-
-const ToneBar: Record<string, string> = {
-  bad: Palette.fail,
-  good: Palette.green,
-  info: Palette.accent,
-  warn: Palette.amber,
-};
-
-/**
- * The one plain-English line that says what is happening, on a tinted band.
- */
-export const drawCaption = (grid: Grid, ctx: FrameContext, y: number, h: number): void => {
-  const caption = currentCaption(ctx.state);
-  for (let row = 0; row < h; row += 1) {
-    grid.paint(0, y + row, ctx.cols, { bg: Palette.band });
-  }
-  if (caption === null) {
-    return;
-  }
-  const age = Math.max(0, ctx.display - caption.display);
-  const tone = ToneBar[caption.tone] ?? Palette.accent;
-  const middle = y + Math.floor(h / 2);
-  const rise = Math.min(1, age / 0.35);
-  const text = caption.text;
-  const total = width(text) + 4;
-  const x = Math.max(2, Math.floor((ctx.cols - total) / 2));
-  for (let row = 0; row < h; row += 1) {
-    grid.put(0, y + row, '▌', { bg: Palette.band, fg: tone });
-    grid.put(ctx.cols - 1, y + row, '▐', { bg: Palette.band, fg: tone });
-  }
-  const glow = age < 0.9 ? mix(Palette.band, tone, 0.28 * (1 - age / 0.9)) : Palette.band;
-  if (age < 0.9) {
-    for (let row = 0; row < h; row += 1) {
-      grid.paint(1, y + row, ctx.cols - 2, { bg: glow });
-    }
-  }
-  grid.segments(
-    x,
-    middle,
-    [
-      { bg: glow, bold: true, fg: tone, text: '▍ ' },
-      { bg: glow, bold: true, fg: mix(Palette.muted, Palette.white, rise), text },
-      { bg: glow, text: '  ' },
-    ],
-    ctx.cols - x - 2,
   );
 };
 
