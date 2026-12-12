@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { z } from 'zod';
 
@@ -7,12 +7,23 @@ import type { CiState, Outcome, Override, Pace, RunRecord } from './types.mts';
 
 export const StateFileName = 'ci-state.json';
 
+/**
+ * Returns where the simulated CI keeps its state under a main checkout (the fake's sandbox in
+ * simulated mode).
+ */
+export const ciStatePathOf = (mainCheckoutRoot: string): string =>
+  join(mainCheckoutRoot, 'demo', '.ci', StateFileName);
+
 const EmptyState: CiState = { overrides: {}, pace: 'instant', runs: {} };
 
 const StateSchema = z.object({
   overrides: z.record(
     z.string(),
-    z.object({ outcome: z.enum(['fail', 'pass']), reason: z.string().nullable(), setAt: z.string() }),
+    z.object({
+      outcome: z.enum(['fail', 'pass']),
+      reason: z.string().nullable(),
+      setAt: z.string(),
+    }),
   ),
   pace: z.union([z.literal('instant'), z.number().positive()]),
   runs: z.record(
@@ -40,6 +51,39 @@ export class CiStateFile {
     return new CiStateFile(path);
   }
 
+  public clearOverride(pullRequest: number): void {
+    this.update(state => {
+      const { [String(pullRequest)]: _removed, ...overrides } = state.overrides;
+      return { ...state, overrides };
+    });
+  }
+
+  /**
+   * Forgets every override and every run, keeping the pace, so a demo starts with no outcome left
+   * over from a rehearsal.
+   */
+  public clearRuns(): void {
+    if (existsSync(this.path)) {
+      this.update(state => ({ ...state, overrides: {}, runs: {} }));
+    }
+  }
+
+  /**
+   * The conclusion of the run that ended last, as GitHub names a conclusion, or null where no run
+   * has ended.
+   */
+  public lastConclusion(): null | string {
+    const ended = Object.values(this.read().runs)
+      .filter(run => run.endedAt !== null && run.state !== 'pending')
+      .sort((left, right) => (left.endedAt ?? '').localeCompare(right.endedAt ?? ''));
+    const last = ended.at(-1);
+    return last === undefined ? null : last.state === 'error' ? 'failure' : last.state;
+  }
+
+  public lastRun(pullRequest: number): null | RunRecord {
+    return this.read().runs[String(pullRequest)] ?? null;
+  }
+
   public read(): CiState {
     if (!existsSync(this.path)) {
       return EmptyState;
@@ -48,24 +92,21 @@ export class CiStateFile {
     return parsed.success ? parsed.data : EmptyState;
   }
 
-  public setOverride(pullRequest: number, outcome: Outcome, reason: null | string, now: Date): Override {
+  public recordRun(run: RunRecord): void {
+    this.update(state => ({ ...state, runs: { ...state.runs, [String(run.pullRequest)]: run } }));
+  }
+
+  public setOverride(
+    pullRequest: number,
+    outcome: Outcome,
+    reason: null | string,
+    now: Date,
+  ): Override {
     const override: Override = { outcome, reason, setAt: now.toISOString() };
-    this.update(state => ({ ...state, overrides: { ...state.overrides, [String(pullRequest)]: override } }));
-    return override;
-  }
-
-  public clearOverride(pullRequest: number): void {
-    this.update(state => {
-      const { [String(pullRequest)]: _removed, ...overrides } = state.overrides;
-      return { ...state, overrides };
-    });
-  }
-
-  public takeOverride(pullRequest: number): Override | null {
-    const override = this.read().overrides[String(pullRequest)] ?? null;
-    if (override !== null) {
-      this.clearOverride(pullRequest);
-    }
+    this.update(state => ({
+      ...state,
+      overrides: { ...state.overrides, [String(pullRequest)]: override },
+    }));
     return override;
   }
 
@@ -73,12 +114,12 @@ export class CiStateFile {
     this.update(state => ({ ...state, pace }));
   }
 
-  public recordRun(run: RunRecord): void {
-    this.update(state => ({ ...state, runs: { ...state.runs, [String(run.pullRequest)]: run } }));
-  }
-
-  public lastRun(pullRequest: number): RunRecord | null {
-    return this.read().runs[String(pullRequest)] ?? null;
+  public takeOverride(pullRequest: number): null | Override {
+    const override = this.read().overrides[String(pullRequest)] ?? null;
+    if (override !== null) {
+      this.clearOverride(pullRequest);
+    }
+    return override;
   }
 
   private update(change: (state: CiState) => CiState): void {

@@ -274,13 +274,25 @@ export const main = async (
   switch (parsed.data.action) {
     case RecordAction.Run:
       return record(parsed.data, environment);
-    case RecordAction.Status:
+    case RecordAction.Status: {
+      // A marker whose process has gone is a recording that was killed, not one in progress.
+      const recording = marker !== null && environment.isAlive(marker.pid);
       stdout.write(
-        marker === null
-          ? 'no recording is in progress'
-          : `recording to ${marker.log} since ${marker.startedAt}`,
+        parsed.data.json
+          ? JSON.stringify({
+              kind: 'record.status',
+              log: marker?.log ?? null,
+              recording,
+              startedAt: marker?.startedAt ?? null,
+            })
+          : marker === null
+            ? 'no recording is in progress'
+            : recording
+              ? `recording to ${marker.log} since ${marker.startedAt}`
+              : `no recording is in progress; the last one, to ${marker.log}, was not stopped cleanly`,
       );
       return 0;
+    }
     case RecordAction.Stop:
       activity.end();
       stdout.write(

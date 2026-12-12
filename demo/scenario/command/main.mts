@@ -26,6 +26,21 @@ export interface ScenarioEnvironment extends Omit<ScenarioOptions, 'report' | 'r
   readonly writeOutput: (text: string) => void;
 }
 
+/**
+ * Reports the repository's `status` line once a command that changed it has succeeded, so a reader
+ * such as Mission Control sees the state it left without running `status` again. A status read that
+ * fails leaves the command's own result as it was.
+ */
+const withStatusAfter = (
+  scenario: Scenario,
+  result: Result<string, Error>,
+): Result<string, Error> => {
+  if (result.error === undefined) {
+    scenario.status();
+  }
+  return result;
+};
+
 const run = async (
   scenario: Scenario,
   { command, intervalSeconds, timeoutMinutes, yes }: ScenarioArguments,
@@ -38,10 +53,10 @@ const run = async (
       return scenario.peerRespond({ intervalSeconds, timeoutMinutes });
     }
     case 'reset': {
-      return scenario.reset(yes);
+      return yes ? withStatusAfter(scenario, scenario.reset(true)) : scenario.reset(false);
     }
     case 'seed': {
-      return scenario.seed();
+      return withStatusAfter(scenario, scenario.seed());
     }
     case 'status': {
       return scenario.status();

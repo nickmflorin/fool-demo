@@ -6,19 +6,19 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { mainCheckoutOf, workTreeRootOf } from '@tooling/github/checkouts';
 import { GitClient } from '@tooling/github/client';
 
-import { resolveDemoTarget } from '../../clients/fake-github.mts';
+import { resolveDemoTargetOrExit } from '../../clients/fake-github.mts';
 import { GhCiGitHub, ProcessShell } from '../process.mts';
-import { CiStateFile, StateFileName } from '../state.mts';
+import { CiStateFile, ciStatePathOf } from '../state.mts';
 import { readWorkflow } from '../workflow.mts';
 
 import { main } from './main.mts';
 
 const ownCheckout = workTreeRootOf(process.cwd());
 
-// --github fake|simulated|real and --profile <name> choose real GitHub or the local fake. In fake
-// mode the CI runs against the fake's sandbox, whose origin is the fake's bare remote, and every gh
-// call reaches the gh stand-in through the environment the target sets.
-const target = resolveDemoTarget(process.argv.slice(2), {
+/* --github fake|simulated|real and --profile <name> choose real GitHub or the local fake. In fake
+   mode the CI runs against the fake's sandbox, whose origin is the fake's bare remote, and every gh
+   call reaches the gh stand-in through the environment the target sets. */
+const target = resolveDemoTargetOrExit(process.argv.slice(2), {
   checkoutRoot: ownCheckout,
   mainCheckoutRoot: mainCheckoutOf(ownCheckout) ?? ownCheckout,
 });
@@ -27,7 +27,11 @@ const { checkoutRoot, mainCheckoutRoot } = target;
 
 // A profile named with --profile sets the pace of run and watch unless --pace is given.
 const argv = [...target.argv];
-if (target.pace !== null && (argv[0] === 'run' || argv[0] === 'watch') && !argv.some(arg => arg === '--pace' || arg.startsWith('--pace='))) {
+if (
+  target.pace !== null &&
+  (argv[0] === 'run' || argv[0] === 'watch') &&
+  !argv.some(arg => arg === '--pace' || arg.startsWith('--pace='))
+) {
   argv.push('--pace', String(target.pace));
 }
 
@@ -44,7 +48,7 @@ const temporaryDirectory = join(tmpdir(), 'larder-simulated-ci');
 
 mkdirSync(temporaryDirectory, { recursive: true });
 
-const state = CiStateFile.at(join(mainCheckoutRoot, 'demo', '.ci', StateFileName));
+const state = CiStateFile.at(ciStatePathOf(mainCheckoutRoot));
 
 const controller = new AbortController();
 

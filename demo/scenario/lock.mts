@@ -13,6 +13,11 @@ const LockItemSchema = z.object({
 
 const LockSchema = z.object({
   base: z.string(),
+  /**
+   * Set while a seed is still creating the scenario, and dropped once it has finished. A lock
+   * written before this field existed lacks it and reads as complete.
+   */
+  incomplete: z.literal(true).optional(),
   items: z.record(LockItemSchema),
   preserved: z.object({
     branches: z.array(z.string()),
@@ -43,6 +48,14 @@ export const lockItemOf = (data: LockData, key: string): LockItem | undefined =>
 export class ScenarioLock {
   public get exists(): boolean {
     return existsSync(this.#path);
+  }
+
+  /**
+   * Whether a seed finished: the lock exists and carries no `incomplete` marker. A lock that does
+   * not parse still counts, since only a seed writes one.
+   */
+  public get isComplete(): boolean {
+    return this.exists && this.read()?.incomplete !== true;
   }
 
   readonly #path: string;

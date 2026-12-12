@@ -73,6 +73,24 @@ describe('main', () => {
     expect(parsedOutput().at(-1)).toMatchObject({ kind: 'done' });
   });
 
+  it('reports the status a seed and a reset leave, just before the done line', async () => {
+    expect.hasAssertions();
+
+    repository.tags.set('seed-base', BaseSha);
+
+    await main(['seed', '--json'], environment());
+    const seeded = parsedOutput().at(-2);
+    output.length = 0;
+    await main(['reset', '--json'], environment());
+    const planned = parsedOutput().map(line => line.kind);
+    output.length = 0;
+    await main(['reset', '--yes', '--json'], environment());
+
+    expect(seeded).toMatchObject({ kind: 'status', seeded: true });
+    expect(planned).toStrictEqual(['plan', 'done']);
+    expect(parsedOutput().at(-2)).toMatchObject({ kind: 'status', seeded: false });
+  });
+
   it('ends on the failed line and exits 1 when the command fails', async () => {
     expect.hasAssertions();
 
