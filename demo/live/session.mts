@@ -115,6 +115,12 @@ const RemovedTools = [
 const refusalOf = ({ reason }: Extract<Verdict, { allowed: false }>): string =>
   `Not in this demo: ${reason}.`;
 
+/**
+ * Defines how everything the demo passes on opens, so a session never takes it for the developer's
+ * word where one is needed.
+ */
+export const NotTheDeveloper = '[News from GitHub, not the developer speaking.]';
+
 const Recommended = /\(recommended\)/i;
 const Declines = /^(?:not now|no\b|don['’]t|do not|ignore|skip|leave|hold|later|never)/i;
 
@@ -209,7 +215,7 @@ export class LiveSession {
    */
   public notify(text: string, note: string): void {
     this.#tell(this.#view.notice(note));
-    this.#inbox.push(text);
+    this.#inbox.push(`${NotTheDeveloper} ${text}`);
     this.#wake();
   }
 

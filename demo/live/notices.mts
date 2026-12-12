@@ -195,8 +195,8 @@ export class Notices {
         text: isNew
           ? `${by}'s pull request #${String(number)} is open and ready. Review it now, as the ` +
             'developer asked.'
-          : `${by} answered your review of #${String(number)}. Review it again, and approve it ` +
-            'if your findings are fixed.',
+          : `${by} answered your review of #${String(number)}. Look at it ` +
+            'again, as the developer asked.',
       }));
   }
 }
