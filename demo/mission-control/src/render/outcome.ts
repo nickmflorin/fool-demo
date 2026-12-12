@@ -188,7 +188,10 @@ const runLine = (outcomes: readonly PullOutcome[], ctx: FrameContext): Segment[]
   const facts = [
     `${merged} of ${plural(outcomes.length, 'pull request')} merged`,
     `${plural(ctx.state.activity.reviewCards.length, 'review')} posted`,
-    `${sum(({ answered }) => answered.fixed)} comments fixed`,
+    `${plural(
+      sum(({ answered }) => answered.fixed),
+      'comment',
+    )} fixed`,
     `${sum(({ answered }) => answered.declined)} declined`,
     ...(failed > 0 ? [`${plural(failed, 'CI failure')} fixed`] : []),
   ];
