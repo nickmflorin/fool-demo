@@ -48,7 +48,7 @@ const WatchSeconds = 0.5;
  * answer until they are approved: one by its number, or those an author opens during the run.
  */
 type ReviewWatch =
-  | { by: 'author'; name: string; reviewer: DeveloperId }
+  | { by: 'author'; issues: null | readonly number[]; name: string; reviewer: DeveloperId }
   | { by: 'number'; pr: number; reviewer: DeveloperId };
 
 const WorkNotes = [
@@ -76,7 +76,9 @@ const isGreen = ({ checks }: PrState): boolean => {
 };
 
 const isNamed = (developer: Developer, name: string): boolean =>
-  [developer.id, developer.name.toLowerCase()].includes(name.trim().toLowerCase());
+  [developer.id, developer.name.toLowerCase()].includes(
+    name.trim().replace(/^@/, '').toLowerCase(),
+  );
 
 /**
  * True where words said to a plan ask for other work by number rather than for a change to it.
@@ -115,6 +117,19 @@ const prPromptOf = (would: Action): null | number => {
 /**
  * Returns whose a pull request is, as Claude says it: the teammate has a role for a name.
  */
+/**
+ * Returns what a review waits for, as the end of a sentence on someone's pull requests.
+ */
+const awaitedFor = (issues: null | readonly number[]): string => {
+  if (issues === null) {
+    return 'request once it is ready';
+  }
+  const named = issues.map(issue => `#${String(issue)}`).join(' and ');
+  return issues.length > 1
+    ? `requests for ${named} once each is in the review queue`
+    : `request for ${named} once it is in the review queue`;
+};
+
 const calledOf = (name: string): string =>
   name.toLowerCase() === 'teammate' ? "your teammate's" : `${name}'s`;
 
@@ -369,7 +384,11 @@ export class Conversation {
         this.#startSaid(developer, said);
         break;
       case 'review-when-opened':
-        this.#reviewWhenOpened(developer, this.#nameMeant(developer, said.author));
+        this.#reviewWhenOpened(
+          developer,
+          this.#nameMeant(developer, said.author),
+          said.issues ?? null,
+        );
     }
   }
 
@@ -492,13 +511,13 @@ export class Conversation {
     }
   }
 
-  #reviewWhenOpened(reviewer: DeveloperId, name: string): void {
+  #reviewWhenOpened(reviewer: DeveloperId, name: string, issues: null | readonly number[]): void {
     if (isNamed(this.#sim.developer(reviewer).developer, name)) {
       this.#sim.tell(reviewer, 'That is your own work. Ask me for a self-review of it instead.');
       return;
     }
-    this.#watches.push({ by: 'author', name, reviewer });
-    this.#sim.tell(reviewer, `I'll review ${calledOf(name)} pull request once it is ready.`);
+    this.#watches.push({ by: 'author', issues, name, reviewer });
+    this.#sim.tell(reviewer, `I'll review ${calledOf(name)} pull ${awaitedFor(issues)}.`);
   }
 
   /**
@@ -636,7 +655,11 @@ export class Conversation {
   #watched(watch: ReviewWatch, pr: PrState): boolean {
     switch (watch.by) {
       case 'author':
-        return pr.openedAt > 0 && isNamed(this.#sim.developer(pr.author).developer, watch.name);
+        return (
+          pr.openedAt > 0 &&
+          (watch.issues === null || (pr.issue !== null && watch.issues.includes(pr.issue))) &&
+          isNamed(this.#sim.developer(pr.author).developer, watch.name)
+        );
       case 'number':
         return pr.number === watch.pr;
     }
