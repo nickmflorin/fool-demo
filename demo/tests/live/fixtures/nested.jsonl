@@ -1,0 +1,9 @@
+{"message":{"content":[{"id":"call-1","input":{"description":"Delegate README first-line read","subagent_type":"worker","model":"sonnet"},"name":"Agent","type":"tool_use"}]},"type":"assistant"}
+{"type":"system","subtype":"task_started","description":"Delegate README first-line read","subagent_type":"worker","task_type":"local_agent","task_id":"agent-2","tool_use_id":"call-1"}
+{"agent_id":"agent-2","message":{"content":[{"id":"call-3","input":{"description":"Read README first line","subagent_type":"Explore","model":"haiku"},"name":"Agent","type":"tool_use"}]},"type":"assistant"}
+{"type":"system","subtype":"task_started","description":"Read README first line","subagent_type":"Explore","task_type":"local_agent","task_id":"agent-4","parent_task_id":"agent-2","tool_use_id":"call-3"}
+{"agent_id":"agent-4","message":{"content":[{"id":"call-5","input":{"file_path":"/checkout/README.md"},"name":"Read","type":"tool_use"}]},"type":"assistant"}
+{"is_error":false,"subtype":"success","type":"result"}
+{"type":"system","subtype":"task_notification","status":"completed","summary":"# fool-demo","task_id":"agent-4","tool_use_id":"call-3"}
+{"type":"system","subtype":"task_notification","status":"completed","summary":"The first line of `README.md` is:","task_id":"agent-2","tool_use_id":"call-1"}
+{"is_error":false,"subtype":"success","type":"result"}
