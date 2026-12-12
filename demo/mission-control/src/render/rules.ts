@@ -1,9 +1,13 @@
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid } from './grid.ts';
+import type { TreeNode } from '../tree.ts';
+
+import { plural } from '../words.ts';
 
 import { fit } from './grid.ts';
-import { Palette } from './theme.ts';
+import { developerColor, Palette } from './theme.ts';
+import { ancestry, rulesLoaded, shownName } from './tree.ts';
 
 /**
  * Seconds an agent counts as reading a topic after it last read a rule of it.
@@ -11,6 +15,58 @@ import { Palette } from './theme.ts';
 const ReadingSeconds = 3;
 
 const shownTopic = (topic: string): string => topic.replace(/^Code /, '');
+
+/**
+ * Draws who read what, newest first: each agent, how many rules it read and on which topics.
+ */
+const drawReaders = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
+  const readers = Object.values(ctx.state.tree.nodes)
+    .flatMap(node => {
+      switch (node.kind) {
+        case 'agent':
+          return rulesLoaded(node) > 0 ? [node] : [];
+        case 'session':
+        case 'skill':
+        case 'step':
+          return [];
+      }
+    })
+    .sort((a, b) => b.started - a.started);
+  if (readers.length === 0 || rect.h < 2) {
+    return;
+  }
+  grid.put(rect.x, rect.y, 'WHO READ WHAT, NEWEST FIRST', { bold: true, fg: Palette.title });
+  readers.slice(0, rect.h - 1).forEach((node, index) => {
+    const topics = Object.entries(node.topics)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([topic, count]) => `${shownTopic(topic)} ${count}`);
+    grid.segments(
+      rect.x,
+      rect.y + 1 + index,
+      [
+        { fg: developerColor(ctx.state, node.developer), text: '■ ' },
+        {
+          bold: node.ended === null,
+          fg: node.ended === null ? Palette.text : Palette.muted,
+          text: fit(workOf(ctx, node), 44).padEnd(46),
+        },
+        { fg: Palette.text, text: plural(rulesLoaded(node), 'rule').padEnd(10) },
+        { fg: Palette.muted, text: topics.join(' · ') },
+      ],
+      rect.w,
+    );
+  });
+};
+
+/**
+ * Names an agent after the number of the issue or pull request it was launched on.
+ */
+const workOf = (ctx: FrameContext, node: TreeNode): string => {
+  const session = ancestry(ctx.state.tree, node)
+    .map(above => /#\d+/.exec(`${above.label ?? ''} ${above.name}`)?.[0])
+    .findLast(number => number !== undefined);
+  return [session, shownName(node)].filter(text => text !== undefined).join(' ');
+};
 
 /**
  * Draws the rules loaded across the run, by topic, as bars that only grow, with the agents reading
@@ -90,5 +146,9 @@ export const drawRules = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
     grid.put(rect.x, y, fit(`… ${topics.length - shown.length} more topics`, rect.w), {
       fg: Palette.faint,
     });
+    return;
+  }
+  if (!short) {
+    drawReaders(grid, ctx, { ...rect, h: rect.y + rect.h - y - 1, y: y + 1 });
   }
 };

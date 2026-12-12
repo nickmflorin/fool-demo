@@ -13,7 +13,7 @@ import { plainTitle, plural } from '../words.ts';
 import { drawBoard } from './board.ts';
 import { drawFooter, drawHeader } from './chrome.ts';
 import { ciFocus, drawCi, drawCiRun } from './ci.ts';
-import { drawCodePipeline } from './codepipe.ts';
+import { drawCodePipeline, pipelineHeight } from './codepipe.ts';
 import { isOpen, PanelIds, PanelNames, shownPanel } from './context.ts';
 import { drawFlowchart } from './flowchart.ts';
 import { fit, width, wrap } from './grid.ts';
@@ -463,14 +463,26 @@ const TrackStages: readonly { stage: Stage; text: string }[] = [
   { stage: 'land', text: 'merge' },
 ];
 
+/**
+ * Defines how far a pull request's CI is, from its checks alone.
+ */
+const ChecksStatus = {
+  failing: 'failed',
+  none: undefined,
+  passing: 'done',
+  pending: 'active',
+} as const satisfies Record<PullRequestRow['checks'], StageStatus | undefined>;
+
 const stageStatus = (row: PullRequestRow, stage: Stage): StageStatus | undefined => {
   switch (stage) {
     case 'address':
-    case 'ci':
     case 'open':
     case 'rebase':
     case 'review':
       return row.stages[stage]?.status;
+    case 'ci':
+      // A run that started before any of the demo's own stages still says how it went.
+      return row.stages.ci?.status ?? ChecksStatus[row.checks];
     case 'land':
       return row.merged ? 'done' : row.stages[stage]?.status;
   }
@@ -536,6 +548,11 @@ const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] =>
       },
     ];
   });
+
+/**
+ * Defines the rows the board takes where the pull requests and their reviews are listed under it.
+ */
+const BoardRows = 22;
 
 const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void => {
   const rows = pullRows(ctx);
@@ -691,10 +708,18 @@ const VerdictStyle: Record<ReviewCard['verdict'], { color: string; text: string 
 const SummaryLines = 4;
 
 /**
- * A line that fits the width, ending in … where it had to lose words.
+ * Wraps a text onto at most a number of rows. One that needs more ends in … after a whole word, so
+ * a cut never reads as the end of what was written.
  */
-const cutEnd = (text: string, w: number): string =>
-  text.length <= w ? text : `${text.slice(0, Math.max(0, w - 2)).trimEnd()} …`;
+const wrapTo = (text: string, w: number, rows: number): string[] => {
+  const lines = wrap(text, w);
+  if (lines.length <= rows || rows < 1) {
+    return lines.slice(0, Math.max(0, rows));
+  }
+  const last = lines.at(rows - 1) ?? '';
+  const ending = width(last) + 2 <= w ? last : last.slice(0, Math.max(0, last.lastIndexOf(' ')));
+  return [...lines.slice(0, rows - 1), `${ending.replace(/[,;:]$/, '')} …`];
+};
 
 /**
  * The review's body: what it says on GitHub, or, for an older log, what its comments add up to.
@@ -728,19 +753,29 @@ const reviewSummary = (card: ReviewCard): string => {
 const ReviewerSuffix = { agent: "'s agent", teammate: '' } as const;
 
 /**
- * Renders the review reader: one review as GitHub shows it, its verdict, its body and each comment
- * with the code it is on and how it was answered, then the earlier reviews a line each.
+ * Tells whether an agent is answering a pull request's comments now.
  */
-const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void => {
-  const cards = ctx.state.activity.reviewCards;
-  const card = cards.at(tab);
+const isAnswering = (ctx: FrameContext, pullRequest: number): boolean => {
+  switch (lookup(ctx.state.pullRequests, pullRequest)?.stages.address?.status) {
+    case 'active':
+      return !ctx.state.finished;
+    case 'done':
+    case 'failed':
+    case 'fixed':
+    case 'skipped':
+    case undefined:
+      return false;
+  }
+};
+
+/**
+ * Draws one review as GitHub shows it, its verdict, its body and each comment with the code it is
+ * on and how it was answered, and returns the row under it.
+ */
+const drawReview = (grid: Grid, ctx: FrameContext, rect: Rect, card: ReviewCard): number => {
   const { w, x } = rect;
   let y = rect.y;
   const last = rect.y + rect.h - 1;
-  if (card === undefined) {
-    grid.put(x, y, fit('No review has been posted yet.', w), { fg: Palette.muted });
-    return;
-  }
   const verdict = VerdictStyle[card.verdict];
   const who = `${developerName(ctx.state, card.reviewer)}${ReviewerSuffix[card.reviewerKind]}`;
   grid.segments(
@@ -754,20 +789,9 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
     w,
   );
   y += 1;
-  /* The summary shows whole up to a few lines, leaving room for the threads; a longer one ends its
-     last line with …, so a cut never reads as the end of what the reviewer wrote. */
-  const summary = wrap(reviewSummary(card), w);
-  const shown = summary.slice(0, SummaryLines);
-  if (summary.length > SummaryLines) {
-    shown[SummaryLines - 1] = cutEnd(`${shown.at(SummaryLines - 1) ?? ''} …`, w);
-  }
-  for (const [index, text] of shown.entries()) {
-    if (y > last) {
-      return;
-    }
-    grid.put(x, y, y === last && index < shown.length - 1 ? cutEnd(`${text} …`, w) : text, {
-      fg: Palette.text,
-    });
+  // The summary shows whole up to a few lines, leaving room for the threads.
+  for (const text of wrapTo(reviewSummary(card), w, Math.min(SummaryLines, last - y + 1))) {
+    grid.put(x, y, text, { fg: Palette.text });
     y += 1;
   }
   for (const thread of card.threads) {
@@ -778,7 +802,7 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
     const sev = SeverityColor[thread.severity] ?? Palette.amber;
     const outcome =
       thread.outcome === null
-        ? { fg: Palette.faint, text: ctx.state.finished ? 'unanswered' : '… answering' }
+        ? { fg: Palette.faint, text: isAnswering(ctx, card.pullRequest) ? '… answering' : 'open' }
         : OutcomeStyle[thread.outcome];
     const place = thread.file === '' ? '' : `${thread.file}:${thread.line}`;
     grid.segments(
@@ -794,15 +818,12 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
     y += 1;
     for (const code of thread.excerpt.slice(0, rect.h >= 12 ? 3 : 1)) {
       if (y > last) {
-        return;
+        return y;
       }
       grid.put(x + 2, y, fit(`│ ${code}`, w - 2), { fg: Palette.faint });
       y += 1;
     }
-    for (const text of wrap(thread.body, w - 2).slice(0, 2)) {
-      if (y > last) {
-        return;
-      }
+    for (const text of wrapTo(thread.body, w - 2, Math.min(2, last - y + 1))) {
       grid.put(x + 2, y, text, { fg: Palette.text, strike: thread.outcome === 'fixed' });
       y += 1;
     }
@@ -812,22 +833,47 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
       y += 1;
     }
   }
+  return y;
+};
+
+/**
+ * Renders the review reader: one review whole, then the earlier ones, whole too where the panel is
+ * opened and a line each in the grid.
+ */
+const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void => {
+  const cards = ctx.state.activity.reviewCards;
+  const card = cards.at(tab);
+  const last = rect.y + rect.h - 1;
+  if (card === undefined) {
+    grid.put(rect.x, rect.y, fit('No review yet', rect.w), { fg: Palette.muted });
+    return;
+  }
+  let y = drawReview(grid, ctx, rect, card);
   // The rows left list the other reviews, newest first, so the panel never sits half empty.
   const others = cards.filter(other => other !== card).reverse();
   if (others.length > 0 && y + 2 <= last) {
     y += 1;
-    grid.put(x, y, fit('EARLIER', w), { bold: true, fg: Palette.title });
+    grid.put(rect.x, y, fit('EARLIER', rect.w), { bold: true, fg: Palette.title });
     y += 1;
+    if (isOpen(ctx.desk)) {
+      for (const other of others) {
+        if (y > last) {
+          break;
+        }
+        y = drawReview(grid, ctx, { ...rect, h: last - y + 1, y }, other) + 1;
+      }
+      return;
+    }
     for (const other of others) {
       if (y > last) {
         break;
       }
       const style = VerdictStyle[other.verdict];
       const reviewer = developerName(ctx.state, other.reviewer);
-      const room = w - 6 - style.text.length - width(reviewer) - 5;
+      const room = rect.w - 6 - style.text.length - width(reviewer) - 5;
       // A few words of a review say nothing, so a narrow panel names only who gave it.
       grid.segments(
-        x,
+        rect.x,
         y,
         [
           { fg: Palette.title, text: `#${other.pullRequest}  ` },
@@ -837,7 +883,7 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
             text: `  ${reviewer}${room < 24 ? '' : ` · ${reviewSummary(other)}`}`,
           },
         ],
-        w,
+        rect.w,
       );
       y += 1;
     }
@@ -896,13 +942,21 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       break;
     }
     case 'code': {
-      const latest = [...writers(ctx)].sort((a, b) => lastWrite(ctx, b) - lastWrite(ctx, a))[0];
-      drawCodePipeline(
-        grid,
-        ctx,
-        body,
-        tab === 0 ? (pickedWriter(ctx) ?? latest) : writers(ctx)[tab - 1],
-      );
+      const recent = [...writers(ctx)].sort((a, b) => lastWrite(ctx, b) - lastWrite(ctx, a));
+      const picked = tab === 0 ? (pickedWriter(ctx) ?? recent.at(0)) : writers(ctx).at(tab - 1);
+      drawCodePipeline(grid, ctx, body, picked);
+      // Opened, the latest one has the others under it, as many as the screen holds whole.
+      if (picked !== undefined && tab === 0 && isOpen(ctx.desk)) {
+        let y = body.y + pipelineHeight(ctx, picked) + 1;
+        for (const agent of recent.filter(other => other !== picked)) {
+          const h = pipelineHeight(ctx, agent);
+          if (y + h > body.y + body.h) {
+            break;
+          }
+          drawCodePipeline(grid, ctx, { ...body, h, y }, agent);
+          y += h + 1;
+        }
+      }
       break;
     }
     case 'flow':
@@ -1012,7 +1066,22 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   const open = isOpen(ctx.desk) && !(focus === 'tree' && ctx.desk.level === 'panel');
   // The pull requests' overview opens as the board, and CI as its run view.
   if (open && focus === 'pulls' && tabIndex('pulls', ctx) === 0) {
-    map.gap = drawBoard(grid, ctx);
+    /* Under the board, every pull request with the stages it has been through, and the latest
+       reviews beside them. */
+    const end = rows - 2;
+    const listW = Math.floor(cols * 0.42);
+    const below = { h: end - BoardRows - 1, y: BoardRows + 1 };
+    const shared = below.h >= 12 && pullRows(ctx).length > 0;
+    map.gap = drawBoard(grid, ctx, shared ? BoardRows : end);
+    if (shared) {
+      drawPulls(grid, ctx, { ...below, w: listW - 3, x: 2 }, 0);
+      drawReviews(
+        grid,
+        ctx,
+        { ...below, w: cols - listW - 4, x: listW + 2 },
+        tabIndex('reviews', ctx),
+      );
+    }
     return map;
   }
   if (open && focus === 'ci') {

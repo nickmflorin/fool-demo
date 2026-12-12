@@ -8,7 +8,7 @@ import { agentKindOf } from './state.ts';
  * Defines the skills a piece of work passes through, in order, with the agents each one runs.
  */
 export const SkillNodes = [
-  { agents: 'the orchestrator picks the issues', id: 'backlog-working' },
+  { agents: 'picks the issues', id: 'backlog-working' },
   { agents: 'issue-implementer', id: 'issues-implementing' },
   { agents: 'pr-reviewer and its lenses', id: 'pr-self-reviewing' },
   { agents: 'pr-reviewer and its lenses', id: 'pr-reviewing' },
@@ -92,6 +92,19 @@ const runningUnder = (tree: WorkTree, node: TreeNode, display: number): SkillVis
   });
 
 /**
+ * Tells whether an implementer has started anywhere under a node by a moment.
+ */
+const launchedImplementer = (tree: WorkTree, node: TreeNode, display: number): boolean =>
+  node.children.some(id => {
+    const child = nodeAt(tree, id);
+    return (
+      child !== undefined &&
+      child.started <= display &&
+      (child.name === 'issue-implementer' || launchedImplementer(tree, child, display))
+    );
+  });
+
+/**
  * Resolves every visit of a piece of work to a skill up to a moment, oldest first. An agent lives
  * in one skill, so what travels is the work: each visit names the skill the same work was in
  * before.
@@ -137,7 +150,12 @@ export const skillVisits = (
           return [];
         case 'skill': {
           const skill = skillIdOf(node.name);
-          if (skill === undefined) {
+          /* An implementer is a visit to issues-implementing by itself, so the skill that launched
+             it is not counted beside it. */
+          if (
+            skill === undefined ||
+            (node.name === 'issues-implementing' && launchedImplementer(state.tree, node, display))
+          ) {
             return [];
           }
           const label = node.label ?? '';
@@ -181,7 +199,9 @@ export const skillVisits = (
   const last = new Map<string, SkillId>();
   const newest = new Map(found.map(visit => [visit.work, visit.id]));
   return found.map(({ work, ...visit }) => {
-    const before = last.get(work) ?? SkillOrigin[visit.skill];
+    const origin = SkillOrigin[visit.skill];
+    // Work asked for in a conversation was picked from no backlog, so it comes from nowhere.
+    const before = last.get(work) ?? (found.some(other => other.skill === origin) ? origin : null);
     last.set(work, visit.skill);
     return {
       ...visit,

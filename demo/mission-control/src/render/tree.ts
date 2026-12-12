@@ -6,7 +6,7 @@ import type { ShownState, TreeNode, WorkTree } from '../tree.ts';
 
 import { nodeAt, rootAt } from '../flow.ts';
 import { agentCount, busy, lastTouched, runningAgents, shownState, waiting } from '../tree.ts';
-import { plural } from '../words.ts';
+import { plainStep, plural } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
 import { treeBodyHeight } from './desk.ts';
@@ -95,12 +95,13 @@ export const shownName = (node: TreeNode): string => {
       /* The rules a slice holds are counted on the line itself, so the role keeps only its name
          ("rules A"), and a lens is named by what it reads for. */
       return RoleAgents.has(node.name) && node.label !== null && node.label !== ''
-        ? (node.label.split(' · ')[0] ?? node.label).replace(/^lens: /, '')
+        ? plainStep(node.label.split(' · ')[0] ?? node.label).replace(/^lens: /, '')
         : node.name;
     case 'session':
     case 'skill':
-    case 'step':
       return node.name;
+    case 'step':
+      return plainStep(node.name);
   }
 };
 
@@ -321,7 +322,13 @@ export const treeLines = (
   /* Folds the subtree that finished longest ago until the lines fit; one that still overflows when
      all are folded scrolls, as before. */
   while (shown.lines.length > layout.room && shown.candidates.length > 0) {
-    const oldest = shown.candidates.reduce((best, node) =>
+    /* What is inside a finished subtree folds before the subtree itself, so finished work gives up
+       its detail first and goes down to one line only where that is not enough. */
+    const around = new Set(
+      shown.candidates.flatMap(node => ancestry(tree, node).slice(0, -1)).map(node => node.id),
+    );
+    const innermost = shown.candidates.filter(node => !around.has(node.id));
+    const oldest = innermost.reduce((best, node) =>
       (node.ended ?? lastTouched(tree, node.id)) < (best.ended ?? lastTouched(tree, best.id))
         ? node
         : best,

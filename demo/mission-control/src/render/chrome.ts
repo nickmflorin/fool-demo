@@ -189,12 +189,15 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
             ...profileSegments(ctx.profile),
             ...repository,
             ...(ctx.mode === undefined ? labelSegments(ctx) : []),
+            // A conversation run has no autopilot to be off, so it names no mode.
             ...(ctx.mode === undefined
               ? [
                   { fg: Palette.muted, text: '  TIME-LAPSE ' },
                   { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
                 ]
-              : speedTag(ctx.mode, ctx.speed, ctx.previousSpeed ?? null)),
+              : ctx.conversation === true
+                ? [{ text: '  ' }, ...speedSegments(ctx.speed, ctx.previousSpeed ?? null)]
+                : speedTag(ctx.mode, ctx.speed, ctx.previousSpeed ?? null)),
             ...(ctx.syncing === true
               ? [{ fg: Palette.muted, text: '  syncing with GitHub' }]
               : [
@@ -363,6 +366,12 @@ const modeKeys = (mode: 'autonomous' | 'manual'): KeyHint[] => {
 };
 
 /**
+ * Lists the keys that steer an engine run, or none on a log that only plays back.
+ */
+const runKeys = (ctx: FrameContext): KeyHint[] =>
+  ctx.mode === undefined ? [] : ctx.conversation === true ? [['+ -', 'speed']] : modeKeys(ctx.mode);
+
+/**
  * Names the screen a run goes back to.
  */
 const homeName = (ctx: FrameContext): 'Conversations' | 'Home' =>
@@ -475,10 +484,7 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
       `back to ${homeName(ctx)}`,
     );
   } else if (ctx.halt === undefined) {
-    deskFooter(grid, ctx, 'Run', [
-      ['space', ctx.paused ? 'play' : 'pause'],
-      ...(ctx.mode === undefined ? [] : modeKeys(ctx.mode)),
-    ]);
+    deskFooter(grid, ctx, 'Run', [['space', ctx.paused ? 'play' : 'pause'], ...runKeys(ctx)]);
   } else {
     // A pause point names the moment and how to show it on GitHub, in place of the trail.
     const keys: Segment[] = [

@@ -3,7 +3,7 @@ import type { AgentRow } from './state.ts';
 import type { ShownState, TreeNode, WorkTree } from './tree.ts';
 
 import { nodeAt } from './flow.ts';
-import { plural } from './words.ts';
+import { plainStep, plural } from './words.ts';
 
 /**
  * Describes one stage of a piece of work: what happens there, where it stands, and what it did.
@@ -114,7 +114,7 @@ const lineText = (child: TreeNode): string => {
     case 'skill':
       return `${child.name} ${child.summary ?? 'at work'}`;
     case 'step':
-      return child.name;
+      return plainStep(child.name);
   }
 };
 
@@ -145,7 +145,7 @@ const checkLines = (steps: readonly TreeNode[]): WorkStage['lines'] =>
       step.state,
       steps.slice(index + 1).some(later => later.state === 'done'),
     ),
-    text: step.name.replace(/^(\w+) at [\w-]+: /, '$1: ').replace(/^fixed by the /, 'fixed by '),
+    text: plainStep(step.name).replace(/^fixed by the /, 'fixed by '),
   }));
 
 /**
@@ -232,7 +232,7 @@ const writeStages = (
       {
         id: 'commit',
         lines: checkLines(commits),
-        purpose: 'format, lint, spelling, JSDoc',
+        purpose: 'format, lint, spelling, docs',
         reached: furthest >= 4,
         title: 'commit',
       },

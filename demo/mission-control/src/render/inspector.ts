@@ -34,19 +34,28 @@ const nodeOf = (agent: AgentRow): string =>
     : (StationSkill[agent.station] ?? 'backlog-working');
 
 /**
- * A short name for an agent: its shape, then the pull request or issue it works on.
+ * Finds the pull request an agent works on. An agent on an issue goes by its pull request once one
+ * is open, as every other panel counts by pull request.
+ */
+export const pullRequestOf = (
+  agent: AgentRow,
+  pulls: Readonly<Record<number, { issue: null | number }>>,
+): null | number => {
+  if (agent.pullRequest !== null || agent.issue === null) {
+    return agent.pullRequest;
+  }
+  const opened = Object.entries(pulls).find(([, pull]) => pull.issue === agent.issue);
+  return opened === undefined ? null : Number(opened[0]);
+};
+
+/**
+ * Returns a short name for an agent: its shape, then the pull request or issue it works on.
  */
 export const agentLabel = (
   agent: AgentRow,
   pulls: Record<number, { issue: null | number }> = {},
 ): string => {
-  /* An agent on an issue goes by its pull request once one is open, as every other panel counts by
-     pull request. */
-  const pull =
-    agent.pullRequest ??
-    (agent.issue === null
-      ? null
-      : (Object.entries(pulls).find(([, row]) => row.issue === agent.issue)?.[0] ?? null));
+  const pull = pullRequestOf(agent, pulls);
   const target =
     pull === null ? (agent.issue === null ? agent.id : `issue #${agent.issue}`) : `#${pull}`;
   return `${KindGlyph[agent.kind]} ${target}`;

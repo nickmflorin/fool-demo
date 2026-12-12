@@ -56,14 +56,30 @@ export const panelItems = (panel: PanelId, ctx: NavContext): NavItem[] => {
 };
 
 /**
+ * Defines what each panel offers once open: rows to pick from, a row's own view, and tabs. A panel
+ * that is only read offers none of them.
+ */
+const PanelSteps = {
+  chart: { detail: false, rows: false, tabs: false },
+  ci: { detail: true, rows: true, tabs: true },
+  code: { detail: true, rows: true, tabs: true },
+  flow: { detail: false, rows: false, tabs: false },
+  pulls: { detail: true, rows: true, tabs: true },
+  reviews: { detail: true, rows: true, tabs: true },
+  rules: { detail: false, rows: false, tabs: false },
+  story: { detail: false, rows: false, tabs: false },
+  tree: { detail: true, rows: true, tabs: true },
+} as const satisfies Record<PanelId, { detail: boolean; rows: boolean; tabs: boolean }>;
+
+/**
  * Whether a panel's rows open onto a detail of their own.
  */
-export const hasDetail = (panel: PanelId): boolean => panel !== 'rules' && panel !== 'story';
+export const hasDetail = (panel: PanelId): boolean => PanelSteps[panel].detail;
 
 /**
  * Whether Tab switches the open panel's tabs.
  */
-export const hasTabs = (panel: PanelId): boolean => panel !== 'rules' && panel !== 'story';
+export const hasTabs = (panel: PanelId): boolean => PanelSteps[panel].tabs;
 
 const itemAt = <Item>(items: readonly Item[], index: number): Item | undefined => items[index];
 
@@ -132,20 +148,14 @@ export const deskKeys = (desk: Desk, conversation = false): KeyHint[] => {
           ['?', 'keys'],
         ];
       }
-      /* The story and the rules are read, not picked from: they have no rows, so they offer only
-         the way back. */
-      return desk.focus === 'story' || desk.focus === 'rules'
-        ? [
-            ['←', 'back'],
-            ['?', 'keys'],
-          ]
-        : [
-            ['↑↓', 'select'],
-            ...(hasDetail(desk.focus) ? [['→', 'open'] as const] : []),
-            ...(hasTabs(desk.focus) ? [[conversation ? '1–9' : '⇥', 'tab'] as const] : []),
-            ['←', 'back'],
-            ['?', 'keys'],
-          ];
+      // A panel with no rows to pick from offers only the way back.
+      return [
+        ...(PanelSteps[desk.focus].rows ? [['↑↓', 'select'] as const] : []),
+        ...(hasDetail(desk.focus) ? [['→', 'open'] as const] : []),
+        ...(hasTabs(desk.focus) ? [[conversation ? '1–9' : '⇥', 'tab'] as const] : []),
+        ['←', 'back'],
+        ['?', 'keys'],
+      ];
   }
 };
 
@@ -180,6 +190,20 @@ export const EngineKeys: readonly KeyHint[] = [
   ['q', 'home'],
 ];
 
+/**
+ * Defines the keys of a run the developers' conversations drive.
+ */
+const ConversationKeys: readonly KeyHint[] = [
+  ['space', 'pause and play'],
+  ['+ -', 'speed: ×1, ×6, ×20, ×60'],
+  ['f', 'the work tree follows the most active node again'],
+  ['m', 'mouse on or off (hold ⌥ to select text)'],
+  ['q', 'back to the conversations'],
+];
+
+/**
+ * Returns the keys that work where the desk is, with a title naming the place.
+ */
 export const deskHelp = (
   desk: Desk,
   source: 'engine' | 'live' | 'log',
@@ -192,7 +216,9 @@ export const deskHelp = (
           ...PlaybackKeys.filter(([name]) => name === 'm' || name === 'q'),
         ]
       : source === 'engine'
-        ? EngineKeys
+        ? conversation
+          ? ConversationKeys
+          : EngineKeys
         : PlaybackKeys;
   switch (desk.level) {
     case 'detail':
