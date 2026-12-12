@@ -80,6 +80,10 @@ export class Narrator {
   readonly #findings = new Map<string, { message: string; step: StepLine }>();
   readonly #lines = new Map<string, ToolLine>();
   /**
+   * The pull request each top-level agent works on.
+   */
+  readonly #pullRequests = new Map<string, number>();
+  /**
    * The agents at work under each line.
    */
   readonly #running = new Map<string, number>();
@@ -114,6 +118,7 @@ export class Narrator {
       case 'chat.prompt':
       case 'chat.question':
       case 'chat.tool':
+      case 'chat.turn':
       case 'ci.job':
       case 'ci.step':
       case 'decision':
@@ -256,9 +261,18 @@ export class Narrator {
     }
   }
 
-  #launched({ agentId, agentType, description, developer }: BodyOf<'agent.launched'>): void {
+  #launched({
+    agentId,
+    agentType,
+    description,
+    developer,
+    pullRequest,
+  }: BodyOf<'agent.launched'>): void {
     if (developer === undefined || this.#ancestor.has(agentId)) {
       return;
+    }
+    if (pullRequest !== null) {
+      this.#pullRequests.set(agentId, pullRequest);
     }
     this.#open(agentId, { detail: `${agentType}: ${description}`, developer, tool: 'Agent' });
   }
@@ -354,7 +368,10 @@ export class Narrator {
       case 'review':
         // The posted review is told by its own message.
         if (!text.startsWith('posted')) {
-          this.#show(id, { detail: text, tool: 'Review' });
+          this.#show(id, {
+            detail: `#${String(this.#pullRequests.get(id) ?? '')} ${text}`,
+            tool: 'Review',
+          });
         }
     }
   }

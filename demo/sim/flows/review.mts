@@ -416,7 +416,7 @@ function* reviewOne(
       sim.nodeStep(
         reviewer,
         'review',
-        `merged ${String(raws.length)} findings → ${String(kept.length)} kept ` +
+        `merged ${counted(raws.length, 'finding')} → ${String(kept.length)} kept ` +
           `(${counted(duplicates, 'duplicate')}, ${String(refuted)} refuted)`,
       );
       progress(sim, reviewer, 'merging the findings', 4, ReviewSteps);

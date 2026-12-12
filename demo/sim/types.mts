@@ -265,7 +265,7 @@ export interface World {
    */
   addDeveloper(name: string): Developer;
   /**
-   * Answers a question. On a plan, `no` with `text` asks for that change and `no` alone drops it.
+   * Answers a question. `no` with `text` is a typed reply, read as a yes, a no or a request.
    */
   answer(promptId: string, choice: 'always' | 'no' | 'once', text?: string): void;
   available(developer: DeveloperId): Available;

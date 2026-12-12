@@ -4537,7 +4537,7 @@
 {"id":"n240","kind":"node.step","state":"done","step":"review","text":"refuted: no input reaches it","at":"2026-12-11T15:20:19.233Z","seq":4537,"source":"sessions"}
 {"id":"n240","kind":"node.ended","state":"done","summary":"refuted","at":"2026-12-11T15:20:19.233Z","seq":4538,"source":"sessions"}
 {"agentId":"n240","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":86,"at":"2026-12-11T15:20:19.233Z","seq":4539,"source":"hook"}
-{"id":"n232","kind":"node.step","state":"done","step":"review","text":"merged 1 findings → 0 kept (0 duplicates, 1 refuted)","at":"2026-12-11T15:20:19.233Z","seq":4540,"source":"sessions"}
+{"id":"n232","kind":"node.step","state":"done","step":"review","text":"merged 1 finding → 0 kept (0 duplicates, 1 refuted)","at":"2026-12-11T15:20:19.233Z","seq":4540,"source":"sessions"}
 {"agentId":"n232","kind":"agent.progress","state":"merging the findings","step":4,"steps":6,"at":"2026-12-11T15:20:19.233Z","seq":4541,"source":"hook"}
 {"id":"n232","kind":"node.step","state":"done","step":"review","text":"compose: approved, 0 inline comments","at":"2026-12-11T15:20:35.791Z","seq":4542,"source":"sessions"}
 {"agentId":"n232","kind":"agent.progress","state":"writing the review","step":5,"steps":6,"at":"2026-12-11T15:20:35.791Z","seq":4543,"source":"hook"}

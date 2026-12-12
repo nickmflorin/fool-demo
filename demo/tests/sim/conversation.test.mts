@@ -4,7 +4,7 @@ import type { SimEvent } from '../../sim/events.mts';
 import type { SayAction, World } from '../../sim/types.mts';
 
 import { Issues } from '../../scenario/content.mts';
-import { readPrompt } from '../../sim/phrases.mts';
+import { readPrompt, readReply } from '../../sim/phrases.mts';
 import { Nick, Teammate } from '../../sim/scenario.mts';
 import { createWorld } from '../../sim/world.mts';
 
@@ -43,6 +43,14 @@ const questionOf = (world: World, words: string) =>
  */
 const prOf = (world: World, developer: string): null | number =>
   world.available(developer).prs.find(({ author }) => author === developer)?.number ?? null;
+
+/**
+ * Returns whose move a developer's conversation last said it is.
+ */
+const turnOf = (events: readonly SimEvent[], developer: string): string | undefined =>
+  eventsOf(events, 'chat.turn')
+    .filter(event => event.developer === developer)
+    .at(-1)?.state;
 
 const asked = (world: World, words: string): { events: SimEvent[]; id: string } => {
   const events = runUntil(world, () => questionOf(world, words) !== undefined, 60 * Minute);
@@ -90,36 +98,90 @@ describe('who is in a conversation', () => {
 });
 
 describe('a plan to approve', () => {
-  it('writes no code until the plan is approved', () => {
+  /**
+   * Plays a developer's prompt until Claude has written its plan and ended its turn.
+   */
+  const planned = (world: World, prompt = 'pick up issue 3 and plan it first'): SimEvent[] => {
+    world.say(Nick, prompt);
+    const events = run(world, 10);
+    events.push(...runUntil(world, () => turnOf(events, Nick) === 'yours', 10 * Minute));
+    return events;
+  };
+
+  it('writes the plan as text, asks nothing, and hands the turn over', () => {
     const world = conversation();
-    world.say(Nick, 'plan it', [work([3], { planFirst: true })]);
-    const plan = asked(world, 'Approve the plan');
-    const waiting = run(world, 20 * Minute);
-    expect(eventsOf([...plan.events, ...waiting], 'code.written')).toStrictEqual([]);
-    expect(eventsOf(plan.events, 'chat.question')).toMatchObject([
-      { choices: ['y', 'n'], id: plan.id },
-    ]);
-    world.answer(plan.id, 'once');
-    expect(eventsOf(run(world, 10 * Minute), 'code.written')).not.toStrictEqual([]);
+    const events = planned(world);
+    expect(messagesOf(events, Nick).at(-1)).toMatch(/^Plan for #3\n1\. /);
+    expect(eventsOf(events, 'chat.question')).toStrictEqual([]);
+    expect(world.prompts()).toStrictEqual([]);
+    expect(eventsOf(run(world, 20 * Minute), 'code.written')).toStrictEqual([]);
   });
 
-  it('revises the plan with a typed change and asks again', () => {
+  it('starts writing once the developer agrees', () => {
     const world = conversation();
-    world.say(Nick, 'plan it', [work([3], { planFirst: true })]);
-    const first = asked(world, 'Approve the plan');
-    world.answer(first.id, 'no', 'keep cents whole');
-    const second = asked(world, 'Approve the plan');
-    expect(second.id).not.toBe(first.id);
-    expect(messagesOf(second.events, Nick).at(-1)).toContain('keep cents whole');
+    planned(world);
+    world.say(Nick, 'yes, go ahead with the plan');
+    const events = run(world, 10 * Minute);
+    expect(turnOf(events, Nick)).toBe('working');
+    expect(eventsOf(events, 'code.written')).not.toStrictEqual([]);
+  });
+
+  it('revises the plan with what the developer says, and hands the turn over again', () => {
+    const world = conversation();
+    planned(world);
+    const events = planned(world, 'keep cents whole');
+    expect(messagesOf(events, Nick).at(-1)).toContain('As you asked: keep cents whole');
   });
 
   it('frees the issue when the plan is turned down', () => {
     const world = conversation();
-    world.say(Nick, 'plan it', [work([3], { planFirst: true })]);
-    world.answer(asked(world, 'Approve the plan').id, 'no');
-    run(world, 5);
+    planned(world);
+    world.say(Nick, 'no, leave it');
+    run(world, 10);
     expect(world.available(Nick).issues.find(({ number }) => number === 3)?.owner).toBeNull();
     expect(world.removeDeveloper(Nick)).toStrictEqual({ ok: true });
+  });
+
+  it('takes a request for other work as one, and keeps the plan waiting', () => {
+    const world = conversation();
+    planned(world);
+    world.say(Nick, 'pick up issue 1');
+    run(world, 10);
+    expect(world.available(Nick).issues.find(({ number }) => number === 1)?.owner).toBe(Nick);
+    world.say(Nick, 'go ahead with the plan for #3');
+    expect(messagesOf(run(world, 10), Nick)).toContain('Thanks. Writing it now.');
+  });
+
+  it('asks which plan a change is for where two wait', () => {
+    const world = conversation();
+    planned(world, 'pick up issues 2 and 3 and plan them first');
+    world.say(Nick, 'keep it simple');
+    expect(messagesOf(run(world, 10), Nick)).toContain('Which plan should I change, #2 or #3?');
+  });
+});
+
+describe('whose move it is', () => {
+  it('starts with each developer, and is sent only when it changes', () => {
+    const world = conversation();
+    world.say(Nick, 'pick up issue 4');
+    const turns = eventsOf(run(world, 60 * Minute), 'chat.turn');
+    for (const { id } of world.developers) {
+      const states = turns.flatMap(({ developer, state }) => (developer === id ? [state] : []));
+      expect(states[0]).toBe('yours');
+      expect(states.filter((state, index) => state === states[index - 1])).toStrictEqual([]);
+    }
+    expect(turnOf(turns, Teammate)).toBe('yours');
+  });
+
+  it("stays with Claude while agents run, and is the developer's while only CI does", () => {
+    const world = conversation();
+    world.say(Nick, 'go', [work([4])]);
+    const events = runUntil(world, () => prOf(world, Nick) !== null, 60 * Minute);
+    expect(turnOf(events, Nick)).toBe('working');
+    world.answer(asked(world, 'Self-review').id, 'no');
+    events.push(...run(world, 2 * Minute));
+    expect(turnOf(events, Nick)).toBe('yours');
+    expect(world.available(Nick).prs.at(-1)?.checks).toBe('pending');
   });
 });
 
@@ -327,6 +389,61 @@ describe("Claude's side of a conversation", () => {
     expect(eventsOf(run(world, Minute), 'chat.answered')).toMatchObject([
       { answer: 'no longer needed', id: question.id },
     ]);
+  });
+});
+
+describe('a typed answer to a question', () => {
+  /**
+   * Plays Nick's issue 4 until the self-review question, and types an answer to it.
+   */
+  const answered = (text: string): { events: SimEvent[]; world: World } => {
+    const world = conversation();
+    world.say(Nick, 'go', [work([4])]);
+    world.answer(asked(world, 'Self-review').id, 'no', text);
+    return { events: run(world, 30), world };
+  };
+
+  it('takes a plain yes or no as one', () => {
+    expect(named(answered('yes please, go ahead').events, 'pr-self-reviewing')).toHaveLength(1);
+    const { events, world } = answered('no thanks');
+    expect(named(events, 'pr-self-reviewing')).toStrictEqual([]);
+    expect(questionOf(world, 'Self-review')).toBeUndefined();
+  });
+
+  it('acts on words that ask for something else', () => {
+    expect(
+      named(answered('do a self review of it first').events, 'pr-self-reviewing'),
+    ).toHaveLength(1);
+  });
+
+  it('says it did not act on words it cannot read, and asks again', () => {
+    const { events, world } = answered('please fix only the first one');
+    expect(messagesOf(events, Nick)).toContainEqual(
+      expect.stringContaining('I didn\'t act on "please fix only the first one"'),
+    );
+    expect(eventsOf(events, 'chat.answered')).toMatchObject([
+      { answer: 'please fix only the first one' },
+    ]);
+    expect(questionOf(world, 'Self-review')).toBeDefined();
+  });
+});
+
+describe('readReply', () => {
+  it.each([
+    ['yes', 'yes'],
+    ['sure, go ahead', 'yes'],
+    ['lgtm', 'yes'],
+    ['yes, go ahead with the plan', 'yes'],
+    ['the plan looks good', 'yes'],
+    ['not yet', 'no'],
+    ['no, leave it', 'no'],
+    ["don't", 'no'],
+    ['leave it for now, thanks', 'no'],
+    ['yes but only the first one', 'words'],
+    ['no, rebase it first', 'words'],
+    ['please fix only the first one', 'words'],
+  ])('reads "%s" as %s', (text, reply) => {
+    expect(readReply(text)).toBe(reply);
   });
 });
 
