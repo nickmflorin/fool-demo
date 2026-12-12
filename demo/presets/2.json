@@ -1,0 +1,42 @@
+{
+  "name": "2",
+  "mode": "dev",
+  "seed": 7,
+  "developers": [
+    {
+      "name": "Nick",
+      "turns": [
+        {
+          "prompt": "pick up issue 3 and create a plan for me to approve",
+          "actions": [
+            {
+              "kind": "work-on-issues",
+              "issues": [3],
+              "options": {
+                "planFirst": true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Teammate",
+      "turns": [
+        {
+          "prompt": "pick up issue 4 and get a draft PR open and do a self review",
+          "actions": [
+            {
+              "kind": "work-on-issues",
+              "issues": [4],
+              "options": {
+                "draft": true,
+                "selfReview": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

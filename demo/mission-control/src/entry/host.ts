@@ -1,0 +1,315 @@
+import type { World } from '../../../sim/types.mts';
+import type { ChatChoice } from '../events.ts';
+import type { TimedEvent } from '../player.ts';
+import type { Chat, Conversation, OpenQuestion } from './conversation.ts';
+import type { Preset, PresetTurn } from './presets.ts';
+import type { Key } from 'ink';
+
+import { foldChat, initialChat, openQuestions } from './conversation.ts';
+import { typedPart, typingSeconds } from './typing.ts';
+
+/**
+ * Defines one developer's tile: what is in its input, where it is scrolled, and the rehearsed
+ * prompts it has left.
+ */
+export interface Tile {
+  /**
+   * The character the cursor is before.
+   */
+  cursor: number;
+  input: string;
+  login: string;
+  name: string;
+  /**
+   * The lines scrolled up from the newest.
+   */
+  scroll: number;
+  /**
+   * The instant a lone y, a or n answers the question, unless more is typed first.
+   */
+  sendAt: null | number;
+  turns: readonly PresetTurn[];
+  /**
+   * The rehearsed prompt typing itself out, and when it started.
+   */
+  typing: null | { since: number; turn: PresetTurn };
+}
+
+/**
+ * Defines the entry view: one tile per developer, and which of the two views is on screen.
+ */
+export interface EntryHost {
+  chat: Chat;
+  focus: number;
+  /**
+   * Whether the panels are on screen in place of the tiles.
+   */
+  isPanelView: boolean;
+  /**
+   * The work tree's tab as the view flipped to the panels, so flipping back follows only a tab
+   * picked there.
+   */
+  panelTab: null | number;
+  preset: null | Preset;
+  tiles: Tile[];
+}
+
+/**
+ * Defines the seconds a lone y, a or n stays in the input before it answers, so a sentence can
+ * start with one.
+ */
+const AnswerSeconds = 0.6;
+
+/**
+ * Defines the seconds a typed-out prompt rests in the input before it is sent.
+ */
+const SendSeconds = 0.5;
+
+export const focusedTile = (host: EntryHost): Tile | undefined => host.tiles[host.focus];
+
+const conversationOf = (host: EntryHost, tile: Tile): Conversation | undefined =>
+  host.chat.conversations.find(conversation => conversation.login === tile.login);
+
+/**
+ * Returns the question a tile's next answer goes to.
+ */
+export const questionFor = (host: EntryHost, tile: Tile): OpenQuestion | undefined => {
+  const conversation = conversationOf(host, tile);
+  return conversation === undefined ? undefined : openQuestions(conversation)[0];
+};
+
+/**
+ * Builds the entry view as the screen opens: a tile for each of the run's developers, and nothing
+ * asked of them yet.
+ */
+export const createEntry = (world: World, preset: null | Preset): EntryHost => ({
+  chat: initialChat(world.developers),
+  focus: 0,
+  isPanelView: false,
+  panelTab: null,
+  preset,
+  tiles: world.developers.map(({ id, name }) => ({
+    cursor: 0,
+    input: '',
+    login: id,
+    name,
+    scroll: 0,
+    sendAt: null,
+    turns: preset?.developers.find(developer => developer.name === name)?.turns ?? [],
+    typing: null,
+  })),
+});
+
+export const focusDeveloper = (host: EntryHost, login: string): void => {
+  const index = host.tiles.findIndex(tile => tile.login === login);
+  if (index >= 0) {
+    host.focus = index;
+  }
+};
+
+const Answers: ReadonlyMap<string, { choice: 'always' | 'no' | 'once'; key: ChatChoice }> = new Map(
+  [
+    ['a', { choice: 'always', key: 'a' }],
+    ['always', { choice: 'always', key: 'a' }],
+    ['n', { choice: 'no', key: 'n' }],
+    ['no', { choice: 'no', key: 'n' }],
+    ['y', { choice: 'once', key: 'y' }],
+    ['yes', { choice: 'once', key: 'y' }],
+  ],
+);
+
+const clear = (tile: Tile): void => {
+  tile.cursor = 0;
+  tile.input = '';
+  tile.sendAt = null;
+};
+
+/**
+ * Sends what a tile holds: an answer where a question waits, and otherwise a new request.
+ */
+const send = (host: EntryHost, world: World, tile: Tile): void => {
+  const text = tile.input.trim();
+  clear(tile);
+  tile.scroll = 0;
+  if (text === '') {
+    return;
+  }
+  const question = questionFor(host, tile);
+  if (question === undefined) {
+    world.say(tile.login, text);
+    return;
+  }
+  const answer = Answers.get(text.toLowerCase());
+  if (answer !== undefined && question.choices.includes(answer.key)) {
+    world.answer(question.id, answer.choice);
+  } else {
+    world.answer(question.id, 'no', text);
+  }
+};
+
+const finishTyping = (world: World, tile: Tile): void => {
+  const typing = tile.typing;
+  if (typing === null) {
+    return;
+  }
+  tile.typing = null;
+  tile.turns = tile.turns.slice(1);
+  clear(tile);
+  tile.scroll = 0;
+  world.say(tile.login, typing.turn.prompt, typing.turn.actions);
+};
+
+/**
+ * Moves the entry view on to `now`: the conversations take in the run's new events, and each prompt
+ * typing itself out gains its next letters, then is sent.
+ */
+export const tickEntry = (
+  host: EntryHost,
+  world: World,
+  events: readonly TimedEvent[],
+  now: number,
+): void => {
+  host.chat = foldChat(host.chat, events);
+  for (const tile of host.tiles) {
+    if (tile.typing !== null) {
+      const { since, turn } = tile.typing;
+      tile.input = typedPart(turn.prompt, now - since);
+      tile.cursor = Array.from(tile.input).length;
+      if (now - since >= typingSeconds(turn.prompt) + SendSeconds) {
+        finishTyping(world, tile);
+      }
+    } else if (tile.sendAt !== null && now >= tile.sendAt) {
+      send(host, world, tile);
+    }
+  }
+};
+
+const insert = (tile: Tile, text: string): void => {
+  const characters = Array.from(tile.input);
+  const added = Array.from(text);
+  tile.input = [
+    ...characters.slice(0, tile.cursor),
+    ...added,
+    ...characters.slice(tile.cursor),
+  ].join('');
+  tile.cursor += added.length;
+};
+
+const editKey = (host: EntryHost, world: World, tile: Tile, input: string, key: Key): void => {
+  const characters = Array.from(tile.input);
+  if (key.return) {
+    send(host, world, tile);
+  } else if (key.escape || (key.ctrl && input === 'u')) {
+    clear(tile);
+  } else if (key.leftArrow) {
+    tile.cursor = Math.max(0, tile.cursor - 1);
+  } else if (key.rightArrow) {
+    tile.cursor = Math.min(characters.length, tile.cursor + 1);
+  } else if (key.ctrl && input === 'a') {
+    tile.cursor = 0;
+  } else if (key.ctrl && input === 'e') {
+    tile.cursor = characters.length;
+  } else if (key.backspace || key.delete) {
+    if (tile.cursor > 0) {
+      tile.input = characters.toSpliced(tile.cursor - 1, 1).join('');
+      tile.cursor -= 1;
+    }
+  }
+};
+
+/**
+ * Defines the keys left to the run's speed while the input is empty, as the panels read them.
+ */
+const SpeedKeys: ReadonlySet<string> = new Set(['+', '-', '=', '_']);
+
+/**
+ * Defines what a key asked for that the entry view leaves to the screen around it.
+ */
+export type EntryMove = 'handled' | 'help' | 'speed';
+
+const printable = (input: string, key: Key): string =>
+  key.ctrl || key.meta || key.escape || key.return || key.tab
+    ? ''
+    : Array.from(input.replace(/[\r\n\t]+/g, ' '))
+        .filter(character => character >= ' ' && character !== '\x7f')
+        .join('');
+
+/**
+ * Handles one key in the entry view. With words in the input every key edits them; with none, the
+ * arrows, + - and ? act on the screen, and any other key starts the tile's next rehearsed prompt or
+ * the presenter's own.
+ *
+ * @param {number} page The lines of conversation a tile shows, which Page Up and Page Down move by.
+ */
+export const entryKey = (
+  host: EntryHost,
+  world: World,
+  input: string,
+  key: Key,
+  now: number,
+  page: number,
+): EntryMove => {
+  const tile = focusedTile(host);
+  if (tile === undefined) {
+    return 'handled';
+  }
+  const scrolled = key.upArrow
+    ? 1
+    : key.downArrow
+      ? -1
+      : key.pageUp
+        ? page
+        : key.pageDown
+          ? -page
+          : 0;
+  if (scrolled !== 0) {
+    tile.scroll = Math.max(0, tile.scroll + scrolled);
+    return 'handled';
+  }
+  const empty = tile.input === '' && tile.typing === null;
+  if ((empty || tile.typing !== null) && (key.leftArrow || key.rightArrow)) {
+    const count = host.tiles.length;
+    host.focus = (host.focus + (key.leftArrow ? count - 1 : 1)) % count;
+    return 'handled';
+  }
+  if (tile.typing !== null) {
+    if (key.return) {
+      finishTyping(world, tile);
+    } else if (key.escape) {
+      tile.typing = null;
+      clear(tile);
+    }
+    // Any other key is the presenter's hands on the keyboard while the prompt types itself.
+    return 'handled';
+  }
+  const text = printable(input, key);
+  if (!empty) {
+    tile.sendAt = null;
+    if (text === '' || key.backspace || key.delete) {
+      editKey(host, world, tile, input, key);
+    } else {
+      insert(tile, text);
+    }
+    return 'handled';
+  }
+  if (input === '?') {
+    return 'help';
+  }
+  if (SpeedKeys.has(input)) {
+    return 'speed';
+  }
+  const question = questionFor(host, tile);
+  const turn = tile.turns.at(0);
+  if (question === undefined && turn !== undefined && (text !== '' || key.return)) {
+    tile.typing = { since: now, turn };
+    return 'handled';
+  }
+  if (text.trim() === '') {
+    return 'handled';
+  }
+  insert(tile, text.trimStart());
+  if (question?.choices.some(choice => choice === text.toLowerCase()) === true) {
+    tile.sendAt = now + AnswerSeconds;
+  }
+  return 'handled';
+};
