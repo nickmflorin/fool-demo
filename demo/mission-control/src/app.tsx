@@ -7,35 +7,29 @@ import type { ControlRun } from './control/state.ts';
 import type { LiveRun } from './live.ts';
 import type { MouseEvent } from './mouse.ts';
 import type { TimelineOptions } from './player.ts';
+import type { ProfileStore, RunProfile } from './profiles.ts';
 import type { Desk, PanelId } from './render/context.ts';
 import type { ControlPhase } from './render/control.ts';
 import type { Grid, Segment } from './render/grid.ts';
+import type { Scenario } from './scenarios.ts';
 import type { Screen } from './screen.ts';
+import type { Show } from './segments.ts';
+import type { BoardState } from './state.ts';
 
 import { applyLine, startRun } from './control/state.ts';
-import { EditorFields, stepField, type ProfileStore, type RunProfile } from './profiles.ts';
-
-
 import { drawLive, liveNow, LogTail, pollLive, startLive } from './live.ts';
 import { lastIndexAtOrBefore } from './player.ts';
-
+import { EditorFields, stepField } from './profiles.ts';
 import { drawHover } from './render/chrome.ts';
 import { initialDesk, nextPanel } from './render/context.ts';
-
 import { renderControl } from './render/control.ts';
 import { panelTabs, shownPanels } from './render/desk.ts';
-
 import { MenuItems, renderHome } from './render/home.ts';
 import { streamAgents } from './render/stream.ts';
-import type { Scenario } from './scenarios.ts';
-
 import { loadShow } from './screens.ts';
 import { locate } from './segments.ts';
-import type { Show } from './segments.ts';
-
 import { drawShow } from './show.ts';
 import { foldEntries, initialState } from './state.ts';
-import type { BoardState } from './state.ts';
 
 export interface AppProps {
   columns: null | number;
@@ -489,7 +483,8 @@ export const App = ({
     } else if (recorded() !== undefined) {
       play(recorded()!);
     } else if (scenarios.length === 0) {
-      model.notice = 'No scripted run is on disk. Run `npm run scenario` to write them.';
+      model.notice =
+        'No scripted run is on disk. Run `yarn workspace @larder/demo mission-control:scenario` to write them.';
     } else if (scenarios.length === 1) {
       play(scenarios[0]!);
     } else {

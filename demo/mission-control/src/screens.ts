@@ -1,5 +1,5 @@
 import type { Command } from './control/contract.ts';
-import type {ControlRun} from './control/state.ts';
+import type { ControlRun } from './control/state.ts';
 import type { TimelineOptions } from './player.ts';
 import type { RunProfile } from './profiles.ts';
 import type { Desk, PanelId } from './render/context.ts';
@@ -8,7 +8,7 @@ import type { Grid } from './render/grid.ts';
 import type { Show } from './segments.ts';
 
 import { fakeExpectedSteps, fakeLines, fakeStatus } from './control/fake.ts';
-import { applyLine,  startRun } from './control/state.ts';
+import { applyLine, startRun } from './control/state.ts';
 import { drawLive, liveFrameAt, startLive } from './live.ts';
 import { buildTimeline, loadLog } from './player.ts';
 import { BuiltInProfiles } from './profiles.ts';
@@ -140,7 +140,9 @@ const deskOf = (name: string, options: ScreenOptions): Desk => {
 const runScreen = (name: ScreenName, options: ScreenOptions): Grid => {
   const file = options.file ?? availableScenarios()[0]?.file;
   if (file === undefined) {
-    throw new Error('No log to play: pass a .jsonl file, or run `npm run scenario` first.');
+    throw new Error(
+      'No log to play: pass a .jsonl file, or run `yarn workspace @larder/demo mission-control:scenario` first.',
+    );
   }
   const show = loadShow(file, options.timeline);
   const segment = show.segments.find(

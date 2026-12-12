@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { buildTimeline, loadLog } from '../src/player.ts';
 import { availableScenarios, defaultLiveFile } from '../src/scenarios.ts';
 
-const usage = `Usage: npx tsx scripts/simulate-live.ts [source.jsonl] [target.jsonl] [--duration 55] [--speed <x>]
+const usage = `Usage: yarn workspace @larder/demo mission-control:simulate [source.jsonl] [target.jsonl] [--duration 55] [--speed <x>]
 
 Writes the source log into the target one event at a time, at the pace the show plays it (55 seconds by default),
 stamping each event with the moment it is written, so \`live\` sees exactly what a real run would write.
