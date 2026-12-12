@@ -218,6 +218,8 @@ export const drawToasts = (grid: Grid, ctx: FrameContext, area: Rect): void => {
     const textFg = mix(Palette.text, Palette.background, fade);
     if (!boxed) {
       const y = area.y + index;
+      // The rest of the area goes blank, so no word it covers is left cut in half beside the toast.
+      grid.put(area.x, y, ' '.repeat(x - area.x));
       grid.put(x, y, ' '.repeat(shown), { bg, bold: false, fg: Palette.text, strike: false });
       grid.segments(
         x + 1,

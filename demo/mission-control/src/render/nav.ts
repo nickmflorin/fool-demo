@@ -123,7 +123,7 @@ export const deskKeys = (desk: Desk): KeyHint[] => {
           ['↑↓', 'move'],
           ['→', 'open'],
           ['⇥', 'developer'],
-          desk.tree.follow ? ['▼', 'following'] : ['⏸', 'scrolled · f to follow'],
+          desk.tree.follow ? ['▼', 'following'] : ['⏸', 'f to follow'],
           ['←', 'back'],
           ['?', 'keys'],
         ];

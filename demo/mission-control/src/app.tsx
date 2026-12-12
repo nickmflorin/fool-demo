@@ -1210,7 +1210,8 @@ export const App = ({
     } else if (letter === 'p') {
       const mode = engine.run.mode === 'manual' ? 'autonomous' : 'manual';
       engine.run.world.setMode(mode);
-      engine.run = { ...engine.run, mode };
+      // A developer at the wheel works in real time, so manual starts at ×1; +/- still change it.
+      engine.run = { ...engine.run, mode, speed: mode === 'manual' ? 1 : engine.run.speed };
     } else {
       const move = deskKey(engine, input, key, engine.run.state, engine.run.clock, cols, rows);
       if (move === 'out') {

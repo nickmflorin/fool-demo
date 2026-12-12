@@ -740,7 +740,8 @@ const derive = (tree: WorkTree, event: RunEvent, log: number, display: number): 
       return addRules(tree, event.agentId, { [topicOf(event.rule)]: 1 }, display);
     case 'run.finished':
       return Object.values(tree.nodes)
-        .filter(node => node.ended === null && (node.kind === 'session' || node.kind === 'skill'))
+        // Everything still open ends with the run, a step by hand included, so nothing spins after it.
+        .filter(node => node.ended === null && node.parent !== null)
         .reduce<WorkTree>((next, node) => end(next, node.id, 'done', null, log, display), {
           ...tree,
           finished: display,

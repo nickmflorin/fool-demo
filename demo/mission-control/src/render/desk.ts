@@ -16,7 +16,7 @@ import { fit, width, wrap } from './grid.ts';
 import { agentLabel } from './inspector.ts';
 import { drawRules } from './rules.ts';
 import { drawStory } from './story.ts';
-import { developerColor, developerName, Palette } from './theme.ts';
+import { developerColor, developerName, KindVerb, Palette } from './theme.ts';
 import { cursorNode, drawNodeDetail, drawTree, spinner, treeTabs } from './tree.ts';
 
 export interface Tab {
@@ -125,7 +125,10 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
     case 'code':
       return [
         { label: 'latest' },
-        ...distinctLabels(writers(ctx).map(agent => agentLabel(agent, ctx.state.pullRequests))).map(label => ({ label })),
+        ...distinctLabels(writers(ctx).map(
+            // The work it is on, then what it does there, so two agents on one pull request read apart.
+            agent => `${agentLabel(agent, ctx.state.pullRequests).slice(2)} ${KindVerb[agent.kind]}`,
+          )).map(label => ({ label })),
       ];
     case 'pulls':
       return [

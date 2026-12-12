@@ -87,13 +87,13 @@ export const renderShow = (ctx: FrameContext): Grid => {
   if (ctx.live?.waiting === true) {
     drawLiveWaiting(grid, ctx);
   } else {
-    // A toast is one line in the header's blank span, where it covers nothing; a narrow header takes the footer's
-    // left end instead.
+    // A toast is one line in the header's blank span, where it covers nothing. Where that span is too short, it
+    // covers the header's counters for as long as it shows, and never the footer's keys.
     const map = drawDesk(grid, ctx);
     const area =
       map.gap.w >= 30
         ? { h: 1, w: map.gap.w, x: map.gap.x, y: 0 }
-        : { h: 1, w: Math.min(60, ctx.cols - 2), x: 0, y: ctx.rows - 1 };
+        : { h: 1, w: Math.max(0, ctx.cols - map.gap.x - 1), x: map.gap.x, y: 0 };
     drawToasts(grid, ctx, area);
   }
   return grid;
