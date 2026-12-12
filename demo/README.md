@@ -80,6 +80,38 @@ In `live` the agents do the work, and the demo adds one failing check:
 - **Stacking**: the presenter holds both the stock-level issue and the one that depends on it. The
   second is stacked on the first only where the prompt asks for it.
 
+### Live run checklist
+
+Run these in order from the main checkout, on an up-to-date `main`:
+
+1. `yarn workspace @larder/demo profile use live`
+2. `yarn workspace @larder/demo trouble reset`, if an earlier run left trouble on. The profile
+   already outranks it, so this only clears the old record.
+3. `gh auth status` must show the presenter's account as the active one. If not, run
+   `gh auth switch --user <presenter>`, or `gh auth login`.
+4. The teammate's token must be in `~/.config/fool-demo/peer-token`, mode 600. Never print it. The
+   seed skips the teammate's four issues without it.
+5. `yarn workspace @larder/demo scenario reset` prints what it would close and delete on real
+   GitHub. Read that, then add `--yes`.
+6. `yarn workspace @larder/demo scenario seed`, then note the issue numbers it prints.
+7. In a second terminal, left running: `yarn workspace @larder/demo ci watch --profile live`.
+   Without it no pull request gets CI, and no failure is planted.
+8. In a third terminal: `yarn workspace @larder/demo start`, then `D` (Run the demo), which records
+   the run and follows it.
+9. In a fourth terminal: `claude`, and give it the prompts.
+
+Two things happen only when a prompt says so:
+
+- **Marking a pull request ready**: "#<pull request> is ready to go, mark it ready for review".
+- **Stacking**: "Implement #<stock level> and #<stock status>, and stack #<stock status>
+  on #<stock level>".
+
+The one CI failure lands by itself on the first pull request into `main` that is marked ready:
+
+- **Check it**: `yarn workspace @larder/demo ci status` names the pull request, the file and the
+  line.
+- **Plant it by hand**: `yarn workspace @larder/demo ci plant <pull request>`, if none appeared.
+
 ### Choosing a profile
 
 `profile use <name>` writes the main checkout's `profiles/active` (gitignored). Every demo command
