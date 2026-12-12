@@ -98,6 +98,10 @@ export const scriptedRun = (
     if (when > at) {
       break;
     }
+    // The plan's own `done` ends a reset without --yes, which still waits for the confirmation.
+    if (!yes && run.plan !== null && line.kind === 'done') {
+      continue;
+    }
     run = applyLine(run, line, when);
     if (line.kind === 'done' || line.kind === 'failed') {
       endedAt = when;

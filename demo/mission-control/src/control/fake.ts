@@ -149,6 +149,11 @@ export const fakeLines = (command: Command, seeded: boolean, yes: boolean): Time
   if (command === 'reset') {
     out.push({ at, line: fakePlan(seeded) });
     if (!yes) {
+      // The real command prints its plan and ends; only `reset --yes` carries it out.
+      out.push({
+        at: at + 0.05,
+        line: { kind: 'done', summary: 'Nothing was changed. Run reset --yes to carry out this plan.' },
+      });
       return out;
     }
     at += 0.3;

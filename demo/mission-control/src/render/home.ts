@@ -4,6 +4,8 @@ import type { StatusLine } from '../control/contract.ts';
 import type { EditorField, RunProfile } from '../profiles.ts';
 
 import { EditorFields, fieldValue, profileChips } from '../profiles.ts';
+import type { Scenario } from '../scenarios.ts';
+import { recordedScenario } from '../scenarios.ts';
 
 import { centered, drawTooSmall, panel, profileSegments, segmentsWidth } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
@@ -41,6 +43,10 @@ export interface HomeModel {
   editing: null | { field: number; profile: RunProfile };
   notice: string;
   /**
+   * Why the last status read failed; empty when it did not.
+   */
+  statusError?: string;
+  /**
    * Set while the profile picker is open, to the row the cursor is on.
    */
   picking: null | number;
@@ -50,7 +56,7 @@ export interface HomeModel {
   profile: RunProfile;
   profiles: RunProfile[];
   rows: number;
-  scenarios: { blurb: string; name: string }[];
+  scenarios: Scenario[];
   selected: number;
   status: null | StatusLine;
   /**
@@ -60,29 +66,41 @@ export interface HomeModel {
 }
 
 /**
- * A profile's chips, most telling first, as many whole ones as fit the room.
+ * Words wrapped into lines no wider than `room`.
  */
-const chipSegments = (profile: RunProfile, room: number): Segment[] => {
-  const parts: Segment[] = [];
-  let used = 0;
-  for (const chip of profileChips(profile)) {
-    const size = chip.label.length + 3;
-    if (used + size > room) {
-      break;
-    }
-    used += size;
-    parts.push(
-      {
-        bg: chip.real ? mix(Palette.fail, Palette.background, 0.35) : Palette.panel,
-        bold: chip.real,
-        fg: chip.real ? Palette.white : Palette.text,
-        text: ` ${chip.label} `,
-      },
-      { text: ' ' },
-    );
-  }
-  return parts;
-};
+const wrapText = (text: string, room: number): string[] =>
+  text
+    .split(/\s+/)
+    .filter(word => word !== '')
+    .reduce<string[]>((lines, word) => {
+      const last = lines.at(-1);
+      return last !== undefined && last.length + 1 + word.length <= room
+        ? [...lines.slice(0, -1), `${last} ${word}`]
+        : [...lines, word];
+    }, []);
+
+/**
+ * A profile's chips, most telling first, wrapped onto as many lines as they need.
+ */
+const chipLines = (profile: RunProfile, room: number): Segment[][] =>
+  profileChips(profile).reduce<{ lines: Segment[][]; used: number }>(
+    ({ lines, used }, chip) => {
+      const size = chip.label.length + 3;
+      const parts: Segment[] = [
+        {
+          bg: chip.real ? mix(Palette.fail, Palette.background, 0.35) : Palette.panel,
+          bold: chip.real,
+          fg: chip.real ? Palette.white : Palette.text,
+          text: ` ${chip.label} `,
+        },
+        { text: ' ' },
+      ];
+      return used + size > room && lines.length > 0
+        ? { lines: [...lines, parts], used: size }
+        : { lines: [...lines.slice(0, -1), [...(lines.at(-1) ?? []), ...parts]], used: used + size };
+    },
+    { lines: [], used: 0 },
+  ).lines;
 
 /**
  * The profile picker: each profile with its chips, the active one marked.
@@ -93,7 +111,8 @@ const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
   });
   const x = rect.x + 3;
   const w = rect.w - 6;
-  const per = 4;
+  // A name, two lines of description, two lines of chips and a gap.
+  const per = 6;
   const room = Math.max(1, Math.floor((rect.h - 4) / per));
   const cursor = model.picking ?? 0;
   const from = Math.max(0, Math.min(cursor - room + 1, model.profiles.length - room));
@@ -111,7 +130,7 @@ const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
       `use the ${profile.name} profile`,
     );
     if (on) {
-      for (let row = y; row <= y + 2; row += 1) {
+      for (let row = y; row <= y + 4; row += 1) {
         grid.paint(rect.x + 1, row, rect.w - 2, { bg: Palette.panel });
       }
       grid.put(rect.x + 1, y, '▌', { bg: Palette.panel, fg: Palette.accent });
@@ -126,10 +145,14 @@ const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
       ],
       w,
     );
-    grid.put(x + 2, y + 1, fit(profile.description, w - 2), {
-      fg: on ? Palette.text : Palette.faint,
-    });
-    grid.segments(x + 2, y + 2, chipSegments(profile, w - 2), w - 2);
+    wrapText(profile.description, w - 2)
+      .slice(0, 2)
+      .forEach((line, row) =>
+        grid.put(x + 2, y + 1 + row, fit(line, w - 2), { fg: on ? Palette.text : Palette.faint }),
+      );
+    chipLines(profile, w - 2)
+      .slice(0, 2)
+      .forEach((line, row) => grid.segments(x + 2, y + 3 + row, line, w - 2));
   });
   grid.segments(
     x,
@@ -252,9 +275,11 @@ const drawMenu = (grid: Grid, model: HomeModel, rect: Rect): void => {
         : item.id === 'run'
           ? model.profile.agents === 'live'
             ? 'live agents: follows the run log they write'
-            : model.scenarios.length > 1
-              ? `choose one of ${model.scenarios.length} scripted runs`
-              : item.hint
+            : recordedScenario(model.profile.recording, model.scenarios) !== undefined
+              ? `plays ${recordedScenario(model.profile.recording, model.scenarios)!.name}`
+              : model.scenarios.length > 1
+                ? `choose one of ${model.scenarios.length} scripted runs`
+                : item.hint
           : item.hint;
     grid.segments(
       x,
@@ -333,6 +358,13 @@ const drawStatus = (grid: Grid, model: HomeModel, rect: Rect): void => {
   const w = rect.w - 6;
   grid.segments(x, rect.y + 2, standInBadge(model.control), w);
   const status = model.status;
+  if (status === null && !model.checking && (model.statusError ?? '') !== '') {
+    grid.segments(x, rect.y + 4, [{ bold: true, fg: Palette.fail, text: '✗ Could not read it' }], w);
+    wrapText(model.statusError ?? '', w)
+      .slice(0, Math.max(1, rect.h - 7))
+      .forEach((line, row) => grid.put(x, rect.y + 5 + row, fit(line, w), { fg: Palette.text }));
+    return;
+  }
   if (status === null) {
     const frame = SpinnerFrames[Math.floor(model.time * 12) % SpinnerFrames.length]!;
     grid.segments(
@@ -479,16 +511,39 @@ export const renderHome = (model: HomeModel): Grid => {
       { fg: mix(Palette.muted, Palette.green, pulse(model.time, 0.8)), text: model.notice },
     ]);
   }
-  const keys: Segment[] = [
-    { bold: true, fg: Palette.title, text: ' ↑↓' },
-    { fg: Palette.muted, text: ' move  ' },
-    { bold: true, fg: Palette.title, text: '⏎' },
-    { fg: Palette.muted, text: ' choose  ' },
-    ...MenuItems.flatMap((item): Segment[] => [
-      { bold: true, fg: Palette.title, text: item.key.toLowerCase() },
-      { fg: Palette.muted, text: ` ${item.label.toLowerCase()}  ` },
-    ]),
-  ];
+  const pairs = (list: [string, string][]): Segment[] =>
+    list.flatMap(([name, does], index): Segment[] => [
+      { bold: true, fg: Palette.title, text: `${index === 0 ? ' ' : ''}${name}` },
+      { fg: Palette.muted, text: ` ${does}  ` },
+    ]);
+  // The footer names the keys of whatever is open, not Home's.
+  const keys: Segment[] =
+    model.editing !== null
+      ? pairs([
+          ['↑↓', 'field'],
+          ['←→', 'change'],
+          ['type', 'the name'],
+          ['⏎', 'save and use'],
+          ['esc', 'cancel'],
+        ])
+      : model.picking !== null
+        ? pairs([
+            ['↑↓', 'move'],
+            ['⏎', 'use'],
+            ['n', 'new profile'],
+            ['esc', 'back'],
+          ])
+        : model.choosing !== null
+          ? pairs([
+              ['↑↓', 'move'],
+              ['⏎', 'play'],
+              ['esc', 'back'],
+            ])
+          : pairs([
+              ['↑↓', 'move'],
+              ['⏎', 'choose'],
+              ...MenuItems.map((item): [string, string] => [item.key.toLowerCase(), item.label.toLowerCase()]),
+            ]);
   grid.segments(0, rows - 1, keys, cols);
   const badge = standInBadge(model.control);
   grid.segments(cols - segmentsWidth(badge) - 1, rows - 1, badge, segmentsWidth(badge));

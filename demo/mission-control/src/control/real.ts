@@ -1,11 +1,65 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
+import type { RunProfile } from '../profiles.ts';
 import type { Line, ScenarioControl } from './contract.ts';
 
 /**
- * Lines of the command's error output kept for the failure card.
+ * Lines of the command's error output kept, to find its message in.
  */
-const StderrLines = 6;
+const StderrLines = 200;
+
+/**
+ * The message a command that crashed printed: its last `Error:` line, else its last line that is not a stack frame.
+ */
+export const crashMessage = (lines: readonly string[]): null | string => {
+  const trimmed = lines.map(line => line.trim()).filter(line => line !== '');
+  const error = trimmed.filter(line => /^([A-Za-z]*Error|error)\b[:\s]/.test(line)).pop();
+  return error ?? trimmed.filter(line => !line.startsWith('at ')).pop() ?? null;
+};
+
+/**
+ * The flags that name the profile to the demo's commands: `--profile` where the checkout ships a file of that name,
+ * else `--github`, so a profile kept only under `--profiles <dir>` still reaches the GitHub it names.
+ */
+export const profileArgs = (repoRoot: string, profile: RunProfile): string[] =>
+  existsSync(join(repoRoot, 'demo', 'profiles', `${profile.name}.json`))
+    ? ['--profile', profile.name]
+    : ['--github', profile.github];
+
+/**
+ * The log `record run` is writing for a profile, from `record status --json`; null where nothing is recording or the
+ * command cannot say.
+ */
+export const recordedLog = (repoRoot: string, profile: RunProfile): Promise<null | string> =>
+  new Promise(resolve => {
+    const child = spawn(
+      'yarn',
+      ['workspace', '@larder/demo', 'record', 'status', '--json', ...profileArgs(repoRoot, profile)],
+      { cwd: repoRoot, stdio: ['ignore', 'pipe', 'ignore'] },
+    );
+    let out = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      out += chunk;
+    });
+    child.on('error', () => resolve(null));
+    child.on('close', () => {
+      for (const text of out.split('\n').reverse()) {
+        try {
+          const value = JSON.parse(text) as { kind?: unknown; log?: unknown };
+          if (value.kind === 'record.status') {
+            resolve(typeof value.log === 'string' ? value.log : null);
+            return;
+          }
+        } catch {
+          // A line yarn itself printed.
+        }
+      }
+      resolve(null);
+    });
+  });
 
 const isLine = (value: unknown): value is Line => {
   if (typeof value !== 'object' || value === null) {
@@ -24,7 +78,7 @@ const isLine = (value: unknown): value is Line => {
  */
 export const createScenarioControl = (
   repoRoot: string,
-  profile: () => string,
+  profile: () => RunProfile,
 ): ScenarioControl => ({
   // The real command names its steps as it goes, so the checklist grows from its lines.
   expectedSteps: () => [],
@@ -36,8 +90,7 @@ export const createScenarioControl = (
       'scenario',
       command,
       '--json',
-      '--profile',
-      profile(),
+      ...profileArgs(repoRoot, profile()),
       ...(command === 'reset' && options.yes ? ['--yes'] : []),
     ];
     const child = spawn('yarn', args, { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -81,7 +134,7 @@ export const createScenarioControl = (
         deliver(
           code === 0
             ? { kind: 'done', summary: 'Finished.' }
-            : { error: errors.join(' · ') || `the command exited with ${code}`, kind: 'failed' },
+            : { error: crashMessage(errors) ?? `the command exited with ${code}`, kind: 'failed' },
         );
       }
     });

@@ -26,6 +26,7 @@ import { renderControl } from './render/control.ts';
 import { panelTabs, shownPanels } from './render/desk.ts';
 import { MenuItems, renderHome } from './render/home.ts';
 import { streamAgents } from './render/stream.ts';
+import { recordedScenario } from './scenarios.ts';
 import { loadShow } from './screens.ts';
 import { locate } from './segments.ts';
 import { drawShow } from './show.ts';
@@ -43,7 +44,11 @@ export interface AppProps {
    */
   directLive: boolean;
   /**
-   * The log "Watch a live run" follows.
+   * Asks which log the run being recorded writes; null when the command line named the log to follow.
+   */
+  findLiveLog: (() => Promise<null | string>) | null;
+  /**
+   * The log "Watch a live run" follows until the recorder names its own.
    */
   liveFile: string;
   /**
@@ -154,6 +159,14 @@ interface Model {
    */
   seekUntil: number;
   status: null | StatusLine;
+  /**
+   * Why the last status read failed, shown in place of a stale answer.
+   */
+  statusError: string;
+  /**
+   * Set while the presenter is asked whether to stop a seed or reset partway.
+   */
+  stopping: boolean;
   watcher: null | Watcher;
 }
 
@@ -298,6 +311,7 @@ export const App = ({
   control,
   direct,
   directLive,
+  findLiveLog,
   liveFile,
   mouse,
   profiles,
@@ -335,6 +349,8 @@ export const App = ({
     screen: directLive ? 'live' : direct === null ? 'home' : 'run',
     seekUntil: 0,
     status: null,
+    statusError: '',
+    stopping: false,
     watcher: directLive ? newWatcher(liveFile) : null,
   }).current;
   const badge = (): { github: RunProfile['github']; name: string } => ({
@@ -351,8 +367,8 @@ export const App = ({
       model.profileList = profiles.list();
       model.profile = profiles.active();
       model.notice = `Run profile: ${model.profile.name}, ${model.profile.github === 'real' ? 'REAL GitHub' : 'simulated GitHub'}`;
-      // A different profile can mean a different GitHub, so the status panel reads it again.
-      checkStatus();
+      // A different profile can mean a different GitHub, so the old answer goes and the panel reads it again.
+      checkStatus(true);
     } catch (error) {
       model.notice = `The profile could not be switched: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -362,16 +378,7 @@ export const App = ({
   /**
    * The scenario the active profile's `recording` names: by id or file, and `scripted` is the first log.
    */
-  const recorded = (): Scenario | undefined => {
-    const wanted = model.profile.recording;
-    if (wanted === undefined) {
-      return undefined;
-    }
-    return (
-      scenarios.find(scenario => scenario.id === wanted || scenario.file.endsWith(wanted)) ??
-      (wanted === 'scripted' ? scenarios[0] : undefined)
-    );
-  };
+  const recorded = (): Scenario | undefined => recordedScenario(model.profile.recording, scenarios);
 
   /**
    * Saves the profile being written and makes it the active one.
@@ -416,6 +423,7 @@ export const App = ({
   const checkStatus = (stale = false): void => {
     if (stale) {
       model.status = null;
+      model.statusError = '';
     }
     if (model.checking) {
       return;
@@ -425,6 +433,11 @@ export const App = ({
     control.run('status', { yes: false }, line => {
       if (line.kind === 'status') {
         model.status = line;
+        model.statusError = '';
+      }
+      if (line.kind === 'failed') {
+        model.status = null;
+        model.statusError = line.error;
       }
       if (line.kind === 'done' || line.kind === 'failed') {
         model.checking = false;
@@ -448,7 +461,13 @@ export const App = ({
     model.run = { ...startRun(control.expectedSteps(command)), plan: yes ? model.run.plan : null };
     model.endedAt = null;
     open('control');
+    model.stopping = false;
     model.handle = control.run(command as Command, { yes }, line => {
+      // A reset without --yes prints its plan and ends; the confirmation still waits for the presenter.
+      if (!yes && model.phase === 'confirm' && line.kind === 'done') {
+        model.handle = null;
+        return;
+      }
       model.run = applyLine(model.run, line, seconds());
       if (line.kind === 'plan' && !yes) {
         model.phase = 'confirm';
@@ -472,6 +491,7 @@ export const App = ({
     model.player = null;
     model.watcher = null;
     model.choosing = null;
+    model.stopping = false;
     model.notice = notice;
     open('home');
     checkStatus(true);
@@ -486,12 +506,26 @@ export const App = ({
     }
   };
 
+  /**
+   * Opens the live screen on the default log, then follows the log the recorder names for the active profile once it
+   * answers.
+   */
+  const watchLive = (): void => {
+    model.watcher = newWatcher(liveFile);
+    open('live');
+    const asked = model.watcher;
+    void findLiveLog?.().then(log => {
+      if (log !== null && model.watcher === asked && model.screen === 'live') {
+        model.watcher = newWatcher(log);
+      }
+    });
+  };
+
   const choose = (id: (typeof MenuItems)[number]['id']): void => {
     if (id === 'quit') {
       exit();
     } else if (id === 'live') {
-      model.watcher = newWatcher(liveFile);
-      open('live');
+      watchLive();
     } else if (id === 'profile') {
       model.picking = Math.max(
         0,
@@ -503,8 +537,7 @@ export const App = ({
       startCommand('reset', false);
     } else if (model.profile.agents === 'live') {
       // Live agents write their own log; the run screen follows it.
-      model.watcher = newWatcher(liveFile);
-      open('live');
+      watchLive();
     } else if (recorded() !== undefined) {
       play(recorded()!);
     } else if (scenarios.length === 0) {
@@ -758,12 +791,10 @@ export const App = ({
           draft.profile = stepField(draft.profile, field, key.rightArrow ? 1 : -1);
         } else if (field === 'name' && (key.backspace || key.delete)) {
           draft.profile = { ...draft.profile, name: draft.profile.name.slice(0, -1) };
-        } else if (
-          field === 'name' &&
-          /^[a-z0-9-]$/i.test(input) &&
-          draft.profile.name.length < 24
-        ) {
-          draft.profile = { ...draft.profile, name: draft.profile.name + input.toLowerCase() };
+        } else if (field === 'name') {
+          // A fast typist or a paste delivers several characters in one event.
+          const typed = [...input.toLowerCase()].filter(char => /^[a-z0-9-]$/.test(char)).join('');
+          draft.profile = { ...draft.profile, name: (draft.profile.name + typed).slice(0, 24) };
         }
         return;
       }
@@ -838,8 +869,27 @@ export const App = ({
         }
         return;
       }
+      if (model.phase === 'planning') {
+        // Reading the plan changes nothing, so leaving it needs no question.
+        if (letter === 'q' || key.escape) {
+          goHome('Nothing was changed.');
+        }
+        return;
+      }
+      if (model.stopping) {
+        if (letter === 'y') {
+          goHome(
+            model.command === 'seed'
+              ? 'Stopped partway: the repository is half-seeded. Press R to reset it before seeding again.'
+              : 'Stopped partway: the reset is not finished. Press R to run it again.',
+          );
+        } else {
+          model.stopping = false;
+        }
+        return;
+      }
       if (letter === 'q' || key.escape) {
-        goHome('Stopped before it finished.');
+        model.stopping = true;
       }
       return;
     }
@@ -940,6 +990,7 @@ export const App = ({
       profile: badge(),
       rows,
       run: model.run,
+      stopping: model.stopping,
       time: seconds(),
     });
   } else {
@@ -957,6 +1008,7 @@ export const App = ({
       scenarios,
       selected: model.menu,
       status: model.status,
+      statusError: model.statusError,
       time: seconds(),
     });
   }

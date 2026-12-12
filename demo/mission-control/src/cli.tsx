@@ -11,7 +11,7 @@ import type { ScreenName } from './screens.ts';
 
 import { App } from './app.tsx';
 import { createFakeControl } from './control/fake.ts';
-import { createScenarioControl } from './control/real.ts';
+import { createScenarioControl, recordedLog } from './control/real.ts';
 import { mouseStdin } from './mouse.ts';
 import { BuiltInProfiles, fileProfiles } from './profiles.ts';
 import { PanelIds } from './render/context.ts';
@@ -108,7 +108,7 @@ const profiles =
  */
 const control = args.switches.has('fake')
   ? createFakeControl()
-  : createScenarioControl(repoRoot, () => profiles.active().name);
+  : createScenarioControl(repoRoot, () => profiles.active());
 const [command = 'start', ...rest] = args.positional;
 
 if (args.switches.has('help') || command === 'help') {
@@ -168,6 +168,11 @@ if (args.switches.has('help') || command === 'help') {
         control={control}
         direct={command === 'replay' ? scenarioFor(rest[0]!) : null}
         directLive={command === 'live'}
+        findLiveLog={
+          command === 'live' && rest[0] !== undefined
+            ? null
+            : () => recordedLog(repoRoot, profiles.active())
+        }
         liveFile={liveFile}
         mouse={stdin === null ? null : mouse}
         profiles={profiles}

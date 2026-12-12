@@ -30,6 +30,10 @@ export interface ControlModel {
   rows: number;
   run: ControlRun;
   /**
+   * Set while the presenter is asked whether to stop the command partway.
+   */
+  stopping?: boolean;
+  /**
    * Seconds since the screen opened.
    */
   time: number;
@@ -119,7 +123,8 @@ const drawChecklist = (grid: Grid, model: ControlModel, rect: Rect): void => {
   const barW = w - 22;
   const active = run.steps.find(step => step.state === 'started');
   const partial = active === undefined ? 0 : Math.min(0.9, (time - active.changedAt) / 1.2);
-  const fraction = total === 0 ? 1 : Math.min(1, (finished + partial) / total);
+  // With no steps there is nothing to fill, so the bar stays empty rather than claiming everything done.
+  const fraction = total === 0 ? 0 : Math.min(1, (finished + partial) / total);
   const filled = Math.round(fraction * barW);
   const color =
     run.failed === null ? (finished === total ? Palette.green : Palette.accent) : Palette.fail;
@@ -305,6 +310,29 @@ const drawSeedConfirm = (grid: Grid, model: ControlModel, rect: Rect): void => {
   );
 };
 
+/**
+ * Words wrapped into lines no wider than `room`, a word longer than that cut to fit.
+ */
+const wrapWords = (text: string, room: number): string[] =>
+  text
+    .split(/\s+/)
+    .filter(word => word !== '')
+    .reduce<string[]>((lines, word) => {
+      const last = lines.at(-1);
+      return last !== undefined && last.length + 1 + word.length <= room
+        ? [...lines.slice(0, -1), `${last} ${word}`]
+        : [...lines, word.slice(0, room)];
+    }, []);
+
+/**
+ * The end card's message, wrapped inside the card, at most four lines.
+ */
+const endLines = (model: ControlModel, cardW: number): string[] => {
+  const text = model.run.failed ?? model.run.done ?? '';
+  const lines = wrapWords(text, Math.max(10, cardW - 10));
+  return lines.length <= 4 ? (lines.length === 0 ? [''] : lines) : [...lines.slice(0, 3), `${lines[3]}…`];
+};
+
 const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
   const { run } = model;
   const failed = run.failed !== null;
@@ -318,16 +346,20 @@ const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
       bg: mix(Palette.background, color, 0.1 + 0.15 * Math.max(0, 1 - since / 0.8)),
     });
   }
-  centered(
-    grid,
-    rect.y + 1,
-    [
-      { bold: true, fg: color, text: failed ? '✗  ' : '✓  ' },
-      { bold: true, fg: Palette.white, text: failed ? (run.failed ?? '') : (run.done ?? '') },
-    ],
-    rect.x,
-    rect.w,
+  const message = endLines(model, rect.w);
+  message.forEach((text, index) =>
+    centered(
+      grid,
+      rect.y + 1 + index,
+      [
+        { bold: true, fg: color, text: index === 0 ? (failed ? '✗  ' : '✓  ') : '   ' },
+        { bold: true, fg: Palette.white, text },
+      ],
+      rect.x,
+      rect.w,
+    ),
   );
+  const below = rect.y + message.length;
   const status = run.status;
   const detail: Segment[] =
     status === null
@@ -345,10 +377,10 @@ const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
             text: status.seeded ? 'seeded' : 'not seeded',
           },
         ];
-  centered(grid, rect.y + 2, detail, rect.x, rect.w);
+  centered(grid, below + 1, detail, rect.x, rect.w);
   centered(
     grid,
-    rect.y + 3,
+    below + 2,
     [
       { bold: true, fg: Palette.title, text: '⏎' },
       { fg: Palette.muted, text: ' back to the control room' },
@@ -388,7 +420,7 @@ export const renderControl = (model: ControlModel): Grid => {
   const planning = model.phase === 'planning' || model.phase === 'confirm';
   const stepsH = model.run.steps.length + 6;
   const planH = model.command === 'reset' ? (planning ? Math.min(22, rows - 6) : 0) : 0;
-  const endH = model.phase === 'done' || model.phase === 'failed' ? 5 : 0;
+  const endH = model.phase === 'done' || model.phase === 'failed' ? 4 + endLines(model, w).length : 0;
   const total = (planning ? planH : stepsH) + (endH > 0 ? endH + 1 : 0);
   const top = Math.max(2, Math.floor((rows - 1 - total) / 2));
   if (model.command === 'seed' && model.phase === 'confirm') {
@@ -421,15 +453,34 @@ export const renderControl = (model: ControlModel): Grid => {
           { bold: true, fg: Palette.title, text: 'any other key' },
           { fg: Palette.muted, text: ' back' },
         ]
-      : model.phase === 'running' || model.phase === 'planning'
+      : model.stopping === true
+        ? [
+            { bold: true, fg: Palette.title, text: ' y' },
+            { fg: Palette.muted, text: ' stop it now  ' },
+            { bold: true, fg: Palette.title, text: 'any other key' },
+            { fg: Palette.muted, text: ' keep going' },
+          ]
+        : model.phase === 'running' || model.phase === 'planning'
         ? [
             { bold: true, fg: Palette.title, text: ' q' },
-            { fg: Palette.muted, text: ' cancel and go back' },
+            { fg: Palette.muted, text: model.phase === 'planning' ? ' go back' : ' stop partway' },
           ]
         : [
             { bold: true, fg: Palette.title, text: ' ⏎' },
             { fg: Palette.muted, text: ' back to the control room' },
           ];
   grid.segments(0, rows - 1, keys, cols);
+  if (model.stopping === true) {
+    const warn =
+      model.command === 'seed'
+        ? 'Stop now? The repository is left half-seeded, and Seed refuses until you Reset it.'
+        : 'Stop now? The reset is left unfinished; run Reset again to finish it.';
+    grid.paint(0, rows - 3, cols, { bg: mix(Palette.background, Palette.amber, 0.3) });
+    centered(grid, rows - 3, [
+      { bold: true, fg: Palette.amber, text: '⚠  ' },
+      { bold: true, fg: Palette.white, text: warn },
+      { fg: Palette.muted, text: '   y stops it · any other key keeps going' },
+    ]);
+  }
   return grid;
 };

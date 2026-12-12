@@ -34,6 +34,19 @@ export const defaultLiveFile = join(recordings, 'live.jsonl');
 /**
  * The scripted runs the control room can play: every known log that is on disk.
  */
+/**
+ * The scenario a scripted profile's `recording` names, by id or file; `scripted` is the first log. Undefined when the
+ * profile names none, and Run the demo offers the chooser.
+ */
+export const recordedScenario = (
+  recording: string | undefined,
+  scenarios: readonly Scenario[],
+): Scenario | undefined =>
+  recording === undefined
+    ? undefined
+    : (scenarios.find(scenario => scenario.id === recording || scenario.file.endsWith(recording)) ??
+      (recording === 'scripted' ? scenarios[0] : undefined));
+
 export const availableScenarios = (): Scenario[] =>
   Known.filter(scenario => existsSync(scenario.file));
 
