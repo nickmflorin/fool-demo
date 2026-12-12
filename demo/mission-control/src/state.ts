@@ -1,3 +1,4 @@
+import { initialStory, reduceStory, type Story } from './story.ts';
 import type { Activity } from './activity.ts';
 import type {
   Actor,
@@ -346,6 +347,10 @@ export interface RunInfo {
 
 export interface BoardState {
   /**
+   * Each developer's work told as plain-English steps, for the story panel.
+   */
+  story: Story;
+  /**
    * What the CI, Reviews, Agents and Log tabs draw, and the toasts and tab badges.
    */
   activity: Activity;
@@ -391,6 +396,7 @@ export interface BoardState {
 
 export const initialState = (): BoardState => ({
   activity: initialActivity(),
+  story: initialStory(),
   agentMetrics: {},
   agents: [],
   agentsLaunched: 0,
@@ -1084,7 +1090,10 @@ export const reduce = (
   event: RunEvent,
   log: number,
   display: number,
-): BoardState => withActivity(state, reduceStatic(state, event, log, display), event, log, display);
+): BoardState => {
+  const after = withActivity(state, reduceStatic(state, event, log, display), event, log, display);
+  return { ...after, story: reduceStory(state.story, event, display) };
+};
 
 const reduceStatic = (
   state: BoardState,

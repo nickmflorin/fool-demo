@@ -140,7 +140,12 @@ export const drawCounters = (grid: Grid, ctx: FrameContext, y: number, tall: boo
     // A label in amber at the left of its cell, and the number right-aligned after it, as one row of a table.
     const options = formats(counter.value, counter.big);
     const text = options.find(option => width(option) <= room - 6) ?? options[options.length - 1]!;
-    const label = width(counter.label) + width(text) + 2 <= room ? counter.label : counter.short;
+    const fits = (name: string): boolean => width(name) + width(text) + 1 <= room;
+    const label = fits(counter.label)
+      ? counter.label
+      : fits(counter.short)
+        ? counter.short
+        : counter.short.slice(0, Math.max(0, room - width(text) - 1));
     grid.put(x + 1, y, label, { fg: Palette.title });
     grid.put(x + 1 + room - width(text), y, text, {
       bold: true,

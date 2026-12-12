@@ -221,7 +221,6 @@ const drawFlowView = (grid: Grid, ctx: FrameContext): void => {
   drawFooter(grid, ctx);
 };
 
-
 /**
  * The live screen before the first event: what it is waiting for, and how to start something to watch.
  */
@@ -305,12 +304,15 @@ export const renderShow = (ctx: FrameContext): Grid => {
     // Toasts ride inside the skill flow's border, or the panel filling the screen, so they never cut a panel's edge.
     const map = drawDesk(grid, ctx);
     const flow = map.panels.find(entry => entry.id === 'flow');
-    const other = map.panels[0]?.rect;
+    const other = map.panels[0];
+    // Over the story, the toasts ride at its foot, below the lanes, rather than over the first lane's steps.
     const area =
       flow === undefined
         ? other === undefined
           ? { h: 8, w: ctx.cols - 1, x: 0, y: 3 }
-          : { h: 4, w: other.w - 3, x: other.x + 1, y: other.y + 1 }
+          : other.id === 'story'
+            ? { h: 4, w: other.rect.w - 3, x: other.rect.x + 1, y: other.rect.y + other.rect.h - 5 }
+            : { h: 4, w: other.rect.w - 3, x: other.rect.x + 1, y: other.rect.y + 1 }
         : flowBand(flow.rect);
     drawToasts(grid, ctx, area);
   }

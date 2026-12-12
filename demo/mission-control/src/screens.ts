@@ -38,6 +38,7 @@ export const ScreenNames = [
   'max-system',
   'max-ci',
   'max-team',
+  'max-story',
   'end',
   'live',
   'live-board',

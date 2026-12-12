@@ -17,6 +17,7 @@ import { agentLabel, drawInspector } from './inspector.ts';
 import { drawProgress } from './progress.ts';
 import { drawSkillFlow, nodeOf } from './skillflow.ts';
 import { streamAgents } from './stream.ts';
+import { drawStory } from './story.ts';
 import { drawSystem } from './system.ts';
 import { drawTeam } from './team.ts';
 import { developerColor, developerName, KindGlyph, mix, Palette, shortClock } from './theme.ts';
@@ -38,7 +39,28 @@ export interface DeskLayout {
 
 const tall = (rows: number): boolean => rows >= 40;
 
+/**
+ * Defines the story column's width: about a third of the screen, never narrower than its steps read at.
+ */
+export const storyWidth = (cols: number): number => Math.max(38, Math.round(cols * 0.3));
+
+/**
+ * Lays the story out as a full-height column on the right, and the other panels in the width left beside it. On a
+ * narrow screen the story keeps its width and the other panels give way.
+ */
 export const deskLayout = (cols: number, rows: number): DeskLayout => {
+  const storyW = storyWidth(cols);
+  const rest = panelsLayout(cols - storyW, rows);
+  return {
+    ...rest,
+    rects: {
+      ...rest.rects,
+      story: { h: rest.bottom - rest.top, w: storyW, x: cols - storyW, y: rest.top },
+    },
+  };
+};
+
+const panelsLayout = (cols: number, rows: number): DeskLayout => {
   const top = tall(rows) ? 4 : 3;
   const bottom = rows - 2;
   const h = bottom - top;
@@ -67,6 +89,15 @@ export const deskLayout = (cols: number, rows: number): DeskLayout => {
   rects.flow = { h: aH, w: cols, x: 0, y: top };
   const rest = h - aH;
   const bH = Math.ceil(rest * 0.55);
+  if (cols < 100) {
+    // Too narrow for three panels a row: two a row, and the system, CI and developers panels give way.
+    const half = Math.floor(cols / 2);
+    rects.inspector = { h: bH, w: half, x: 0, y: top + aH };
+    rects.pulls = { h: bH, w: cols - half, x: half, y: top + aH };
+    rects.code = { h: rest - bH, w: half, x: 0, y: top + aH + bH };
+    rects.reviews = { h: rest - bH, w: cols - half, x: half, y: top + aH + bH };
+    return { bottom, hidden: ['system', 'ci', 'team'], rects, top };
+  }
   const third = Math.floor(cols / 3);
   rects.inspector = { h: bH, w: third, x: 0, y: top + aH };
   rects.code = { h: bH, w: third, x: third, y: top + aH };
@@ -243,22 +274,12 @@ const drawFrame = (
       ? `${PanelNames[id].title.toLowerCase()} · double-click its title to zoom`
       : `focus ${PanelNames[id].title.toLowerCase()}`,
   );
-  grid.put(
-    x,
-    y,
-    `╭${'─'.repeat(Math.max(0, w - 2))}╮`,
-    edge,
-  );
+  grid.put(x, y, `╭${'─'.repeat(Math.max(0, w - 2))}╮`, edge);
   for (let row = y + 1; row < y + h - 1; row += 1) {
     grid.put(x, row, '│', edge);
     grid.put(x + w - 1, row, '│', edge);
   }
-  grid.put(
-    x,
-    y + h - 1,
-    `╰${'─'.repeat(Math.max(0, w - 2))}╯`,
-    edge,
-  );
+  grid.put(x, y + h - 1, `╰${'─'.repeat(Math.max(0, w - 2))}╯`, edge);
   const news = focused ? null : panelNews(id, ctx);
   const title: Segment[] = [
     { text: ' ' },
@@ -676,6 +697,9 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       break;
     case 'reviews':
       drawReviews(grid, ctx, body, tab);
+      break;
+    case 'story':
+      drawStory(grid, ctx, body);
       break;
     case 'system':
       if (tab === 1) {

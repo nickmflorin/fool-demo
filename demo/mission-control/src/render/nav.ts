@@ -13,7 +13,9 @@ import { Palette } from './theme.ts';
 /**
  * Describes what the navigation reads from a frame: the board, its clock and the desk.
  */
-export type NavContext = Pick<FrameContext, 'desk' | 'display' | 'state'> & { selected?: null | string };
+export type NavContext = Pick<FrameContext, 'desk' | 'display' | 'state'> & {
+  selected?: null | string;
+};
 
 /**
  * The row the cursor is on. In an agent panel it is the selected agent's row, since that list grows as agents launch
@@ -73,17 +75,21 @@ export const panelItems = (panel: PanelId, ctx: NavContext): NavItem[] => {
 /**
  * Whether a panel's rows open onto a detail of their own.
  */
-export const hasDetail = (panel: PanelId): boolean => panel !== 'inspector' && panel !== 'system';
+export const hasDetail = (panel: PanelId): boolean =>
+  panel !== 'inspector' && panel !== 'system' && panel !== 'story';
 
 /**
  * Whether Tab switches the open panel's tabs.
  */
-export const hasTabs = (panel: PanelId): boolean => !AgentPanels.has(panel);
+export const hasTabs = (panel: PanelId): boolean => !AgentPanels.has(panel) && panel !== 'story';
 
 /**
  * The trail from the top of the run to where the desk is open, and the row the cursor is on at the panel level.
  */
-export const deskTrail = (ctx: NavContext, root: string): { crumbs: string[]; cursor: null | string } => {
+export const deskTrail = (
+  ctx: NavContext,
+  root: string,
+): { crumbs: string[]; cursor: null | string } => {
   const { desk } = ctx;
   if (desk.level === 'grid') {
     return { crumbs: [root], cursor: PanelNames[desk.focus].name };
@@ -115,13 +121,19 @@ export const deskKeys = (desk: Desk): KeyHint[] => {
         ['?', 'keys'],
       ];
     case 'panel':
-      return [
-        ['↑↓', 'select'],
-        ...(hasDetail(desk.focus) ? [['→', 'open'] as const] : []),
-        ...(hasTabs(desk.focus) ? [['⇥', 'tab'] as const] : []),
-        ['←', 'back'],
-        ['?', 'keys'],
-      ];
+      // The story is read, not picked from: it has no rows, so it offers only the way back.
+      return desk.focus === 'story'
+        ? [
+            ['←', 'back'],
+            ['?', 'keys'],
+          ]
+        : [
+            ['↑↓', 'select'],
+            ...(hasDetail(desk.focus) ? [['→', 'open'] as const] : []),
+            ...(hasTabs(desk.focus) ? [['⇥', 'tab'] as const] : []),
+            ['←', 'back'],
+            ['?', 'keys'],
+          ];
     case 'detail':
       return [
         ['↑↓', 'next'],
@@ -149,7 +161,10 @@ export const PlaybackKeys: readonly KeyHint[] = [
  */
 export const deskHelp = (desk: Desk, live: boolean): { title: string; keys: KeyHint[] } => {
   const playback = live
-    ? [['space', 'hold the picture, or follow again'] as const, ...PlaybackKeys.filter(([name]) => name === 'm' || name === 'q')]
+    ? [
+        ['space', 'hold the picture, or follow again'] as const,
+        ...PlaybackKeys.filter(([name]) => name === 'm' || name === 'q'),
+      ]
     : PlaybackKeys;
   switch (desk.level) {
     case 'grid':
@@ -191,7 +206,11 @@ export const deskHelp = (desk: Desk, live: boolean): { title: string; keys: KeyH
 /**
  * The footer's left part: the trail, the cursor's row, and the keys that work here.
  */
-export const navSegments = (crumbs: readonly string[], cursor: null | string, keys: readonly KeyHint[]): Segment[] => [
+export const navSegments = (
+  crumbs: readonly string[],
+  cursor: null | string,
+  keys: readonly KeyHint[],
+): Segment[] => [
   { text: ' ' },
   ...crumbs.flatMap((crumb, index): Segment[] => [
     ...(index > 0 ? [{ fg: Palette.faint, text: ' › ' }] : []),

@@ -10,11 +10,13 @@ export type PanelId =
   | 'inspector'
   | 'pulls'
   | 'reviews'
+  | 'story'
   | 'system'
   | 'team';
 
 export const PanelIds: readonly PanelId[] = [
   'flow',
+  'story',
   'inspector',
   'code',
   'pulls',
@@ -31,6 +33,7 @@ export const PanelNames: Record<PanelId, { name: string; short: string; title: s
   inspector: { name: 'Under the hood', short: 'Agent', title: 'UNDER THE HOOD' },
   pulls: { name: 'Pull requests', short: 'PRs', title: 'PULL REQUESTS' },
   reviews: { name: 'Reviews', short: 'Reviews', title: 'REVIEWS' },
+  story: { name: 'The story', short: 'Story', title: 'STORY' },
   system: { name: 'The system at work', short: 'System', title: 'THE SYSTEM AT WORK' },
   team: { name: 'Developers', short: 'Team', title: 'DEVELOPERS' },
 };
