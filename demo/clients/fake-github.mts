@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
-import type { GitHubMode } from '../profiles/profile.mts';
 import type { GhRunner } from './github.mts';
+import type { GitHubMode } from '../profiles/profile.mts';
 
 import { FakeEnvironment } from '../fake-github/environment.mts';
 import { FakeGh } from '../fake-github/gh/cli.mts';
@@ -12,7 +12,10 @@ import { resolveRun, RunProfiles } from '../profiles/profile.mts';
  * Returns a `gh` runner that serves every call from the fake GitHub in this process, so the
  * scenario's dozens of calls pay no process start.
  */
-export const fakeGhRunner = (): GhRunner => (args, { cwd, env, input }) => FakeGh.run(args, { cwd, env, input });
+export const fakeGhRunner =
+  (): GhRunner =>
+  (args, { cwd, env, input }) =>
+    FakeGh.run(args, { cwd, env, input });
 
 /**
  * Describes where a demo command runs once its GitHub mode is resolved: the checkout it acts in and
@@ -28,7 +31,7 @@ export interface DemoTarget {
    * The CI pace of a profile named with `--profile`, or null where the `active` pointer chose it,
    * so the CI's own stored pace stays in charge.
    */
-  readonly pace: null | number | 'instant';
+  readonly pace: 'instant' | null | number;
   readonly runner?: GhRunner;
 }
 
@@ -39,20 +42,67 @@ export interface DemoTarget {
  */
 export const resolveDemoTarget = (
   argv: readonly string[],
-  { checkoutRoot, mainCheckoutRoot }: { readonly checkoutRoot: string; readonly mainCheckoutRoot: string },
+  {
+    checkoutRoot,
+    mainCheckoutRoot,
+  }: { readonly checkoutRoot: string; readonly mainCheckoutRoot: string },
 ): DemoTarget => {
-  const resolved = resolveRun(argv, RunProfiles.at(undefined, join(mainCheckoutRoot, 'demo', 'profiles')));
+  const resolved = resolveRun(
+    argv,
+    RunProfiles.at(undefined, join(mainCheckoutRoot, 'demo', 'profiles')),
+  );
   if (resolved.github === 'real') {
-    return { argv: resolved.argv, checkoutRoot, github: 'real', mainCheckoutRoot, pace: resolved.explicit ? resolved.profile.pace : null };
+    return {
+      argv: resolved.argv,
+      checkoutRoot,
+      github: 'real',
+      mainCheckoutRoot,
+      pace: resolved.explicit ? resolved.profile.pace : null,
+    };
   }
   const paths = fakePathsOf();
   if (!FakeEnvironment.at(paths).isUp) {
-    throw new Error(`Simulated GitHub is selected (profile "${resolved.profile.name}"), but the fake is not up. Run: yarn workspace @larder/demo github fake up`);
+    throw new Error(
+      `Simulated GitHub is selected (profile "${resolved.profile.name}"), but the fake is not up. Run: yarn workspace @larder/demo github fake up`,
+    );
   }
   const env = fakeEnvironmentOf(paths);
   for (const key of Object.keys(process.env)) {
-    if (!(key in env)) delete process.env[key];
+    if (!(key in env)) {
+      delete process.env[key];
+    }
   }
   Object.assign(process.env, env);
-  return { argv: resolved.argv, checkoutRoot: paths.sandbox, github: 'simulated', mainCheckoutRoot: paths.sandbox, pace: resolved.explicit ? resolved.profile.pace : null, runner: fakeGhRunner() };
+  return {
+    argv: resolved.argv,
+    checkoutRoot: paths.sandbox,
+    github: 'simulated',
+    mainCheckoutRoot: paths.sandbox,
+    pace: resolved.explicit ? resolved.profile.pace : null,
+    runner: fakeGhRunner(),
+  };
+};
+
+/**
+ * Resolves a demo command's target as `resolveDemoTarget` does, and where it cannot (an unknown
+ * profile, or simulated GitHub with the fake down) ends the process with status 1 after the
+ * contract's last line: `{ kind: 'failed', error }` on standard output under `--json`, the message
+ * on standard error otherwise. A command run by Mission Control therefore never ends in a stack
+ * trace.
+ */
+export const resolveDemoTargetOrExit = (
+  argv: readonly string[],
+  roots: { readonly checkoutRoot: string; readonly mainCheckoutRoot: string },
+): DemoTarget => {
+  try {
+    return resolveDemoTarget(argv, roots);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (argv.includes('--json')) {
+      process.stdout.write(`${JSON.stringify({ error: message, kind: 'failed' })}\n`);
+    } else {
+      process.stderr.write(`${message}\n`);
+    }
+    process.exit(1);
+  }
 };

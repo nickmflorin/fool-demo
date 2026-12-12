@@ -286,6 +286,8 @@ export class FakeEnvironment {
         GITHUB_PAT: '',
         GITHUB_TOKEN: '',
         IMPROVE_ISSUE_SEARCH: 'off',
+        // A session here is always a demo session, so the trouble injector may act in it.
+        LARDER_DEMO: '1',
         PATH: `${binDirectory}:${(process.env.PATH ?? '').split(':').filter(entry => entry !== binDirectory && !/\/xfs-[0-9a-f]+$/.test(entry)).filter((entry, index, all) => all.indexOf(entry) === index).join(':')}`,
       },
     };

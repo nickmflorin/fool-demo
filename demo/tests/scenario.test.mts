@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Line, PeerAccess, PlanLine, StatusLine, StepLine } from '../scenario/types.mts';
 
+import { CiStateFile, ciStatePathOf } from '../ci/state.mts';
 import { LockFilePath, ScenarioLock } from '../scenario/lock.mts';
 import { Scenario } from '../scenario/scenario.mts';
 
@@ -116,6 +117,26 @@ describe('Scenario', () => {
           seeded: true,
         } satisfies StatusLine,
       ]);
+    });
+
+    it('reports the simulated CI run that ended last where GitHub Actions has run nothing', () => {
+      repository.tags.set('seed-base', BaseSha);
+      const ci = CiStateFile.at(ciStatePathOf(root));
+      const run = {
+        attempt: 1,
+        description: '',
+        headSha: 'abc',
+        startedAt: '2026-12-10T12:00:00Z',
+      };
+      ci.recordRun({ ...run, endedAt: '2026-12-10T12:01:00Z', pullRequest: 14, state: 'failure' });
+      ci.recordRun({ ...run, endedAt: '2026-12-10T12:02:00Z', pullRequest: 11, state: 'success' });
+      ci.recordRun({ ...run, endedAt: null, pullRequest: 12, state: 'pending' });
+
+      scenario().status();
+
+      expect(lines.find(line => line.kind === 'status')).toMatchObject({
+        ci: { lastConclusion: 'success' },
+      });
     });
   });
 
@@ -297,8 +318,32 @@ describe('Scenario', () => {
         seededAt: '2026-12-10T12:00:00.000Z',
       });
       expect(second.error?.message).toBe(
-        'The scenario is already seeded. Run reset --yes before seeding again.',
+        'The scenario is already seeded. Reset it before seeding again.',
       );
+    });
+
+    it('reads as not seeded after a seed that stopped partway, and refuses to seed over it', () => {
+      repository.tags.set('seed-base', BaseSha);
+      scenario().seed();
+      const partial = lockOf();
+      ScenarioLock.at(root).write({ ...partial!, incomplete: true });
+      lines.length = 0;
+
+      scenario().status();
+      const again = scenario().seed();
+
+      expect(lines.find(line => line.kind === 'status')).toMatchObject({ seeded: false });
+      expect(again.error?.message).toBe(
+        'An earlier seed did not finish. Reset the scenario, then seed again.',
+      );
+    });
+
+    it('leaves a finished lock with no incomplete marker, and reads a lock written before the marker as seeded', () => {
+      repository.tags.set('seed-base', BaseSha);
+      scenario().seed();
+
+      expect(lockOf()).not.toHaveProperty('incomplete');
+      expect(ScenarioLock.at(root).isComplete).toBe(true);
     });
   });
 
@@ -399,6 +444,17 @@ describe('Scenario', () => {
       expect(git.removedWorktrees).toStrictEqual([join(root, '.claude/worktrees/stock')]);
       expect(existsSync(join(root, '.store/.data.local/pr-ledgers'))).toBe(false);
       expect(existsSync(join(root, LockFilePath))).toBe(false);
+    });
+
+    it('forgets the simulated CI overrides and runs with --yes, and keeps its pace', () => {
+      seeded();
+      const ci = CiStateFile.at(ciStatePathOf(root));
+      ci.setPace(20);
+      ci.setOverride(14, 'fail', 'left from a rehearsal', new Date('2026-12-10T12:00:00Z'));
+
+      scenario().reset(true);
+
+      expect(ci.read()).toStrictEqual({ overrides: {}, pace: 20, runs: {} });
     });
 
     it('lists the commits it would discard and moves main back to the base', () => {

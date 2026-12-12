@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -38,8 +38,11 @@ describe('the shipped profiles', () => {
 });
 
 describe('resolveRun', () => {
-  it('defaults to real-github with no active pointer, and follows the pointer once set', () => {
-    expect(resolveRun([], profiles)).toMatchObject({ explicit: false, github: 'real', profile: { name: 'real-github' } });
+  it('falls back to scripted with no active pointer or a broken one, and follows the pointer once set', () => {
+    expect(resolveRun([], profiles)).toMatchObject({ explicit: false, github: 'simulated', profile: { name: 'scripted' } });
+    mkdirSync(join(active, 'nested'), { recursive: true });
+    writeFileSync(join(active, 'nested', 'active'), 'no-such-profile\n');
+    expect(resolveRun([], profiles)).toMatchObject({ github: 'simulated', profile: { name: 'scripted' } });
     profiles.use('offline');
     expect(readFileSync(join(active, 'nested', 'active'), 'utf8').trim()).toBe('offline');
     expect(resolveRun(['seed'], profiles)).toMatchObject({ argv: ['seed'], github: 'simulated' });
@@ -66,7 +69,7 @@ describe('the profile command', () => {
     const lines: string[] = [];
     expect(main(['list', '--json'], { profiles, writeError: () => undefined, writeOutput: text => lines.push(text) })).toBe(0);
     const parsed = lines.map(line => JSON.parse(line) as { active: boolean; profile: { name: string } });
-    expect(parsed.filter(line => line.active).map(line => line.profile.name)).toEqual(['real-github']);
+    expect(parsed.filter(line => line.active).map(line => line.profile.name)).toEqual(['scripted']);
   });
 
   it('exits 2 on a use with no name', () => {

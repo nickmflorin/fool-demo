@@ -27,16 +27,16 @@ import { DateTime } from 'luxon';
 import { mainCheckoutOf, workTreeRootOf } from '@tooling/github/checkouts';
 import { LiveSessions } from '@tooling/monorepo/model';
 
-import { resolveDemoTarget } from '../../clients/fake-github.mts';
+import { resolveDemoTargetOrExit } from '../../clients/fake-github.mts';
 import { DemoGitHubClient } from '../../clients/github.mts';
 
 import { main } from './main.mts';
 
 const OwnCheckout = workTreeRootOf(process.cwd());
 
-// --github fake|simulated|real and --profile <name>: in fake mode the recording reads the fake
-// GitHub, and the store of the sessions working in the fake's sandbox.
-const Target = resolveDemoTarget(process.argv.slice(2), {
+/* --github fake|simulated|real and --profile <name>: in fake mode the recording reads the fake
+   GitHub, and the store of the sessions working in the fake's sandbox. */
+const Target = resolveDemoTargetOrExit(process.argv.slice(2), {
   checkoutRoot: OwnCheckout,
   mainCheckoutRoot: mainCheckoutOf(OwnCheckout) ?? OwnCheckout,
 });
