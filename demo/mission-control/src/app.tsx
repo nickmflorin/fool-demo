@@ -30,10 +30,10 @@ import { panelTabs } from './render/desk.ts';
 import { MenuItems, renderHome } from './render/home.ts';
 import { spawn } from 'node:child_process';
 
-import { steerTree } from './render/tree.ts';
+import { engineKey as hostEngineKey, tickView } from './host.ts';
+import type { EngineHost, Halting } from './host.ts';
 import { drawEngine, engineRepo, startEngine, stepEngine } from './engine.ts';
-import { formKey, initialForm } from './render/action.ts';
-import type { ActionForm } from './render/action.ts';
+import { initialForm } from './render/action.ts';
 import type { EngineRun } from './engine.ts';
 import { deskHelp, deskKey } from './render/nav.ts';
 import { recordedScenario } from './scenarios.ts';
@@ -78,14 +78,6 @@ export interface AppProps {
   timeline: TimelineOptions;
 }
 
-/**
- * What a run holds to stop at its pause points: the one it stands at, and the last one it has already stopped at.
- */
-interface Halting {
-  halt: null | { pr: null | number; reason: string };
-  seenPause: number;
-}
-
 interface Player extends Halting {
   at: number;
   desk: Desk;
@@ -126,22 +118,6 @@ const newWatcher = (file: string): Watcher => ({
 /**
  * A run the simulation engine plays in this process, with the desk it is shown on.
  */
-interface EngineHost extends Halting {
-  desk: Desk;
-  /**
-   * The ACTION panel's form, kept while the panel is closed so it opens where it was left.
-   */
-  form: ActionForm;
-  /**
-   * Whether the ACTION panel is open.
-   */
-  formOpen: boolean;
-  focused: boolean;
-  paused: boolean;
-  run: EngineRun;
-  selected: null | string;
-}
-
 interface Model {
   engine: EngineHost | null;
   /**
@@ -264,11 +240,6 @@ const SeekSeconds = 5;
 const SeekChipMs = 1200;
 
 const Speeds = [0.5, 1, 2, 3, 5, 8];
-
-/**
- * How many run seconds an engine run moves per second on screen: from slowed down for a review to sped up for code.
- */
-const EngineSpeeds = [1, 6, 20, 60];
 
 /**
  * The seed every engine run starts from, so a retake plays the same run.
@@ -710,17 +681,7 @@ export const App = ({
       // The work tree moves to the busiest developer on the timer, slowly, so the frame stays a pure drawing.
       const shown = view();
       if (shown !== null) {
-        shown.on.desk.tree = steerTree(shown.on.desk.tree, shown.state.tree, shown.display);
-        // A pause point the run has just reached stops it there, to show the moment on GitHub.
-        const point = shown.state.pausePoint;
-        if (point !== null && point.display > shown.on.seenPause) {
-          shown.on.seenPause = point.display;
-          shown.on.halt = { pr: point.pr, reason: point.reason };
-          if ('held' in shown.on) {
-            shown.on.held = shown.display;
-          }
-          shown.on.paused = true;
-        }
+        tickView(shown.on, shown.state, shown.display);
       }
       model.last = current;
       setTick(tick => (tick + 1) % 1_000_000);
@@ -1117,7 +1078,7 @@ export const App = ({
     if (model.screen === 'engine') {
       const engine = model.engine;
       if (engine !== null) {
-        engineKey(engine, input, key, letter);
+        engineKey(engine, input, key);
       }
       return;
     }
@@ -1174,51 +1135,12 @@ export const App = ({
    * A key on an engine run: space pauses, + and - change how fast the world moves, p switches between the autopilot
    * and the presenter choosing each action, and the rest move round the desk.
    */
-  function engineKey(engine: EngineHost, input: string, key: Key, letter: string): void {
-    const { world } = engine.run;
-    const prompt = world.prompts()[0];
-    // A ⏸ prompt takes y, a and n first, panel open or not, so a stays "always" while one waits.
-    if (prompt !== undefined && (letter === 'y' || letter === 'a' || letter === 'n')) {
-      world.answer(prompt.id, letter === 'y' ? 'once' : letter === 'a' ? 'always' : 'no');
-      return;
-    }
-    if (letter === 'a' || letter === 'x') {
-      engine.formOpen = !engine.formOpen;
-      return;
-    }
-    const passes = letter === 'p' || input === '+' || input === '=' || input === '-' || input === '_';
-    if (engine.formOpen && !passes) {
-      const result = formKey(world, engine.form, input, key);
-      engine.form = result.form;
-      if (result.close === true) {
-        engine.formOpen = false;
-      }
-      return;
-    }
-    if (letter === 'q') {
+  function engineKey(engine: EngineHost, input: string, key: Key): void {
+    const move = hostEngineKey(engine, input, key, cols, rows);
+    if (move === 'home') {
       goHome();
-    } else if (input === ' ') {
-      engine.paused = !engine.paused;
-      engine.halt = null;
-    } else if (input === '+' || input === '=' || input === '-' || input === '_') {
-      const index = EngineSpeeds.indexOf(engine.run.speed);
-      const next = Math.max(
-        0,
-        Math.min(EngineSpeeds.length - 1, (index < 0 ? 0 : index) + (input === '-' || input === '_' ? -1 : 1)),
-      );
-      engine.run = { ...engine.run, speed: EngineSpeeds[next]! };
-    } else if (letter === 'p') {
-      const mode = engine.run.mode === 'manual' ? 'autonomous' : 'manual';
-      engine.run.world.setMode(mode);
-      // A developer at the wheel works in real time, so manual starts at ×1; +/- still change it.
-      engine.run = { ...engine.run, mode, speed: mode === 'manual' ? 1 : engine.run.speed };
-    } else {
-      const move = deskKey(engine, input, key, engine.run.state, engine.run.clock, cols, rows);
-      if (move === 'out') {
-        goHome();
-      } else if (move === 'unhandled') {
-        noSuchKey(input, key);
-      }
+    } else if (move === 'unhandled') {
+      noSuchKey(input, key);
     }
   }
 

@@ -47,6 +47,10 @@ export const startEngine = (
   seed: number,
   speed = 1,
   make: (options: WorldOptions) => World = createWorld,
+  /**
+   * Further options for the world, such as whether it mirrors to GitHub, passed through as the engine names them.
+   */
+  extra: Readonly<Record<string, unknown>> = {},
 ): EngineRun => ({
   clock: 0,
   entries: [],
@@ -55,7 +59,7 @@ export const startEngine = (
   seed,
   speed,
   state: initialState(),
-  world: make({ mode, scenario, seed }),
+  world: make({ ...extra, mode, scenario, seed } as WorldOptions),
 });
 
 /**

@@ -96,7 +96,8 @@ const nearest = (hex: string): string => {
 export const terminalColors = (fg: string | undefined, bg: string | undefined): { bg: string; fg: string } => {
   const fill = bg === undefined ? Terminal.background : nearest(bg);
   const ink = fg === undefined ? Terminal.text : nearest(fg);
-  const badge = fill !== Terminal.background && fill !== Terminal.dim && ink === Terminal.background;
+  // Ink on a fill is a badge: its words take the fill's color, as a terminal draws no fill, so none goes unseen.
+  const badge = fill !== Terminal.background && ink === Terminal.background;
   return { bg: Terminal.background, fg: badge ? fill : ink };
 };
 

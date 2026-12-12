@@ -73,7 +73,14 @@ yarn workspace @larder/demo mission-control snapshot <screen> [<log.jsonl>] [--a
 yarn workspace @larder/demo mission-control:simulate [<source.jsonl>] [<target.jsonl>]
 yarn workspace @larder/demo mission-control:scenario   # writes both scripted logs
 yarn workspace @larder/demo mission-control:check      # every screen at eight sizes, both logs
+yarn workspace @larder/demo mission-control:export --profile video --out <dir> [--speeds 0:20s@x20,...] [--keys 0:41s:x,...]
+yarn workspace @larder/demo mission-control:export --title-card --subtitle '<text>' --out <dir>
 ```
+
+`mission-control:export` films an engine run (or a recording, with `--log`) at 30 frames a second: to `run.mp4`
+where ffmpeg is installed, else to a PNG sequence, with a cue sheet (`cues.txt`) of each pause, key and speed
+change. `--on-pause '<command>'` runs at each pause point with `PAUSE_PR`, `PAUSE_REASON` and `PAUSE_URL` set, and
+the video waits for it; `--mirror` lets the run write to GitHub. `--help`-style usage prints on any missing option.
 
 `snapshot` prints one frame as text; `mission-control snapshot --help` lists the screens, among them
 `home`, `profiles`, `flow` (the grid), `max-<panel>`, `seed-confirm-real` and `live`.

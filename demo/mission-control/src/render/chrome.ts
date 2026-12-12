@@ -64,12 +64,12 @@ export const labelSegments = (ctx: FrameContext): Segment[] => {
 };
 
 /**
- * One part of the demo as a badge: real in the fail color, so it is never missed, simulated in violet.
+ * One part of the demo as a badge: real in the fail color, so it is never missed, simulated in plain bold.
  */
 const part = (real: boolean, whenReal: string, whenSimulated: string): Segment =>
   real
     ? { bg: Palette.fail, bold: true, fg: Palette.white, text: ` ${whenReal} ` }
-    : { bg: Palette.violet, bold: true, fg: Palette.ink, text: ` ${whenSimulated} ` };
+    : { bold: true, fg: Palette.title, text: ` ${whenSimulated} ` };
 
 /**
  * The active profile's name, then a badge for each part of the demo saying whether it is real or simulated.
