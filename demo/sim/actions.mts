@@ -9,7 +9,7 @@ import type {
   WorkOption,
 } from './types.mts';
 
-import { addressFeedback, fixCi, merge, rebase, restack } from './flows/follow.mts';
+import { addressFeedback, fixCi, markReady, merge, rebase, restack } from './flows/follow.mts';
 import { handAddress, handFixCi, handRebase, handReview } from './flows/hand.mts';
 import { workIssues } from './flows/implement.mts';
 import { reviewPrs } from './flows/review.mts';
@@ -45,6 +45,8 @@ export const textOf = (action: Action): string => {
       return `address feedback on #${String(action.pr)}`;
     case 'fixCi':
       return `fix CI on #${String(action.pr)}`;
+    case 'markReady':
+      return `mark #${String(action.pr)} ready for review`;
     case 'merge':
       return `merge #${String(action.pr)}`;
     case 'rebase':
@@ -58,8 +60,36 @@ export const textOf = (action: Action): string => {
     case 'workBacklog':
       return `work the backlog: ${String(action.count)} issues`;
     case 'workOnIssues':
-      return withOptions(`work on ${list(action.issues)}`, action.options);
+      return withOptions(
+        `work on ${list(action.issues)}${
+          action.on === undefined ? '' : ` on top of #${String(action.on)}`
+        }`,
+        action.options,
+      );
   }
+};
+
+/**
+ * Returns the reason an issue cannot be picked up, or null where it can.
+ */
+const whyNotReady = (sim: Sim, number: number): null | string => {
+  const issue = sim.issues.get(number);
+  const name = `#${String(number)}`;
+  switch (issue?.state) {
+    case 'closed':
+      return `${name} is already closed`;
+    case 'open':
+      break;
+    case undefined:
+      return `there is no issue ${name}`;
+  }
+  if (issue.pr !== null) {
+    return `${name} already has a pull request, #${String(issue.pr)}`;
+  }
+  if (issue.owner !== null) {
+    return `${sim.nameOf(issue.owner)} is already working on ${name}`;
+  }
+  return issue.labels.includes('ready') ? null : `${name} needs a design before anyone builds it`;
 };
 
 const readyIssues = (sim: Sim): number[] =>
@@ -97,7 +127,7 @@ const ownPr = (sim: Sim, developer: DeveloperId, number: number): null | string 
     case 'merged':
       return `#${String(number)} is ${pr.state}`;
     case 'open':
-      return pr.author === developer ? null : `#${String(number)} is ${sim.nameOf(pr.author)}'s`;
+      return pr.author === developer ? null : `#${String(number)} is ${sim.whoseOf(pr.author)}`;
   }
 };
 
@@ -133,6 +163,13 @@ export const refusalOf = (sim: Sim, action: Action): null | string => {
         case 'pending':
           return `CI is not failing on #${String(action.pr)}`;
       }
+    }
+    case 'markReady': {
+      const refusal = ownPr(sim, action.developer, action.pr);
+      if (refusal !== null) {
+        return refusal;
+      }
+      return sim.pr(action.pr).draft ? null : `#${String(action.pr)} is not a draft`;
     }
     case 'merge':
       return ownPr(sim, action.developer, action.pr) ?? sim.gateOf(sim.pr(action.pr));
@@ -186,10 +223,12 @@ export const refusalOf = (sim: Sim, action: Action): null | string => {
       if (action.issues.length === 0) {
         return 'no issues chosen';
       }
-      const blocked = action.issues.find(number => !readyIssues(sim).includes(number));
-      return blocked === undefined
-        ? null
-        : `#${String(blocked)} is not a ready issue nobody has taken`;
+      if (action.on !== undefined && !openPrsOf(sim).some(({ number }) => number === action.on)) {
+        return `#${String(action.on)} is not an open pull request to stack on`;
+      }
+      return (
+        action.issues.map(number => whyNotReady(sim, number)).find(why => why !== null) ?? null
+      );
     }
   }
 };
@@ -199,7 +238,7 @@ export const refusalOf = (sim: Sim, action: Action): null | string => {
  */
 export const availableKinds = (sim: Sim, developer: DeveloperId): ActionKind[] => {
   const open = openPrsOf(sim);
-  const probe: Action[] = [
+  const probe: (Action & { do: ActionKind })[] = [
     { developer, do: 'workOnIssues', issues: readyIssues(sim).slice(0, 1), options: [] },
     { developer, do: 'reviewPrs', options: [], prs: open.slice(0, 1).map(pr => pr.number) },
     ...(['addressFeedback', 'fixCi', 'rebase', 'merge'] as const).flatMap(kind =>
@@ -235,6 +274,9 @@ export function* runAction(sim: Sim, action: Action, origin: Origin, _queueId: s
       yield* byHand
         ? handFixCi(sim, action.developer, sim.pr(action.pr))
         : fixCi(sim, action.developer, sim.pr(action.pr), origin);
+      return;
+    case 'markReady':
+      yield* markReady(sim, action.developer, sim.pr(action.pr));
       return;
     case 'merge':
       yield* merge(sim, action.developer, sim.pr(action.pr), origin);
@@ -288,6 +330,7 @@ export function* runAction(sim: Sim, action: Action, origin: Origin, _queueId: s
         action.options,
         origin,
         'issues-implementing',
+        action.on,
       );
       return;
     case 'standingOrder':

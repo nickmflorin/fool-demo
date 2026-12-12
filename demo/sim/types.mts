@@ -40,7 +40,11 @@ export const StandingOrders: readonly StandingOrder[] = [
 
 export type Action =
   | { count: number; developer: DeveloperId; do: 'workBacklog' }
-  | { developer: DeveloperId; do: 'addressFeedback' | 'fixCi' | 'merge' | 'rebase'; pr: number }
+  | {
+      developer: DeveloperId;
+      do: 'addressFeedback' | 'fixCi' | 'markReady' | 'merge' | 'rebase';
+      pr: number;
+    }
   | { developer: DeveloperId; do: 'restack' }
   | { developer: DeveloperId; do: 'reviewPrs'; options: Option[]; prs: number[] }
   | { developer: DeveloperId; do: 'standingOrder'; on: boolean; order: StandingOrder }
@@ -48,10 +52,17 @@ export type Action =
       developer: DeveloperId;
       do: 'workOnIssues';
       issues: number[];
+      /**
+       * The open pull request the first one is stacked on, where it is not based on `main`.
+       */
+      on?: number;
       options: (Option | WorkOption)[];
     };
 
-export type ActionKind = Action['do'];
+/**
+ * Defines the kinds of action the ACTION panel offers; marking a draft ready is only asked about.
+ */
+export type ActionKind = Exclude<Action['do'], 'markReady'>;
 
 /**
  * Describes one thing a developer's prompt asks for, as a preset file holds it.
@@ -67,9 +78,16 @@ export type SayAction =
   | {
       issues: number[];
       kind: 'work-on-issues';
+      /**
+       * The open pull request to stack the first one on.
+       */
+      on?: number;
       options?: Partial<Record<Exclude<Option, 'refuteFindings'> | WorkOption, boolean>>;
     }
-  | { kind: 'address-feedback' | 'fix-ci' | 'merge' | 'rebase' | 'review-pr'; pr: number };
+  | {
+      kind: 'address-feedback' | 'fix-ci' | 'mark-ready' | 'merge' | 'rebase' | 'review-pr';
+      pr: number;
+    };
 
 /**
  * Describes one ⏸ item of the queue: something an unchecked option would have handled,
@@ -101,7 +119,12 @@ export interface Developer {
 }
 
 export interface Issue {
+  assignee: DeveloperId | null;
   author: DeveloperId;
+  /**
+   * The stable name a preset calls it by, or null where it has none.
+   */
+  key: null | string;
   labels: string[];
   number: number;
   /**

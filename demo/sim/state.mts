@@ -56,7 +56,9 @@ export interface CiRun {
 }
 
 export interface IssueState {
+  assignee: DeveloperId | null;
   author: DeveloperId;
+  key: null | string;
   labels: string[];
   number: number;
   owner: DeveloperId | null;
@@ -85,6 +87,10 @@ export interface PrState {
    * The files both sides changed, where a merge left the pull request in conflict.
    */
   conflictFiles: string[];
+  /**
+   * True once its author turned down a self-review, so nothing waits for one.
+   */
+  declinedSelfReview: boolean;
   draft: boolean;
   files: string[];
   firstReview: null | ReviewPlan;
@@ -116,15 +122,22 @@ export interface PrState {
 /**
  * Defines what happened on a pull request that an option or a standing order would handle.
  */
-export type OccurrenceKind = 'ciFailed' | 'conflict' | 'feedback' | 'mergeable' | 'opened';
+export type OccurrenceKind =
+  | 'ciFailed'
+  | 'conflict'
+  | 'feedback'
+  | 'mergeable'
+  | 'opened'
+  | 'ready';
 
-export const OrderOfOccurrence: Record<OccurrenceKind, StandingOrder> = {
+export const OrderOfOccurrence = {
   ciFailed: 'fixCi',
   conflict: 'keepRebased',
   feedback: 'addressFeedback',
   mergeable: 'mergeWhenReady',
   opened: 'selfReview',
-};
+  ready: null,
+} as const satisfies Record<OccurrenceKind, null | StandingOrder>;
 
 const OptionOfOccurrence: Partial<Record<OccurrenceKind, Option>> = {
   ciFailed: 'fixCi',
@@ -301,7 +314,9 @@ export class Sim {
     }
     for (const issue of options.seed.issues) {
       this.issues.set(issue.number, {
+        assignee: issue.assignee,
         author: issue.author,
+        key: issue.key,
         labels: issue.labels,
         number: issue.number,
         owner: null,
@@ -330,6 +345,7 @@ export class Sim {
         conflict: false,
         conflictCount: 0,
         conflictFiles: [],
+        declinedSelfReview: false,
         draft: false,
         files: seed.files,
         firstReview: seed.firstReview,
@@ -397,6 +413,7 @@ export class Sim {
       case 'feedback':
       case 'mergeable':
       case 'opened':
+      case 'ready':
         this.#answered(prompt, SpokenAnswer[choice]);
         this.#answerOccurrence(prompt, choice);
         break;
@@ -607,6 +624,9 @@ export class Sim {
           break;
       }
     }
+    if (pr.draft) {
+      return `#${String(pr.number)} is still a draft`;
+    }
     if (pr.conflict) {
       return `#${String(pr.number)} conflicts with main`;
     }
@@ -672,6 +692,7 @@ export class Sim {
         case 'feedback':
         case 'mergeable':
         case 'opened':
+        case 'ready':
           if (stale(prompt)) {
             this.#prompts = this.#prompts.filter(entry => entry !== prompt);
             this.#occurrences.delete(prompt.occurrence);
@@ -755,9 +776,10 @@ export class Sim {
     this.#occurrences.add(id);
     const developer = would.developer;
     const option = OptionOfOccurrence[kind];
+    const order = OrderOfOccurrence[kind];
     const covered =
       (option !== undefined && pr.follow.has(option)) ||
-      this.developer(developer).orders.has(OrderOfOccurrence[kind]);
+      (order !== null && this.developer(developer).orders.has(order));
     if (covered) {
       this.start(would, { by: OriginOfMode[this.mode], under: pr.home }, text);
       return;
@@ -771,7 +793,7 @@ export class Sim {
       would,
     };
     this.#prompts.push(question);
-    this.#question(question, ['y', 'a', 'n']);
+    this.#question(question, OrderOfOccurrence[kind] === null ? ['y', 'n'] : ['y', 'a', 'n']);
     this.#reachMergePrompt();
   }
 
@@ -824,11 +846,18 @@ export class Sim {
     });
   }
 
-  // Locks.
+  /**
+   * Takes a pull request out of draft.
+   */
+  public publish(pr: PrState): void {
+    pr.draft = false;
+  }
 
   public queue(): QueueItem[] {
     return this.#queue.map(item => ({ ...item }));
   }
+
+  // Locks.
 
   /**
    * Emits the next pause point where the moment is the one the plan names next, so the pause
@@ -855,8 +884,6 @@ export class Sim {
     return pr.commented ? 'commented' : 'none';
   }
 
-  // The queue, prompts and standing orders.
-
   public setOrder(developer: DeveloperId, order: StandingOrder, on: boolean): void {
     const state = this.developer(developer);
     if (on) {
@@ -874,6 +901,7 @@ export class Sim {
         case 'feedback':
         case 'mergeable':
         case 'opened':
+        case 'ready':
           if (prompt.developer === developer && OrderOfOccurrence[prompt.kind] === order) {
             this.#answered(prompt, 'always');
             this.#resolvePrompt(prompt, true);
@@ -883,6 +911,8 @@ export class Sim {
       }
     }
   }
+
+  // The queue, prompts and standing orders.
 
   public setQueueState(id: string, state: NodeState): void {
     const item = this.#queue.find(entry => entry.id === id);
@@ -992,6 +1022,14 @@ export class Sim {
     return pr.threads.filter(thread => !thread.resolved).length;
   }
 
+  /**
+   * Returns whose something is, as a sentence says it.
+   */
+  public whoseOf(id: DeveloperId): string {
+    const name = this.nameOf(id);
+    return name === 'Teammate' ? "the Teammate's" : `${name}'s`;
+  }
+
   #answered(prompt: PendingPrompt, answer: string): void {
     if (this.talks(prompt.developer)) {
       this.emit('sessions', {
@@ -1007,11 +1045,12 @@ export class Sim {
     switch (choice) {
       case 'always':
         this.#resolvePrompt(prompt, true);
-        this.setOrder(prompt.developer, OrderOfOccurrence[prompt.kind], true);
+        this.#makeStanding(prompt);
         break;
       case 'no':
         this.#prompts = this.#prompts.filter(entry => entry !== prompt);
         this.decide(prompt.text, 'not now');
+        this.#declined(prompt);
         break;
       case 'once':
         this.#resolvePrompt(prompt, true);
@@ -1025,6 +1064,7 @@ export class Sim {
       case 'feedback':
       case 'mergeable':
       case 'opened':
+      case 'ready':
         break;
     }
   }
@@ -1057,6 +1097,27 @@ export class Sim {
         sim.#reachMergePrompt();
       })(this),
     );
+  }
+
+  /**
+   * Notes a self-review its author turned down on each pull request it was asked about.
+   */
+  #declined({ would }: OccurrencePrompt): void {
+    if (would.do === 'reviewPrs') {
+      for (const number of would.prs) {
+        this.pr(number).declinedSelfReview = true;
+      }
+    }
+  }
+
+  /**
+   * Makes a yes the answer to every later question of its kind, where an order covers the kind.
+   */
+  #makeStanding({ developer, kind }: OccurrencePrompt): void {
+    const order = OrderOfOccurrence[kind];
+    if (order !== null) {
+      this.setOrder(developer, order, true);
+    }
   }
 
   #nextPromptId(): string {

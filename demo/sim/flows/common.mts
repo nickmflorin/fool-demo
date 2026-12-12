@@ -91,6 +91,13 @@ export function* agent(
 export const counted = (count: number, noun: string): string =>
   `${String(count)} ${noun}${count === 1 ? '' : 's'}`;
 
+const CountWords = ['no', 'one', 'two', 'three', 'four', 'five', 'six'] as const;
+
+/**
+ * Returns a small count as a word, as a sentence says it.
+ */
+export const spelled = (count: number): string => CountWords[count] ?? String(count);
+
 export const say = (sim: Sim, agentId: string, text: string): void => {
   sim.emit('hook', { agentId, kind: 'agent.said', text: text.slice(0, 120) });
 };
@@ -421,7 +428,8 @@ export function* commit(
 }
 
 /**
- * Pushes a new head to a pull request's branch, and starts CI where its base is `main`.
+ * Pushes a new head to a pull request's branch, and starts CI where its base is `main`. A draft
+ * gets no CI.
  */
 export function* push(
   sim: Sim,
@@ -444,7 +452,7 @@ export function* push(
     kind: 'ledger',
     session: options.session ?? nodeId,
   });
-  if (sim.baseOf(pr) === 'main') {
+  if (!pr.draft && sim.baseOf(pr) === 'main') {
     startCi(sim, pr);
   } else {
     pr.checks = 'none';

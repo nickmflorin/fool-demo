@@ -5,6 +5,7 @@ import type { DeveloperId } from '../types.mts';
 
 import { until, wait } from '../scheduler.mts';
 
+import { startCi } from './ci.mts';
 import {
   agent,
   baseName,
@@ -14,6 +15,7 @@ import {
   push,
   readRules,
   say,
+  spelled,
   stopChecks,
   writeFile,
 } from './common.mts';
@@ -98,6 +100,28 @@ export const replyAll = (
 };
 
 /**
+ * Defines how a sentence says every one of a count.
+ */
+const AllOf: Readonly<Partial<Record<number, string>>> = { 1: 'it', 2: 'both' };
+
+/**
+ * Says how the comments on a pull request will be answered.
+ */
+const answeringText = (pr: PrState, threads: readonly Thread[]): string => {
+  const explained = threads.filter(thread => thread.reply?.outcome === 'declined').length;
+  const fixed = threads.length - explained;
+  const left =
+    `#${String(pr.number)} has ${spelled(threads.length)} ` +
+    `${threads.length === 1 ? 'comment' : 'comments'} to answer`;
+  if (explained === 0) {
+    return `${left}: fixing ${AllOf[threads.length] ?? 'them all'}.`;
+  }
+  return fixed === 0
+    ? `${left}: explaining why it stays as it is.`
+    : `${left}: fixing ${spelled(fixed)} and explaining ${spelled(explained)}.`;
+};
+
+/**
  * Answers the review feedback on a pull request: fixes what it agrees with, declines the rest
  * with a reason, pushes once, then replies on every thread.
  */
@@ -118,6 +142,7 @@ export function* addressFeedback(
   yield* sim.hold(pr);
   const threads = pr.threads.filter(thread => !thread.resolved);
   sim.prStage(pr, 'address', 'active', `Answering ${String(threads.length)} comments`);
+  sim.tell(developer, answeringText(pr, threads));
   let sha: null | string = null;
   yield* agent(
     sim,
@@ -153,7 +178,9 @@ export function* addressFeedback(
         say(sim, id, `Fixing ${baseName(thread.file)}:${String(thread.line)}`);
         yield* writeFile(sim, id, pr.number, thread.file, { gate: null, tool: 'Edit' });
       }
-      if (fixes.length > 0) {
+      if (fixes.length === 0) {
+        yield wait(sim.pace.read);
+      } else {
         progress(sim, id, 'running the checks', steps - 1, steps);
         yield* stopChecks(
           sim,
@@ -214,6 +241,7 @@ export function* fixCi(sim: Sim, developer: DeveloperId, pr: PrState, origin: Or
   );
   yield* sim.lock(pr);
   sim.nodeStep(node, 'ci', 'reads the failing job: checks › Tests', 'failed');
+  sim.tell(developer, `Finding out why the tests fail on #${String(pr.number)}.`);
   sim.prStage(pr, 'ci', 'active', 'Fixing the failing check');
   yield* agent(
     sim,
@@ -261,6 +289,7 @@ export function* fixCi(sim: Sim, developer: DeveloperId, pr: PrState, origin: Or
       yield* commit(sim, id, pr.number, [file], false);
       yield* push(sim, id, pr, 'fixes the failing test');
       progress(sim, id, 'fix pushed', 4, 4);
+      sim.tell(developer, 'Found it and fixed it. The tests are running again.');
       return 'CI fix pushed';
     },
   );
@@ -379,6 +408,23 @@ export function* restack(sim: Sim, developer: DeveloperId, origin: Origin): Proc
 }
 
 /**
+ * Marks a draft ready for review, which starts its first CI run.
+ */
+export function* markReady(sim: Sim, developer: DeveloperId, pr: PrState): Process {
+  yield* sim.lock(pr);
+  yield wait(sim.rng.around(sim.pace.gitOp));
+  sim.publish(pr);
+  const text = `marked #${String(pr.number)} ready for review`;
+  sim.nodeStep(sim.developer(developer).root, 'note', text);
+  sim.tell(developer, `I ${text}.`);
+  if (sim.baseOf(pr) === 'main') {
+    startCi(sim, pr);
+  }
+  unlock(pr);
+  sim.emitPr(pr);
+}
+
+/**
  * Merges a pull request through the merge gate, and marks what the merge leaves behind: open
  * pull requests that now conflict, and those stacked on it.
  */
@@ -404,11 +450,6 @@ export function* merge(sim: Sim, developer: DeveloperId, pr: PrState, origin: Or
       'no conflict',
     'running',
   );
-  if (pr.draft) {
-    pr.draft = false;
-    sim.nodeStep(node, 'merge', `marked #${String(pr.number)} ready for review`);
-    sim.emitPr(pr);
-  }
   yield wait(sim.rng.around(hand ? sim.pace.handStep : sim.pace.gitOp));
   landPr(sim, developer, pr);
   sim.nodeStep(node, 'merge', `squash-merged #${String(pr.number)} into main`);
