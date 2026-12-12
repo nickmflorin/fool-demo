@@ -1,11 +1,8 @@
 import type { FrameContext } from './context.ts';
 import type { Grid, Segment } from './grid.ts';
-import type { AgentRow, BoardState, Sample } from '../state.ts';
+import type { AgentRow, BoardState } from '../state.ts';
 
-import { tweenAt } from '../state.ts';
-
-import { segmentsWidth } from './chrome.ts';
-import { mix, Palette, Spark, tokens } from './theme.ts';
+import { mix, Palette } from './theme.ts';
 
 export interface RunProgress {
   issuesDone: number;
@@ -103,83 +100,14 @@ export const bar = (fraction: number, size: number, color: string, glow = 0): Se
   ];
 };
 
-const valueAt = (samples: readonly Sample[], log: number, name: 'rulesRead' | 'tokens'): number => {
-  let low = 0;
-  let high = samples.length - 1;
-  let found = -1;
-  while (low <= high) {
-    const middle = (low + high) >> 1;
-    if (samples[middle]!.log <= log) {
-      found = middle;
-      low = middle + 1;
-    } else {
-      high = middle - 1;
-    }
-  }
-  return found < 0 ? 0 : samples[found]![name];
-};
-
 /**
- * The span the sparklines spread over: the whole run when it is known, otherwise the next round span with room to grow.
- */
-const SpanSteps = [60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400];
-
-const sparkSpan = (ctx: FrameContext): number =>
-  ctx.runDuration >= ctx.runClock && ctx.runDuration > 0
-    ? ctx.runDuration
-    : (SpanSteps.find(step => step >= ctx.runClock * 1.2) ??
-      Math.ceil(ctx.runClock / 86400) * 86400);
-
-/**
- * How fast a count grew, one cell per slice of the run: the burn, not the total. Cells not yet reached stay blank.
- */
-export const sparkline = (
-  ctx: FrameContext,
-  name: 'rulesRead' | 'tokens',
-  cells: number,
-): string => {
-  const span = sparkSpan(ctx);
-  const rates: (null | number)[] = [];
-  for (let index = 0; index < cells; index += 1) {
-    const start = (index / cells) * span;
-    const end = ((index + 1) / cells) * span;
-    if (start > ctx.runClock) {
-      rates.push(null);
-      continue;
-    }
-    const to = Math.min(end, ctx.runClock);
-    rates.push(
-      Math.max(0, valueAt(ctx.state.samples, to, name) - valueAt(ctx.state.samples, start, name)) /
-        ((to - start) / (end - start) || 1),
-    );
-  }
-  const peak = Math.max(1, ...rates.map(rate => rate ?? 0));
-  return rates
-    .map(rate =>
-      rate === null
-        ? ' '
-        : rate <= 0
-          ? '▁'
-          : Spark[
-              Math.min(
-                Spark.length - 1,
-                Math.max(0, Math.round((rate / peak) * (Spark.length - 1))),
-              )
-            ]!,
-    )
-    .join('');
-};
-
-/**
- * The run's progress on one row: issues done of issues ready, pull requests merged of pull requests opened, and how
- * fast tokens and rules are being spent. Narrower terminals drop the sparklines first.
+ * The run's progress on one row: issues done of issues ready, and pull requests merged of pull requests opened.
  */
 export const drawProgress = (grid: Grid, ctx: FrameContext, y: number): void => {
   const { cols, state } = ctx;
   const progress = runProgress(state);
   const wide = cols >= 140;
   const barW = wide ? 18 : 14;
-  const sparkW = wide ? 14 : 8;
   const mergeGlow =
     state.lastMergeDisplay === null
       ? 0
@@ -209,27 +137,5 @@ export const drawProgress = (grid: Grid, ctx: FrameContext, y: number): void => 
     // The total grows as the run opens pull requests, so it says what it counts.
     ...count(progress.merged, progress.opened, ' opened'),
   ];
-  const sparks: Segment[] = [
-    label(wide ? 'TOKEN BURN ' : 'TOKENS '),
-    { fg: Palette.violet, text: sparkline(ctx, 'tokens', sparkW) },
-    {
-      bold: true,
-      fg: Palette.text,
-      text: ` ${tokens(Math.round(tweenAt(state.metrics.tokens, ctx.display)))}`,
-    },
-    { text: '   ' },
-    label(wide ? 'RULES READ ' : 'RULES '),
-    { fg: Palette.amber, text: sparkline(ctx, 'rulesRead', sparkW) },
-    {
-      bold: true,
-      fg: Palette.text,
-      text: ` ${Math.round(tweenAt(state.metrics.rulesRead, ctx.display))}`,
-    },
-    { text: '  ' },
-  ];
   grid.segments(0, y, left, cols);
-  const sparksW = segmentsWidth(sparks);
-  if (segmentsWidth(left) + sparksW + 2 <= cols) {
-    grid.segments(cols - sparksW, y, sparks, sparksW);
-  }
 };

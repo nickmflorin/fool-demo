@@ -1,4 +1,5 @@
 import type { CiRunRow, ReviewCard, TabActivity } from '../activity.ts';
+import type { Stage } from '../events.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
 import type { AgentRow, PullRequestRow } from '../state.ts';
@@ -7,20 +8,16 @@ import type { FrameContext, PanelId } from './context.ts';
 import { laneOf } from '../state.ts';
 
 import { drawBoard } from './board.ts';
-import { drawCaption, drawFooter, drawHeader } from './chrome.ts';
+import { drawFooter, drawHeader } from './chrome.ts';
 import { ciFocus, drawCi, drawCiRun } from './ci.ts';
 import { drawCodePipeline } from './codepipe.ts';
 import { isOpen, PanelIds, PanelNames, shownPanel } from './context.ts';
-import { drawCounters } from './counters.ts';
 import { fit, width } from './grid.ts';
-import { agentLabel, drawInspector } from './inspector.ts';
-import { drawProgress } from './progress.ts';
-import { drawSkillFlow, nodeOf } from './skillflow.ts';
-import { streamAgents } from './stream.ts';
+import { agentLabel } from './inspector.ts';
+import { drawRules } from './rules.ts';
 import { drawStory } from './story.ts';
-import { drawSystem } from './system.ts';
-import { drawTeam } from './team.ts';
-import { developerColor, developerName, KindGlyph, mix, Palette, shortClock } from './theme.ts';
+import { developerColor, Palette } from './theme.ts';
+import { cursorNode, drawNodeDetail, drawTree, spinner, treeTabs } from './tree.ts';
 
 export interface Tab {
   bad?: boolean;
@@ -37,75 +34,31 @@ export interface DeskLayout {
   top: number;
 }
 
-const tall = (rows: number): boolean => rows >= 40;
-
 /**
- * Defines the story column's width: about a third of the screen, never narrower than its steps read at.
- */
-export const storyWidth = (cols: number): number => Math.max(38, Math.round(cols * 0.3));
-
-/**
- * Lays the story out as a full-height column on the right, and the other panels in the width left beside it. On a
- * narrow screen the story keeps its width and the other panels give way.
+ * Lays the desk out for a full-screen terminal: the work tree on the left over most of the height, the story and the
+ * pull requests beside it, and the rules, code checks and reviews in a band along the bottom. CI has no place in the
+ * grid and opens full screen.
  */
 export const deskLayout = (cols: number, rows: number): DeskLayout => {
-  const storyW = storyWidth(cols);
-  const rest = panelsLayout(cols - storyW, rows);
-  return {
-    ...rest,
-    rects: {
-      ...rest.rects,
-      story: { h: rest.bottom - rest.top, w: storyW, x: cols - storyW, y: rest.top },
-    },
-  };
-};
-
-const panelsLayout = (cols: number, rows: number): DeskLayout => {
-  const top = tall(rows) ? 4 : 3;
-  const bottom = rows - 2;
+  const top = 1;
+  const bottom = rows - 1;
   const h = bottom - top;
-  const rects: Partial<Record<PanelId, Rect>> = {};
-  if (cols >= 140) {
-    const aH = Math.max(13, Math.min(17, Math.round(h * 0.45)));
-    const inspW = Math.max(48, Math.round(cols * 0.36));
-    rects.flow = { h: aH, w: cols - inspW, x: 0, y: top };
-    rects.inspector = { h: aH, w: inspW, x: cols - inspW, y: top };
-    const rest = h - aH;
-    const bH = Math.ceil(rest * 0.55);
-    const codeW = Math.round(cols * 0.42);
-    const midW = Math.round(cols * 0.29);
-    rects.code = { h: bH, w: codeW, x: 0, y: top + aH };
-    rects.pulls = { h: bH, w: midW, x: codeW, y: top + aH };
-    rects.reviews = { h: bH, w: cols - codeW - midW, x: codeW + midW, y: top + aH };
-    // The bottom row gives the developers table the width its counts need, taken from the system panel.
-    const sysW = Math.round(cols * 0.37);
-    const ciW = Math.round(cols * 0.29);
-    rects.system = { h: rest - bH, w: sysW, x: 0, y: top + aH + bH };
-    rects.ci = { h: rest - bH, w: ciW, x: sysW, y: top + aH + bH };
-    rects.team = { h: rest - bH, w: cols - sysW - ciW, x: sysW + ciW, y: top + aH + bH };
-    return { bottom, hidden: [], rects, top };
-  }
-  const aH = Math.max(12, Math.min(14, Math.round(h * 0.42)));
-  rects.flow = { h: aH, w: cols, x: 0, y: top };
-  const rest = h - aH;
-  const bH = Math.ceil(rest * 0.55);
-  if (cols < 100) {
-    // Too narrow for three panels a row: two a row, and the system, CI and developers panels give way.
-    const half = Math.floor(cols / 2);
-    rects.inspector = { h: bH, w: half, x: 0, y: top + aH };
-    rects.pulls = { h: bH, w: cols - half, x: half, y: top + aH };
-    rects.code = { h: rest - bH, w: half, x: 0, y: top + aH + bH };
-    rects.reviews = { h: rest - bH, w: cols - half, x: half, y: top + aH + bH };
-    return { bottom, hidden: ['system', 'ci', 'team'], rects, top };
-  }
-  const third = Math.floor(cols / 3);
-  rects.inspector = { h: bH, w: third, x: 0, y: top + aH };
-  rects.code = { h: bH, w: third, x: third, y: top + aH };
-  rects.pulls = { h: bH, w: cols - 2 * third, x: 2 * third, y: top + aH };
-  rects.system = { h: rest - bH, w: third, x: 0, y: top + aH + bH };
-  rects.ci = { h: rest - bH, w: third, x: third, y: top + aH + bH };
-  rects.reviews = { h: rest - bH, w: cols - 2 * third, x: 2 * third, y: top + aH + bH };
-  return { bottom, hidden: ['team'], rects, top };
+  const bandH = Math.max(8, Math.min(16, Math.round(h * 0.26)));
+  const upperH = h - bandH;
+  const treeW = Math.round(cols * 0.54);
+  const rightW = cols - treeW;
+  const storyH = Math.max(10, Math.round(upperH * 0.66));
+  const rulesW = Math.round(cols * 0.3);
+  const codeW = Math.round(cols * 0.33);
+  const rects: Partial<Record<PanelId, Rect>> = {
+    code: { h: bandH, w: codeW, x: rulesW, y: top + upperH },
+    pulls: { h: upperH - storyH, w: rightW, x: treeW, y: top + storyH },
+    reviews: { h: bandH, w: cols - rulesW - codeW, x: rulesW + codeW, y: top + upperH },
+    rules: { h: bandH, w: rulesW, x: 0, y: top + upperH },
+    story: { h: storyH, w: rightW, x: treeW, y: top },
+    tree: { h: upperH, w: treeW, x: 0, y: top },
+  };
+  return { bottom, hidden: ['ci'], rects, top };
 };
 
 /**
@@ -114,18 +67,6 @@ const panelsLayout = (cols: number, rows: number): DeskLayout => {
 export const shownPanels = (cols: number, rows: number): PanelId[] => {
   const { hidden } = deskLayout(cols, rows);
   return PanelIds.filter(id => !hidden.includes(id));
-};
-
-/**
- * The agent the inspector shows: the one picked, else the newest one working, else the last to finish.
- */
-export const selectedAgent = (ctx: FrameContext): AgentRow | undefined => {
-  const agents = ctx.state.agents.filter(agent => agent.launchedDisplay <= ctx.display);
-  return (
-    agents.find(agent => agent.id === ctx.selected) ??
-    streamAgents(ctx).find(agent => agent.finished === null) ??
-    [...agents].sort((a, b) => (b.finished?.display ?? 0) - (a.finished?.display ?? 0))[0]
-  );
 };
 
 /**
@@ -183,7 +124,7 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
       ];
     case 'code':
       return [
-        { label: 'selected' },
+        { label: 'latest' },
         ...distinctLabels(writers(ctx).map(agentLabel)).map(label => ({ label })),
       ];
     case 'pulls':
@@ -196,13 +137,8 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
         bad: card.verdict === 'REQUEST_CHANGES',
         label: `#${card.pullRequest} ${VerdictGlyph[card.verdict]}`,
       }));
-    case 'system':
-      return [{ label: 'System' }, { label: 'Log' }];
-    case 'team':
-      return [
-        { label: 'All' },
-        ...ctx.state.developers.map(developer => ({ label: developer.name.split(' ')[0]! })),
-      ];
+    case 'tree':
+      return treeTabs(ctx);
     default:
       return [];
   }
@@ -217,10 +153,8 @@ export const tabIndex = (id: PanelId, ctx: FrameContext): number => {
 const ActivityOf: Partial<Record<PanelId, TabActivity>> = {
   ci: 'ci',
   code: 'code',
-  inspector: 'agents',
   pulls: 'prs',
   reviews: 'reviews',
-  system: 'log',
 };
 
 /**
@@ -385,6 +319,51 @@ const ChecksGlyph: Record<string, Segment> = {
   pending: { fg: Palette.amber, text: '◌ checks' },
 };
 
+/**
+ * Defines the stages a pull request's track shows, in order, with the word each one reads as.
+ */
+const TrackStages: readonly { stage: Stage; text: string }[] = [
+  { stage: 'open', text: 'opened' },
+  { stage: 'review', text: 'review' },
+  { stage: 'address', text: 'fixes' },
+  { stage: 'ci', text: 'CI' },
+  { stage: 'rebase', text: 'rebase' },
+  { stage: 'land', text: 'merge' },
+];
+
+/**
+ * A pull request's stages as one track: each stage it reached marked done, failed or under way, the rest dim.
+ */
+const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] => {
+  const parts: Segment[] = [];
+  TrackStages.forEach(({ stage, text }, index) => {
+    const cell = row.stages[stage];
+    if (stage === 'rebase' && cell === undefined) {
+      return;
+    }
+    const merged = stage === 'land' && row.merged;
+    const status = merged ? 'done' : cell?.status;
+    const mark: Segment =
+      status === 'done' || status === 'fixed'
+        ? { fg: Palette.green, text: '✓' }
+        : status === 'failed'
+          ? { bold: true, fg: Palette.red, text: '✗' }
+          : status === 'active'
+            ? { bold: true, fg: Palette.amber, text: spinner(ctx.display) }
+            : status === 'skipped'
+              ? { fg: Palette.faint, text: '–' }
+              : { fg: Palette.faint, text: '·' };
+    if (index > 0) {
+      parts.push({ fg: Palette.faint, text: ' ─ ' });
+    }
+    parts.push(mark, {
+      fg: status === undefined || status === 'skipped' ? Palette.faint : Palette.text,
+      text: ` ${text}`,
+    });
+  });
+  return parts;
+};
+
 const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void => {
   const rows = pullRows(ctx);
   const { w, x } = rect;
@@ -395,14 +374,15 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
     return;
   }
   if (tab === 0) {
+    // Open pull requests first, newest at the top, then the merged ones.
     const order = [...rows].sort(
       (a, b) => Number(a.merged) - Number(b.merged) || b.number - a.number,
     );
-    for (const row of order) {
-      if (y > last) {
-        break;
-      }
-      const lane = LaneName[laneOf(row)]!;
+    const shown = order.length > rect.h ? order.slice(0, rect.h - 1) : order;
+    for (const row of shown) {
+      const track = stageTrack(ctx, row);
+      const trackW = track.reduce((sum, part) => sum + width(part.text), 0);
+      const titleW = Math.max(8, w - trackW - 10);
       grid.hit(
         x,
         y,
@@ -415,18 +395,31 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
         x,
         y,
         [
-          { bold: true, fg: Palette.title, text: `#${row.number} ` },
-          { bg: lane.color, bold: true, fg: Palette.ink, text: ` ${lane.text} `.padEnd(9) },
-          { text: ' ' },
+          { bold: true, fg: developerColor(ctx.state, row.author), text: '■ ' },
           {
-            ...(ChecksGlyph[row.checks] ?? ChecksGlyph.none!),
-            text: (ChecksGlyph[row.checks] ?? ChecksGlyph.none!).text.slice(0, 1),
+            bold: true,
+            fg: row.merged ? Palette.muted : Palette.title,
+            text: `#${row.number} `.padEnd(5),
           },
-          { fg: row.merged ? Palette.faint : Palette.text, text: ` ${row.title}` },
+          { fg: row.merged ? Palette.muted : Palette.text, text: fit(row.title, titleW) },
         ],
         w,
       );
+      if (trackW + titleW + 8 <= w) {
+        grid.segments(x + w - trackW, y, track, trackW);
+      }
       y += 1;
+    }
+    if (shown.length < order.length) {
+      const merged = order.slice(shown.length).filter(row => row.merged).length;
+      grid.put(
+        x,
+        y,
+        fit(`… ${order.length - shown.length} more${merged > 0 ? `, ${merged} merged` : ''}`, w),
+        {
+          fg: Palette.faint,
+        },
+      );
     }
     return;
   }
@@ -443,8 +436,9 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
   );
   y += 1;
   const facts: Segment[][] = [
+    stageTrack(ctx, row),
     [
-      { bg: lane.color, bold: true, fg: Palette.ink, text: ` ${lane.text} ` },
+      { bold: true, fg: lane.color, text: lane.text },
       { text: '  ' },
       ChecksGlyph[row.checks] ?? ChecksGlyph.none!,
       { fg: Palette.muted, text: `  review ${row.review.replace('-', ' ')}` },
@@ -480,13 +474,9 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
       x,
       y,
       [
-        {
-          bold: true,
-          fg: developerColor(ctx.state, agent.developer),
-          text: `${KindGlyph[agent.kind]} `,
-        },
+        { bold: true, fg: Palette.amber, text: `${spinner(ctx.display)} ` },
         { fg: Palette.text, text: `${agent.type} ` },
-        { fg: Palette.muted, text: `in ${nodeOf(agent)}` },
+        { fg: Palette.muted, text: agent.model },
       ],
       w,
     );
@@ -574,71 +564,6 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
   }
 };
 
-const ToneColor: Record<string, string> = {
-  bad: Palette.red,
-  good: Palette.green,
-  info: Palette.text,
-  warn: Palette.amber,
-};
-
-const drawLogLines = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
-  const lines = ctx.state.activity.logLines.slice(-rect.h).reverse();
-  lines.forEach((line, index) => {
-    grid.segments(
-      rect.x,
-      rect.y + index,
-      [
-        { fg: Palette.faint, text: `${shortClock(line.log)} ` },
-        { fg: Palette.muted, text: `${line.kind.padEnd(6)} ` },
-        ...(line.pullRequest === null
-          ? []
-          : [{ fg: Palette.title, text: `#${line.pullRequest} ` }]),
-        { fg: ToneColor[line.tone] ?? Palette.text, text: line.text },
-      ],
-      rect.w,
-    );
-  });
-};
-
-const drawDeveloper = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void => {
-  const developer = ctx.state.developers[tab - 1];
-  if (developer === undefined) {
-    return;
-  }
-  const color = developerColor(ctx.state, developer.login);
-  const mine = ctx.state.agents.filter(
-    agent => agent.developer === developer.login && agent.launchedDisplay <= ctx.display,
-  );
-  const working = mine.filter(agent => agent.finished === null);
-  grid.segments(
-    rect.x,
-    rect.y,
-    [
-      { bold: true, fg: color, text: developerName(ctx.state, developer.login) },
-      {
-        fg: Palette.muted,
-        text: `  ${working.length} working · ${mine.length - working.length} done · ${developer.prompts} prompt${developer.prompts === 1 ? '' : 's'}`,
-      },
-    ],
-    rect.w,
-  );
-  working.slice(0, rect.h - 1).forEach((agent, index) => {
-    grid.segments(
-      rect.x,
-      rect.y + 1 + index,
-      [
-        { bold: true, fg: color, text: `${KindGlyph[agent.kind]} ` },
-        { fg: Palette.title, text: `${agentLabel(agent).slice(2)} ` },
-        { fg: Palette.muted, text: `${agent.type} in ${nodeOf(agent)}` },
-        ...(agent.progress === null
-          ? []
-          : [{ fg: Palette.text, text: `  ${agent.progress.state}` }]),
-      ],
-      rect.w,
-    );
-  });
-};
-
 /**
  * Each pull request's latest CI attempt, in the order the pull requests first ran.
  */
@@ -663,7 +588,6 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
   const tabs = panelTabs(id, ctx);
   const tab = tabIndex(id, ctx);
   const body = inner(rect);
-  const selected = selectedAgent(ctx);
   switch (id) {
     case 'ci': {
       const { number, run } = ciFocus(ctx.state.activity.ciRuns, chosenRun(ctx, tab));
@@ -672,51 +596,57 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
     }
     case 'code': {
       const latest = [...writers(ctx)].sort((a, b) => lastWrite(ctx, b) - lastWrite(ctx, a))[0];
-      const agent =
-        tab === 0
-          ? (selected !== undefined && lastWrite(ctx, selected) > 0) || ctx.selected !== null
-            ? selected
-            : latest
-          : writers(ctx)[tab - 1];
-      drawCodePipeline(grid, ctx, body, agent);
-      break;
-    }
-    case 'flow':
-      drawSkillFlow(
+      drawCodePipeline(
         grid,
         ctx,
-        { h: rect.h - 2, w: rect.w - 2, x: rect.x + 1, y: rect.y + 1 },
-        selected?.id ?? null,
+        body,
+        tab === 0 ? (pickedWriter(ctx) ?? latest) : writers(ctx)[tab - 1],
       );
       break;
-    case 'inspector':
-      drawInspector(grid, ctx, body, selected);
-      break;
+    }
     case 'pulls':
       drawPulls(grid, ctx, body, tab);
       break;
     case 'reviews':
       drawReviews(grid, ctx, body, tab);
       break;
+    case 'rules':
+      drawRules(grid, ctx, body);
+      break;
     case 'story':
       drawStory(grid, ctx, body);
       break;
-    case 'system':
-      if (tab === 1) {
-        drawLogLines(grid, ctx, body);
+    case 'tree':
+      if (ctx.desk.level === 'detail') {
+        drawNodeDetail(grid, ctx, body, cursorNode(ctx, treeBodyHeight(ctx.cols, ctx.rows)));
       } else {
-        drawSystem(grid, ctx, rect);
-      }
-      break;
-    case 'team':
-      if (tab === 0) {
-        drawTeam(grid, ctx, rect);
-      } else {
-        drawDeveloper(grid, ctx, body, tab);
+        drawTree(
+          grid,
+          ctx,
+          { h: rect.h - 2, w: rect.w - 3, x: rect.x + 1, y: rect.y + 1 },
+          ctx.desk.focus === 'tree' && ctx.desk.level === 'panel',
+        );
       }
       break;
   }
   return drawFrame(grid, ctx, id, rect, tabs, tab);
+};
+
+/**
+ * The rows the work tree's lines get in the grid, which the keys need to keep the cursor in view.
+ */
+export const treeBodyHeight = (cols: number, rows: number): number =>
+  (deskLayout(cols, rows).rects.tree?.h ?? 3) - 2;
+
+/**
+ * The agent picked in the work tree, when the presenter has picked one that writes code.
+ */
+const pickedWriter = (ctx: FrameContext): AgentRow | undefined => {
+  if (ctx.desk.tree.follow) {
+    return undefined;
+  }
+  const node = cursorNode(ctx, treeBodyHeight(ctx.cols, ctx.rows));
+  return node === undefined ? undefined : writers(ctx).find(agent => agent.id === node.id);
 };
 
 /**
@@ -727,13 +657,14 @@ export interface DeskMap {
 }
 
 /**
- * Renders the desk: the header, the counters, every panel in its place (or the focused one filling the screen), the caption and the footer.
+ * Renders the desk: the header, every panel in its place (or the open one filling the screen), and the footer. The
+ * work tree stays in its place while its rows are picked, and fills the screen with a node's detail.
  */
 export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   const { cols, rows } = ctx;
   const map: DeskMap = { panels: [] };
-  const open = isOpen(ctx.desk);
   const focus = shownPanel(ctx.desk);
+  const open = isOpen(ctx.desk) && !(focus === 'tree' && ctx.desk.level === 'panel');
   // The pull requests' overview opens as the board, and CI as its run view.
   if (open && focus === 'pulls' && tabIndex('pulls', ctx) === 0) {
     drawBoard(grid, ctx);
@@ -744,10 +675,6 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
     return map;
   }
   drawHeader(grid, ctx);
-  if (tall(rows)) {
-    drawProgress(grid, ctx, 1);
-  }
-  drawCounters(grid, ctx, tall(rows) ? 2 : 1, false);
   const layout = deskLayout(cols, rows);
   if (open) {
     const rect = { h: layout.bottom - layout.top, w: cols, x: 0, y: layout.top };
@@ -760,7 +687,6 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
       }
     }
   }
-  drawCaption(grid, ctx, rows - 2, 1);
   drawFooter(grid, ctx);
   return map;
 };

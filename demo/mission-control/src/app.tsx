@@ -1,13 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-import type { Key } from 'ink';
-
 import { Box, Text, useApp, useInput } from 'ink';
 
 import type { Command, ScenarioControl, StatusLine } from './control/contract.ts';
+import type { LiveRuns, Recording } from './control/real.ts';
 import type { ControlRun } from './control/state.ts';
 import type { LiveRun } from './live.ts';
-import type { LiveRuns, Recording } from './control/real.ts';
 import type { MouseEvent } from './mouse.ts';
 import type { TimelineOptions } from './player.ts';
 import type { ProfileStore, RunProfile } from './profiles.ts';
@@ -18,6 +16,7 @@ import type { Scenario } from './scenarios.ts';
 import type { Screen } from './screen.ts';
 import type { Show } from './segments.ts';
 import type { BoardState } from './state.ts';
+import type { Key } from 'ink';
 
 import { crashMessage } from './control/real.ts';
 import { applyLine, startRun } from './control/state.ts';
@@ -27,10 +26,9 @@ import { EditorFields, stepField } from './profiles.ts';
 import { drawHelp, drawHover } from './render/chrome.ts';
 import { initialDesk, nextPanel } from './render/context.ts';
 import { renderControl } from './render/control.ts';
-import { deskHelp, deskKey } from './render/nav.ts';
 import { panelTabs } from './render/desk.ts';
 import { MenuItems, renderHome } from './render/home.ts';
-import { streamAgents } from './render/stream.ts';
+import { deskHelp, deskKey } from './render/nav.ts';
 import { recordedScenario } from './scenarios.ts';
 import { loadShow } from './screens.ts';
 import { locate } from './segments.ts';
@@ -49,13 +47,13 @@ export interface AppProps {
    */
   directLive: boolean;
   /**
-   * Starts and finds the runs live agents record; null under the stand-in, or when the command line named the log.
-   */
-  liveRuns: LiveRuns | null;
-  /**
    * The log "Watch a live run" follows until the recorder names its own.
    */
   liveFile: string;
+  /**
+   * Starts and finds the runs live agents record; null under the stand-in, or when the command line named the log.
+   */
+  liveRuns: LiveRuns | null;
   /**
    * Where the mouse reports arrive, when the terminal sends them; null leaves the mouse off.
    */
@@ -132,10 +130,30 @@ interface Model {
   grid: Grid | null;
   handle: null | { cancel: () => void };
   /**
+   * Set while the list of keys is open over the run or live screen.
+   */
+  help: boolean;
+  /**
+   * The line over the list of keys when a key that does nothing opened it.
+   */
+  helpNote: null | string;
+  /**
    * The cell under the pointer.
    */
   hover: null | { x: number; y: number };
+  /**
+   * The key last pressed on the seed or reset screen that does nothing there.
+   */
+  idleKey: null | string;
   last: number;
+  /**
+   * When the live screen last asked whether a run is recording, while it waits for one.
+   */
+  liveAskedAt: number;
+  /**
+   * The live screen found nothing recording, and waits for a run to start.
+   */
+  liveIdle: boolean;
   menu: number;
   /**
    * Whether the terminal reports the mouse; `m` turns it off so the terminal can select text.
@@ -150,6 +168,10 @@ interface Model {
   picking: null | number;
   player: null | Player;
   /**
+   * The scripted run on the run screen, so n can play the one after it.
+   */
+  playing: null | Scenario;
+  /**
    * The active run profile, read again whenever it changes.
    */
   profile: RunProfile;
@@ -157,6 +179,10 @@ interface Model {
    * Every profile, read again whenever one is saved, so no frame reads the disk.
    */
   profileList: RunProfile[];
+  /**
+   * The run of live agents this screen started, until it ends or is stopped.
+   */
+  recording: null | Recording;
   run: ControlRun;
   screen: 'control' | 'home' | 'live' | 'run';
   /**
@@ -169,41 +195,13 @@ interface Model {
    */
   statusError: string;
   /**
-   * When the live screen last asked whether a run is recording, while it waits for one.
-   */
-  liveAskedAt: number;
-  /**
-   * The live screen found nothing recording, and waits for a run to start.
-   */
-  liveIdle: boolean;
-  /**
-   * The run of live agents this screen started, until it ends or is stopped.
-   */
-  recording: null | Recording;
-  /**
-   * Set while the presenter is asked whether to stop the recording run.
-   */
-  stoppingRun: boolean;
-  /**
    * Set while the presenter is asked whether to stop a seed or reset partway.
    */
   stopping: boolean;
   /**
-   * Set while the list of keys is open over the run or live screen.
+   * Set while the presenter is asked whether to stop the recording run.
    */
-  help: boolean;
-  /**
-   * The key last pressed on the seed or reset screen that does nothing there.
-   */
-  idleKey: null | string;
-  /**
-   * The line over the list of keys when a key that does nothing opened it.
-   */
-  helpNote: null | string;
-  /**
-   * The scripted run on the run screen, so n can play the one after it.
-   */
-  playing: null | Scenario;
+  stoppingRun: boolean;
   watcher: null | Watcher;
 }
 
@@ -280,8 +278,8 @@ export const App = ({
   control,
   direct,
   directLive,
-  liveRuns,
   liveFile,
+  liveRuns,
   mouse,
   profiles,
   rows: fixedRows,
@@ -303,8 +301,13 @@ export const App = ({
     error: '',
     grid: null,
     handle: null,
+    help: false,
+    helpNote: null,
     hover: null,
+    idleKey: null,
     last: now,
+    liveAskedAt: 0,
+    liveIdle: false,
     menu: 0,
     mouse: mouse !== null,
     notice: '',
@@ -312,20 +315,15 @@ export const App = ({
     phase: 'running',
     picking: null,
     player: direct === null ? null : newPlayer(direct, timeline),
+    playing: direct,
     profile: profiles.active(),
     profileList: profiles.list(),
+    recording: null,
     run: startRun([]),
     screen: directLive ? 'live' : direct === null ? 'home' : 'run',
     seekUntil: 0,
     status: null,
-    liveAskedAt: 0,
-    liveIdle: false,
-    recording: null,
     statusError: '',
-    help: false,
-    helpNote: null,
-    idleKey: null,
-    playing: direct,
     stopping: false,
     stoppingRun: false,
     watcher: directLive ? newWatcher(liveFile) : null,
@@ -710,16 +708,14 @@ export const App = ({
         return;
       }
       const id = panel.action.panel as PanelId;
-      // The wheel steps what is under it and never leaves a level: the agent over the flow or inspector, otherwise
-      // that panel's tabs.
-      if (id === 'flow' || id === 'inspector') {
-        const list = streamAgents({ display: desk.display, state: desk.state })
-          .filter(agent => agent.launchedDisplay <= desk.display)
-          .map(agent => agent.id);
-        if (list.length > 0) {
-          const index = desk.on.selected === null ? -1 : list.indexOf(desk.on.selected);
-          desk.on.selected = list[(index + event.button + list.length) % list.length]!;
+      /* The wheel steps what is under it: the cursor through the work tree, which stops it following, otherwise that
+         panel's tabs. */
+      if (id === 'tree') {
+        if (desk.on.desk.focus !== 'tree' || desk.on.desk.level === 'grid') {
+          desk.on.desk.focus = 'tree';
+          desk.on.desk.level = 'panel';
         }
+        onKey('', { ...noKey, downArrow: event.button > 0, upArrow: event.button < 0 } as Key);
       } else {
         const count = panelTabs(id, { state: desk.state } as Parameters<
           typeof panelTabs
@@ -804,12 +800,10 @@ export const App = ({
       desk.on.desk.focus = action.panel as PanelId;
       desk.on.desk.tabs[action.panel as PanelId] = action.index;
     } else if (action.kind === 'agent') {
-      desk.on.selected = action.id;
-      if (double) {
-        // Opens the agent's detail, which the inspector draws.
-        desk.on.desk.focus = 'flow';
-        desk.on.desk.level = 'detail';
-      }
+      // Picks the agent's node in the work tree, and a double-click opens its detail.
+      desk.on.desk.focus = 'tree';
+      desk.on.desk.tree = { ...desk.on.desk.tree, cursor: action.id, follow: false };
+      desk.on.desk.level = double ? 'detail' : 'panel';
     }
   };
   if (mouse !== null) {
@@ -1132,11 +1126,11 @@ export const App = ({
       command: model.command,
       control,
       endedAt: model.endedAt,
+      idleKey: model.idleKey,
       phase: model.phase,
       profile: badge(),
       rows,
       run: model.run,
-      idleKey: model.idleKey,
       stopping: model.stopping,
       time: seconds(),
     });
@@ -1147,6 +1141,7 @@ export const App = ({
       cols,
       control,
       editing: model.editing,
+      mouse: mouse === null ? null : model.mouse,
       notice: model.notice,
       picking: model.picking,
       profile: model.profile,
@@ -1155,7 +1150,6 @@ export const App = ({
       scenarios,
       selected: model.menu,
       status: model.status,
-      mouse: mouse === null ? null : model.mouse,
       statusError: model.statusError,
       time: seconds(),
     });

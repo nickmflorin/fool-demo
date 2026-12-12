@@ -17,6 +17,8 @@ import { foldEntries, initialState } from '../src/state.ts';
  * Draws every screen at every size, live ones included, and checks each frame is exactly the size asked for, with no stray control bytes.
  */
 const Sizes = [
+  [220, 64],
+  [200, 58],
   [150, 42],
   [150, 41],
   [200, 55],
@@ -106,14 +108,30 @@ for (const [cols, rows] of Sizes) {
         ...initialDesk(),
         focus: 'code',
         seek: { delta: -5 },
-        tabs: { ci: 3, code: 2, pulls: 1, reviews: 0, system: 1, team: 1 },
+        tabs: { ci: 3, code: 2, pulls: 1, reviews: 0, tree: 1 },
       },
     ],
     // Every panel open, and every panel's first row open, so each level is drawn at every size.
-    ...PanelIds.map((id): [string, Desk] => [`max-${id}`, { ...initialDesk(), focus: id, level: 'panel' }]),
+    ...PanelIds.map((id): [string, Desk] => [
+      `max-${id}`,
+      { ...initialDesk(), focus: id, level: 'panel' },
+    ]),
     ...PanelIds.map((id): [string, Desk] => [
       `open-${id}`,
       { ...initialDesk(), focus: id, item: 0, level: 'detail', tabs: { [id]: 1 } },
+    ]),
+    // The work tree scrolled away from the most active node, every developer's tab, and the All tab.
+    [
+      'tree-scrolled',
+      {
+        ...initialDesk(),
+        level: 'panel',
+        tree: { cursor: null, follow: false, top: 4, unfolded: [] },
+      },
+    ],
+    ...[0, 1, 2, 3, 4].map((tab): [string, Desk] => [
+      `tree-tab-${tab}`,
+      { ...initialDesk(), tabs: { tree: tab } },
     ]),
   ];
   for (const file of files) {

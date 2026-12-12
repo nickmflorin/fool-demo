@@ -8,8 +8,27 @@ import { frontierOf, StageName, ToolName } from '../activity.ts';
 import { baseName } from '../state.ts';
 
 import { fit, width } from './grid.ts';
-import { nodeOf } from './skillflow.ts';
 import { developerColor, developerName, KindGlyph, ModelColor, Palette, tokens } from './theme.ts';
+
+const StationSkill: Record<string, string> = {
+  ci: 'pr-watching-ci',
+  draft: 'pr-self-reviewing',
+  fix: 'pr-addressing',
+  implement: 'issues-implementing',
+  issues: 'backlog-working',
+  merged: 'pr-merging',
+  rebase: 'pr-rebasing',
+  review: 'pr-reviewing',
+};
+
+/**
+ * The skill an agent is working in now, read from the station it last moved to.
+ */
+const nodeOf = (agent: AgentRow): string =>
+  agent.station === 'fix' &&
+  (agent.type === 'test-writer' || /\bCI\b|failing|red check/i.test(agent.description))
+    ? 'pr-fixing-ci'
+    : (StationSkill[agent.station] ?? 'backlog-working');
 
 const span = (seconds: number): string => {
   const whole = Math.max(0, Math.round(seconds));

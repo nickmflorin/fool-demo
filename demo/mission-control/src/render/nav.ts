@@ -1,14 +1,12 @@
-import type { Key } from 'ink';
-
 import type { BoardState } from '../state.ts';
 import type { Desk, FrameContext, PanelId } from './context.ts';
 import type { Segment } from './grid.ts';
+import type { Key } from 'ink';
 
 import { nextPanel, PanelIds, PanelNames } from './context.ts';
-import { panelTabs, writers } from './desk.ts';
-import { agentLabel } from './inspector.ts';
-import { streamAgents } from './stream.ts';
+import { panelTabs, treeBodyHeight, writers } from './desk.ts';
 import { Palette } from './theme.ts';
+import { selectableLines, treeDeveloper, treeTab, treeViewport } from './tree.ts';
 
 /**
  * Describes what the navigation reads from a frame: the board, its clock and the desk.
@@ -18,16 +16,10 @@ export type NavContext = Pick<FrameContext, 'desk' | 'display' | 'state'> & {
 };
 
 /**
- * The row the cursor is on. In an agent panel it is the selected agent's row, since that list grows as agents launch
- * and an index into it would drift.
+ * The row the cursor is on.
  */
-const cursorIndex = (ctx: NavContext, items: readonly NavItem[]): number => {
-  if (AgentPanels.has(ctx.desk.focus)) {
-    const index = items.findIndex(item => item.agent !== undefined && item.agent === ctx.selected);
-    return index < 0 ? 0 : index;
-  }
-  return Math.min(ctx.desk.item, Math.max(0, items.length - 1));
-};
+const cursorIndex = (ctx: NavContext, items: readonly NavItem[]): number =>
+  Math.min(ctx.desk.item, Math.max(0, items.length - 1));
 
 /**
  * Describes one selectable row of an open panel: the agent it selects, or the tab that is its detail.
@@ -39,24 +31,14 @@ export interface NavItem {
 }
 
 /**
- * Defines the panels whose rows are the agents themselves.
- */
-const AgentPanels: ReadonlySet<PanelId> = new Set<PanelId>(['flow', 'inspector']);
-
-/**
  * Defines the panels whose first tab is an overview, and whose every other tab is one row's detail.
  */
-const OverviewPanels: ReadonlySet<PanelId> = new Set<PanelId>(['ci', 'code', 'pulls', 'team']);
+const OverviewPanels: ReadonlySet<PanelId> = new Set<PanelId>(['ci', 'code', 'pulls']);
 
 /**
  * The rows of a panel, in the order ↑↓ moves through them.
  */
 export const panelItems = (panel: PanelId, ctx: NavContext): NavItem[] => {
-  if (AgentPanels.has(panel)) {
-    return streamAgents(ctx)
-      .filter(agent => agent.launchedDisplay <= ctx.display)
-      .map(agent => ({ agent: agent.id, label: agentLabel(agent) }));
-  }
   const tabs = panelTabs(panel, ctx as FrameContext);
   if (OverviewPanels.has(panel)) {
     const agents = panel === 'code' ? writers(ctx) : [];
@@ -75,13 +57,12 @@ export const panelItems = (panel: PanelId, ctx: NavContext): NavItem[] => {
 /**
  * Whether a panel's rows open onto a detail of their own.
  */
-export const hasDetail = (panel: PanelId): boolean =>
-  panel !== 'inspector' && panel !== 'system' && panel !== 'story';
+export const hasDetail = (panel: PanelId): boolean => panel !== 'rules' && panel !== 'story';
 
 /**
  * Whether Tab switches the open panel's tabs.
  */
-export const hasTabs = (panel: PanelId): boolean => !AgentPanels.has(panel) && panel !== 'story';
+export const hasTabs = (panel: PanelId): boolean => panel !== 'rules' && panel !== 'story';
 
 /**
  * The trail from the top of the run to where the desk is open, and the row the cursor is on at the panel level.
@@ -93,6 +74,16 @@ export const deskTrail = (
   const { desk } = ctx;
   if (desk.level === 'grid') {
     return { crumbs: [root], cursor: PanelNames[desk.focus].name };
+  }
+  if (desk.focus === 'tree') {
+    const developer = treeDeveloper(ctx.state, treeTab(ctx));
+    const name = ctx.state.tree.developers.find(row => row.login === developer)?.name ?? 'All';
+    const lines = selectableLines(ctx);
+    const node = lines[treeViewport(lines, desk.tree, 999).cursor]?.node;
+    const base = [root, PanelNames.tree.name, name];
+    return desk.level === 'detail' && node !== undefined
+      ? { crumbs: [...base, node.name], cursor: null }
+      : { crumbs: base, cursor: desk.tree.follow ? null : (node?.name ?? null) };
   }
   const items = panelItems(desk.focus, ctx);
   const item = items[cursorIndex(ctx, items)];
@@ -113,6 +104,12 @@ export type KeyHint = readonly [key: string, does: string];
  */
 export const deskKeys = (desk: Desk): KeyHint[] => {
   switch (desk.level) {
+    case 'detail':
+      return [
+        ['↑↓', 'next'],
+        ['←', 'back'],
+        ['?', 'keys'],
+      ];
     case 'grid':
       return [
         ['↑↓', 'panel'],
@@ -121,8 +118,18 @@ export const deskKeys = (desk: Desk): KeyHint[] => {
         ['?', 'keys'],
       ];
     case 'panel':
-      // The story is read, not picked from: it has no rows, so it offers only the way back.
-      return desk.focus === 'story'
+      if (desk.focus === 'tree') {
+        return [
+          ['↑↓', 'move'],
+          ['→', 'open'],
+          ['⇥', 'developer'],
+          ['f', desk.tree.follow ? 'following' : 'follow'],
+          ['←', 'back'],
+          ['?', 'keys'],
+        ];
+      }
+      // The story and the rules are read, not picked from: they have no rows, so they offer only the way back.
+      return desk.focus === 'story' || desk.focus === 'rules'
         ? [
             ['←', 'back'],
             ['?', 'keys'],
@@ -134,12 +141,6 @@ export const deskKeys = (desk: Desk): KeyHint[] => {
             ['←', 'back'],
             ['?', 'keys'],
           ];
-    case 'detail':
-      return [
-        ['↑↓', 'next'],
-        ['←', 'back'],
-        ['?', 'keys'],
-      ];
   }
 };
 
@@ -152,6 +153,7 @@ export const PlaybackKeys: readonly KeyHint[] = [
   ['+ -', 'speed'],
   ['r', 'replay from the start'],
   ['n', 'the next demo'],
+  ['f', 'the work tree follows the most active node again'],
   ['m', 'mouse on or off (hold ⌥ to select text)'],
   ['q', 'home'],
 ];
@@ -159,7 +161,7 @@ export const PlaybackKeys: readonly KeyHint[] = [
 /**
  * Every key at the desk's level, for the `?` overlay.
  */
-export const deskHelp = (desk: Desk, live: boolean): { title: string; keys: KeyHint[] } => {
+export const deskHelp = (desk: Desk, live: boolean): { keys: KeyHint[]; title: string } => {
   const playback = live
     ? [
         ['space', 'hold the picture, or follow again'] as const,
@@ -167,6 +169,16 @@ export const deskHelp = (desk: Desk, live: boolean): { title: string; keys: KeyH
       ]
     : PlaybackKeys;
   switch (desk.level) {
+    case 'detail':
+      return {
+        keys: [
+          ['↑↓', 'the next or previous row, still open'],
+          ...(hasTabs(desk.focus) ? [['⇥ ⇧⇥', 'next or previous tab'] as const] : []),
+          ['←  esc', `back to ${PanelNames[desk.focus].name.toLowerCase()}`],
+          ...playback,
+        ],
+        title: `${PanelNames[desk.focus].name}, one row`,
+      };
     case 'grid':
       return {
         keys: [
@@ -179,6 +191,20 @@ export const deskHelp = (desk: Desk, live: boolean): { title: string; keys: KeyH
         title: 'The run',
       };
     case 'panel':
+      if (desk.focus === 'tree') {
+        return {
+          keys: [
+            ['↑↓  PgUp PgDn', 'move through the tree; scrolling stops following'],
+            ['Home End', 'the top, or follow again'],
+            ['→  ⏎', "open a folded subtree, or a node's detail"],
+            ['⇥ ⇧⇥  1–9', 'the next developer, or All'],
+            ['f', 'follow the most active node again'],
+            ['←  esc', 'back to the grid'],
+            ...playback,
+          ],
+          title: 'Work tree',
+        };
+      }
       return {
         keys: [
           ['↑↓', 'select a row'],
@@ -189,16 +215,6 @@ export const deskHelp = (desk: Desk, live: boolean): { title: string; keys: KeyH
           ...playback,
         ],
         title: PanelNames[desk.focus].name,
-      };
-    case 'detail':
-      return {
-        keys: [
-          ['↑↓', 'the next or previous row, still open'],
-          ...(hasTabs(desk.focus) ? [['⇥ ⇧⇥', 'next or previous tab'] as const] : []),
-          ['←  esc', `back to ${PanelNames[desk.focus].name.toLowerCase()}`],
-          ...playback,
-        ],
-        title: `${PanelNames[desk.focus].name}, one row`,
       };
   }
 };
@@ -278,6 +294,13 @@ export const deskKey = (
     desk.mouse = desk.mouse === false;
     return 'handled';
   }
+  if (input === 'f') {
+    desk.tree = { ...desk.tree, follow: true };
+    return 'handled';
+  }
+  if (desk.level !== 'grid' && desk.focus === 'tree') {
+    return treeKey(desk, input, key, ctx, treeBodyHeight(cols, rows));
+  }
   if (desk.level === 'grid') {
     // Every panel is reachable, those with no room in the grid at this width included: → opens one full screen.
     const panels = PanelIds;
@@ -286,7 +309,9 @@ export const deskKey = (
     }
     if (enter) {
       desk.level = 'panel';
-      openRow(view, ctx, cursorIndex(ctx, panelItems(desk.focus, ctx)));
+      if (desk.focus !== 'tree') {
+        openRow(view, ctx, cursorIndex(ctx, panelItems(desk.focus, ctx)));
+      }
       return 'handled';
     }
     if (key.upArrow || key.downArrow || key.tab) {
@@ -337,6 +362,87 @@ export const deskKey = (
   }
   if (/^[1-9]$/.test(input) && count > 0) {
     desk.tabs[desk.focus] = Math.min(count - 1, Number.parseInt(input, 10) - 1);
+    return 'handled';
+  }
+  return 'unhandled';
+};
+
+/**
+ * Moves the work tree for one key: the cursor moves by node and stops the following, → opens a folded subtree or the
+ * node's detail, Tab and the digits switch developer, and ← goes out one level.
+ */
+const treeKey = (desk: Desk, input: string, key: Key, ctx: NavContext, h: number): DeskMove => {
+  const lines = selectableLines(ctx);
+  const { cursor, top } = treeViewport(lines, desk.tree, h);
+  const stops = lines.map((line, index) => ({ index, line })).filter(({ line }) => !line.rules);
+  const at = Math.max(
+    0,
+    stops.findIndex(({ index }) => index === cursor),
+  );
+  const moveTo = (stop: number): void => {
+    const target = stops[Math.max(0, Math.min(stops.length - 1, stop))];
+    if (target === undefined) {
+      return;
+    }
+    const view = { ...desk.tree, cursor: target.line.node.id, follow: false, top };
+    desk.tree = { ...view, top: treeViewport(lines, view, h).top };
+  };
+  if (key.leftArrow || key.escape) {
+    desk.level = desk.level === 'detail' ? 'panel' : 'grid';
+    return 'handled';
+  }
+  if (key.rightArrow || key.return) {
+    const line = lines[cursor];
+    if (line === undefined) {
+      return 'handled';
+    }
+    if (line.folded) {
+      desk.tree = {
+        ...desk.tree,
+        cursor: line.node.id,
+        follow: false,
+        top,
+        unfolded: [...desk.tree.unfolded, line.node.id],
+      };
+    } else {
+      desk.tree = {
+        ...desk.tree,
+        cursor: line.node.id,
+        follow: desk.level === 'panel' ? false : desk.tree.follow,
+        top,
+      };
+      desk.level = 'detail';
+    }
+    return 'handled';
+  }
+  if (key.upArrow || key.downArrow) {
+    moveTo(at + (key.upArrow ? -1 : 1));
+    return 'handled';
+  }
+  if (key.pageUp || key.pageDown) {
+    moveTo(at + (key.pageUp ? -h : h));
+    return 'handled';
+  }
+  if (key.home) {
+    moveTo(0);
+    return 'handled';
+  }
+  if (key.end) {
+    desk.tree = { ...desk.tree, follow: true };
+    return 'handled';
+  }
+  const count = ctx.state.tree.developers.length + 1;
+  const switchTo = (tab: number): void => {
+    desk.tabs.tree = tab;
+    desk.tree = { ...desk.tree, cursor: null, follow: true, top: 0 };
+    desk.level = 'panel';
+  };
+  if (key.tab) {
+    switchTo((treeTab(ctx) + (key.shift ? -1 : 1) + count) % count);
+    return 'handled';
+  }
+  if (/^[1-9]$/.test(input)) {
+    switchTo(Math.min(count - 1, Number.parseInt(input, 10) - 1));
     return 'handled';
   }
   return 'unhandled';

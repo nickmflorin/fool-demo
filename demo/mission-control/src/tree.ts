@@ -1,0 +1,812 @@
+import type { NodeKind, NodeState, NodeStepKind, RunEvent } from './events.ts';
+
+/**
+ * Defines what a line of the work tree is: a session, an agent, a skill, or a step inside one of them.
+ */
+export type TreeKind = 'step' | NodeKind;
+
+export interface TreeNode {
+  children: string[];
+  depth: number;
+  detail: null | string;
+  developer: string;
+  ended: null | number;
+  endedLog: null | number;
+  /**
+   * True for an agent another agent launched, drawn hollow to show how deep the delegation goes.
+   */
+  hollow: boolean;
+  id: string;
+  kind: TreeKind;
+  label: null | string;
+  model: null | string;
+  name: string;
+  parent: null | string;
+  started: number;
+  startedLog: number;
+  state: NodeState;
+  step: NodeStepKind | null;
+  summary: null | string;
+  topics: Record<string, number>;
+  /**
+   * When anything last happened on the node, for follow mode.
+   */
+  touched: number;
+}
+
+export interface WorkTree {
+  derive: Derive;
+  developers: { login: string; name: string }[];
+  /**
+   * True once the log carries node events of its own, so nothing is derived from the older kinds.
+   */
+  native: boolean;
+  nodes: Record<string, TreeNode>;
+  /**
+   * When each agent last read a rule of each topic, for the rules panel's "reading now".
+   */
+  reading: Record<string, Record<string, number>>;
+  roots: Record<string, string>;
+  topics: Record<string, number>;
+}
+
+/**
+ * What the adapter remembers while it builds a tree from a log that carries no node events.
+ */
+interface Derive {
+  /**
+   * The developers whose fleet has launched an agent; the rest work by hand.
+   */
+  fleets: Record<string, boolean>;
+  issueTitles: Record<number, string>;
+  merged: Record<number, boolean>;
+  prAuthor: Record<number, string>;
+  prIssue: Record<number, null | number>;
+  prTitles: Record<number, string>;
+  /**
+   * The session node each piece of work sits in, keyed by developer and issue or pull request.
+   */
+  work: Record<string, string>;
+  you: string;
+}
+
+export const initialTree = (): WorkTree => ({
+  derive: {
+    fleets: {},
+    issueTitles: {},
+    merged: {},
+    prAuthor: {},
+    prIssue: {},
+    prTitles: {},
+    work: {},
+    you: '',
+  },
+  developers: [],
+  native: false,
+  nodes: {},
+  reading: {},
+  roots: {},
+  topics: {},
+});
+
+const TopicCase: Record<string, string> = {
+  jsdoc: 'JSDoc',
+  react: 'React',
+  typescript: 'TypeScript',
+};
+
+/**
+ * The topic a rule belongs to: the folder that holds it, as the decisions on the work tree name topics.
+ */
+export const topicOf = (rule: string): string => {
+  const parts = rule.split('/').filter(part => part !== '');
+  const folder = parts.length >= 2 ? parts[parts.length - 2]! : (parts[0] ?? 'other');
+  return TopicCase[folder] ?? folder.replace(/-/g, ' ');
+};
+
+const Reviewers = new Set(['pr-finding-refuter', 'pr-lens-reviewer', 'pr-rule-reviewer']);
+
+/**
+ * The tree with one node changed, copied so a fold that started from an earlier state keeps it.
+ */
+const withNode = (tree: WorkTree, node: TreeNode): WorkTree => ({
+  ...tree,
+  nodes: { ...tree.nodes, [node.id]: node },
+});
+
+interface Start {
+  depth?: number;
+  developer: string;
+  hollow?: boolean;
+  id: string;
+  kind: TreeKind;
+  label?: null | string;
+  model?: null | string;
+  name: string;
+  parent: null | string;
+  state?: NodeState;
+  step?: NodeStepKind | null;
+}
+
+const start = (tree: WorkTree, spec: Start, log: number, display: number): WorkTree => {
+  if (tree.nodes[spec.id] !== undefined) {
+    return tree;
+  }
+  const parent = spec.parent === null ? undefined : tree.nodes[spec.parent];
+  const node: TreeNode = {
+    children: [],
+    depth: spec.depth ?? (parent === undefined ? 0 : parent.depth + 1),
+    detail: null,
+    developer: spec.developer,
+    ended: null,
+    endedLog: null,
+    hollow: spec.hollow ?? false,
+    id: spec.id,
+    kind: spec.kind,
+    label: spec.label ?? null,
+    model: spec.model ?? null,
+    name: spec.name,
+    parent: parent === undefined ? null : parent.id,
+    started: display,
+    startedLog: log,
+    state: spec.state ?? 'running',
+    step: spec.step ?? null,
+    summary: null,
+    topics: {},
+    touched: display,
+  };
+  let next = withNode(tree, node);
+  if (parent !== undefined) {
+    next = withNode(next, { ...parent, children: [...parent.children, node.id], touched: display });
+  } else if (next.roots[spec.developer] === undefined) {
+    next = { ...next, roots: { ...next.roots, [spec.developer]: node.id } };
+  }
+  if (!next.developers.some(row => row.login === spec.developer)) {
+    next = {
+      ...next,
+      developers: [...next.developers, { login: spec.developer, name: spec.developer }],
+    };
+  }
+  return next;
+};
+
+const setState = (
+  tree: WorkTree,
+  id: string,
+  state: NodeState,
+  detail: null | string | undefined,
+  display: number,
+): WorkTree => {
+  const node = tree.nodes[id];
+  if (node === undefined) {
+    return tree;
+  }
+  return withNode(tree, {
+    ...node,
+    detail: detail === undefined ? node.detail : detail,
+    state,
+    touched: display,
+  });
+};
+
+const end = (
+  tree: WorkTree,
+  id: string,
+  state: 'done' | 'failed',
+  summary: null | string,
+  log: number,
+  display: number,
+): WorkTree => {
+  const node = tree.nodes[id];
+  if (node === undefined || node.ended !== null) {
+    return tree;
+  }
+  return withNode(tree, {
+    ...node,
+    detail: null,
+    ended: display,
+    endedLog: log,
+    state,
+    summary: summary ?? node.summary,
+    touched: display,
+  });
+};
+
+/**
+ * Adds a step under a node, or moves the node's last step on where it is the same kind and still under way.
+ */
+const step = (
+  tree: WorkTree,
+  id: string,
+  kind: NodeStepKind,
+  text: string,
+  state: 'done' | 'failed' | 'held' | 'running',
+  log: number,
+  display: number,
+): WorkTree => {
+  const node = tree.nodes[id];
+  if (node === undefined) {
+    return tree;
+  }
+  const lastId = [...node.children].reverse().find(child => tree.nodes[child]?.kind === 'step');
+  const last = lastId === undefined ? undefined : tree.nodes[lastId];
+  if (
+    last !== undefined &&
+    last.step === kind &&
+    (last.state === 'running' || last.state === 'held')
+  ) {
+    const moved: TreeNode = { ...last, name: text, state, touched: display };
+    const finished =
+      state === 'done' || state === 'failed' ? { ...moved, ended: display, endedLog: log } : moved;
+    return withNode(withNode(tree, finished), { ...node, touched: display });
+  }
+  const stepId = `${id}#${node.children.length}`;
+  const next = start(
+    tree,
+    {
+      developer: node.developer,
+      id: stepId,
+      kind: 'step',
+      name: text,
+      parent: id,
+      state,
+      step: kind,
+    },
+    log,
+    display,
+  );
+  return state === 'done' || state === 'failed'
+    ? end(next, stepId, state, null, log, display)
+    : next;
+};
+
+const addRules = (
+  tree: WorkTree,
+  id: string,
+  topics: Record<string, number>,
+  display: number,
+): WorkTree => {
+  const node = tree.nodes[id];
+  if (node === undefined) {
+    return tree;
+  }
+  const mine = { ...node.topics };
+  const all = { ...tree.topics };
+  const reading = { ...tree.reading };
+  for (const [topic, count] of Object.entries(topics)) {
+    mine[topic] = (mine[topic] ?? 0) + count;
+    all[topic] = (all[topic] ?? 0) + count;
+    reading[topic] = { ...reading[topic], [id]: display };
+  }
+  return { ...withNode(tree, { ...node, topics: mine, touched: display }), reading, topics: all };
+};
+
+/**
+ * Folds one run event into the tree. A log with node events is read as it is; an older one is turned into a tree here.
+ */
+export const reduceTree = (
+  tree: WorkTree,
+  event: RunEvent,
+  log: number,
+  display: number,
+): WorkTree => {
+  switch (event.kind) {
+    case 'node.ended':
+      return end(tree, event.id, event.state, event.summary ?? null, log, display);
+    case 'node.rules':
+      return addRules(tree, event.id, event.topics, display);
+    case 'node.started': {
+      const base = tree.native
+        ? tree
+        : { ...initialTree(), developers: tree.developers, native: true };
+      const parent = event.parent === null ? undefined : base.nodes[event.parent];
+      return start(
+        base,
+        {
+          depth: event.depth,
+          developer: event.developer,
+          hollow: event.node === 'agent' && parent?.kind === 'agent',
+          id: event.id,
+          kind: event.node,
+          label: event.label ?? null,
+          model: event.model ?? null,
+          name: event.name,
+          parent: event.parent,
+        },
+        log,
+        display,
+      );
+    }
+    case 'node.state':
+      return setState(tree, event.id, event.state, event.detail ?? null, display);
+    case 'node.step':
+      return step(tree, event.id, event.step, event.text, event.state, log, display);
+    case 'run.started': {
+      const developers =
+        event.developers ?? [event.you, event.teammate].map(login => ({ login, name: login }));
+      const next = { ...tree, derive: { ...tree.derive, you: event.you }, developers };
+      return next.native ? next : orchestrators(next, log, display);
+    }
+    default:
+      return tree.native ? tree : derive(tree, event, log, display);
+  }
+};
+
+const orchestrators = (tree: WorkTree, log: number, display: number): WorkTree =>
+  tree.developers.reduce(
+    (next, developer) =>
+      start(
+        next,
+        {
+          developer: developer.login,
+          id: `dev:${developer.login}`,
+          kind: 'session',
+          name: `${developer.name} · orchestrator`,
+          parent: null,
+        },
+        log,
+        display,
+      ),
+    tree,
+  );
+
+const developerOf = (tree: WorkTree, login: null | string | undefined): string => {
+  const known = login ?? tree.derive.you;
+  return known === '' ? (tree.developers[0]?.login ?? 'you') : known;
+};
+
+const ensureRoot = (tree: WorkTree, developer: string, log: number, display: number): WorkTree =>
+  tree.nodes[`dev:${developer}`] === undefined
+    ? start(
+        tree,
+        {
+          developer,
+          id: `dev:${developer}`,
+          kind: 'session',
+          name: `${tree.developers.find(row => row.login === developer)?.name ?? developer} · orchestrator`,
+          parent: null,
+        },
+        log,
+        display,
+      )
+    : tree;
+
+/**
+ * The session a developer's work on an issue or a pull request sits in, made on first use: under the backlog skill
+ * for the developer's own work, and straight under the orchestrator for a review of someone else's.
+ */
+const workSession = (
+  tree: WorkTree,
+  developer: string,
+  issue: null | number,
+  pullRequest: null | number,
+  log: number,
+  display: number,
+): { id: null | string; tree: WorkTree } => {
+  const { derive: memory } = tree;
+  const author = pullRequest === null ? developer : (memory.prAuthor[pullRequest] ?? developer);
+  const own = author === developer || issue !== null;
+  const linked = own
+    ? (issue ?? (pullRequest === null ? null : (memory.prIssue[pullRequest] ?? null)))
+    : null;
+  if (linked === null && pullRequest === null) {
+    return { id: null, tree };
+  }
+  const key = linked === null ? `${developer}:pr${pullRequest}` : `${developer}:${linked}`;
+  const known = memory.work[key];
+  if (known !== undefined) {
+    return { id: known, tree };
+  }
+  let next = ensureRoot(tree, developer, log, display);
+  let parent = `dev:${developer}`;
+  next = labelRoot(next, developer);
+  if (own && memory.fleets[developer] === true) {
+    const backlog = `backlog:${developer}`;
+    next = start(
+      next,
+      {
+        developer,
+        id: backlog,
+        kind: 'skill',
+        label: 'picks issues',
+        name: 'backlog-working',
+        parent,
+      },
+      log,
+      display,
+    );
+    parent = backlog;
+  }
+  const title =
+    linked === null
+      ? `reviews #${pullRequest} ${memory.prTitles[pullRequest!] ?? ''}`
+      : `#${linked} ${memory.issueTitles[linked] ?? ''}`;
+  const id = `work:${key}`;
+  next = start(next, { developer, id, kind: 'session', name: title.trim(), parent }, log, display);
+  return {
+    id,
+    tree: { ...next, derive: { ...next.derive, work: { ...next.derive.work, [key]: id } } },
+  };
+};
+
+/**
+ * The running agent of a type on a pull request, for a reviewer's sub-agents and a review's posted step.
+ */
+const runningAgent = (
+  tree: WorkTree,
+  type: string,
+  pullRequest: null | number,
+): TreeNode | undefined =>
+  Object.values(tree.nodes)
+    .filter(node => node.kind === 'agent' && node.name === type && node.ended === null)
+    .filter(node => pullRequest === null || node.label === `#${pullRequest}`)
+    .sort((a, b) => b.started - a.started)[0];
+
+/**
+ * Ends a skill node once every agent under it has ended.
+ */
+const settleSkill = (tree: WorkTree, id: null | string, log: number, display: number): WorkTree => {
+  const skill = id === null ? undefined : tree.nodes[id];
+  if (skill?.kind !== 'skill' || skill.ended !== null || skill.id.startsWith('backlog:')) {
+    return tree;
+  }
+  const agents = skill.children
+    .map(child => tree.nodes[child])
+    .filter(node => node?.kind === 'agent');
+  if (agents.length === 0 || agents.some(node => node!.ended === null)) {
+    return tree;
+  }
+  const failed = agents.some(node => node!.state === 'failed');
+  return end(tree, skill.id, failed ? 'failed' : 'done', null, log, display);
+};
+
+const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+const VerdictText: Record<string, string> = {
+  APPROVE: 'approved',
+  COMMENT: 'commented',
+  REQUEST_CHANGES: 'changes requested',
+};
+
+const derive = (tree: WorkTree, event: RunEvent, log: number, display: number): WorkTree => {
+  const memory = tree.derive;
+  switch (event.kind) {
+    case 'agent.finished': {
+      const node = tree.nodes[event.agentId];
+      const next = end(
+        tree,
+        event.agentId,
+        event.status === 'completed' ? 'done' : 'failed',
+        null,
+        log,
+        display,
+      );
+      return settleSkill(next, node?.parent ?? null, log, display);
+    }
+    case 'agent.launched': {
+      const developer = developerOf(tree, event.developer);
+      let next = ensureRoot(
+        { ...tree, derive: { ...memory, fleets: { ...memory.fleets, [developer]: true } } },
+        developer,
+        log,
+        display,
+      );
+      next = labelRoot(next, developer);
+      const reviewer = Reviewers.has(event.agentType)
+        ? runningAgent(next, 'pr-reviewer', event.pullRequest)
+        : undefined;
+      let parent: string;
+      if (reviewer === undefined) {
+        const session = workSession(next, developer, event.issue, event.pullRequest, log, display);
+        next = session.tree;
+        const holder = session.id ?? `dev:${developer}`;
+        const skill = event.skill ?? null;
+        if (skill === null) {
+          parent = holder;
+        } else {
+          const open = next.nodes[holder]!.children.map(child => next.nodes[child]!).find(
+            node => node.kind === 'skill' && node.name === skill && node.ended === null,
+          );
+          const skillId = open?.id ?? `${holder}/${skill}#${next.nodes[holder]!.children.length}`;
+          next = start(
+            next,
+            { developer, id: skillId, kind: 'skill', name: skill, parent: holder },
+            log,
+            display,
+          );
+          parent = skillId;
+        }
+      } else {
+        parent = reviewer.id;
+      }
+      return start(
+        next,
+        {
+          developer,
+          hollow: reviewer !== undefined,
+          id: event.agentId,
+          kind: 'agent',
+          label: event.pullRequest === null ? null : `#${event.pullRequest}`,
+          model: event.model,
+          name: event.agentType,
+          parent,
+        },
+        log,
+        display,
+      );
+    }
+    case 'agent.progress':
+      return setState(tree, event.agentId, 'running', event.state, display);
+    case 'ci.run': {
+      const author = memory.prAuthor[event.pullRequest];
+      if (author === undefined || event.state === 'cancelled') {
+        return tree;
+      }
+      const session = workSession(tree, author, null, event.pullRequest, log, display);
+      if (session.id === null) {
+        return session.tree;
+      }
+      const state =
+        event.state === 'started' ? 'running' : event.state === 'passed' ? 'done' : 'failed';
+      const text =
+        event.state === 'started'
+          ? `CI runs on #${event.pullRequest}`
+          : `CI ${event.state} on #${event.pullRequest}`;
+      return step(session.tree, session.id, 'ci', text, state, log, display);
+    }
+    case 'gate.held': {
+      const topics = [...new Set(event.rules.map(rule => topicOf(rule.id)))].join(', ');
+      return step(
+        tree,
+        event.agentId,
+        'gate',
+        `write held: ${baseName(event.file)} → reads ${plural(event.rules.length, 'rule')}${topics === '' ? '' : ` (${topics})`}`,
+        'held',
+        log,
+        display,
+      );
+    }
+    case 'gate.released': {
+      const node = tree.nodes[event.agentId];
+      const held = node?.children
+        .map(child => tree.nodes[child])
+        .reverse()
+        .find(child => child?.step === 'gate');
+      const text =
+        held === undefined ? `write released: ${baseName(event.file)}` : `${held.name} → released`;
+      return step(tree, event.agentId, 'gate', text, 'done', log, display);
+    }
+    case 'guard':
+      if (event.decision !== 'deny' || event.agentId === null) {
+        return tree;
+      }
+      return step(
+        tree,
+        event.agentId,
+        'note',
+        `a safety rule stopped it: ${event.summary}`,
+        'held',
+        log,
+        display,
+      );
+    case 'issue.state': {
+      const next = {
+        ...tree,
+        derive: { ...memory, issueTitles: { ...memory.issueTitles, [event.issue]: event.title } },
+      };
+      return renameWork(next, (key, node) =>
+        key.endsWith(`:${event.issue}`) && node.name === `#${event.issue}`
+          ? `#${event.issue} ${event.title}`
+          : null,
+      );
+    }
+    case 'pr.state': {
+      let next: WorkTree = {
+        ...tree,
+        derive: {
+          ...memory,
+          merged: { ...memory.merged, [event.pullRequest]: event.merged },
+          prAuthor: { ...memory.prAuthor, [event.pullRequest]: event.author },
+          prIssue: { ...memory.prIssue, [event.pullRequest]: event.issue },
+          prTitles: { ...memory.prTitles, [event.pullRequest]: event.title },
+        },
+      };
+      const opened = memory.prTitles[event.pullRequest] === undefined;
+      const developer = developerOf(next, event.author);
+      const session = workSession(next, developer, event.issue, event.pullRequest, log, display);
+      next = session.tree;
+      if (session.id === null) {
+        return next;
+      }
+      if (opened) {
+        const writer = Object.values(next.nodes)
+          .filter(
+            node =>
+              node.kind === 'agent' &&
+              node.ended === null &&
+              sessionOf(next, node.id) === session.id,
+          )
+          .sort((a, b) => b.started - a.started)[0];
+        next = step(
+          next,
+          writer?.id ?? session.id,
+          'push',
+          `opened pull request #${event.pullRequest}`,
+          'done',
+          log,
+          display,
+        );
+      }
+      if (event.merged && memory.merged[event.pullRequest] !== true) {
+        next = step(
+          next,
+          session.id,
+          'merge',
+          `merged #${event.pullRequest}`,
+          'done',
+          log,
+          display,
+        );
+        next = endReviews(
+          end(next, session.id, 'done', 'merged', log, display),
+          event.pullRequest,
+          'merged',
+          log,
+          display,
+        );
+      } else if (event.leftOpen && next.nodes[session.id]?.ended === null) {
+        next = end(next, session.id, 'done', 'left for a person', log, display);
+        next = endReviews(next, event.pullRequest, 'left for a person', log, display);
+      }
+      return next;
+    }
+    case 'review.posted': {
+      const reviewer = runningAgent(tree, 'pr-reviewer', event.pullRequest);
+      const comments = event.comments?.length ?? event.findings.length;
+      const text = `review posted on #${event.pullRequest}: ${VerdictText[event.verdict] ?? event.verdict}${comments === 0 ? '' : ` · ${plural(comments, 'comment')}`}`;
+      if (reviewer !== undefined) {
+        return step(
+          tree,
+          reviewer.id,
+          'review',
+          text,
+          event.verdict === 'REQUEST_CHANGES' ? 'failed' : 'done',
+          log,
+          display,
+        );
+      }
+      const developer = developerOf(
+        tree,
+        event.reviewerKind === 'teammate' ? event.reviewer : null,
+      );
+      const session = workSession(tree, developer, null, event.pullRequest, log, display);
+      return session.id === null
+        ? session.tree
+        : step(session.tree, session.id, 'review', text, 'done', log, display);
+    }
+    case 'rule.read':
+      return addRules(tree, event.agentId, { [topicOf(event.rule)]: 1 }, display);
+    case 'run.finished':
+      return Object.values(tree.nodes)
+        .filter(node => node.ended === null && (node.kind === 'session' || node.kind === 'skill'))
+        .reduce((next, node) => end(next, node.id, 'done', null, log, display), tree);
+    default:
+      return tree;
+  }
+};
+
+/**
+ * Ends every developer's review session on a pull request that has merged or been left for a person.
+ */
+const endReviews = (
+  tree: WorkTree,
+  pullRequest: number,
+  summary: string,
+  log: number,
+  display: number,
+): WorkTree =>
+  Object.entries(tree.derive.work)
+    .filter(([key]) => key.endsWith(`:pr${pullRequest}`))
+    .reduce((next, [, id]) => end(next, id, 'done', summary, log, display), tree);
+
+/**
+ * Names what an orchestrator does once its developer's first work arrives: run a fleet, or work by hand.
+ */
+const labelRoot = (tree: WorkTree, developer: string): WorkTree => {
+  const root = tree.nodes[`dev:${developer}`];
+  const label = tree.derive.fleets[developer] === true ? 'works the backlog' : 'works by hand';
+  if (
+    root === undefined ||
+    root.label === label ||
+    (root.label !== null && label === 'works by hand')
+  ) {
+    return tree;
+  }
+  return withNode(tree, { ...root, label });
+};
+
+const baseName = (path: string): string => path.split('/').pop() ?? path;
+
+const renameWork = (
+  tree: WorkTree,
+  rename: (key: string, node: TreeNode) => null | string,
+): WorkTree => {
+  let next = tree;
+  for (const [key, id] of Object.entries(tree.derive.work)) {
+    const node = next.nodes[id];
+    const name = node === undefined ? null : rename(key, node);
+    if (node !== undefined && name !== null) {
+      next = withNode(next, { ...node, name });
+    }
+  }
+  return next;
+};
+
+/**
+ * The work session a node sits in: its nearest ancestor that is a session but not an orchestrator.
+ */
+export const sessionOf = (tree: WorkTree, id: string): null | string => {
+  let node: TreeNode | undefined = tree.nodes[id];
+  while (node !== undefined) {
+    if (node.kind === 'session' && node.parent !== null) {
+      return node.id;
+    }
+    node = node.parent === null ? undefined : tree.nodes[node.parent];
+  }
+  return null;
+};
+
+/**
+ * Whether a node or anything under it is still at work.
+ */
+export const busy = (tree: WorkTree, id: string): boolean => {
+  const node = tree.nodes[id];
+  if (node === undefined) {
+    return false;
+  }
+  if (
+    node.ended === null &&
+    (node.kind === 'agent' || node.kind === 'step') &&
+    node.state !== 'held'
+  ) {
+    return node.state === 'running' || node.state === 'retrying';
+  }
+  return node.children.some(child => busy(tree, child));
+};
+
+/**
+ * The state a node shows. A log with node events says it outright; in a derived tree an open session or skill is
+ * running while something under it runs, and waiting otherwise.
+ */
+export const shownState = (tree: WorkTree, node: TreeNode): NodeState => {
+  if (tree.native || node.ended !== null || node.kind === 'agent' || node.kind === 'step') {
+    return node.state;
+  }
+  return busy(tree, node.id) ? 'running' : 'held';
+};
+
+/**
+ * Counts what a subtree holds, for the one line a folded subtree shows.
+ */
+export const agentCount = (tree: WorkTree, id: string): number => {
+  const node = tree.nodes[id];
+  if (node === undefined) {
+    return 0;
+  }
+  return (
+    (node.kind === 'agent' ? 1 : 0) +
+    node.children.reduce((sum, child) => sum + agentCount(tree, child), 0)
+  );
+};
+
+/**
+ * How many agents a developer has running now.
+ */
+export const runningAgents = (tree: WorkTree, developer: null | string): number =>
+  Object.values(tree.nodes).filter(
+    node =>
+      node.kind === 'agent' &&
+      node.ended === null &&
+      (developer === null || node.developer === developer) &&
+      node.state !== 'held',
+  ).length;

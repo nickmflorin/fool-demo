@@ -1,4 +1,3 @@
-import { initialStory, reduceStory, type Story } from './story.ts';
 import type { Activity } from './activity.ts';
 import type {
   Actor,
@@ -13,8 +12,12 @@ import type {
   StageStatus,
   Station,
 } from './events.ts';
+import type { Story } from './story.ts';
+import type { WorkTree } from './tree.ts';
 
 import { initialActivity, reduceActivity } from './activity.ts';
+import { initialStory, reduceStory } from './story.ts';
+import { initialTree, reduceTree } from './tree.ts';
 
 export type Tone =
   | 'accent'
@@ -347,10 +350,6 @@ export interface RunInfo {
 
 export interface BoardState {
   /**
-   * Each developer's work told as plain-English steps, for the story panel.
-   */
-  story: Story;
-  /**
    * What the CI, Reviews, Agents and Log tabs draw, and the toasts and tab badges.
    */
   activity: Activity;
@@ -385,18 +384,25 @@ export interface BoardState {
   reviews: { approve: number; changes: number; comment: number };
   run: null | RunInfo;
   samples: Sample[];
+  /**
+   * Each developer's work told as plain-English steps, for the story panel.
+   */
+  story: Story;
   summaryDisplay: null | number;
   system: SystemEntry[];
   systemSeq: number;
   systemStats: SystemStats;
   threads: { declined: number; fixed: number };
   tokens: number;
+  /**
+   * Each developer's work as a tree of sessions, agents, skills and steps, for the work tree panel.
+   */
+  tree: WorkTree;
   work: Record<string, WorkToken>;
 }
 
 export const initialState = (): BoardState => ({
   activity: initialActivity(),
-  story: initialStory(),
   agentMetrics: {},
   agents: [],
   agentsLaunched: 0,
@@ -433,6 +439,7 @@ export const initialState = (): BoardState => ({
   reviews: { approve: 0, changes: 0, comment: 0 },
   run: null,
   samples: [],
+  story: initialStory(),
   summaryDisplay: null,
   system: [],
   systemSeq: 0,
@@ -447,6 +454,7 @@ export const initialState = (): BoardState => ({
   },
   threads: { declined: 0, fixed: 0 },
   tokens: 0,
+  tree: initialTree(),
   work: {},
 });
 
@@ -1092,7 +1100,11 @@ export const reduce = (
   display: number,
 ): BoardState => {
   const after = withActivity(state, reduceStatic(state, event, log, display), event, log, display);
-  return { ...after, story: reduceStory(state.story, event, display) };
+  return {
+    ...after,
+    story: reduceStory(state.story, event, display),
+    tree: reduceTree(state.tree, event, log, display),
+  };
 };
 
 const reduceStatic = (

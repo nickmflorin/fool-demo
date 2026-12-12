@@ -30,15 +30,13 @@ export const ScreenNames = [
   'reset',
   'flow',
   'board',
-  'max-flow',
-  'max-inspector',
-  'max-code',
-  'max-pulls',
-  'max-reviews',
-  'max-system',
-  'max-ci',
-  'max-team',
+  'max-tree',
   'max-story',
+  'max-pulls',
+  'max-rules',
+  'max-code',
+  'max-reviews',
+  'max-ci',
   'end',
   'live',
   'live-board',
@@ -132,7 +130,7 @@ const deskOf = (name: string, options: ScreenOptions): Desk => {
     : name === 'board'
       ? 'pulls'
       : null;
-  const focus = max ?? options.panel ?? 'flow';
+  const focus = max ?? options.panel ?? 'tree';
   return {
     ...initialDesk(),
     focus,
@@ -209,7 +207,7 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
       const show = loadShow(file, options.timeline);
       return liveFrameAt(show.timeline.entries, options.at ?? 30, {
         cols,
-        desk: deskOf(name === 'live-board' ? 'board' : 'flow', options),
+        desk: deskOf(name === 'live-board' ? 'board' : 'desk', options),
         focused: options.focus !== null,
         paused: false,
         profile: badgeOf(options),

@@ -3,40 +3,45 @@ import type { BoardState } from '../state.ts';
 /**
  * The panels of the desk, in the order Tab moves focus through them.
  */
-export type PanelId =
-  | 'ci'
-  | 'code'
-  | 'flow'
-  | 'inspector'
-  | 'pulls'
-  | 'reviews'
-  | 'story'
-  | 'system'
-  | 'team';
+export type PanelId = 'ci' | 'code' | 'pulls' | 'reviews' | 'rules' | 'story' | 'tree';
 
 export const PanelIds: readonly PanelId[] = [
-  'flow',
+  'tree',
   'story',
-  'inspector',
-  'code',
   'pulls',
+  'rules',
+  'code',
   'reviews',
-  'system',
   'ci',
-  'team',
 ];
 
 export const PanelNames: Record<PanelId, { name: string; short: string; title: string }> = {
   ci: { name: 'CI', short: 'CI', title: 'CI' },
-  code: { name: 'Code pipeline', short: 'Code', title: 'CODE PIPELINE' },
-  flow: { name: 'Skill flow', short: 'Flow', title: 'SKILL FLOW' },
-  inspector: { name: 'Under the hood', short: 'Agent', title: 'UNDER THE HOOD' },
-  pulls: { name: 'Pull requests', short: 'PRs', title: 'PULL REQUESTS' },
+  code: { name: 'Code checks', short: 'Checks', title: 'CODE CHECKS' },
+  pulls: { name: 'Pull requests', short: 'PRs', title: 'PULL REQUESTS & CI' },
   reviews: { name: 'Reviews', short: 'Reviews', title: 'REVIEWS' },
+  rules: { name: 'Rules loaded', short: 'Rules', title: 'RULES LOADED' },
   story: { name: 'The story', short: 'Story', title: 'STORY' },
-  system: { name: 'The system at work', short: 'System', title: 'THE SYSTEM AT WORK' },
-  team: { name: 'Developers', short: 'Team', title: 'DEVELOPERS' },
+  tree: { name: 'Work tree', short: 'Tree', title: 'WORK TREE' },
 };
+
+/**
+ * Describes where the work tree is scrolled: following the most active node, or held where the presenter scrolled,
+ * with the node the cursor is on and the finished subtrees opened again.
+ */
+export interface TreeView {
+  cursor: null | string;
+  follow: boolean;
+  top: number;
+  unfolded: string[];
+}
+
+export const initialTreeView = (): TreeView => ({
+  cursor: null,
+  follow: true,
+  top: 0,
+  unfolded: [],
+});
 
 /**
  * Defines how deep the desk is opened: the grid of panels, one panel filling the screen with its rows selectable, or
@@ -64,6 +69,7 @@ export interface Desk {
    */
   seek: null | { delta: number };
   tabs: Partial<Record<PanelId, number>>;
+  tree: TreeView;
 }
 
 /**
@@ -72,19 +78,19 @@ export interface Desk {
 export const isOpen = (desk: Desk): boolean => desk.level !== 'grid';
 
 /**
- * The panel drawn filling the screen: an agent's detail is the inspector, whichever panel it was opened from.
+ * The panel drawn filling the screen.
  */
-export const shownPanel = (desk: Desk): PanelId =>
-  desk.level === 'detail' && desk.focus === 'flow' ? 'inspector' : desk.focus;
+export const shownPanel = (desk: Desk): PanelId => desk.focus;
 
 export const initialDesk = (): Desk => ({
-  focus: 'flow',
+  focus: 'tree',
   hover: null,
   item: 0,
   level: 'grid',
   mouse: true,
   seek: null,
   tabs: {},
+  tree: initialTreeView(),
 });
 
 export const nextPanel = (
@@ -157,6 +163,11 @@ export interface LiveInfo {
    */
   idle?: boolean;
   /**
+   * The file is not there yet.
+   */
+  missing: boolean;
+  path: string;
+  /**
    * This screen started the run it follows, so leaving it asks whether to stop the run.
    */
   recording?: boolean;
@@ -164,11 +175,6 @@ export interface LiveInfo {
    * Set while the presenter is asked whether to stop the run.
    */
   stopping?: boolean;
-  /**
-   * The file is not there yet.
-   */
-  missing: boolean;
-  path: string;
   /**
    * No event has arrived yet.
    */

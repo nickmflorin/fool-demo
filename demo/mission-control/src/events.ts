@@ -40,6 +40,23 @@ export type CheckName = 'ci' | 'format' | 'lint' | 'rules' | 'spelling' | 'tests
 
 export type CaptionTone = 'bad' | 'good' | 'info' | 'warn';
 
+/**
+ * Defines the kinds of node a work tree holds, as the control contract's work tree events type them.
+ */
+export type NodeKind = 'agent' | 'session' | 'skill';
+
+export type NodeState = 'done' | 'failed' | 'held' | 'queued' | 'retrying' | 'running';
+
+export type NodeStepKind =
+  | 'check'
+  | 'ci'
+  | 'gate'
+  | 'merge'
+  | 'note'
+  | 'push'
+  | 'rebase'
+  | 'review';
+
 export interface Developer {
   login: string;
   name: string;
@@ -343,6 +360,18 @@ export type RunEventBody =
       text: string;
     }
   | {
+      depth: number;
+      developer: string;
+      id: string;
+      kind: 'node.started';
+      label?: string;
+      model?: 'haiku' | 'opus' | 'sonnet';
+      name: string;
+      node: NodeKind;
+      parent: null | string;
+    }
+  | { detail?: string; id: string; kind: 'node.state'; state: NodeState }
+  | {
       developer: null | string;
       /**
        * One plain sentence for a viewer who does not know what a pull request is.
@@ -350,6 +379,15 @@ export type RunEventBody =
       kind: 'caption';
       text: string;
       tone: CaptionTone;
+    }
+  | { id: string; kind: 'node.ended'; state: 'done' | 'failed'; summary?: string }
+  | { id: string; kind: 'node.rules'; topics: Record<string, number> }
+  | {
+      id: string;
+      kind: 'node.step';
+      state: 'done' | 'failed' | 'held' | 'running';
+      step: NodeStepKind;
+      text: string;
     }
   | { kind: 'run.finished' }
   | {

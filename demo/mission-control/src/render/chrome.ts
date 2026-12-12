@@ -1,17 +1,15 @@
-import { shownPanels } from './desk.ts';
+import type { FrameContext, ProfileBadge } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Segment, Style } from './grid.ts';
-import type { TabActivity } from '../activity.ts';
-import type { FrameContext, PanelId, ProfileBadge } from './context.ts';
+import type { KeyHint } from './nav.ts';
 
 import { liveToasts, ToastSeconds } from '../activity.ts';
 import { baseName, currentCaption } from '../state.ts';
+import { runningAgents } from '../tree.ts';
 
-import type { KeyHint } from './nav.ts';
-
-import { PanelIds, PanelNames } from './context.ts';
-import { deskKeys, deskTrail, navSegments } from './nav.ts';
+import { shownPanels } from './desk.ts';
 import { Grid, width } from './grid.ts';
+import { deskKeys, deskTrail, navSegments } from './nav.ts';
 import { clock, easeOut, mix, Palette, shortClock } from './theme.ts';
 
 export const segmentsWidth = (parts: Segment[]): number =>
@@ -116,51 +114,30 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): void => {
 };
 
 /**
- * Seconds a panel's badge stays after something new arrives there.
- */
-const BadgeSeconds = 4;
-
-const TabActivityOf: Partial<Record<PanelId, TabActivity>> = {
-  ci: 'ci',
-  code: 'code',
-  inspector: 'agents',
-  pulls: 'prs',
-  reviews: 'reviews',
-  system: 'log',
-};
-
-/**
- * The panels, the focused one lit, each other one carrying a dot while something new has just arrived in it.
+ * The slow counts the header carries: open work sessions, agents running, pull requests open and merged.
  */
 const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
-  const parts: Segment[] = [];
-  const shown = ctx.cols >= 140 ? PanelIds : PanelIds.filter(id => id !== 'team');
-  shown.forEach(id => {
-    const active = id === ctx.desk.focus;
-    const name = short ? PanelNames[id].short.slice(0, 4) : PanelNames[id].short;
-    parts.push({
-      bg: active ? Palette.accent : Palette.panel,
-      bold: active,
-      fg: active ? Palette.ink : Palette.muted,
-      text: ` ${name}`,
-    });
-    const tab = TabActivityOf[id];
-    const news = tab === undefined ? undefined : ctx.state.activity.tabs[tab];
-    const age = news === undefined ? 99 : ctx.display - news.display;
-    const badge = !active && age >= 0 && age < BadgeSeconds;
-    parts.push(
-      badge
-        ? {
-            bg: Palette.panel,
-            bold: true,
-            fg: news!.bad ? Palette.red : Palette.amber,
-            text: news!.bad ? '●' : '•',
-          }
-        : { bg: active ? Palette.accent : Palette.panel, text: ' ' },
-    );
-  });
-  parts.push({ text: ' ' });
-  return parts;
+  const { tree } = ctx.state;
+  const sessions = Object.values(tree.nodes).filter(
+    node =>
+      node.kind === 'session' &&
+      node.parent !== null &&
+      node.ended === null &&
+      node.started <= ctx.display,
+  ).length;
+  const running = runningAgents(tree, null);
+  const prs = Object.values(ctx.state.pullRequests);
+  const merged = prs.filter(row => row.merged).length;
+  const count = (value: number, word: string, plural = `${word}s`): Segment[] => [
+    { bold: true, fg: Palette.text, text: String(value) },
+    { fg: Palette.muted, text: ` ${value === 1 ? word : plural}   ` },
+  ];
+  return [
+    ...count(sessions, 'session'),
+    ...count(running, short ? 'running' : 'agent running', short ? 'running' : 'agents running'),
+    ...count(prs.length - merged, short ? 'open' : 'PR open', short ? 'open' : 'PRs open'),
+    ...count(merged, 'merged', 'merged'),
+  ];
 };
 
 /**
