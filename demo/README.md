@@ -85,32 +85,23 @@ In `live` the agents do the work, and the demo adds one failing check:
 
 ### Live run checklist
 
-Run these in order from the main checkout, on an up-to-date `main`. They start the presenter's
-session only:
+Run these in order from the main checkout, on an up-to-date `main`:
 
 1. `yarn workspace @larder/demo profile use live`
 2. `yarn workspace @larder/demo trouble reset`, if an earlier run left trouble on. The profile
    already outranks it, so this only clears the old record.
 3. `gh auth status` must show the presenter's account as the active one. If not, run
-   `gh auth switch --user <presenter>`, or `gh auth login`. Then run
-   `export GITHUB_PAT="$(gh auth token)"` in the terminal of step 9, because the GitHub MCP server
-   opens pull requests as that token's account.
+   `gh auth switch --user <presenter>`, or `gh auth login`.
 4. The teammate's token must be in `~/.config/fool-demo/peer-token`, mode 600. Never print it. The
    seed skips the teammate's four issues without it.
 5. `yarn workspace @larder/demo scenario reset` prints what it would close and delete on real
    GitHub. Read that, then add `--yes`.
 6. `yarn workspace @larder/demo scenario seed`, then `yarn workspace @larder/demo scenario issues`
    for the number of each issue.
-7. In a second terminal, left running: `yarn workspace @larder/demo ci watch --profile live`.
-   Without it no pull request gets CI, and no failure is planted.
-8. In a third terminal: `yarn workspace @larder/demo start`, then `D` (Run the demo), which records
-   the run and follows it.
-9. In a fourth terminal: `claude`, and give it the prompts.
-
-Nothing here starts the Teammate's session, so nobody works the Teammate's issues yet. Mission
-Control will start it in a live run, signed in through the teammate's token in that session's
-environment. It needs the token as both `GH_TOKEN`, for `gh`, and `GITHUB_PAT`, for the GitHub MCP
-server.
+7. `yarn workspace @larder/demo start`. It opens one conversation for the presenter and one for the
+   Teammate, and starts the simulated CI itself.
+8. Type a request in either conversation and answer `y` to start the agents. Each developer's
+   session is signed in to GitHub as that developer.
 
 Two things happen only when a prompt says so:
 

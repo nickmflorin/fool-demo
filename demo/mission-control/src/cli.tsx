@@ -43,7 +43,6 @@ const usage = `Usage:
       \`snapshot <file.jsonl> --at 30\` is the flow map of that log
 
   Shared: [--fake] keeps the stand-in for Seed, Reset, status and the live agents
-          [--keep-board] leaves the board as it is when LIVE opens
           [--profiles <dir>] [--duration 55] [--max-gap 3] [--speed <x>]`;
 
 const fail = (message: string): never => {
@@ -51,7 +50,7 @@ const fail = (message: string): never => {
   process.exit(2);
 };
 
-const Switches = new Set(['ansi', 'fake', 'help', 'keep-board', 'seeded']);
+const Switches = new Set(['ansi', 'fake', 'help', 'seeded']);
 
 const parse = (argv: string[]) => {
   const positional: string[] = [];
@@ -121,14 +120,16 @@ const profiles =
 const control = args.switches.has('fake')
   ? createFakeControl()
   : createScenarioControl(repoRoot, () => profiles.active());
+/* eslint-disable-next-line larder/no-process-env -- the one read of the process environment, which
+   the live sessions' programs are found through. */
+const environment = process.env;
 /**
  * Defines the agents LIVE talks to: real ones, or under `--fake` a stand-in that starts none.
  */
-const liveSource = args.switches.has('fake')
-  ? createStandInSource()
-  : createRealSource(repoRoot, () => profiles.active());
 const liveAgents = createLiveAgents(
-  args.switches.has('keep-board') ? { ...liveSource, prepareBoard: null } : liveSource,
+  args.switches.has('fake')
+    ? createStandInSource()
+    : createRealSource({ environment, profile: () => profiles.active(), repoRoot }),
   join(repoRoot, '.store', '.data.local', 'mission-control', 'runs'),
 );
 const [command = 'start', ...rest] = args.positional;

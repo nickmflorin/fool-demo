@@ -8,7 +8,8 @@ import type { LiveSource } from '../../mission-control/src/agents/live.ts';
 import type { Line } from '../../mission-control/src/control/contract.ts';
 
 import { createLiveAgents } from '../../mission-control/src/agents/live.ts';
-import { standInWorld } from '../../mission-control/src/agents/stand-in.ts';
+
+import { scriptedLiveWorld } from './live-world.mts';
 
 const step = (id: string): Line => ({ id, kind: 'step', label: id, state: 'done' });
 
@@ -29,7 +30,7 @@ describe('opening live agents', () => {
   const agentsWith = (changed: Partial<LiveSource> = {}) => {
     const lines: Line[] = [];
     const source: LiveSource = {
-      openWorld: vi.fn(() => Promise.resolve(standInWorld())),
+      openWorld: vi.fn(() => Promise.resolve(scriptedLiveWorld())),
       prepareBoard: vi.fn((onLine: (line: Line) => void) => {
         onLine(step('close-issue:1'));
         onLine({ kind: 'done', summary: 'Ready.' });
@@ -88,7 +89,7 @@ describe('opening live agents', () => {
 
   it('stops the agents of a world that closes while it opens', async () => {
     expect.hasAssertions();
-    const world = standInWorld();
+    const world = scriptedLiveWorld();
     const stopped = vi.spyOn(world, 'stop');
     const closing: Promise<void>[] = [];
     const { agents, open } = agentsWith({
@@ -104,12 +105,12 @@ describe('opening live agents', () => {
 
   it('stops the agents before the next conversations open, and once when closed', async () => {
     expect.hasAssertions();
-    const first = standInWorld();
+    const first = scriptedLiveWorld();
     const stopped = vi.spyOn(first, 'stop');
     const openWorld = vi
       .fn<LiveSource['openWorld']>()
       .mockResolvedValueOnce(first)
-      .mockResolvedValue(standInWorld());
+      .mockResolvedValue(scriptedLiveWorld());
     const { agents, open } = agentsWith({ openWorld });
     await open(false);
     await open(false);
@@ -121,7 +122,7 @@ describe('opening live agents', () => {
 
   it('keeps a log of each run, with what came after the last frame', async () => {
     expect.hasAssertions();
-    const world = standInWorld();
+    const world = scriptedLiveWorld();
     const { agents, open } = agentsWith({ openWorld: () => Promise.resolve(world) });
     await open(false);
     const seen = world.tick(1);

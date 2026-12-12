@@ -1,9 +1,9 @@
-import type { LiveWorld } from '../agents/live.ts';
 import type { EngineHost } from '../host.ts';
 import type { MouseEvent } from '../mouse.ts';
 import type { RunProfile } from '../profiles.ts';
 import type { EntryHost, EntryMove } from './host.ts';
 import type { Preset } from './presets.ts';
+import type { LiveWorld } from '../../../live/world.mts';
 import type { World } from '../../../sim/types.mts';
 import type { ProfileBadge } from '../render/context.ts';
 import type { Grid, HitAction } from '../render/grid.ts';

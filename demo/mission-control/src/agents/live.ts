@@ -1,24 +1,9 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { World } from '../../../sim/types.mts';
+import type { LiveWorld } from '../../../live/world.mts';
 import type { Line } from '../control/contract.ts';
 import type { RunEvent } from '../events.ts';
-
-/**
- * Defines a world whose agents are real: what the developers say starts Claude sessions, and its
- * events are what those sessions did.
- */
-export interface LiveWorld extends World {
-  /**
-   * Why the agents cannot go on, in a sentence, or null while they can.
-   */
-  readonly problem: null | string;
-  /**
-   * Ends every session and agent.
-   */
-  stop(): Promise<void>;
-}
 
 /**
  * Defines what the agents work on and how they are reached.

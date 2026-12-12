@@ -12,7 +12,7 @@ import { runningAgents } from '../tree.ts';
 
 import { drawTooSmall, profileSegments, segmentsWidth, speedSegments } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
-import { chars, Grid, width } from './grid.ts';
+import { chars, fit, Grid, width } from './grid.ts';
 import { clock, DeveloperColors, Palette, span, SpinnerFrames } from './theme.ts';
 
 /**
@@ -528,7 +528,13 @@ const drawHeader = (
       ? stopped === null
         ? []
         : [{ bold: true, fg: Palette.amber, text: `⏸ ${stopped} ` }]
-      : [{ bold: true, fg: Palette.red, text: `✗ ${problem} ` }];
+      : [
+          {
+            bold: true,
+            fg: Palette.red,
+            text: `✗ ${fit(problem, Math.min(width(problem), Math.floor(cols / 2)))} `,
+          },
+        ];
   grid.segments(
     0,
     0,

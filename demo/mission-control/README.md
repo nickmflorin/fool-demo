@@ -34,26 +34,25 @@ and reads down to 200 by 58. It still draws at 118 by 34; below that it reports 
 | Conversations | `space`           | Carry on, while the run is paused                                 |
 | Both          | `tab`             | Flip between the conversations and the panels                     |
 | Both          | `m`               | The menu                                                          |
-| Both          | `+` `-`           | Speed: ×1, ×6, ×20, ×60                                           |
+| Both          | `+` `-`           | Speed: ×1, ×6, ×20, ×60 (DEV)                                     |
 | Both          | `?`               | Every key that works here                                         |
-| Panels        | `space`           | Pause and play                                                    |
+| Panels        | `space`           | Pause and play; in LIVE, hold the picture while the agents go on  |
 | Panels        | `↑↓` `→` `←`      | Move between panels, open one, go back a level                    |
 | Panels        | `1`–`9`           | A tab of the open panel                                           |
 | Panels        | `f`               | The work tree follows the most active node again                  |
 | Panels        | `q`               | Back to the conversations                                         |
 | Replay        | `[` `,` / `]` `.` | Seek back / forward five seconds (⏪ / ⏩ shows beside the clock) |
 | Replay        | `r`               | Restart                                                           |
-| Replay, live  | `q`               | Quit; asks first while the agents it started are running          |
+| Replay        | `q`               | Quit                                                              |
 
 The menu holds the run while it is open:
 
 | Key | Does                                                                   |
 | --- | ---------------------------------------------------------------------- |
-| `n` | New conversations, with nothing asked yet (DEV)                        |
-| `a` | Start the agents, which work on real GitHub; asks first (LIVE)         |
+| `n` | New conversations, with nothing asked yet                              |
 | `s` | Seed the demo, then open new conversations                             |
 | `r` | Reset the demo: lists what goes and asks, then opens new conversations |
-| `d` | Switch between DEV and LIVE; the conversations are kept as they were   |
+| `d` | Switch between DEV and LIVE, on new conversations                      |
 | `m` | Mouse on or off; with it on, hold Option (⌥) to select text            |
 | `q` | Quit                                                                   |
 
@@ -69,6 +68,15 @@ in instead.
 With the mouse on, a click picks a developer, focuses a panel, opens a tab, opens a pull request's
 row, picks a line of the menu, and seeks from the footer's progress bar. The wheel moves through the
 work tree, and steps tabs elsewhere. Hovering names what a click does at the footer's left.
+
+### Conversations in LIVE
+
+In LIVE the same two conversations are held with real Claude sessions, one a developer. None starts
+before the presenter sends something and answers `y` to the question that follows; any other key
+puts the words back in the input. Every line of the menu that leaves the conversations, quitting
+included, stops the agents, and asks first once they have been given work. What they already pushed
+stays on GitHub. Each run's log is kept in `.store/.data.local/mission-control/runs/`, for
+`mission-control:export --log`.
 
 ## The Grid
 

@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ConversationSession } from '../../mission-control/src/entry/session.ts';
 
-import { standInWorld } from '../../mission-control/src/agents/stand-in.ts';
 import { stepEngine, withSpeed } from '../../mission-control/src/engine.ts';
 import { isWriting, releaseWords, returnWords } from '../../mission-control/src/entry/host.ts';
 import { createEnding, createPresenter } from '../../mission-control/src/entry/presenter.ts';
@@ -17,6 +16,8 @@ import {
 } from '../../mission-control/src/entry/session.ts';
 import { tickView } from '../../mission-control/src/host.ts';
 import { NoKey } from '../../mission-control/src/keys.ts';
+
+import { scriptedLiveWorld } from './live-world.mts';
 
 const open = (preset: null | string = null): ConversationSession => {
   const session = startConversation(
@@ -61,7 +62,7 @@ describe('the view a run opens on', () => {
 
 describe('a conversation with real agents', () => {
   const openLive = () => {
-    const world = standInWorld();
+    const world = scriptedLiveWorld();
     return {
       said: vi.spyOn(world, 'say'),
       session: startLiveConversation({ name: 'live' }, null, world),
@@ -104,7 +105,7 @@ describe('a conversation with real agents', () => {
     const frame = drawConversation(
       {
         ...session,
-        live: Object.assign(standInWorld(), { problem: 'The usage limit is reached.' }),
+        live: scriptedLiveWorld('The usage limit is reached.'),
       },
       { cols: 220, now: 0, profile: { agents: 'live', github: 'real', name: 'live' }, rows: 64 },
     ).toPlain();

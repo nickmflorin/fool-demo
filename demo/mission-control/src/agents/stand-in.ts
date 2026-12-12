@@ -1,31 +1,17 @@
 import { setTimeout as wait } from 'node:timers/promises';
 
-import type { LiveSource, LiveWorld } from './live.ts';
+import type { LiveSource } from './live.ts';
 
-import { createWorld } from '../../../sim/world.mts';
+import { openStandIn } from '../../../live/stand-in.mts';
 import { fakeLines } from '../control/fake.ts';
 
 /**
- * Defines the seed the stand-in's agents work from.
- */
-const StandInSeed = 7;
-
-/**
- * Builds a world that answers as live agents would and starts none: the simulated engine plays them
- * in real time.
- */
-export const standInWorld = (): LiveWorld =>
-  Object.assign(createWorld({ mode: 'manual', scenario: 'conversation', seed: StandInSeed }), {
-    problem: null,
-    stop: () => Promise.resolve(),
-  });
-
-/**
- * Builds a source of live agents that touches no repository and starts no session: its board is put
- * back on a timer, as the built-in stand-in for Seed and Reset is.
+ * Builds a source of live agents that touches no repository and starts no session. Both developers
+ * play a recorded one over a temporary simulated GitHub, and the board is put back on a timer, as
+ * the built-in stand-in for Seed and Reset does it.
  */
 export const createStandInSource = (): LiveSource => ({
-  openWorld: () => Promise.resolve(standInWorld()),
+  openWorld: () => openStandIn(),
   prepareBoard: async (onLine, signal) => {
     const scripts = {
       reset: fakeLines('reset', true, true),

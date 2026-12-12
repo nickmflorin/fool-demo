@@ -259,7 +259,8 @@ const drawPlan = (grid: Grid, model: ControlModel, rect: Rect): void => {
     );
     return;
   }
-  const numbers = (list: number[]): string =>
+
+  const numbers = (list: readonly number[]): string =>
     list.length === 0 ? 'none' : list.map(n => `#${n}`).join(' ');
   let y = rect.y + 2;
   const line = (count: number, what: string, detail: string): void => {
@@ -463,17 +464,15 @@ const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
           },
         ];
   centered(grid, below + 1, detail, rect.x, rect.w);
-  centered(
-    grid,
-    below + 2,
-    [
-      { bold: true, fg: Palette.title, text: '⏎ ← or esc' },
-      { fg: Palette.muted, text: ' back' },
-    ],
-    rect.x,
-    rect.w,
-  );
-  grid.hit(rect.x + 1, below + 2, rect.w - 2, 1, { kind: 'back' }, 'back');
+  centered(grid, below + 2, endKeys(model.command), rect.x, rect.w);
+  switch (model.command) {
+    case 'open':
+      // There is no screen behind the one LIVE opens on.
+      return;
+    case 'reset':
+    case 'seed':
+      grid.hit(rect.x + 1, below + 2, rect.w - 2, 1, { kind: 'back' }, 'back');
+  }
 };
 
 /**

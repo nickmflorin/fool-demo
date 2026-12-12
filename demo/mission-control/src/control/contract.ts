@@ -17,14 +17,14 @@ export interface StatusLine {
 }
 
 export interface PlanLine {
-  closes: { issues: number[]; pullRequests: number[] };
-  deletesBranches: string[];
-  discardsCommits: { sha: string; subject: string }[];
+  closes: { issues: readonly number[]; pullRequests: readonly number[] };
+  deletesBranches: readonly string[];
+  discardsCommits: readonly { sha: string; subject: string }[];
   kind: 'plan';
   /**
    * What the command found beside the demo's own content and does not touch.
    */
-  leavesAlone?: { branches: string[]; pullRequests: number[] };
+  leavesAlone?: { branches: readonly string[]; pullRequests: readonly number[] };
   /**
    * Where main goes back to, or null where it stays.
    */
