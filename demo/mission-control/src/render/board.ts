@@ -3,8 +3,8 @@ import type { Grid, Segment, Style } from './grid.ts';
 import type { Stage } from '../events.ts';
 import type { Lane, PullRequestRow } from '../state.ts';
 
-import { baseName, Lanes, shownRow } from '../state.ts';
-import { plural } from '../words.ts';
+import { Lanes, shownRow } from '../state.ts';
+import { baseName, plural } from '../words.ts';
 
 import { drawCaption, drawFooter, drawHeader, segmentsWidth } from './chrome.ts';
 import { clip, fit, width, wrap } from './grid.ts';

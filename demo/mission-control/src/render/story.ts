@@ -1,10 +1,10 @@
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
-import type { StoryFlow, StoryLane, StoryStep } from '../story.ts';
+import type { StoryFlow, StoryLane } from '../story.ts';
 
 import { aheadOf } from '../story.ts';
-import { plural } from '../words.ts';
+import { plainTitle, plural } from '../words.ts';
 
 import { width } from './grid.ts';
 import { developerColor, Palette, SpinnerFrames } from './theme.ts';
@@ -12,7 +12,7 @@ import { developerColor, Palette, SpinnerFrames } from './theme.ts';
 /**
  * Defines the narrowest a lane is drawn as a column of its own; narrower, the lanes stack as bands.
  */
-const LaneColumn = 34;
+const LaneColumn = 23;
 
 /**
  * Defines one line of a lane. Priority decides what gives way when the lane is short, 0 never and 3
@@ -25,6 +25,7 @@ type Line = {
   indent: number;
   parts: Segment[];
   priority: number;
+  whole?: Line[];
 };
 
 const spinner = (display: number): string =>
@@ -34,7 +35,7 @@ const isOpen = (flow: StoryFlow): boolean =>
   !flow.merged && !flow.leftOpen && flow.steps.length > 0;
 
 const nameOf = (flow: StoryFlow): string =>
-  `#${flow.pullRequest ?? flow.issue ?? '?'} ${flow.title}`;
+  `#${flow.pullRequest ?? flow.issue ?? '?'} ${plainTitle(flow.title)}`;
 
 /**
  * The one line a finished or waiting change folds to. Its stage gives way before its name is cut.
@@ -43,9 +44,9 @@ const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
   const name = nameOf(flow);
   const now = flow.steps.at(-1);
   const [mark, color, stage, priority] = flow.merged
-    ? ['✓ ', Palette.green, ' · merged', 2]
+    ? ['✓ ', Palette.green, '', 2]
     : flow.leftOpen
-      ? ['⏸ ', Palette.amber, ' · left for a person', 2]
+      ? ['⏸ ', Palette.amber, ' · waits for a person', 2]
       : [
           `${spinner(display)} `,
           Palette.amber,
@@ -53,6 +54,7 @@ const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
           2,
         ];
   const room = w - width(mark);
+  const names = wrapOnce(name, room);
   return {
     indent: 0,
     parts: [
@@ -61,38 +63,19 @@ const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
       ...(width(name) + width(stage) <= room ? [{ fg: Palette.muted, text: stage }] : []),
     ],
     priority,
+    ...(names.length > 1
+      ? {
+          whole: names.map((text, index) => ({
+            indent: index === 0 ? 0 : width(mark),
+            parts: [
+              ...(index === 0 ? [{ bold: true, fg: color, text: mark }] : []),
+              { fg: Palette.text, text },
+            ],
+            priority: index === 0 ? priority : 3,
+          })),
+        }
+      : {}),
   };
-};
-
-/**
- * Defines the few words each milestone folds to on the summary line of a short lane.
- */
-const shortOf = (step: StoryStep, flow: StoryFlow): string => {
-  switch (step.key) {
-    case 'changes':
-      return 'made the changes';
-    case 'checks':
-      return `${plural(flow.caught, 'problem')} fixed`;
-    case 'ci':
-      return step.text.includes('fail') ? 'tests fixed' : 'tests passed';
-    case 'code':
-      return 'wrote the code';
-    case 'land':
-      return 'queued';
-    case 'left':
-    case 'merged':
-      return step.text.toLowerCase();
-    case 'open':
-      return flow.pullRequest === null ? 'opened' : `opened #${flow.pullRequest}`;
-    case 'pickup':
-      return 'picked up';
-    case 'rebase':
-      return 'caught up';
-    case 'review':
-      return step.text === 'Reviewer asks for changes' ? 'changes asked' : 'reviewed';
-    case 'reviewAgain':
-      return 'approved';
-  }
 };
 
 /**
@@ -127,27 +110,14 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
   const foldUpTo = compact ? flow.steps.length - 2 : 0;
   const early = flow.steps.slice(0, Math.max(0, foldUpTo)).filter(step => step.mark === 'done');
   if (early.length > 1) {
-    // The summary wraps between its parts, never inside one.
-    const rows: string[] = [];
-    for (const part of early.map(step => shortOf(step, flow))) {
-      const last = rows.at(-1);
-      if (last !== undefined && width(last) + 3 + width(part) <= w - 3) {
-        rows[rows.length - 1] = `${last} · ${part}`;
-      } else {
-        rows.push(part);
-      }
-    }
-    rows.forEach((text, index) =>
-      lines.push({
-        detail: index > 0,
-        indent: index === 0 ? 1 : 3,
-        parts: [
-          ...(index === 0 ? [{ bold: true, fg: Palette.green, text: '✓ ' }] : []),
-          { fg: Palette.text, text },
-        ],
-        priority: index === 0 ? 0 : 1,
-      }),
-    );
+    lines.push({
+      indent: 1,
+      parts: [
+        { bold: true, fg: Palette.green, text: '✓ ' },
+        { fg: Palette.text, text: `${plural(early.length, 'earlier step')} done` },
+      ],
+      priority: 0,
+    });
   }
   const last = flow.steps.length - 1;
   flow.steps.forEach((step, index) => {
@@ -171,7 +141,8 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
       parts: [mark, text],
       priority: index === last ? 0 : 2,
     });
-    if (step.detail !== null) {
+    // A detail too long for the lane is left out rather than cut.
+    if (step.detail !== null && width(step.detail) <= w - 3) {
       lines.push({
         detail: true,
         indent: 3,
@@ -283,7 +254,9 @@ const laneLines = (
     });
   }
   lines.push(...folded);
-  return { finished, lines, open };
+  // Names cut to one row are wrapped instead where the lane has the rows for all of them.
+  const whole = lines.flatMap(line => line.whole ?? [line]);
+  return { finished, lines: whole.length <= room ? whole : lines, open };
 };
 
 /**
@@ -318,7 +291,7 @@ const drawLane = (grid: Grid, ctx: FrameContext, lane: StoryLane, rect: Rect): v
       { bold: true, fg: Palette.title, text: lane.name.toUpperCase() },
       {
         fg: Palette.muted,
-        text: `  ${open.length} under way · ${finished.filter(flow => flow.merged).length} merged`,
+        text: ` ${open.length} open ${finished.filter(flow => flow.merged).length} done`,
       },
     ],
     rect.w,

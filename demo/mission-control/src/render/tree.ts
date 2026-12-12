@@ -387,9 +387,21 @@ export const followedAgent = (
     });
   return (
     agents
-      .filter(node => node.ended === null || display - node.ended < HoldSeconds)
+      .filter(
+        node =>
+          tree.finished === null && (node.ended === null || display - node.ended < HoldSeconds),
+      )
       .sort((a, b) => Number(fansOut(b)) - Number(fansOut(a)) || a.started - b.started)
-      .at(0) ?? [...agents].sort((a, b) => (b.ended ?? 0) - (a.ended ?? 0)).at(0)
+      .at(0) ??
+    /* With nothing running, the last work stays up; a finished run closes on its last review, the
+       fullest chart it has. */
+    [...agents]
+      .sort(
+        (a, b) =>
+          (tree.finished === null ? 0 : Number(fansOut(b)) - Number(fansOut(a))) ||
+          (b.ended ?? 0) - (a.ended ?? 0),
+      )
+      .at(0)
   );
 };
 
@@ -533,11 +545,10 @@ const lineSegments = (
   }
   if (line.folded) {
     const agents = agentCount(tree, node.id);
+    const outcome = node.ended === null && tree.finished === null ? 'idle' : FinishedWord[state];
     left.push({
       fg: Palette.muted,
-      text: ` · ${node.summary ?? (node.ended === null ? 'idle' : FinishedWord[state])}${
-        agents > 0 ? ` · ${plural(agents, 'agent')}` : ''
-      }`,
+      text: ` · ${node.summary ?? outcome}${agents > 0 ? ` · ${plural(agents, 'agent')}` : ''}`,
     });
   } else if (
     node.label !== null &&

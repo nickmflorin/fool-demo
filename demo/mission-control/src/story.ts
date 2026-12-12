@@ -1,4 +1,4 @@
-import type { Actor, RunEvent, Stage, StageStatus } from './events.ts';
+import type { RunEvent, Stage, StageStatus } from './events.ts';
 
 import { plural, singularCounts } from './words.ts';
 
@@ -84,8 +84,8 @@ export const initialStory = (): Story => ({ agents: {}, issueTitles: {}, lanes: 
 export const StoryAhead: readonly { key: StoryKey; text: string }[] = [
   { key: 'open', text: 'Opens a pull request' },
   { key: 'review', text: 'Gets reviewed' },
-  { key: 'ci', text: 'Automated tests run' },
-  { key: 'merged', text: 'Merged' },
+  { key: 'ci', text: 'Passes the tests' },
+  { key: 'merged', text: 'Merges' },
 ];
 
 const AheadOrder: readonly StoryKey[] = [
@@ -113,76 +113,98 @@ export const aheadOf = (flow: StoryFlow): { key: StoryKey; text: string }[] => {
   return StoryAhead.filter(step => AheadOrder.indexOf(step.key) > reached);
 };
 
-const byHand = (actor: Actor): string => (actor === 'agent' ? '' : ' by hand');
+/**
+ * Defines the step a review that asks for changes leaves, which makes the next one a second look.
+ */
+const ChangesAsked = 'Gets asked for changes';
 
 /**
  * Defines what each pull request stage, in each status, adds to a story: the step's milestone, its
  * mark, its words and its grey detail line. A row that returns null leaves the story as it is.
+ *
+ * Every step reads as what the change does now, in the same few words whoever wrote it, so the two
+ * developers' columns compare line for line.
  */
 const StageSteps: Record<
   Stage,
   (
     status: StageStatus,
-    actor: Actor,
     text: string,
     flow: StoryFlow,
   ) => null | (Omit<StoryStep, 'detail'> & { detail?: null | string })
 > = {
-  address: (status, actor, text) =>
+  address: (status, text) =>
     status === 'skipped'
       ? null
       : {
           detail: text,
           key: 'changes',
           mark: status === 'active' ? 'now' : 'done',
-          text: `Makes the changes${byHand(actor)}`,
+          text: 'Answers the review',
         },
-  ci: (status, actor, text) =>
-    status === 'failed'
-      ? { detail: text, key: 'ci', mark: 'failed', text: 'Automated tests fail' }
-      : status === 'fixed'
-        ? { detail: text, key: 'ci', mark: 'done', text: 'Automated tests fail; fixes them' }
-        : status === 'active'
-          ? { detail: null, key: 'ci', mark: 'now', text: 'Automated tests run' }
-          : status === 'done'
-            ? { detail: null, key: 'ci', mark: 'done', text: 'Automated tests pass' }
-            : null,
-  land: (status, _actor, text) =>
-    status === 'active'
-      ? { detail: text, key: 'land', mark: 'now', text: 'Waits its turn to merge' }
-      : null,
-  open: (status, actor, text) =>
-    status === 'done'
-      ? {
+  ci: (status, text) => {
+    switch (status) {
+      case 'active':
+        return { detail: null, key: 'ci', mark: 'now', text: 'Runs the tests' };
+      case 'done':
+        return { detail: null, key: 'ci', mark: 'done', text: 'Passes the tests' };
+      case 'failed':
+        return { detail: text, key: 'ci', mark: 'failed', text: 'Fails the tests' };
+      case 'fixed':
+        return { detail: text, key: 'ci', mark: 'done', text: 'Fixes the failing tests' };
+      case 'skipped':
+        return null;
+    }
+  },
+  land: (status, text) => {
+    switch (status) {
+      case 'active':
+        return { detail: text, key: 'land', mark: 'now', text: 'Waits to merge' };
+      case 'done':
+      case 'failed':
+      case 'fixed':
+      case 'skipped':
+        return null;
+    }
+  },
+  open: (status, text) => {
+    switch (status) {
+      case 'active':
+      case 'failed':
+      case 'fixed':
+      case 'skipped':
+        return null;
+      case 'done':
+        return {
           detail: text.includes('stacked') ? text : null,
           key: 'open',
           mark: 'done',
-          text: `Opens a pull request${byHand(actor)}`,
-        }
-      : null,
-  rebase: (status, _actor, text) =>
-    status === 'failed'
-      ? { detail: text, key: 'rebase', mark: 'failed', text: 'Another change got there first' }
-      : status === 'fixed'
-        ? {
-            detail: text,
-            key: 'rebase',
-            mark: 'done',
-            text: 'Another change got there first; catches up',
-          }
-        : status === 'done'
-          ? { detail: null, key: 'rebase', mark: 'done', text: 'Brings the branch up to date' }
-          : status === 'active'
-            ? { detail: null, key: 'rebase', mark: 'now', text: 'Brings the branch up to date' }
-            : null,
-  review: (status, _actor, text, flow) => {
+          text: 'Opens a pull request',
+        };
+    }
+  },
+  rebase: (status, text) => {
+    switch (status) {
+      case 'active':
+        return { detail: null, key: 'rebase', mark: 'now', text: 'Catches up with main' };
+      case 'done':
+        return { detail: null, key: 'rebase', mark: 'done', text: 'Catches up with main' };
+      case 'failed':
+        return { detail: text, key: 'rebase', mark: 'failed', text: 'Conflicts with main' };
+      case 'fixed':
+        return { detail: text, key: 'rebase', mark: 'done', text: 'Resolves the conflict' };
+      case 'skipped':
+        return null;
+    }
+  },
+  review: (status, text, flow) => {
     // A review after changes were asked for is the second look, told on a line of its own.
-    const again = flow.steps.some(step => step.text === 'Reviewer asks for changes');
+    const again = flow.steps.some(step => step.text === ChangesAsked);
     const who = again
-      ? 'Reviews it again'
+      ? 'Gets reviewed again'
       : flow.byAgent
         ? 'Reviews its own work'
-        : 'An agent reviews it';
+        : 'Gets reviewed';
     const key = again ? 'reviewAgain' : 'review';
     switch (status) {
       case 'active':
@@ -190,14 +212,9 @@ const StageSteps: Record<
       case 'done':
         return { detail: text, key, mark: 'done', text: who };
       case 'failed':
-        return { detail: text, key: 'review', mark: 'done', text: 'Reviewer asks for changes' };
+        return { detail: text, key: 'review', mark: 'done', text: ChangesAsked };
       case 'fixed':
-        return {
-          detail: null,
-          key: 'reviewAgain',
-          mark: 'done',
-          text: 'Approved on a second look',
-        };
+        return { detail: null, key: 'reviewAgain', mark: 'done', text: 'Gets approved' };
       case 'skipped':
         return null;
     }
@@ -206,8 +223,8 @@ const StageSteps: Record<
 
 const checksText = (flow: StoryFlow): string =>
   flow.fixed >= flow.caught
-    ? `Checks catch ${plural(flow.caught, 'problem')}; fixed on their own`
-    : `Checks catch ${plural(flow.caught, 'problem')}`;
+    ? `Fixes ${plural(flow.caught, 'problem')}`
+    : `Fixes ${flow.fixed} of ${plural(flow.caught, 'problem')}`;
 
 /**
  * The detail line in plain words: a log's "1 findings" reads "1 finding".
@@ -312,12 +329,18 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
     case 'agent.progress':
     case 'agent.said':
     case 'caption':
+    case 'chat.answered':
+    case 'chat.message':
+    case 'chat.prompt':
+    case 'chat.question':
+    case 'chat.tool':
     case 'check.run':
     case 'ci.job':
     case 'ci.run':
     case 'ci.step':
     case 'code.written':
     case 'decision':
+    case 'developer.left':
     case 'fix.applied':
     case 'gate.released':
     case 'guard':
@@ -363,7 +386,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
                 detail: null,
                 key: 'pickup',
                 mark: 'done',
-                text: `Picks up issue #${issue}: ${title}`,
+                text: `Picks up issue #${issue}`,
               },
               display,
             ),
@@ -372,6 +395,13 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
           ),
       );
     }
+    case 'developer.joined':
+      return story.lanes.some(lane => lane.login === event.developer)
+        ? story
+        : {
+            ...story,
+            lanes: [...story.lanes, { flows: [], login: event.developer, name: event.name }],
+          };
     case 'finding.fixed':
     case 'finding.raised': {
       const match = ofAgent(story, event.agentId);
@@ -392,7 +422,8 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
         const step: StoryStep = {
           detail: null,
           key: 'checks',
-          mark: counted.fixed >= counted.caught ? 'done' : 'now',
+          // The agent is still at work until its pull request opens, whatever is fixed so far.
+          mark: 'now',
           text: checksText(counted),
         };
         return withStep(counted, step, display);
@@ -450,7 +481,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
         if (flow.merged) {
           return flow;
         }
-        const step = StageSteps[event.operation](event.status, event.actor, event.text, flow);
+        const step = StageSteps[event.operation](event.status, event.text, flow);
         return step === null ? flow : withStep(flow, { detail: null, ...step }, display);
       });
     }
@@ -467,7 +498,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
           if (event.merged && !flow.merged) {
             const done = withStep(
               named,
-              { detail: null, key: 'merged', mark: 'done', text: 'Merged' },
+              { detail: null, key: 'merged', mark: 'done', text: 'Merges' },
               display,
             );
             return {
@@ -480,7 +511,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
             return {
               ...withStep(
                 named,
-                { detail: null, key: 'left', mark: 'done', text: 'Left for a person to decide' },
+                { detail: null, key: 'left', mark: 'done', text: 'Waits for a person' },
                 display,
               ),
               leftOpen: true,

@@ -10,6 +10,8 @@ import { Palette } from './theme.ts';
  */
 const ReadingSeconds = 3;
 
+const shownTopic = (topic: string): string => topic.replace(/^Code /, '');
+
 /**
  * Draws the rules loaded across the run, by topic, as bars that only grow, with the agents reading
  * each topic now.
@@ -27,7 +29,9 @@ export const drawRules = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
       y,
       fit(
         short
-          ? 'amber: being read now'
+          ? rect.w < 21
+            ? 'amber: read now'
+            : 'amber: being read now'
           : 'Agents read rules for what they touch just before they write.',
         rect.w,
       ),
@@ -41,10 +45,16 @@ export const drawRules = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
     grid.put(rect.x, y, fit('No rule read yet.', rect.w), { fg: Palette.faint });
     return;
   }
-  const nameW = Math.min(18, Math.max(...topics.map(([topic]) => topic.length)) + 2);
+  const nameW = Math.min(
+    18,
+    rect.w - 4,
+    Math.max(...topics.map(([topic]) => shownTopic(topic).length)) + 2,
+  );
   const most = topics[0][1];
   const nowW = short ? 0 : 13;
-  const barW = Math.max(4, rect.w - nameW - 5 - nowW);
+  const spare = rect.w - nameW - 4 - nowW;
+  // Too narrow for a bar worth comparing, the count stands alone and takes the bar's color.
+  const barW = spare < 4 ? 0 : spare;
   const room = rect.y + rect.h - y;
   const shown = topics.length > room ? topics.slice(0, room - 1) : topics;
   for (const [topic, count] of shown) {
@@ -55,14 +65,14 @@ export const drawRules = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
         Object.hasOwn(tree.nodes, id) &&
         tree.nodes[id].ended === null,
     ).length;
-    const filled = Math.max(1, Math.round((count / most) * barW));
+    const filled = barW === 0 ? 0 : Math.max(1, Math.round((count / most) * barW));
     grid.segments(
       rect.x,
       y,
       [
-        { fg: Palette.text, text: fit(topic, nameW) },
+        { fg: Palette.text, text: fit(shownTopic(topic), nameW) },
         { fg: readers > 0 ? Palette.amber : Palette.text, text: '█'.repeat(filled) },
-        { fg: Palette.text, text: ` ${count}` },
+        { fg: barW === 0 && readers > 0 ? Palette.amber : Palette.text, text: ` ${count}` },
         ...(readers > 0 && !short
           ? [
               {

@@ -5,8 +5,7 @@ import type { Dossier, FindingRow } from '../activity.ts';
 import type { AgentRow } from '../state.ts';
 
 import { frontierOf, StageName, ToolName } from '../activity.ts';
-import { baseName } from '../state.ts';
-import { plural } from '../words.ts';
+import { baseName, plural } from '../words.ts';
 
 import { fit, width } from './grid.ts';
 import { developerColor, developerName, KindGlyph, ModelColor, Palette, span } from './theme.ts';

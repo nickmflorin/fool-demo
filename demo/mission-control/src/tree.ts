@@ -1,7 +1,7 @@
 import type { NodeKind, NodeState, NodeStepKind, RunEvent, Stage } from './events.ts';
 
 import { lookup } from './lookup.ts';
-import { plural } from './words.ts';
+import { baseName, plural } from './words.ts';
 
 /**
  * Defines what a line of the work tree is: a session, an agent, a skill, or a step inside one of
@@ -376,6 +376,7 @@ const addRules = (
 };
 
 const NodeEventKinds = [
+  'developer.joined',
   'node.ended',
   'node.rules',
   'node.started',
@@ -406,6 +407,13 @@ export const reduceTree = (
     return tree.native ? tree : derive(tree, event, log, display);
   }
   switch (event.kind) {
+    case 'developer.joined':
+      return tree.developers.some(developer => developer.login === event.developer)
+        ? tree
+        : {
+            ...tree,
+            developers: [...tree.developers, { login: event.developer, name: event.name }],
+          };
     case 'node.ended':
       return end(tree, event.id, event.state, event.summary ?? null, log, display);
     case 'node.rules':
@@ -457,6 +465,13 @@ const finishRun = (tree: WorkTree, log: number, display: number): WorkTree =>
     .reduce<WorkTree>((next, node) => end(next, node.id, 'done', null, log, display), {
       ...tree,
       finished: display,
+      // The developers' own sessions stay open, with nothing left to do.
+      nodes: Object.fromEntries(
+        Object.entries(tree.nodes).map(([id, node]) => [
+          id,
+          node.parent === null ? { ...node, detail: 'finished' } : node,
+        ]),
+      ),
     });
 
 const orchestrators = (tree: WorkTree, log: number, display: number): WorkTree =>
@@ -997,6 +1012,9 @@ export const busy = (tree: WorkTree, id: string): boolean => {
 export const shownState = (tree: WorkTree, node: TreeNode): ShownState => {
   if (node.ended !== null || node.kind === 'agent' || node.kind === 'step') {
     return node.state;
+  }
+  if (tree.finished !== null) {
+    return 'done';
   }
   if (busy(tree, node.id)) {
     return 'running';

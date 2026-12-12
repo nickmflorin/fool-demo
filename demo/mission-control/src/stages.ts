@@ -122,16 +122,19 @@ const lineText = (child: TreeNode): string => {
  * Gives each stage its state: those before the furthest one reached are done, the furthest is
  * under way until the node ends, and those after it wait.
  */
-const settled = (specs: readonly StageSpec[], node: TreeNode, current: number): WorkStage[] =>
-  specs.map(({ reached, ...spec }, index): WorkStage => {
+const settled = (specs: readonly StageSpec[], node: TreeNode, current: number): WorkStage[] => {
+  const furthest = specs.findLastIndex(spec => spec.reached);
+  return specs.map(({ reached, ...spec }, index): WorkStage => {
+    // Work that ended went through every stage before its last one, with nothing to say of some.
     if (node.ended !== null) {
-      return { ...spec, state: reached ? EndedState[node.state] : 'idle' };
+      return { ...spec, state: index <= furthest ? EndedState[node.state] : 'idle' };
     }
     if (index === current) {
       return { ...spec, state: CurrentState[node.state] };
     }
-    return { ...spec, state: reached && index < current ? 'done' : 'queued' };
+    return { ...spec, state: index < current ? 'done' : 'queued' };
   });
+};
 
 /**
  * Returns a failed check's line, done once anything after it passed.
@@ -192,10 +195,10 @@ const writeStages = (
         lines: gates.map(step => ({
           state: step.state,
           text: step.name
-            .replace(/^released: (.+)/, '$1: rules read')
+            .replace(/^released: (.+)/, '$1')
             .replace(/^write held: (\S+) touches (.+) → read (.+)/, '$1: reads $3 on $2'),
         })),
-        purpose: 'held until its rules are read',
+        purpose: 'a write waits for its rules',
         reached: gates.length > 0,
         title: 'read the rules',
       },
@@ -340,3 +343,40 @@ export const stagesOf = (
       return writeStages(tree, node, agent, display);
   }
 };
+
+/**
+ * Defines the path every change takes, drawn while a developer has nothing running yet, so the
+ * chart says what is about to happen rather than sitting empty.
+ */
+export const PathAhead: readonly WorkStage[] = [
+  {
+    id: 'write',
+    purpose: 'an agent picks up an issue and writes the code and its tests',
+    title: 'write the code',
+  },
+  {
+    id: 'check',
+    purpose: 'its rules, lint, spelling and types, before the pull request opens',
+    title: 'check the work',
+  },
+  {
+    id: 'review',
+    purpose: 'six reviewers read it at once, and each serious finding is challenged',
+    title: 'review it',
+  },
+  {
+    id: 'answer',
+    purpose: 'an agent fixes each comment or says why not',
+    title: 'answer the review',
+  },
+  {
+    id: 'ci',
+    purpose: 'an agent fixes a run that fails and resolves a conflict with main',
+    title: 'pass the tests',
+  },
+  {
+    id: 'merge',
+    purpose: 'once it is approved, green and free of conflicts',
+    title: 'merge',
+  },
+].map(stage => ({ ...stage, lines: [], state: 'queued' }));

@@ -4,8 +4,9 @@ import type { Segment, Style } from './grid.ts';
 import type { KeyHint } from './nav.ts';
 
 import { liveToasts, ToastSeconds } from '../activity.ts';
-import { baseName, currentCaption } from '../state.ts';
+import { currentCaption } from '../state.ts';
 import { runningAgents } from '../tree.ts';
+import { baseName } from '../words.ts';
 
 import { shownPanels } from './desk.ts';
 import { Grid, width } from './grid.ts';

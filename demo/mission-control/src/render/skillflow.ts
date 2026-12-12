@@ -223,7 +223,7 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
     });
     const through = visits.filter(visit => visit.skill === node.id).length;
     if (through > 0) {
-      const count = `${through} so far`;
+      const count = `${through} ${ctx.state.finished ? 'in all' : 'so far'}`;
       grid.put(box.x + box.w - 2 - count.length, box.y + 1, count, { fg: Palette.faint });
     }
     const here = live.filter(visit => visit.skill === node.id && ctx.display >= arrivedAt(visit));

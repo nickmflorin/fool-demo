@@ -10,7 +10,7 @@ import type { BoardState } from './state.ts';
 
 import { CodeStages } from './events.ts';
 import { lookup } from './lookup.ts';
-import { plural } from './words.ts';
+import { baseName, plural } from './words.ts';
 
 export type CiStepState = 'failed' | 'passed' | 'pending' | 'skipped' | 'started';
 export type CiJobState = 'cancelled' | 'failed' | 'passed' | 'queued' | 'started';
@@ -477,6 +477,13 @@ export const reduceActivity = (
         tone: 'info',
       });
     case 'caption':
+    case 'chat.answered':
+    case 'chat.message':
+    case 'chat.prompt':
+    case 'chat.question':
+    case 'chat.tool':
+    case 'developer.joined':
+    case 'developer.left':
     case 'issue.state':
     case 'ledger':
     case 'metrics':
@@ -856,7 +863,7 @@ export const reduceActivity = (
           pullRequest: event.pullRequest,
           text:
             other === undefined
-              ? `both sides edit ${event.conflict}`
+              ? `both edit ${baseName(event.conflict)}`
               : `#${event.pullRequest} and #${other.number} both edit ${event.conflict}`,
           title: `Conflict on #${event.pullRequest}`,
           tone: 'bad',

@@ -8,7 +8,7 @@ import type { TreeNode } from '../tree.ts';
 
 import { lookup } from '../lookup.ts';
 import { laneOf } from '../state.ts';
-import { plural } from '../words.ts';
+import { plainTitle, plural } from '../words.ts';
 
 import { drawBoard } from './board.ts';
 import { drawFooter, drawHeader } from './chrome.ts';
@@ -73,11 +73,11 @@ export const deskLayout = (cols: number, rows: number): DeskLayout => {
   const middleH = h - flowH - bandH;
   const treeW = Math.round(cols * 0.33);
   const widths: [PanelId, number][] = [
-    ['story', 0.2],
-    ['pulls', 0.32],
-    ['reviews', 0.2],
-    ['rules', 0.13],
-    ['code', 0.15],
+    ['story', 0.26],
+    ['pulls', 0.33],
+    ['reviews', 0.17],
+    ['rules', 0.11],
+    ['code', 0.13],
   ];
   const starts = widths.map((_entry, index) =>
     Math.round(cols * widths.slice(0, index).reduce((sum, [, share]) => sum + share, 0)),
@@ -296,7 +296,8 @@ const BadgeSeconds = 4;
 export const panelNews = (id: PanelId, ctx: FrameContext): null | { bad: boolean } => {
   const key = ActivityOf[id];
   const news = key === undefined ? undefined : ctx.state.activity.tabs[key];
-  if (news === undefined) {
+  // A finished run has no news: what its panels hold now stays as it is.
+  if (news === undefined || ctx.state.finished) {
     return null;
   }
   const age = ctx.display - news.display;
@@ -384,6 +385,10 @@ const drawFrame = (
   let to = active;
   const widthAt = (index: number): number => widths.at(index) ?? 0;
   let used = widthAt(active);
+  // A panel too narrow for the open tab's name shows none, since its first line says the same.
+  if (used > room) {
+    return spans;
+  }
   let widened = true;
   while (widened) {
     const left = from > 0 && used + widthAt(from - 1) + 2 <= room;
@@ -489,11 +494,6 @@ const stageMark = (ctx: FrameContext, row: PullRequestRow, stage: Stage): Segmen
 };
 
 /**
- * Returns a pull request's title without the commit type before it, such as `feat(pantry): `.
- */
-const plainTitle = (title: string): string => title.replace(/^\w+(?:\([^)]*\))?!?: /, '');
-
-/**
  * Defines the column each stage starts in, its mark under its name, and the columns they all take.
  */
 const StageStarts = TrackStages.map((_entry, index) =>
@@ -546,7 +546,12 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
     y += 1;
     const room = rect.h - 1;
     const shown = order.length > room ? order.slice(0, room - 1) : order;
+    const titleW = Math.max(1, w - StagesWidth - 9);
+    const titles = new Map(shown.map(row => [row.number, wrap(plainTitle(row.title), titleW)]));
+    // Titles wrap while the rows hold them all, and are cut to a row each once they do not.
+    const wraps = [...titles.values()].reduce((sum, lines) => sum + lines.length, 0) <= room;
     for (const row of shown) {
+      const lines = wraps ? (titles.get(row.number) ?? []) : [fit(plainTitle(row.title), titleW)];
       grid.hit(
         x,
         y,
@@ -567,7 +572,7 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
           },
           {
             fg: row.merged ? Palette.muted : Palette.text,
-            text: fit(plainTitle(row.title), Math.max(0, w - StagesWidth - 9)),
+            text: lines.at(0) ?? '',
           },
         ],
         w,
@@ -577,7 +582,10 @@ const drawPulls = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): void
           stageMark(ctx, row, stage),
         ]);
       });
-      y += 1;
+      lines.slice(1).forEach((text, index) => {
+        grid.put(x + 7, y + 1 + index, text, { fg: row.merged ? Palette.muted : Palette.text });
+      });
+      y += Math.max(1, lines.length);
     }
     if (shown.length < order.length) {
       const merged = order.slice(shown.length).filter(row => row.merged).length;
@@ -812,6 +820,9 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
         break;
       }
       const style = VerdictStyle[other.verdict];
+      const reviewer = developerName(ctx.state, other.reviewer);
+      const room = w - 6 - style.text.length - width(reviewer) - 5;
+      // A few words of a review say nothing, so a narrow panel names only who gave it.
       grid.segments(
         x,
         y,
@@ -820,7 +831,7 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
           { fg: style.color, text: style.text.toLowerCase() },
           {
             fg: Palette.muted,
-            text: `  ${developerName(ctx.state, other.reviewer)} · ${reviewSummary(other)}`,
+            text: `  ${reviewer}${room < 24 ? '' : ` · ${reviewSummary(other)}`}`,
           },
         ],
         w,

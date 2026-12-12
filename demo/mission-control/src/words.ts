@@ -26,7 +26,7 @@ const Singular: Readonly<Record<string, string>> = {
 };
 
 const OneOfMany = new RegExp(
-  `\\b1 ((?:inline |review |pull request )?)(${Object.keys(Singular).join('|')})\\b`,
+  `\\b1 ((?:inline |review |pull request |serious )?)(${Object.keys(Singular).join('|')})\\b`,
   'g',
 );
 
@@ -39,3 +39,17 @@ export const singularCounts = (text: string): string =>
     OneOfMany,
     (_whole, between: string, noun: string) => `1 ${between}${Singular[noun] ?? noun}`,
   );
+
+/**
+ * Returns a pull request's title without the commit type before it, such as `feat(pantry): `,
+ * opened on a capital as an issue's title is.
+ */
+export const plainTitle = (title: string): string => {
+  const plain = title.replace(/^\w+(?:\([^)]*\))?!?: /, '');
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+};
+
+/**
+ * Returns a path's file name.
+ */
+export const baseName = (path: string): string => path.split('/').pop() ?? path;

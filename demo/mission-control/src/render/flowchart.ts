@@ -7,11 +7,11 @@ import type { ShownState, TreeNode, WorkTree } from '../tree.ts';
 
 import { nodeAt } from '../flow.ts';
 import { lookup } from '../lookup.ts';
-import { flowKindOf, stagesOf } from '../stages.ts';
+import { flowKindOf, PathAhead, stagesOf } from '../stages.ts';
 import { shownState } from '../tree.ts';
 import { plural } from '../words.ts';
 
-import { fit, width } from './grid.ts';
+import { fit, width, wrap } from './grid.ts';
 import { developerColor, Palette, span } from './theme.ts';
 import { ancestry, glyphOf, markOf, rulesLoaded, shownName } from './tree.ts';
 import { Wires } from './wires.ts';
@@ -66,6 +66,16 @@ const titleStyleOf = (state: ShownState, color: string | undefined): Style => {
 const drawBox = (grid: Grid, ctx: FrameContext, rect: Rect, box: BoxSpec): void => {
   grid.box(rect.x, rect.y, rect.w, rect.h, borderOf(box.state));
   const inside = rect.w - 4;
+  // A box of one row says what came of it in place of how long it took.
+  const brief = (box.lines.at(0) ?? [])
+    .map(part => part.text)
+    .join('')
+    .split(' · ')
+    .at(-1);
+  const told = rect.h === 3 && brief !== undefined && brief.length <= 9 ? brief : box.time;
+  // A title that needs the whole row sends the time to the end of the row under it.
+  const timeBelow = 2 + width(box.title) + 1 + box.time.length > inside && rect.h >= 5;
+  const time = timeBelow ? '' : told;
   grid.segments(
     rect.x + 2,
     rect.y + 1,
@@ -74,15 +84,21 @@ const drawBox = (grid: Grid, ctx: FrameContext, rect: Rect, box: BoxSpec): void 
       { text: ' ' },
       {
         ...titleStyleOf(box.state, box.color),
-        text: fit(box.title, inside - 2 - (box.time === '' ? 0 : box.time.length + 1)),
+        text: fit(
+          rect.h === 3 ? box.title.replace(/^lens: /, '') : box.title,
+          inside - 2 - (time === '' ? 0 : time.length + 1),
+        ),
       },
-      { fg: Palette.faint, text: box.time === '' ? '' : ` ${box.time}` },
+      { fg: Palette.faint, text: time === '' ? '' : ` ${time}` },
     ],
     inside,
   );
   box.lines.slice(0, rect.h - 3).forEach((line, index) => {
     grid.segments(rect.x + 2, rect.y + 2 + index, line, inside);
   });
+  if (timeBelow) {
+    grid.put(rect.x + rect.w - 2 - box.time.length, rect.y + 2, box.time, { fg: Palette.faint });
+  }
 };
 
 const RefuterType = 'pr-finding-refuter';
@@ -142,7 +158,7 @@ const shapeOf = (ctx: FrameContext, node: TreeNode): NodeShape => {
       return {
         agent: false,
         color: developerColor(ctx.state, node.developer),
-        first: 'session',
+        first: 'its own session',
         rules: 0,
       };
     case 'skill':
@@ -205,7 +221,7 @@ const nodeBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
     ? 'orchestrator'
     : [
         shape.first,
-        ...(shape.agent || about === '' ? [] : [about]),
+        ...(shape.agent || about === '' || about === 'background session' ? [] : [about]),
         ...(shape.rules > 0 ? [plural(shape.rules, 'rule')] : []),
       ].join(' · ');
   const found = steps.filter(step => step.name.startsWith('found')).length;
@@ -216,7 +232,9 @@ const nodeBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
         (found > 0
           ? `${found} found`
           : (node.detail ??
-            lastStep?.name.replace(/^(?:fan out|compose|prepare): /, '') ??
+            lastStep?.name
+              .replace(/^challenge: (\d+) .*/, '$1 to refute')
+              .replace(/^(?:fan out|compose|prepare): /, '') ??
             (node.hollow ? 'reading' : ''))));
   const readers = agentsWhere(shownChildren(tree, node, ctx.display), false);
   const bar =
@@ -280,7 +298,7 @@ const pendingBox = (id: string, title: string, text: string): BoxSpec => ({
  * places.
  */
 const stack = (x: number, w: number, area: Rect, count: number, wanted: number): Rect[] => {
-  const h = Math.max(4, Math.min(wanted, Math.floor(area.h / Math.max(1, count))));
+  const h = Math.max(3, Math.min(wanted, Math.floor(area.h / Math.max(1, count))));
   const room = Math.max(1, Math.floor(area.h / h));
   const shown = Math.min(count, room);
   const gap = shown > 1 ? Math.min(1, Math.floor((area.h - shown * h) / (shown - 1))) : 0;
@@ -358,7 +376,7 @@ const drawChain = (
         rect.x + Math.floor(rect.w / 2),
         rect.y - 1,
         rect.y - 1,
-        wireStyle(node.ended === null),
+        stateWire(shownState(ctx.state.tree, node)),
       );
     }
   });
@@ -403,7 +421,7 @@ const drawReview = (
           pendingBox(
             'refuters',
             'challenge the findings',
-            merged === undefined ? 'waits for the reviewers' : 'nothing to challenge',
+            merged === undefined ? 'waits for reviewers' : 'nothing to challenge',
           ),
         ];
 
@@ -430,7 +448,7 @@ const drawReview = (
     /merged (\d+) findings? → (\d+) kept(?: \((.*)\))?/.exec(merged?.name ?? '') ?? [];
   const mergeBox: BoxSpec =
     merged === undefined
-      ? pendingBox('merge', 'merge findings', 'waits for the reviewers')
+      ? pendingBox('merge', 'merge findings', 'waits for reviewers')
       : {
           id: merged.id,
           lines: [
@@ -456,7 +474,7 @@ const drawReview = (
                   : verdict.startsWith('approved')
                     ? Palette.green
                     : Palette.text,
-                text: verdict,
+                text: fit(verdict, endW - 4),
               },
             ],
             [{ fg: Palette.muted, text: 'one review on GitHub' }],
@@ -510,7 +528,19 @@ const drawStages = (
   const rows = Math.ceil(stages.length / perRow);
   const w = Math.floor((area.x + area.w - x - (perRow - 1) * Gap) / perRow);
   const between = 2;
-  const h = Math.min(11, Math.floor((area.h - (rows - 1) * between) / rows));
+  /* Each box says what its stage is for, then what it did, wrapped, and all are as high as the
+     fullest one, so none is drawn mostly empty. */
+  const most = Math.floor((area.h - (rows - 1) * between) / rows);
+  const contents = stages.map((stage): Segment[][] => [
+    ...wrap(stage.purpose, w - 4).map(text => [{ fg: Palette.muted, text }]),
+    ...stage.lines.flatMap(line =>
+      wrap(line.text, w - 6).map((text, index): Segment[] => [
+        index === 0 ? markOf(line.state, ctx.display) : { text: ' ' },
+        { fg: Palette.text, text: ` ${text}` },
+      ]),
+    ),
+  ]);
+  const h = Math.min(most, Math.max(7, ...contents.map(lines => lines.length + 3)));
   const top = area.y + Math.floor((area.h - rows * h - (rows - 1) * between) / 2);
   const rects = stages.map((_stage, index): Rect => {
     const row = Math.floor(index / perRow);
@@ -522,17 +552,14 @@ const drawStages = (
     if (rect === undefined) {
       return;
     }
-    const room = h - 3;
-    const lines = stage.lines.slice(-room);
+    const lines = contents[index] ?? [];
+    const head = wrap(stage.purpose, w - 4).length;
     drawBox(grid, ctx, rect, {
       id: stage.id,
       lines:
-        lines.length > 0
-          ? lines.map(line => [
-              markOf(line.state, ctx.display),
-              { fg: Palette.text, text: ` ${line.text}` },
-            ])
-          : [[{ fg: Palette.faint, text: stage.purpose }]],
+        lines.length <= h - 3
+          ? lines
+          : [...lines.slice(0, head), ...lines.slice(head).slice(-(h - 3 - head))],
       state: stage.state,
       time: '',
       title: stage.title,
@@ -614,11 +641,21 @@ const drawOthers = (
   const lead = 13;
   grid.put(area.x, area.y + 1, 'ALSO RUNNING', { bold: true, fg: Palette.muted });
   if (others.length === 0) {
-    grid.put(area.x + lead, area.y + 1, 'nothing else right now', { fg: Palette.faint });
+    grid.put(
+      area.x + lead,
+      area.y + 1,
+      ctx.state.finished
+        ? 'nothing, the run is finished'
+        : hub === undefined
+          ? 'nothing yet; every change takes this path'
+          : 'nothing else right now',
+      { fg: Palette.faint },
+    );
     return;
   }
-  const most = 4;
   const gap = 2;
+  // Three to a row where four would cut what each one is.
+  const most = area.w - lead < 124 ? 3 : 4;
   const shown = others.length > most ? others.slice(0, most - 1) : others;
   const w = Math.floor((area.w - lead - (most - 1) * gap) / most);
   shown.forEach((node, index) => {
@@ -695,16 +732,7 @@ export const drawFlowchart = (
   drawOthers(grid, ctx, { ...rect, h: 3 }, hub, focus.developer);
   const area: Rect = { ...rect, h: rect.h - 4, y: rect.y + 4 };
   if (hub === undefined) {
-    const wires = new Wires();
-    const chainW = Math.floor((area.w - 3 * Gap) * 0.24);
-    const from = drawChain(grid, ctx, { ...area, w: chainW }, ancestry(tree, focus), wires);
-    grid.put(
-      from.x + from.w + Gap,
-      middle(from),
-      fit('Its agents appear here as soon as work starts.', area.w - chainW - Gap),
-      { fg: Palette.muted },
-    );
-    wires.draw(grid);
+    drawStages(grid, ctx, area, ancestry(tree, focus), PathAhead);
     return;
   }
   const chain = ancestry(tree, hub);

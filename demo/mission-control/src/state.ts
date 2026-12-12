@@ -19,7 +19,7 @@ import { initialActivity, reduceActivity } from './activity.ts';
 import { lookup } from './lookup.ts';
 import { initialStory, reduceStory } from './story.ts';
 import { initialTree, reduceTree } from './tree.ts';
-import { plural, singularCounts } from './words.ts';
+import { baseName, plural, singularCounts } from './words.ts';
 
 export type Tone =
   | 'accent'
@@ -478,8 +478,6 @@ const actorOf = (state: BoardState, login: string): Tone =>
 
 const pr = (number: number): Part => ({ text: `#${number}`, tone: 'accent' });
 const t = (text: string, tone: Tone = 'text'): Part => ({ text, tone });
-
-export const baseName = (path: string): string => path.split('/').pop() ?? path;
 
 const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -1351,6 +1349,22 @@ const reduceEvent = (
       }));
     case 'caption':
       return { ...state, caption: { display, text: event.text, tone: event.tone } };
+    case 'chat.answered':
+    case 'chat.message':
+    case 'chat.prompt':
+    case 'chat.question':
+    case 'chat.tool':
+    case 'ci.job':
+    case 'ci.run':
+    case 'ci.step':
+    case 'code.written':
+    case 'developer.left':
+    case 'node.ended':
+    case 'node.rules':
+    case 'node.started':
+    case 'node.state':
+    case 'node.step':
+      return state;
     case 'check.run': {
       const key = `check:${event.agentId ?? ''}:${event.pullRequest ?? ''}:${event.check}`;
       const agent =
@@ -1399,16 +1413,6 @@ const reduceEvent = (
         })
       );
     }
-    case 'ci.job':
-    case 'ci.run':
-    case 'ci.step':
-    case 'code.written':
-    case 'node.ended':
-    case 'node.rules':
-    case 'node.started':
-    case 'node.state':
-    case 'node.step':
-      return state;
     case 'decision':
       return withFeed(
         pushSystem(
@@ -1437,6 +1441,16 @@ const reduceEvent = (
           t(` for ${event.question}`, 'muted'),
         ],
       );
+    case 'developer.joined':
+      return state.developers.some(developer => developer.login === event.developer)
+        ? state
+        : {
+            ...state,
+            developers: [
+              ...state.developers,
+              { login: event.developer, name: event.name, prompts: 0 },
+            ],
+          };
     case 'finding.fixed': {
       const changed = changeSystem(state, `finding:${event.id}`, display, entry => ({
         state: 'good',
