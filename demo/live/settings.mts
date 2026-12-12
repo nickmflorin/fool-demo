@@ -36,6 +36,7 @@ This session is a live demo, and the developer wants it quick and light on usage
   AskUserQuestion.
 - A pull request opens as a draft. Once its self-review is answered, mark it ready, unless the
   developer asked for a draft.
+- Give every git command a call of its own, with no redirection or substitution in it.
 - The GitHub MCP server is not part of this session: use \`gh\` and git for everything on GitHub.
 
 ## Reviews
@@ -122,10 +123,12 @@ const Credentials = [
 ] as const satisfies readonly string[];
 
 /**
- * Defines the commands that run outside the sandbox, since they write git's own configuration,
- * which it protects. They hold no token either, and the guard still judges them.
+ * Defines the commands that run outside the sandbox, since git's own files are closed inside it and
+ * the repository's commit hook makes a worktree. They hold no token either, the guard still judges
+ * them, and Claude Code keeps a call inside that has anything else in it: another command, a
+ * substitution, a redirection.
  */
-const OutsideSandbox = ['git push *', 'git worktree *'];
+const OutsideSandbox = ['git add *', 'git commit *', 'git push *', 'git worktree *'];
 
 /**
  * Returns the sandbox every command of a session runs in: it writes to the session's own folders,
