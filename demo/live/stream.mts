@@ -53,6 +53,7 @@ const TaskProgressSchema = z.object({
 });
 
 const TaskEndedSchema = z.object({
+  duration_ms: z.number().optional(),
   status: z.string(),
   subtype: z.literal('task_notification'),
   summary: z.string().optional(),

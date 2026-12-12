@@ -12,6 +12,7 @@ import type { ReviewVerdict } from '../notices.mts';
 
 import { RunSnapshotQuery } from '../../clients/run-queries.mts';
 import { RunGitHubResponseSchema } from '../../recorder/model/index.mts';
+import { plain } from '../text.mts';
 
 /**
  * Returns what a table holds under a name GitHub or a person wrote, or null where it has none.
@@ -158,31 +159,21 @@ const StepOf = {
     },
 } as const satisfies Record<PullRequest['state'], (number: number, checks: null | Step) => Step>;
 
-/**
- * Returns text as a person reads it on GitHub, with no markup a terminal would show as it is.
- */
-const plain = (markdown: string): string =>
-  markdown
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<table>[\s\S]*?<\/table>/g, '')
-    .replace(/<[^>]+>/g, '')
-    .replace(/^#+\s+.*$/gm, '')
-    .replace(/\*\*(.+?)\*\*/g, '$1')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-
 const Severities = {
   critical: 'high',
   high: 'high',
+  important: 'high',
   low: 'low',
   medium: 'medium',
 } as const satisfies Record<string, Severity>;
 
 const severityOf = (body: string): Severity =>
-  found(Severities, /\b(critical|high|medium|low)\b/i.exec(body)?.at(1)?.toLowerCase()) ?? 'low';
+  found(Severities, /\b(critical|high|important|medium|low)\b/i.exec(body)?.at(1)?.toLowerCase()) ??
+  'low';
 
 const commentOf = (comment: Comment): ReviewComment => ({
-  body: plain(comment.body),
+  // The kind of finding it was posted as, on a line of its own, says nothing to a reader.
+  body: plain(comment.body).replace(/^(?:finding|note)\s*\n+/i, ''),
   excerpt: (comment.diffHunk ?? '')
     .split('\n')
     .slice(1)

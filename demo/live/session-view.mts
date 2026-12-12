@@ -6,6 +6,7 @@ import type { RunEventBody, Source } from '../mission-control/src/events.ts';
 import { topicOf } from '../mission-control/src/tree.ts';
 
 import { readStreamMessage } from './stream.mts';
+import { plain } from './text.mts';
 
 /**
  * Describes one event a session's stream is told as, and where it comes from.
@@ -77,7 +78,7 @@ const DetailKeys = {
 const hasLine = (tool: string): tool is keyof typeof DetailKeys => Object.hasOwn(DetailKeys, tool);
 
 const shortened = (text: string): string => {
-  const line = text.trim().split('\n', 1).join('').trim();
+  const line = plain(text).split('\n', 1).join('').trim();
   return line.length > DetailLength ? `${line.slice(0, DetailLength - 1)}…` : line;
 };
 
@@ -133,6 +134,16 @@ const reasonOf = (text: string): string =>
       .split('\n')
       .find(line => /[a-z]/i.test(line) && !/^Exit code \d+$/.test(line.trim())) ?? '',
   );
+
+const FinishedAs = { done: 'completed', failed: 'failed' } as const;
+
+/**
+ * Returns the number a description names, or null where it names none.
+ */
+const numberAfter = (pattern: RegExp, text: string): null | number => {
+  const number = pattern.exec(text)?.at(1);
+  return number === undefined ? null : Number(number);
+};
 
 const modelOf = (name: unknown): Model | undefined =>
   (['haiku', 'opus', 'sonnet'] as const).find(
@@ -278,12 +289,19 @@ export class SessionView {
     this.#show(line, 'running');
   }
 
-  #endAgent(id: string, state: 'done' | 'failed', summary: string): void {
+  #endAgent(id: string, state: 'done' | 'failed', summary: string, seconds: number): void {
     const agent = this.#agents.get(id);
     if (agent === undefined) {
       return;
     }
     this.#agents.delete(id);
+    this.#tell({
+      agentId: id,
+      kind: 'agent.finished',
+      status: FinishedAs[state],
+      tokensRead: null,
+      wallSeconds: seconds,
+    });
     this.#endNode(id, state, summary);
     if (agent.line !== null) {
       this.#show(agent.line, state, summary);
@@ -389,6 +407,7 @@ export class SessionView {
           message.task_id,
           message.status === 'completed' ? 'done' : 'failed',
           shortened(message.summary ?? ''),
+          (message.duration_ms ?? 0) / 1000,
         );
         break;
       case 'task_progress':
@@ -514,6 +533,16 @@ export class SessionView {
     this.#startNode(task.task_id, parent, 'agent', task.subagent_type, {
       label: task.description,
       ...(model === undefined ? {} : { model }),
+    });
+    this.#tell({
+      agentId: task.task_id,
+      agentType: task.subagent_type,
+      description: task.description,
+      developer: this.#developer,
+      issue: numberAfter(/\bissue\s+#?(\d+)/i, task.description),
+      kind: 'agent.launched',
+      model: model ?? 'sonnet',
+      pullRequest: numberAfter(/\b(?:PR|pull request)\s+#?(\d+)/i, task.description),
     });
     this.#state(task.task_id, 'running');
     const line =

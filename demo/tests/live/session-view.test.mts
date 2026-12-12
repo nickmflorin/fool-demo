@@ -213,6 +213,17 @@ describe('whose move it is in a live session', () => {
     expect(of(bodies, 'gate.released').map(({ file }) => file)).toContain(held.file);
   });
 
+  it('counts an agent as running from its launch to its end', () => {
+    const bodies = played('nested');
+    const launched = of(bodies, 'agent.launched').map(({ agentId }) => agentId);
+    expect(launched).toHaveLength(2);
+    expect(
+      of(bodies, 'agent.finished')
+        .map(({ agentId }) => agentId)
+        .toSorted(),
+    ).toStrictEqual(launched.toSorted());
+  });
+
   it('ends one step of a pull request where the next begins', () => {
     const { view } = open();
     view.prompt('review it and answer the review');
