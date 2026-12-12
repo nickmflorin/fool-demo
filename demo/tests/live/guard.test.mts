@@ -24,6 +24,15 @@ describe('the guard of a live session', () => {
     'rg -n "process.env.HOME" demo',
     'git grep -n claude -- docs',
     'node tooling/agents/src/run.mts --open',
+    'rg "process.env" demo',
+    'gh auth status',
+    'git commit -m "open the list, and set an env"',
+    'git push --force-with-lease=fix/one:4f2c1ab --force-if-includes -u origin fix/one',
+    'rm -rf /tmp/review-11 .cache',
+    'cat .env.example',
+    'ps aux',
+    'export FOO=1; yarn test',
+    'gh repo view nickmflorin/fool-demo',
   ])('lets "%s" run', command => {
     expect(run(command)).toBe(true);
   });
@@ -57,6 +66,38 @@ describe('the guard of a live session', () => {
     'gh pr view 3 -R someone/else',
     'gh api repos/someone/else/pulls',
     'git clone https://github.com/someone/else',
+    'gh auth status -t',
+    'security dump-keychain -d',
+    'git-credential-osxkeychain get',
+    'env -0',
+    'export',
+    'declare',
+    'compgen -e',
+    '(env)',
+    "bash -c 'env'",
+    'ps e',
+    'ps -Eww',
+    'node -p process.env.GH_TOKEN',
+    'node -p process.env',
+    `python3 -c "import os; print(os.getenv('GH_TOKEN'))"`,
+    `awk 'BEGIN { print ENVIRON["GH_TOKEN"] }'`,
+    'cat .env',
+    'cat ~/.npmrc',
+    'cat ~/.docker/config.json',
+    'cat ~/.claude/.credentials.json',
+    'gh repo view other/repo',
+    'gh repo clone other/repo',
+    'gh issue list -Rother/repo',
+    'GH_REPO=other/repo gh issue list',
+    'gh api -X DELETE repos/nickmflorin/fool-demo',
+    'gh api repos/nickmflorin/fool-demo/pulls/comments/7 --method DELETE',
+    'git push --force',
+    'git push -f origin fix/one',
+    'git push --force-with-lease origin fix/one',
+    'git push origin +fix/one',
+    'rm -rf ../../x',
+    'rm -rf ~/x',
+    'rm -rf "$HOME/x"',
   ])('refuses "%s"', command => {
     expect(run(command)).toBe(false);
   });
@@ -71,6 +112,17 @@ describe('the guard of a live session', () => {
       false,
       false,
     ]);
+  });
+
+  it('keeps searches inside them too, and every command in the sandbox', () => {
+    const glob = (pattern: string): boolean => judgeCall('Glob', { pattern }, place).allowed;
+    expect(
+      ['**/*.mts', 'demo/{a,b}/*.ts', '../**/.env', '/etc/*', '~/.config/**'].map(glob),
+    ).toStrictEqual([true, true, false, false, false]);
+    expect(judgeCall('Grep', { glob: '../../**', pattern: 'TOKEN' }, place).allowed).toBe(false);
+    expect(
+      judgeCall('Bash', { command: 'ls', dangerouslyDisableSandbox: true }, place).allowed,
+    ).toBe(false);
   });
 
   it('refuses a tool that is not on the list, and one that names another repository', () => {
