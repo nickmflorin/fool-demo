@@ -550,7 +550,7 @@ const FooterKeys: readonly FooterKey[] = [
 const drawFooter = (grid: Grid, y: number, stopped: null | string): void => {
   const keys: readonly FooterKey[] =
     stopped === null ? FooterKeys : [{ does: 'resume', name: 'space' }, ...FooterKeys];
-  let x = stopped === null ? 1 : grid.put(1, y, `⏸ ${stopped}`, { fg: Palette.amber }) + 3;
+  let x = 1;
   for (const { does, flips, name } of keys) {
     const end = grid.put(
       grid.put(x, y, name, { bold: true, fg: Palette.title }),
