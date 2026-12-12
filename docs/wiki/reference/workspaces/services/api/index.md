@@ -60,10 +60,11 @@ The service answers five routes, and answers any other method and path with 404:
 | `POST` | `/items/:id/consume` | The item with the body's quantity taken from its stock |
 | `GET`  | `/low-stock`         | The items that need reordering                         |
 
-Each item is serialized with its quantities and its price rendered as text and a `needsReorder`
-flag. A `POST` body is JSON of the form `{ "amount": 1, "unit": "kg" }`, and the service answers 400
-for a body that is empty, larger than 64 KB, not valid JSON or not of that form, and for a quantity
-the units refuse. Any other failure is a 500.
+Each item is serialized with its quantities and its price rendered as text, a `needsReorder` flag,
+and a `stockStatus` of `out`, `low` or `ok`. A `POST` body is JSON of the form
+`{ "amount": 1, "unit": "kg" }`, and the service answers 400 for a body that is empty, larger than
+64 KB, not valid JSON or not of that form, and for a quantity the units refuse. Any other failure is
+a 500.
 
 The pantry lives in memory: the service seeds it from `src/seed.mts` at start, and nothing it
 changes outlives the process.

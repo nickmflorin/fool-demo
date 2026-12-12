@@ -23,9 +23,18 @@ describe('serializeItem', () => {
       name: 'Plain flour',
       needsReorder: false,
       stock: '1.5 kg',
+      stockStatus: 'ok',
       threshold: '1 kg',
       unitPrice: '$2.50',
     });
+  });
+
+  it.each<[string, number, string]>([
+    ['stock above the threshold', 1.5, 'ok'],
+    ['stock below the threshold', 0.5, 'low'],
+  ])('reports stockStatus for %s', (_label, amount, expected) => {
+    const item = pantryItem({ ...Flour, stock: quantity(amount, 'kg') });
+    expect(serializeItem(item).stockStatus).toBe(expected);
   });
 
   it.each<[string, number, boolean]>([
