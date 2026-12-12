@@ -173,6 +173,17 @@ describe('whose move it is', () => {
     expect(turnOf(turns, Teammate)).toBe('yours');
   });
 
+  it.each([7, 8, 9, 10])('is never handed over before the plan is written, at seed %i', seed => {
+    const world = createWorld({ mode: 'manual', scenario: 'conversation', seed });
+    world.tick(0);
+    world.say(Nick, 'pick up issue 3 and create a plan for me to approve');
+    const events = runUntil(world, () => world.time > 5 * Minute, 10 * Minute);
+    const handedOver = events.findIndex(
+      event => event.kind === 'chat.turn' && event.developer === Nick && event.state === 'yours',
+    );
+    expect(messagesOf(events.slice(0, handedOver), Nick).at(-1)).toMatch(/^Plan for #3/);
+  });
+
   it("stays with Claude while agents run, and is the developer's while only CI does", () => {
     const world = conversation();
     world.say(Nick, 'go', [work([4])]);
