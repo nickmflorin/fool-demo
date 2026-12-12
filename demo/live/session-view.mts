@@ -178,6 +178,17 @@ export class SessionView {
   }
 
   /**
+   * Tells what the demo passed on to the session, which takes it up as it would the developer's
+   * words.
+   */
+  public notice(note: string): Told[] {
+    this.#turnOver = false;
+    this.#move();
+    this.#step('note', note);
+    return this.#flush();
+  }
+
+  /**
    * Tells a session that has just started, waiting for its developer's first words.
    */
   public open(): Told[] {

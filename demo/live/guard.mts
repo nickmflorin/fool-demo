@@ -65,9 +65,11 @@ interface CommandRule {
 }
 
 const Start =
-  String.raw`(?:^|[;&|(\n]\s*|\b(?:exec|nohup|time|xargs|command)\s+)` +
+  String.raw`(?:^|[;&|(\n]\s*|\s-\w*c\s+['"]\s*|\b(?:exec|nohup|time|xargs|command)\s+)` +
   String.raw`(?:\w+=\S*\s+)*(?:\S*/)?`;
 const SecretName = String.raw`\w*(?:TOKEN|_PAT|SECRET|PASSWORD|API_KEY)\w*`;
+const Scripts = String.raw`\b(?:node|tsx|deno|bun|python3?|ruby|perl|awk)\b`;
+const Push = String.raw`\bgit\s+push\b[^;&|\n]*`;
 
 /**
  * Defines the commands a live session never runs. They are a second line behind the sandbox the
@@ -84,22 +86,32 @@ export const CommandRules: readonly CommandRule[] = [
   },
   {
     pattern: new RegExp(
-      String.raw`${Start}(?:(?:env|printenv|set)\s*(?:$|[|>;&\n])|export\s+-p|declare\s+-[px])`,
+      String.raw`${Start}(?:(?:env|printenv|set|export|declare|typeset)(?:\s+-[0px]+)*` +
+        String.raw`\s*(?:$|[|>;&)'"\n])|compgen\s+-e)`,
     ),
     reason: 'it would print the environment, credentials included',
   },
   {
-    pattern: /\bprocess\.env\b(?!\.\w)|\bos\.environ\b|\/proc\/\w+\/environ|\bps\s+(?:-\S*)?e\w*ww/,
+    pattern: new RegExp(
+      String.raw`${Scripts}.*(?:process\.env\b(?!\.\w)|os\.environ\b|\bENVIRON\b)|` +
+        String.raw`(?:process\.env|getenv|environ|ENVIRON|ENV)\W{1,3}${SecretName}|` +
+        String.raw`/proc/\w+/environ|${Start}ps\s+(?:-\S*E|[a-df-z]*e)`,
+    ),
     reason: 'it would read the environment, credentials included',
   },
   {
-    pattern:
-      /\bgh\s+auth\s+(?:token|login|logout|refresh|switch|setup-git)\b|\bgh\s+auth\s+status\b.*--show-token|\bgit\s+credential\b|\bsecurity\s+find-/,
+    pattern: new RegExp(
+      String.raw`\bgh\s+auth\s+(?!status\s*(?:$|[;&|>\n]))\w|\bgit[\s-]+credential\b|` +
+        String.raw`${Start}security\s+(?:find|dump|export|unlock|show)-`,
+    ),
     reason: 'it would read or change how this machine signs in',
   },
   {
-    pattern:
-      /(?:^|[\s'"=/~])\.(?:ssh|netrc|git-credentials|aws|gnupg)\b|\.config\/(?:gh|fool-demo)\b|peer-token/,
+    pattern: new RegExp(
+      String.raw`(?:^|[\s'"=/~])\.(?:ssh|netrc|git-credentials|aws|gnupg|npmrc|docker)\b|` +
+        String.raw`(?:^|[\s'"=/~])\.env\b(?!\.example)|\.credentials\.json|` +
+        String.raw`\.config/(?:gh|fool-demo)\b|peer-token|/Keychains\b`,
+    ),
     reason: 'it names a file that holds credentials',
   },
   {
@@ -113,17 +125,44 @@ export const CommandRules: readonly CommandRule[] = [
   {
     pattern: new RegExp(
       String.raw`${Start}(?:npm|yarn)\s+(?:npm\s+)?publish\b|` +
-        String.raw`\bgh\s+repo\s+(?:delete|edit|rename|archive)\b`,
+        String.raw`\bgh\s+repo\s+(?:archive|create|delete|edit|rename)\b`,
     ),
     reason: 'it would publish a package or change the repository itself',
   },
   {
-    pattern: /\bgit\s+push\b[^;&|\n]*(?:\s|:|\/)(?:main|master)(?:\s|$)/,
+    pattern: new RegExp(String.raw`${Push}(?:\s|:|\/)(?:main|master)(?:\s|$)`),
     reason: 'nothing is pushed to main; open a pull request',
+  },
+  {
+    pattern: new RegExp(
+      String.raw`${Push}\s(?:-\w*f\w*(?=\s|$)|--force(?:-with-lease)?(?=\s|$)|--mirror|\+\S)`,
+    ),
+    reason: 'a forced push has to pin the head it replaces: --force-with-lease=<branch>:<sha>',
+  },
+  {
+    pattern: /\bgh\s+api\b[^;&|\n]*(?:-X\s*|--method[\s=]+)['"]?DELETE\b/i,
+    reason: "it would delete something on GitHub; use the repository's own command for it",
   },
 ];
 
 const PathKeys = ['file_path', 'path', 'notebook_path'] as const satisfies readonly string[];
+
+/**
+ * Defines the inputs that name files by a pattern, which can lead outside the folders as a path
+ * can.
+ */
+const PatternKeys = {
+  Glob: 'pattern',
+  Grep: 'glob',
+} as const satisfies Record<string, string>;
+
+const isSearch = (tool: string): tool is keyof typeof PatternKeys =>
+  Object.hasOwn(PatternKeys, tool);
+
+/**
+ * Defines how a pattern that leads out of the folder it starts in is written.
+ */
+const Outward = /(?:^|[\s,{])(?:[/~]|\.\.(?:\/|$))|\/\.\.(?:\/|$)/;
 
 const Allowed: Verdict = { allowed: true };
 
@@ -137,12 +176,27 @@ const isInside = (folder: string, path: string): boolean =>
  */
 const otherRepositoryIn = (command: string, own: string): null | string => {
   const named = [
-    ...command.matchAll(/(?:\s-R|\s--repo)[\s=]+['"]?([\w.-]+\/[\w.-]+)/g),
+    ...command.matchAll(/(?:\s-R\s*|\s--repo[\s=]+|\bGH_REPO=)['"]?([\w.-]+\/[\w.-]+)/g),
+    ...command.matchAll(/\bgh\s+repo\s+(?:clone|fork|sync|view)\s+['"]?([\w.-]+\/[\w.-]+)/g),
     ...command.matchAll(/\brepos\/([\w.-]+\/[\w.-]+)/g),
     ...command.matchAll(/github\.com[/:]([\w.-]+\/[\w-]+)/g),
   ].map(match => match[1]);
   return named.find(name => name.toLowerCase() !== own.toLowerCase()) ?? null;
 };
+
+/**
+ * Returns the first path a command would remove from outside the session's folders, or null.
+ */
+const removedOutside = (command: string, folders: readonly string[]): null | string =>
+  [...command.matchAll(/(?:^|[;&|(\n]\s*|\bxargs\s+)rm\s+([^;&|\n]*)/g)]
+    .flatMap(([, rest]) => rest.split(/\s+/))
+    .map(word => word.replace(/^['"]|['"]$/g, ''))
+    .filter(word => word !== '' && !word.startsWith('-'))
+    .find(
+      word =>
+        /^[~$]/.test(word) ||
+        !folders.some(folder => isInside(folder, resolve(folders[0] ?? sep, word))),
+    ) ?? null;
 
 /**
  * Judges one tool call of a live session, an agent's of its own included.
@@ -162,6 +216,10 @@ export const judgeCall = (
       return refused(`${path} is outside the folders this session may use`);
     }
   }
+  const searched = isSearch(tool) ? input[PatternKeys[tool]] : null;
+  if (typeof searched === 'string' && Outward.test(searched)) {
+    return refused(`${searched} can lead outside the folders this session may use`);
+  }
   if (typeof owner === 'string' && typeof repo === 'string') {
     const named = `${owner}/${repo}`;
     if (named.toLowerCase() !== place.repository.toLowerCase()) {
@@ -171,10 +229,17 @@ export const judgeCall = (
   if (tool === 'SendMessage' && (typeof to !== 'string' || !place.agents.has(to))) {
     return refused('it may message only the agents it launched');
   }
+  if (input.dangerouslyDisableSandbox === true) {
+    return refused('every command of this session runs in its sandbox');
+  }
   if (tool === 'Bash' && typeof command === 'string') {
     const rule = CommandRules.find(({ pattern }) => pattern.test(command));
     if (rule !== undefined) {
       return refused(rule.reason);
+    }
+    const removed = removedOutside(command, place.folders);
+    if (removed !== null) {
+      return refused(`it would remove ${removed}, outside the folders this session may use`);
     }
     const other = otherRepositoryIn(command, place.repository);
     if (other !== null) {

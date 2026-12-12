@@ -10,12 +10,17 @@ import { SessionView } from '../../live/session-view.mts';
 
 type BodyOf<Kind extends RunEventBody['kind']> = Extract<RunEventBody, { kind: Kind }>;
 
+const Recordings = {
+  issue: '../../live/recordings/issue.jsonl',
+  nested: 'fixtures/nested.jsonl',
+} as const satisfies Record<string, string>;
+
 /**
  * Reads messages a real session streamed on 2026-12-12, cut down to the fields that are read and
  * with this machine's paths taken out.
  */
 const recorded = (name: 'issue' | 'nested'): StreamMessage[] =>
-  readFileSync(join(import.meta.dirname, 'fixtures', `${name}.jsonl`), 'utf8')
+  readFileSync(join(import.meta.dirname, Recordings[name]), 'utf8')
     .trim()
     .split('\n')
     .map(line => JSON.parse(line) as StreamMessage);

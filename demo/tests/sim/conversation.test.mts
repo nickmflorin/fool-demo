@@ -365,7 +365,7 @@ describe('what a developer asks for', () => {
     const events = run(world, Minute);
     expect(messagesOf(events, Nick)).toStrictEqual([
       expect.stringContaining('#5 needs a design'),
-      expect.stringContaining("I can't simulate that"),
+      expect.stringContaining("I'm not sure what to do with that"),
     ]);
     expect(eventsOf(events, 'agent.launched')).toStrictEqual([]);
   });
@@ -537,6 +537,7 @@ describe('a merge asked for in advance', () => {
     'hold the merge',
     'never mind the merge',
     "I'll merge it myself",
+    'leave it unmerged',
     'stop',
     'wait, not yet',
     "actually, don't merge my PR",
@@ -557,6 +558,24 @@ describe('a merge asked for in advance', () => {
     );
     expect(said).toContain("I'll pick up #1. I'll merge it once it is approved and CI passes.");
     expect(said).not.toContain(merged);
+  });
+
+  it('says what it waits for where nobody approves', () => {
+    const world = conversation();
+    world.say(Nick, 'pick up issue 1 and get it merged');
+    const events = runUntil(
+      world,
+      () => {
+        for (const { id } of world.prompts()) {
+          world.answer(id, 'always');
+        }
+        return false;
+      },
+      120 * Minute,
+    );
+    expect(messagesOf(events, Nick).at(-1)).toBe(
+      "CI passed, but I can't merge yet: #11 has no approval. I'll merge it after that.",
+    );
   });
 
   it('is called off before there is a pull request, and while a plan waits', () => {
@@ -618,6 +637,13 @@ describe('readReply', () => {
     ['not yet', 'wait'],
     ['wait', 'wait'],
     ['hold on', 'wait'],
+    ['no, hold on', 'wait'],
+    ['no wait', 'wait'],
+    ['no, not yet', 'wait'],
+    ['hang on', 'wait'],
+    ['not so fast', 'wait'],
+    ['yes but wait', 'wait'],
+    ['no, wait a second', 'wait'],
     ['I hate it', 'wait'],
     ['ok no', 'no'],
     ['not this one', 'no'],
@@ -808,6 +834,14 @@ describe('readPrompt', () => {
     ['merge PR 12 when CI is green', [{ kind: 'merge', pr: 12, whenReady: true }], []],
     ['after PR 12 is approved, merge it', [{ kind: 'merge', pr: 12, whenReady: true }], []],
     ['merge PR 12', [{ kind: 'merge', pr: 12 }], []],
+    [
+      'fix the comments and merge it',
+      [
+        { kind: 'address-feedback', pr: 22 },
+        { kind: 'merge', pr: 22, whenReady: true },
+      ],
+      [],
+    ],
     ['pick up issue 1; close issue 2', [work([1])], ['close issue 2']],
     ['pick up issue 1 and never fix CI yourself', [work([1])], []],
     ['pick up issue 3 without a self review', [work([3])], []],
@@ -898,6 +932,12 @@ describe('readPrompt', () => {
       kind: 'read',
       missed: ['merge it'],
     });
+  });
+
+  it('says what it can do where that is what is asked', () => {
+    expect(JSON.stringify(readPrompt('what can you do?', open))).toContain(
+      '"why":"I can pick up an issue',
+    );
   });
 
   it('lists the candidates where a pull request is not named', () => {
