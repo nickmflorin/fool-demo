@@ -179,6 +179,10 @@ export interface FrameContext {
   selected: null | string;
   show: ShowPosition;
   speed: number;
+  /**
+   * The engine run's speed before its last change, where it has changed.
+   */
+  previousSpeed?: null | number;
   state: BoardState;
 }
 

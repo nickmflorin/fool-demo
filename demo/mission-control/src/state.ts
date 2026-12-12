@@ -1099,12 +1099,27 @@ const withActivity = (
   );
 };
 
+/**
+ * Defines what a conflict value must look like to be a file: one word with an extension or a folder in it.
+ */
+const ConflictFile = /^[^\s]*[./][^\s]*$/;
+
+/**
+ * An event as the board reads it: a conflict names the file both changes edit, and any other value is a status the
+ * board cannot show, so it counts as no conflict rather than a toast about a file that does not exist.
+ */
+const readable = (event: RunEvent): RunEvent =>
+  event.kind === 'pr.state' && event.conflict !== '' && !ConflictFile.test(event.conflict)
+    ? { ...event, conflict: '' }
+    : event;
+
 export const reduce = (
   state: BoardState,
-  event: RunEvent,
+  raw: RunEvent,
   log: number,
   display: number,
 ): BoardState => {
+  const event = readable(raw);
   const after = withActivity(state, reduceStatic(state, event, log, display), event, log, display);
   return {
     ...after,

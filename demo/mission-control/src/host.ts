@@ -4,6 +4,7 @@ import type { Desk } from './render/context.ts';
 import type { BoardState } from './state.ts';
 import type { Key } from 'ink';
 
+import { withSpeed } from './engine.ts';
 import { formKey } from './render/action.ts';
 import { deskKey } from './render/nav.ts';
 import { steerTree } from './render/tree.ts';
@@ -111,14 +112,14 @@ export const engineKey = (
       0,
       Math.min(EngineSpeeds.length - 1, (index < 0 ? 0 : index) + (input === '-' || input === '_' ? -1 : 1)),
     );
-    engine.run = { ...engine.run, speed: EngineSpeeds[next]! };
+    engine.run = withSpeed(engine.run, EngineSpeeds[next]!);
     return 'handled';
   }
   if (letter === 'p') {
     const mode = engine.run.mode === 'manual' ? 'autonomous' : 'manual';
     engine.run.world.setMode(mode);
     // A developer at the wheel works in real time, so manual starts at ×1; +/- still change it.
-    engine.run = { ...engine.run, mode, speed: mode === 'manual' ? 1 : engine.run.speed };
+    engine.run = withSpeed({ ...engine.run, mode }, mode === 'manual' ? 1 : engine.run.speed);
     return 'handled';
   }
   const move = deskKey(engine, input, key, engine.run.state, engine.run.clock, cols, rows);

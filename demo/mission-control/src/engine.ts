@@ -30,9 +30,17 @@ export interface EngineRun {
    */
   clock: number;
   entries: TimedEvent[];
+  /**
+   * Whether the world writes what it does to GitHub as it goes.
+   */
+  mirror: boolean;
   mode: EngineMode;
   scenario: EngineScenario;
   seed: number;
+  /**
+   * The speed before the last change, which the header names so a change reads against what it came from.
+   */
+  previousSpeed: null | number;
   /**
    * Run seconds the world moves per display second.
    */
@@ -54,7 +62,9 @@ export const startEngine = (
 ): EngineRun => ({
   clock: 0,
   entries: [],
+  mirror: extra['mirror'] === true,
   mode,
+  previousSpeed: null,
   scenario,
   seed,
   speed,
@@ -132,6 +142,23 @@ export interface EngineUi {
 }
 
 /**
+ * The run at a new speed, remembering the one it left.
+ */
+export const withSpeed = (run: EngineRun, speed: number): EngineRun =>
+  speed === run.speed ? run : { ...run, previousSpeed: run.speed, speed };
+
+/**
+ * What an engine run really uses, whatever the profile says: the engine's autopilot plays every agent and it simulates
+ * CI, and GitHub is real only while the run mirrors to it.
+ */
+export const engineBadge = (profile: ProfileBadge, mirror: boolean): ProfileBadge => ({
+  ...profile,
+  agents: 'scripted',
+  ci: 'simulated',
+  github: mirror ? 'real' : 'simulated',
+});
+
+/**
  * One frame of an engine run, through the same screens the replay draws, with the ACTION panel over its corner when
  * open, and otherwise the first ⏸ prompt waiting for an answer on the footer.
  */
@@ -146,7 +173,7 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
     halt: ui.halt ?? undefined,
     mode: run.mode,
     paused: ui.paused,
-    profile: ui.profile,
+    profile: ui.profile === undefined ? undefined : engineBadge(ui.profile, run.mirror),
     rows: ui.rows,
     runClock: engineRunClock(run),
     runDuration: 0,
@@ -159,6 +186,7 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
       local: run.clock,
       segments: [{ id: 'run', name: run.mode === 'manual' ? 'MANUAL' : 'ENGINE' }],
     },
+    previousSpeed: run.previousSpeed,
     speed: run.speed,
     state: run.state,
     syncing: syncing(run),

@@ -42,18 +42,28 @@ export const panel = (
 };
 
 /**
- * Defines what each engine speed is called in the header, so nobody watching is misled about the pace.
+ * How an engine speed is described: real time and the fastest speed by name, any other against the speed it came from,
+ * since ×6 is still six times real time and only slow beside ×60.
  */
-const SpeedWords: Record<number, string> = { 1: ' · real time', 20: '', 6: ' · slowed down', 60: ' · sped up' };
+const speedWords = (speed: number, previous: null | number): string =>
+  speed === 1
+    ? ' · real time'
+    : speed >= 60
+      ? ' · sped up'
+      : previous === null || previous === speed
+        ? ''
+        : previous > speed
+          ? ` · slowed from ×${previous}`
+          : ` · sped up from ×${previous}`;
 
 /**
  * The header's tag for an engine run: MANUAL while the presenter chooses each action, then how fast it plays.
  */
-export const speedTag = (mode: 'autonomous' | 'manual', speed: number): Segment[] => [
+export const speedTag = (mode: 'autonomous' | 'manual', speed: number, previous: null | number): Segment[] => [
   ...(mode === 'manual' ? [{ text: '  ' }, { bg: Palette.amber, bold: true, fg: Palette.ink, text: ' MANUAL ' }] : []),
   { text: '  ' },
   { bold: true, fg: Palette.amber, text: `×${speed}` },
-  { fg: Palette.muted, text: SpeedWords[speed] ?? (speed < 20 ? ' · slowed down' : ' · sped up') },
+  { fg: Palette.muted, text: speedWords(speed, previous) },
 ];
 
 export const labelSegments = (ctx: FrameContext): Segment[] => {
@@ -110,7 +120,7 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
                   { fg: Palette.muted, text: '  TIME-LAPSE ' },
                   { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
                 ]
-              : speedTag(ctx.mode, ctx.speed)),
+              : speedTag(ctx.mode, ctx.speed, ctx.previousSpeed ?? null)),
             ...(ctx.syncing === true
               ? [{ fg: Palette.muted, text: '  syncing with GitHub' }]
               : [
@@ -347,10 +357,15 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
   // A run with no known end (duration 0, as an engine run under way) never reads as finished.
   if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
     // The run has played out and stays on its last frame; the footer says what can happen next.
+    // An engine run plays once: it has no replay and no next demo to offer.
     const parts = navSegments(['Home', 'Run', 'Finished'], null, [
       ['←', 'home'],
-      ['r', 'replay'],
-      ['n', 'next demo'],
+      ...(ctx.mode === undefined
+        ? ([
+            ['r', 'replay'],
+            ['n', 'next demo'],
+          ] as KeyHint[])
+        : []),
       ['→', 'look closer'],
       ['?', 'keys'],
     ]);

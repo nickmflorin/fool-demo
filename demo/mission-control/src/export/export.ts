@@ -11,7 +11,7 @@ import type { KeyCue, SpeedSpan } from './timeline.ts';
 import type { Key } from 'ink';
 import type { Writable } from 'node:stream';
 
-import { drawEngine, engineRepo, startEngine, stepEngine, syncing } from '../engine.ts';
+import { drawEngine, engineRepo, startEngine, stepEngine, syncing, withSpeed } from '../engine.ts';
 import { engineKey, tickView } from '../host.ts';
 import { initialForm } from '../render/action.ts';
 import { initialDesk } from '../render/context.ts';
@@ -190,7 +190,7 @@ export const exportRun = async (options: ExportOptions): Promise<{ cues: Cue[]; 
     const wanted = speedAt(options.speeds, at, host.run.speed);
     if (wanted !== speed) {
       speed = wanted;
-      host.run = { ...host.run, speed };
+      host.run = withSpeed(host.run, speed);
       cues.push({ at, detail: `×${speed}`, kind: 'speed' });
     }
     // A write to GitHub takes the time it takes: the video waits for it rather than filming the wait.
