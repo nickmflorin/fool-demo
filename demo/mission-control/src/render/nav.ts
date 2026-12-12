@@ -190,6 +190,20 @@ export const EngineKeys: readonly KeyHint[] = [
   ['q', 'home'],
 ];
 
+/**
+ * Defines the keys of a run the developers' conversations drive.
+ */
+const ConversationKeys: readonly KeyHint[] = [
+  ['space', 'pause and play'],
+  ['+ -', 'speed: ×1, ×6, ×20, ×60'],
+  ['f', 'the work tree follows the most active node again'],
+  ['m', 'mouse on or off (hold ⌥ to select text)'],
+  ['q', 'back to the conversations'],
+];
+
+/**
+ * Returns the keys that work where the desk is, with a title naming the place.
+ */
 export const deskHelp = (
   desk: Desk,
   source: 'engine' | 'live' | 'log',
@@ -203,9 +217,7 @@ export const deskHelp = (
         ]
       : source === 'engine'
         ? conversation
-          ? EngineKeys.map(
-              ([name, does]): KeyHint => [name, name === 'q' ? 'back to the conversations' : does],
-            )
+          ? ConversationKeys
           : EngineKeys
         : PlaybackKeys;
   switch (desk.level) {

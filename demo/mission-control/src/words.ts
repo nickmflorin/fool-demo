@@ -1,3 +1,5 @@
+import { lookup } from './lookup.ts';
+
 /**
  * Returns a count with its noun in the right number: `1 comment`, `0 comments`, `3 comments`. The
  * plural form defaults to the noun with an `s`.
@@ -48,6 +50,32 @@ export const plainTitle = (title: string): string => {
   const plain = title.replace(/^\w+(?:\([^)]*\))?!?: /, '');
   return plain.charAt(0).toUpperCase() + plain.slice(1);
 };
+
+/**
+ * Defines the checks' tools by what each one checks.
+ */
+const CheckedBy = {
+  cspell: 'spelling',
+  eslint: 'lint',
+  jsdoc: 'doc comments',
+  prettier: 'format',
+} as const satisfies Record<string, string>;
+
+/**
+ * Returns a step of the log in words that need no knowledge of the tools: `cspell at stop: …` reads
+ * `spelling: …`, and the gate that let a write through reads as the write it let through.
+ */
+export const plainStep = (text: string): string =>
+  text
+    .replace(/^released: (.+)/, 'rules read, writes $1')
+    .replace(
+      /^(\w+) at [\w-]+: /,
+      (_whole, tool: string) =>
+        `${lookup<string, string>(CheckedBy, tool.toLowerCase()) ?? tool}: `,
+    )
+    .replace(/^refute: /, 'challenge: ')
+    .replace(/\bJSDoc pass\b/, 'doc comments pass')
+    .replace(/\bJSDoc\b/g, 'doc comment');
 
 /**
  * Returns a path's file name.

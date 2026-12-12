@@ -8,7 +8,7 @@ import { agentKindOf } from './state.ts';
  * Defines the skills a piece of work passes through, in order, with the agents each one runs.
  */
 export const SkillNodes = [
-  { agents: 'the orchestrator picks the issues', id: 'backlog-working' },
+  { agents: 'picks the issues', id: 'backlog-working' },
   { agents: 'issue-implementer', id: 'issues-implementing' },
   { agents: 'pr-reviewer and its lenses', id: 'pr-self-reviewing' },
   { agents: 'pr-reviewer and its lenses', id: 'pr-reviewing' },

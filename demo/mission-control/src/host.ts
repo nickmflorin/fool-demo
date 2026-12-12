@@ -4,19 +4,20 @@ import type { Desk } from './render/context.ts';
 import type { BoardState } from './state.ts';
 import type { Key } from 'ink';
 
-import { withSpeed } from './engine.ts';
+import { talks, withSpeed } from './engine.ts';
 import { formKey } from './render/action.ts';
 import { deskKey } from './render/nav.ts';
 import { steerTree } from './render/tree.ts';
 
 /**
- * Defines how many run seconds an engine run moves per second on screen: from slowed down for a review to sped up for
- * code.
+ * Defines how many run seconds an engine run moves per second on screen: from slowed down for a
+ * review to sped up for code.
  */
 export const EngineSpeeds: readonly number[] = [1, 6, 20, 60];
 
 /**
- * What a run holds to stop at its pause points: the one it stands at, and the last one it has already stopped at.
+ * Defines what a run holds to stop at its pause points: the one it stands at, and the last one it
+ * has already stopped at.
  */
 export interface Halting {
   halt: null | { pr: null | number; reason: string };
@@ -24,7 +25,8 @@ export interface Halting {
 }
 
 /**
- * A run on screen as the timer moves it: its desk, whether it is paused, and the pause point it stands at.
+ * Defines a run on screen as the timer moves it: its desk, whether it is paused, and the pause
+ * point it stands at.
  */
 export interface HostView extends Halting {
   desk: Desk;
@@ -36,11 +38,11 @@ export interface HostView extends Halting {
 }
 
 export interface EngineHost extends HostView {
+  focused: boolean;
   /**
    * The ACTION panel's form, kept while the panel is closed so it opens where it was left.
    */
   form: ActionForm;
-  focused: boolean;
   /**
    * Whether the ACTION panel is open.
    */
@@ -50,8 +52,9 @@ export interface EngineHost extends HostView {
 }
 
 /**
- * Moves a shown run one tick, as the app's timer and the frame exporter both do: the work tree steers to the busiest
- * developer, and a pause point the run has just reached stops it there, to show the moment on GitHub.
+ * Moves a shown run one tick, as the app's timer and the frame exporter both do: the work tree
+ * steers to the busiest developer, and a pause point the run has just reached stops it there, to
+ * show the moment on GitHub.
  */
 export const tickView = (on: HostView, state: BoardState, display: number): void => {
   on.desk.tree = steerTree(on.desk.tree, state.tree, display);
@@ -67,8 +70,14 @@ export const tickView = (on: HostView, state: BoardState, display: number): void
 };
 
 /**
- * One key in an engine run, for the app and for an export's key cues alike. Says when the key leaves the run or means
- * nothing here, which the caller handles.
+ * Returns the speed one step up or down from another, which stays where it is at either end.
+ */
+const nextSpeed = (speed: number, step: -1 | 1): number =>
+  EngineSpeeds.at(Math.max(0, EngineSpeeds.indexOf(speed) + step)) ?? speed;
+
+/**
+ * Handles one key in an engine run, for the app and for an export's key cues alike, and returns
+ * whether the key leaves the run or means nothing here, which the caller handles.
  */
 export const engineKey = (
   engine: EngineHost,
@@ -79,13 +88,16 @@ export const engineKey = (
 ): 'handled' | 'home' | 'unhandled' => {
   const letter = input.toLowerCase();
   const { world } = engine.run;
-  const prompt = world.prompts()[0];
+  const prompt = world.prompts().at(0);
   // A ⏸ prompt takes y, a and n first, panel open or not, so a stays "always" while one waits.
   if (prompt !== undefined && (letter === 'y' || letter === 'a' || letter === 'n')) {
     world.answer(prompt.id, letter === 'y' ? 'once' : letter === 'a' ? 'always' : 'no');
     return 'handled';
   }
-  if (letter === 'a' || letter === 'x') {
+  /* What the developers ask for in their conversations is all a conversation run does: it has no
+     form to pick an action from and no autopilot to switch. */
+  const picks = !talks(engine.run.scenario);
+  if (picks && (letter === 'a' || letter === 'x')) {
     engine.formOpen = !engine.formOpen;
     return 'handled';
   }
@@ -107,15 +119,13 @@ export const engineKey = (
     return 'handled';
   }
   if (input === '+' || input === '=' || input === '-' || input === '_') {
-    const index = EngineSpeeds.indexOf(engine.run.speed);
-    const next = Math.max(
-      0,
-      Math.min(EngineSpeeds.length - 1, (index < 0 ? 0 : index) + (input === '-' || input === '_' ? -1 : 1)),
+    engine.run = withSpeed(
+      engine.run,
+      nextSpeed(engine.run.speed, input === '-' || input === '_' ? -1 : 1),
     );
-    engine.run = withSpeed(engine.run, EngineSpeeds[next]!);
     return 'handled';
   }
-  if (letter === 'p') {
+  if (picks && letter === 'p') {
     const mode = engine.run.mode === 'manual' ? 'autonomous' : 'manual';
     engine.run.world.setMode(mode);
     // A developer at the wheel works in real time, so manual starts at ×1; +/- still change it.

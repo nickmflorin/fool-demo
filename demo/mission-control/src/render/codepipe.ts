@@ -22,7 +22,7 @@ const StageLabel: Record<CodeStage, { name: string; what: string }> = {
   ci: { name: 'CI', what: 'every test' },
   commit: { name: 'commit hook', what: 'all again' },
   push: { name: 'push', what: 'to the PR' },
-  stop: { name: 'at stop', what: 'ESLint CSpell JSDoc' },
+  stop: { name: 'at stop', what: 'lint spelling docs' },
   'write-gate': { name: 'write gate', what: 'rules first' },
 };
 

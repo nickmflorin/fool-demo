@@ -6,7 +6,7 @@ import type { ShownState, TreeNode, WorkTree } from '../tree.ts';
 
 import { nodeAt, rootAt } from '../flow.ts';
 import { agentCount, busy, lastTouched, runningAgents, shownState, waiting } from '../tree.ts';
-import { plural } from '../words.ts';
+import { plainStep, plural } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
 import { treeBodyHeight } from './desk.ts';
@@ -95,12 +95,13 @@ export const shownName = (node: TreeNode): string => {
       /* The rules a slice holds are counted on the line itself, so the role keeps only its name
          ("rules A"), and a lens is named by what it reads for. */
       return RoleAgents.has(node.name) && node.label !== null && node.label !== ''
-        ? (node.label.split(' · ')[0] ?? node.label).replace(/^lens: /, '')
+        ? plainStep(node.label.split(' · ')[0] ?? node.label).replace(/^lens: /, '')
         : node.name;
     case 'session':
     case 'skill':
-    case 'step':
       return node.name;
+    case 'step':
+      return plainStep(node.name);
   }
 };
 

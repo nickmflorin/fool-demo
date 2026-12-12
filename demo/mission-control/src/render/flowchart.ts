@@ -198,7 +198,7 @@ const progressBar = ({ progress }: AgentRow, size: number): Segment[] => {
  */
 const problemsFound = (ctx: FrameContext, node: TreeNode): { severity: string; title: string }[] =>
   shownChildren(ctx.state.tree, node, ctx.display).flatMap(step => {
-    const [, severity = '', title = ''] = /^found \((\w+)\): (.+)/.exec(step.name) ?? [];
+    const [, severity = '', title = ''] = /^found \((\w+)\): (.+)/.exec(shownName(step)) ?? [];
     return title === '' ? [] : [{ severity, title }];
   });
 
@@ -239,7 +239,7 @@ const nodeBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
           ? `${found} found`
           : (node.detail ??
             lastStep?.name
-              .replace(/^challenge: (\d+) .*/, '$1 to refute')
+              .replace(/^challenge: (\d+) .*/, '$1 to challenge')
               .replace(/^(?:fan out|compose|prepare): /, '') ??
             (node.hollow ? 'reading' : ''))));
   const bar = node.ended === null && agent !== undefined ? progressBar(agent, 12) : [];
@@ -282,13 +282,13 @@ const workerBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
 const refuterBox = (ctx: FrameContext, node: TreeNode): BoxSpec => ({
   ...nodeBox(ctx, node),
   lines: [
-    [{ fg: Palette.text, text: shownName(node).replace(/^refute: /, '') }],
+    [{ fg: Palette.text, text: shownName(node).replace(/^challenge: /, '') }],
     [{ fg: Palette.muted, text: node.model ?? '' }],
     ...shownChildren(ctx.state.tree, node, ctx.display)
       .filter(child => /^(?:confirmed|refuted): /.test(child.name))
-      .map((child): Segment[] => [{ fg: Palette.muted, text: child.name }]),
+      .map((child): Segment[] => [{ fg: Palette.muted, text: shownName(child) }]),
   ],
-  title: `${glyphOf(node)} ${node.summary ?? 'refute it'}`,
+  title: `${glyphOf(node)} ${node.summary ?? 'challenge it'}`,
 });
 
 const pendingBox = (id: string, title: string, text: string): BoxSpec => ({

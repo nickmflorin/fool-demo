@@ -708,10 +708,18 @@ const VerdictStyle: Record<ReviewCard['verdict'], { color: string; text: string 
 const SummaryLines = 4;
 
 /**
- * A line that fits the width, ending in … where it had to lose words.
+ * Wraps a text onto at most a number of rows. One that needs more ends in … after a whole word, so
+ * a cut never reads as the end of what was written.
  */
-const cutEnd = (text: string, w: number): string =>
-  text.length <= w ? text : `${text.slice(0, Math.max(0, w - 2)).trimEnd()} …`;
+const wrapTo = (text: string, w: number, rows: number): string[] => {
+  const lines = wrap(text, w);
+  if (lines.length <= rows || rows < 1) {
+    return lines.slice(0, Math.max(0, rows));
+  }
+  const last = lines.at(rows - 1) ?? '';
+  const ending = width(last) + 2 <= w ? last : last.slice(0, Math.max(0, last.lastIndexOf(' ')));
+  return [...lines.slice(0, rows - 1), `${ending.replace(/[,;:]$/, '')} …`];
+};
 
 /**
  * The review's body: what it says on GitHub, or, for an older log, what its comments add up to.
@@ -745,6 +753,22 @@ const reviewSummary = (card: ReviewCard): string => {
 const ReviewerSuffix = { agent: "'s agent", teammate: '' } as const;
 
 /**
+ * Tells whether an agent is answering a pull request's comments now.
+ */
+const isAnswering = (ctx: FrameContext, pullRequest: number): boolean => {
+  switch (lookup(ctx.state.pullRequests, pullRequest)?.stages.address?.status) {
+    case 'active':
+      return !ctx.state.finished;
+    case 'done':
+    case 'failed':
+    case 'fixed':
+    case 'skipped':
+    case undefined:
+      return false;
+  }
+};
+
+/**
  * Draws one review as GitHub shows it, its verdict, its body and each comment with the code it is
  * on and how it was answered, and returns the row under it.
  */
@@ -765,20 +789,9 @@ const drawReview = (grid: Grid, ctx: FrameContext, rect: Rect, card: ReviewCard)
     w,
   );
   y += 1;
-  /* The summary shows whole up to a few lines, leaving room for the threads; a longer one ends its
-     last line with …, so a cut never reads as the end of what the reviewer wrote. */
-  const summary = wrap(reviewSummary(card), w);
-  const shown = summary.slice(0, SummaryLines);
-  if (summary.length > SummaryLines) {
-    shown[SummaryLines - 1] = cutEnd(`${shown.at(SummaryLines - 1) ?? ''} …`, w);
-  }
-  for (const [index, text] of shown.entries()) {
-    if (y > last) {
-      return y;
-    }
-    grid.put(x, y, y === last && index < shown.length - 1 ? cutEnd(`${text} …`, w) : text, {
-      fg: Palette.text,
-    });
+  // The summary shows whole up to a few lines, leaving room for the threads.
+  for (const text of wrapTo(reviewSummary(card), w, Math.min(SummaryLines, last - y + 1))) {
+    grid.put(x, y, text, { fg: Palette.text });
     y += 1;
   }
   for (const thread of card.threads) {
@@ -789,7 +802,7 @@ const drawReview = (grid: Grid, ctx: FrameContext, rect: Rect, card: ReviewCard)
     const sev = SeverityColor[thread.severity] ?? Palette.amber;
     const outcome =
       thread.outcome === null
-        ? { fg: Palette.faint, text: ctx.state.finished ? 'unanswered' : '… answering' }
+        ? { fg: Palette.faint, text: isAnswering(ctx, card.pullRequest) ? '… answering' : 'open' }
         : OutcomeStyle[thread.outcome];
     const place = thread.file === '' ? '' : `${thread.file}:${thread.line}`;
     grid.segments(
@@ -810,10 +823,7 @@ const drawReview = (grid: Grid, ctx: FrameContext, rect: Rect, card: ReviewCard)
       grid.put(x + 2, y, fit(`│ ${code}`, w - 2), { fg: Palette.faint });
       y += 1;
     }
-    for (const text of wrap(thread.body, w - 2).slice(0, 2)) {
-      if (y > last) {
-        return y;
-      }
+    for (const text of wrapTo(thread.body, w - 2, Math.min(2, last - y + 1))) {
       grid.put(x + 2, y, text, { fg: Palette.text, strike: thread.outcome === 'fixed' });
       y += 1;
     }
@@ -835,7 +845,7 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
   const card = cards.at(tab);
   const last = rect.y + rect.h - 1;
   if (card === undefined) {
-    grid.put(rect.x, rect.y, fit('No review has been posted yet.', rect.w), { fg: Palette.muted });
+    grid.put(rect.x, rect.y, fit('No review yet', rect.w), { fg: Palette.muted });
     return;
   }
   let y = drawReview(grid, ctx, rect, card);

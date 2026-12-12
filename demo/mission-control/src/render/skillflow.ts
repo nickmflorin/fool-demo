@@ -131,8 +131,12 @@ const drawEdges = (grid: Grid, geo: Geometry, busy: ReadonlySet<SkillId>): void 
   });
 };
 
-const arrivedAt = (visit: SkillVisit): number =>
-  visit.from === null ? visit.arrived : visit.arrived + TravelSeconds;
+/**
+ * Returns when a piece of work reaches its skill's box. A finished run stands still, so everything
+ * on its way has arrived.
+ */
+const arrivedAt = (ctx: FrameContext, visit: SkillVisit): number =>
+  visit.from === null || ctx.state.finished ? visit.arrived : visit.arrived + TravelSeconds;
 
 /**
  * Builds the marks one piece of work shows in a box: a dot in its developer's color and its number.
@@ -275,7 +279,7 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
     visit =>
       visit.ended === null ||
       (visit.latest &&
-        ctx.display - Math.max(visit.ended, arrivedAt(visit)) <
+        ctx.display - Math.max(visit.ended, arrivedAt(ctx, visit)) <
           (ctx.state.finished ? 0 : LingerSeconds)),
   );
   const busy = new Set(live.filter(visit => visit.ended === null).map(visit => visit.skill));
@@ -285,7 +289,7 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
   const taken = new Set<string>();
   const moving = live
     .flatMap(visit => {
-      if (!visit.latest || visit.from === null || ctx.display >= arrivedAt(visit)) {
+      if (!visit.latest || visit.from === null || ctx.display >= arrivedAt(ctx, visit)) {
         return [];
       }
       const legs = legsBetween(geo, indexOf(visit.from), indexOf(visit.skill));
@@ -329,7 +333,9 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
     if (node.id.length + count.length + 5 <= box.w) {
       grid.put(box.x + box.w - 1 - count.length, box.y, count, { fg: Palette.faint });
     }
-    const here = live.filter(visit => visit.skill === node.id && ctx.display >= arrivedAt(visit));
+    const here = live.filter(
+      visit => visit.skill === node.id && ctx.display >= arrivedAt(ctx, visit),
+    );
     const leaving = moving.flatMap(({ at, visit }) =>
       at === undefined && visit.from === node.id ? [visit] : [],
     );
