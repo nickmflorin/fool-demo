@@ -24,10 +24,10 @@ import { applyLine, startRun } from './control/state.ts';
 import { drawLive, liveNow, LogTail, pollLive, startLive } from './live.ts';
 import { lastIndexAtOrBefore } from './player.ts';
 import { EditorFields, stepField } from './profiles.ts';
-import { drawHover } from './render/chrome.ts';
+import { drawHelp, drawHover } from './render/chrome.ts';
 import { initialDesk, nextPanel } from './render/context.ts';
 import { renderControl } from './render/control.ts';
-import { deskKey } from './render/nav.ts';
+import { deskHelp, deskKey } from './render/nav.ts';
 import { panelTabs } from './render/desk.ts';
 import { MenuItems, renderHome } from './render/home.ts';
 import { streamAgents } from './render/stream.ts';
@@ -188,6 +188,10 @@ interface Model {
    * Set while the presenter is asked whether to stop a seed or reset partway.
    */
   stopping: boolean;
+  /**
+   * Set while the list of keys is open over the run or live screen.
+   */
+  help: boolean;
   watcher: null | Watcher;
 }
 
@@ -306,6 +310,7 @@ export const App = ({
     liveIdle: false,
     recording: null,
     statusError: '',
+    help: false,
     stopping: false,
     stoppingRun: false,
     watcher: directLive ? newWatcher(liveFile) : null,
@@ -927,6 +932,13 @@ export const App = ({
       }
       return;
     }
+    // ? lists every key at this level; while it is open, ? ← and esc close it and nothing else acts.
+    if (view() !== null && (model.help || input === '?')) {
+      if (!model.help || input === '?' || key.escape || key.leftArrow) {
+        model.help = !model.help;
+      }
+      return;
+    }
     if (model.screen === 'live') {
       const watcher = model.watcher;
       if (watcher === null) {
@@ -1072,6 +1084,10 @@ export const App = ({
   }
   if (model.mouse) {
     drawHover(grid, model.hover);
+  }
+  const shown = view();
+  if (model.help && shown !== null) {
+    drawHelp(grid, deskHelp(shown.on.desk, model.screen === 'live'));
   }
   model.grid = grid;
   useEffect(() => {

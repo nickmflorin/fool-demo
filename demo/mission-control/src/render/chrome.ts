@@ -475,3 +475,23 @@ export const drawTooSmall = (
   });
   return grid;
 };
+
+/**
+ * Renders the list of keys over the screen: every key at the desk's level, then the ones that work everywhere.
+ */
+export const drawHelp = (grid: Grid, help: { keys: KeyHint[]; title: string }): void => {
+  const keyW = Math.max(...help.keys.map(([name]) => width(name))) + 3;
+  const w = Math.min(grid.cols - 4, Math.max(...help.keys.map(([, does]) => width(does))) + keyW + 6);
+  const h = help.keys.length + 4;
+  const x = Math.floor((grid.cols - w) / 2);
+  const y = Math.max(1, Math.floor((grid.rows - h) / 2));
+  for (let row = y; row < y + h; row += 1) {
+    grid.put(x, row, ' '.repeat(w), { bg: Palette.background });
+  }
+  panel(grid, { h, w, x, y }, [{ bold: true, fg: Palette.amber, text: `KEYS · ${help.title.toUpperCase()}` }]);
+  help.keys.forEach(([name, does], index) => {
+    grid.put(x + 3, y + 2 + index, name, { bold: true, fg: Palette.amber });
+    grid.put(x + 3 + keyW, y + 2 + index, does.slice(0, w - keyW - 6), { fg: Palette.text });
+  });
+  grid.put(x + w - 22, y + h - 1, ' ? ← or esc closes ', { fg: Palette.muted });
+};

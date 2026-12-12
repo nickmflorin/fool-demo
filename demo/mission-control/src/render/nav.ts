@@ -13,7 +13,19 @@ import { Palette } from './theme.ts';
 /**
  * Describes what the navigation reads from a frame: the board, its clock and the desk.
  */
-export type NavContext = Pick<FrameContext, 'desk' | 'display' | 'state'>;
+export type NavContext = Pick<FrameContext, 'desk' | 'display' | 'state'> & { selected?: null | string };
+
+/**
+ * The row the cursor is on. In an agent panel it is the selected agent's row, since that list grows as agents launch
+ * and an index into it would drift.
+ */
+const cursorIndex = (ctx: NavContext, items: readonly NavItem[]): number => {
+  if (AgentPanels.has(ctx.desk.focus)) {
+    const index = items.findIndex(item => item.agent !== undefined && item.agent === ctx.selected);
+    return index < 0 ? 0 : index;
+  }
+  return Math.min(ctx.desk.item, Math.max(0, items.length - 1));
+};
 
 /**
  * Describes one selectable row of an open panel: the agent it selects, or the tab that is its detail.
@@ -76,7 +88,8 @@ export const deskTrail = (ctx: NavContext, root: string): { crumbs: string[]; cu
   if (desk.level === 'grid') {
     return { crumbs: [root], cursor: PanelNames[desk.focus].name };
   }
-  const item = panelItems(desk.focus, ctx)[desk.item];
+  const items = panelItems(desk.focus, ctx);
+  const item = items[cursorIndex(ctx, items)];
   const base = [root, PanelNames[desk.focus].name];
   if (desk.level === 'detail' && item !== undefined) {
     return { crumbs: [...base, item.label], cursor: null };
@@ -238,7 +251,7 @@ export const deskKey = (
   rows: number,
 ): DeskMove => {
   const { desk } = view;
-  const ctx: NavContext = { desk, display, state };
+  const ctx: NavContext = { desk, display, selected: view.selected, state };
   const back = key.leftArrow || key.escape;
   const enter = key.rightArrow || key.return;
   if (input.toLowerCase() === 'm') {
@@ -252,7 +265,7 @@ export const deskKey = (
     }
     if (enter) {
       desk.level = 'panel';
-      openRow(view, ctx, desk.item);
+      openRow(view, ctx, cursorIndex(ctx, panelItems(desk.focus, ctx)));
       return 'handled';
     }
     if (key.upArrow || key.downArrow || key.tab) {
@@ -281,14 +294,15 @@ export const deskKey = (
     }
     return 'handled';
   }
+  const at = cursorIndex(ctx, items);
   if (enter && desk.level === 'panel' && hasDetail(desk.focus) && items.length > 0) {
     desk.level = 'detail';
-    openRow(view, ctx, desk.item);
+    openRow(view, ctx, at);
     return 'handled';
   }
   if ((key.upArrow || key.downArrow) && items.length > 0) {
     const step = key.upArrow ? -1 : 1;
-    openRow(view, ctx, (desk.item + step + items.length) % items.length);
+    openRow(view, ctx, (at + step + items.length) % items.length);
     return 'handled';
   }
   if (key.pageUp || key.home || key.pageDown || key.end) {
