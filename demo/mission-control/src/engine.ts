@@ -201,13 +201,9 @@ export const engineBadge = (profile: ProfileBadge, mirror: boolean): ProfileBadg
 });
 
 /**
- * One frame of an engine run, through the same screens the replay draws, with the ACTION panel over
- * its corner when open, and otherwise the first ⏸ prompt waiting for an answer on the footer.
- */
-/**
  * Tells whether the developers' conversations drive a scenario.
  */
-const talks = (scenario: EngineScenario): boolean => {
+export const talks = (scenario: EngineScenario): boolean => {
   switch (scenario) {
     case 'conversation':
       return true;
@@ -217,6 +213,16 @@ const talks = (scenario: EngineScenario): boolean => {
   }
 };
 
+/**
+ * Defines how the footer names an engine run's mode.
+ */
+const ModeName = { autonomous: 'ENGINE', manual: 'MANUAL' } as const;
+
+/**
+ * Draws one frame of an engine run, through the same screens the replay draws, with the ACTION
+ * panel over its corner when open, and otherwise the first ⏸ prompt waiting for an answer on the
+ * footer.
+ */
 export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
   const grid = renderShow({
     cols: ui.cols,
@@ -241,7 +247,7 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
       // Under way, the run has no known end; once the world finishes, it ends where it stands.
       duration: run.world.finished ? run.clock : 0,
       local: run.clock,
-      segments: [{ id: 'run', name: run.mode === 'manual' ? 'MANUAL' : 'ENGINE' }],
+      segments: talks(run.scenario) ? [] : [{ id: 'run', name: ModeName[run.mode] }],
     },
     speed: run.speed,
     state: run.state,

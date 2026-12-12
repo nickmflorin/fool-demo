@@ -1,9 +1,9 @@
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
-import type { StoryFlow, StoryLane } from '../story.ts';
+import type { StoryFlow, StoryKey, StoryLane, StoryMark, StoryStep } from '../story.ts';
 
-import { aheadOf } from '../story.ts';
+import { aheadOf, isUnderWay } from '../story.ts';
 import { plainTitle, plural } from '../words.ts';
 
 import { width } from './grid.ts';
@@ -38,17 +38,82 @@ const nameOf = (flow: StoryFlow): string =>
   `#${flow.pullRequest ?? flow.issue ?? '?'} ${plainTitle(flow.title)}`;
 
 /**
+ * Finds the step a change is at: the one under way, the latest where two are, else the last one
+ * told.
+ */
+const currentStep = (flow: StoryFlow): StoryStep | undefined =>
+  flow.steps.findLast(isUnderWay) ?? flow.steps.at(-1);
+
+/**
+ * Tells whether a milestone is work, rather than a wait for a person.
+ */
+const isWork = (key: StoryKey): boolean => {
+  switch (key) {
+    case 'changes':
+    case 'checks':
+    case 'ci':
+    case 'code':
+    case 'merged':
+    case 'open':
+    case 'pickup':
+    case 'rebase':
+    case 'review':
+    case 'reviewAgain':
+      return true;
+    case 'land':
+    case 'left':
+      return false;
+  }
+};
+
+const isOver = (mark: StoryMark): boolean => {
+  switch (mark) {
+    case 'done':
+      return true;
+    case 'failed':
+    case 'now':
+      return false;
+  }
+};
+
+/**
+ * Returns the mark a step opens on, whose color its words take where it is not done.
+ */
+const stepMark = (step: StoryStep, display: number): Segment => {
+  switch (step.mark) {
+    case 'done':
+      return { bold: true, fg: Palette.green, text: '✓ ' };
+    case 'failed':
+      return { bold: true, fg: Palette.red, text: '✗ ' };
+    case 'now':
+      return {
+        bold: true,
+        fg: Palette.amber,
+        // Waiting to merge is nobody's work, so nothing turns.
+        text: isWork(step.key) ? `▶ ${spinner(display)} ` : '▶ ',
+      };
+  }
+};
+
+/**
+ * Tells whether something is being done on a change, rather than it waiting for its next step or
+ * for a person to merge it.
+ */
+const isMoving = (flow: StoryFlow): boolean =>
+  flow.steps.some(step => isUnderWay(step) && isWork(step.key));
+
+/**
  * The one line a finished or waiting change folds to. Its stage gives way before its name is cut.
  */
 const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
   const name = nameOf(flow);
-  const now = flow.steps.at(-1);
+  const now = currentStep(flow);
   const [mark, color, stage, priority] = flow.merged
     ? ['✓ ', Palette.green, '', 2]
     : flow.leftOpen
       ? ['⏸ ', Palette.amber, ' · waits for a person', 2]
       : [
-          `${spinner(display)} `,
+          isMoving(flow) ? `${spinner(display)} ` : '· ',
           Palette.amber,
           now === undefined ? '' : ` · ${now.text.toLowerCase()}`,
           2,
@@ -108,7 +173,7 @@ const wrapOnce = (text: string, w: number): string[] => {
 const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean): Line[] => {
   const lines = titleLines(flow, w);
   const foldUpTo = compact ? flow.steps.length - 2 : 0;
-  const early = flow.steps.slice(0, Math.max(0, foldUpTo)).filter(step => step.mark === 'done');
+  const early = flow.steps.slice(0, Math.max(0, foldUpTo)).filter(step => isOver(step.mark));
   if (early.length > 1) {
     lines.push({
       indent: 1,
@@ -119,27 +184,20 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
       priority: 0,
     });
   }
-  const last = flow.steps.length - 1;
+  const last = flow.steps.findIndex(step => step === currentStep(flow));
   flow.steps.forEach((step, index) => {
     if (early.length > 1 && early.includes(step)) {
       return;
     }
-    const mark: Segment =
-      step.mark === 'done'
-        ? { bold: true, fg: Palette.green, text: '✓ ' }
-        : step.mark === 'failed'
-          ? { bold: true, fg: Palette.red, text: '✗ ' }
-          : { bold: true, fg: Palette.amber, text: `▶ ${spinner(display)} ` };
-    const style = {
-      bold: step.mark !== 'done',
-      fg: step.mark === 'failed' ? Palette.red : step.mark === 'now' ? Palette.amber : Palette.text,
-    };
+    const mark = stepMark(step, display);
+    const isDone = isOver(step.mark);
+    const style = { bold: !isDone, fg: isDone ? Palette.text : mark.fg };
     const [first = '', ...rest] = wrapOnce(step.text, w - 1 - width(mark.text));
     lines.push({
       anchor: index === last,
       indent: 1,
       parts: [mark, { ...style, text: first }],
-      priority: index === last ? 0 : 2,
+      priority: index === last || isUnderWay(step) ? 0 : 2,
     });
     rest.forEach(text =>
       lines.push({
@@ -257,7 +315,7 @@ const laneLines = (
   if (open.length === 0) {
     lines.push({
       indent: 1,
-      parts: [{ fg: Palette.muted, text: 'Nothing being done now' }],
+      parts: [{ fg: Palette.muted, text: 'Nothing to do now' }],
       priority: 0,
     });
   }

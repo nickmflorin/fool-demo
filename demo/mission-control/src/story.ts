@@ -75,6 +75,25 @@ export interface Story {
   lanes: StoryLane[];
 }
 
+/**
+ * Finds the step a flow tells under a milestone, where it stands at a mark.
+ */
+const stepAt = (flow: StoryFlow, key: StoryKey, mark: StoryMark): StoryStep | undefined =>
+  flow.steps.find(step => step.key === key && step.mark === mark);
+
+/**
+ * Tells whether a step is under way.
+ */
+export const isUnderWay = (step: StoryStep): boolean => {
+  switch (step.mark) {
+    case 'done':
+    case 'failed':
+      return false;
+    case 'now':
+      return true;
+  }
+};
+
 export const initialStory = (): Story => ({ agents: {}, issueTitles: {}, lanes: [] });
 
 /**
@@ -82,7 +101,7 @@ export const initialStory = (): Story => ({ agents: {}, issueTitles: {}, lanes: 
  * under way.
  */
 export const StoryAhead: readonly { key: StoryKey; text: string }[] = [
-  { key: 'open', text: 'Opens a pull request' },
+  { key: 'open', text: 'Opens a PR' },
   { key: 'review', text: 'Gets reviewed' },
   { key: 'ci', text: 'Passes the tests' },
   { key: 'merged', text: 'Merges' },
@@ -198,23 +217,31 @@ const StageSteps: Record<
     }
   },
   review: (status, text, flow) => {
-    // A review after changes were asked for is the second look, told on a line of its own.
-    const again = flow.steps.some(step => step.text === ChangesAsked);
-    const who = again
+    /* A review after changes were asked for is the second look, and one after the author's own is
+       somebody else's. Each is told on a line of its own. */
+    const asked = flow.steps.some(step => step.text === ChangesAsked);
+    const seen = stepAt(flow, 'review', 'done') !== undefined;
+    const who = asked
       ? 'Gets reviewed again'
-      : flow.byAgent
+      : flow.byAgent && !seen
         ? 'Reviews its own work'
         : 'Gets reviewed';
-    const key = again ? 'reviewAgain' : 'review';
+    const key = asked || seen ? 'reviewAgain' : 'review';
     switch (status) {
       case 'active':
         return { detail: null, key, mark: 'now', text: who };
       case 'done':
         return { detail: text, key, mark: 'done', text: who };
       case 'failed':
-        return { detail: text, key: 'review', mark: 'done', text: ChangesAsked };
+        return { detail: text, key, mark: 'done', text: ChangesAsked };
       case 'fixed':
-        return { detail: null, key: 'reviewAgain', mark: 'done', text: 'Gets approved' };
+        return {
+          detail: null,
+          // The approval ends the look under way, or is a line of its own where none is.
+          key: stepAt(flow, 'review', 'now') === undefined ? 'reviewAgain' : 'review',
+          mark: 'done',
+          text: 'Gets approved',
+        };
       case 'skipped':
         return null;
     }
@@ -232,16 +259,63 @@ const checksText = (flow: StoryFlow): string =>
 const tidy = (detail: null | string): null | string =>
   detail === null || detail === '' ? null : singularCounts(detail);
 
+const isWriting = (key: StoryKey): boolean => {
+  switch (key) {
+    case 'changes':
+    case 'ci':
+    case 'land':
+    case 'left':
+    case 'merged':
+    case 'open':
+    case 'rebase':
+    case 'review':
+    case 'reviewAgain':
+      return false;
+    case 'checks':
+    case 'code':
+    case 'pickup':
+      return true;
+  }
+};
+
+/**
+ * Returns the flow with one milestone no longer under way, for an end that is not worth a line.
+ */
+const withEnded = (flow: StoryFlow, key: StoryKey): StoryFlow => ({
+  ...flow,
+  steps: flow.steps.map(step =>
+    step.key === key && isUnderWay(step) ? { ...step, mark: 'done' } : step,
+  ),
+});
+
+/**
+ * Defines the milestone each pull request stage belongs to.
+ */
+const StageKey = {
+  address: 'changes',
+  ci: 'ci',
+  land: 'land',
+  open: 'open',
+  rebase: 'rebase',
+  review: 'review',
+} as const satisfies Record<Stage, StoryKey>;
+
 /**
  * Returns the flow with one step added. A milestone is told once: its new step replaces any
  * earlier one, so a change that waits in the merge queue twice, or fails its tests and then fixes
- * them, reads as one line. The step under way before it is finished.
+ * them, reads as one line. Writing is over once anything follows it; a review and a test run go on
+ * at once, so each stays under way until its own end is told, where it stood.
  */
 const withStep = (flow: StoryFlow, step: StoryStep, display: number): StoryFlow => {
-  const kept = flow.steps
-    .filter(old => old.key !== step.key)
-    .map(old => (old.mark === 'now' ? { ...old, mark: 'done' as const } : old));
-  return { ...flow, since: display, steps: [...kept, { ...step, detail: tidy(step.detail) }] };
+  const told = { ...step, detail: tidy(step.detail) };
+  const under = stepAt(flow, step.key, 'now') !== undefined;
+  const steps = flow.steps.flatMap(old => {
+    if (old.key === step.key) {
+      return under ? [told] : [];
+    }
+    return [isUnderWay(old) && isWriting(old.key) ? { ...old, mark: 'done' as const } : old];
+  });
+  return { ...flow, since: display, steps: under ? steps : [...steps, told] };
 };
 
 const laneOf = (story: Story, login: string): StoryLane => {
@@ -483,7 +557,18 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
           return flow;
         }
         const step = StageSteps[event.operation](event.status, event.text, flow);
-        return step === null ? flow : withStep(flow, { detail: null, ...step }, display);
+        if (step !== null) {
+          return withStep(flow, { detail: null, ...step }, display);
+        }
+        switch (event.status) {
+          case 'active':
+            return flow;
+          case 'done':
+          case 'failed':
+          case 'fixed':
+          case 'skipped':
+            return withEnded(flow, StageKey[event.operation]);
+        }
       });
     }
     case 'pr.state':

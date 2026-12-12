@@ -4,7 +4,7 @@ import type { Stage } from '../events.ts';
 import type { Lane, PullRequestRow } from '../state.ts';
 
 import { Lanes, shownRow } from '../state.ts';
-import { baseName, plural } from '../words.ts';
+import { baseName, plainTitle, plural } from '../words.ts';
 
 import { drawCaption, drawFooter, drawHeader, segmentsWidth } from './chrome.ts';
 import { clip, fit, width, wrap } from './grid.ts';
@@ -281,8 +281,8 @@ const drawCard = (
   const mark = row.lane === 'merged' ? '✓' : '';
   const titleRoom = Math.max(1, w - 1 - width(number) - width(mark));
   const titleColor = row.lane === 'merged' ? Palette.muted : Palette.title;
-  const titleLines = card.lines === 3 ? wrap(row.title, titleRoom) : [];
-  const first = titleLines.length > 0 ? titleLines[0] : clip(row.title, titleRoom);
+  const titleLines = card.lines === 3 ? wrap(plainTitle(row.title), titleRoom) : [];
+  const first = titleLines.length > 0 ? titleLines[0] : clip(plainTitle(row.title), titleRoom);
   const second = titleLines.length > 1 ? clip(titleLines.slice(1).join(' '), titleRoom) : '';
   grid.segments(
     x,
@@ -295,7 +295,7 @@ const drawCard = (
     ],
     w,
   );
-  if (card.lines === 3) {
+  if (second !== '') {
     grid.segments(
       x,
       y + 1,
@@ -311,7 +311,8 @@ const drawCard = (
     const status = statusOf(ctx, rows, row).map(part => ({ ...part, bg }));
     grid.segments(
       x,
-      y + card.lines - 1,
+      // Under the title, however many rows it took.
+      y + (second === '' ? 1 : card.lines - 1),
       [{ bg, bold: true, fg: barColor, text: '▌' }, { bg, text: ' ' }, ...status],
       w,
     );
@@ -422,7 +423,7 @@ const drawTrain = (grid: Grid, ctx: FrameContext, y: number): void => {
         fg: coupling === '═' ? Palette.accent : Palette.rail,
       });
     }
-    const label = ` #${row.number} ${row.title}`;
+    const label = ` #${row.number} ${plainTitle(row.title)}`;
     grid.segments(
       x,
       y + 1,
@@ -451,7 +452,7 @@ const drawTrain = (grid: Grid, ctx: FrameContext, y: number): void => {
  * Draws the board view: every pull request as a card in its lane, sliding as it moves, with stacks,
  * collisions and the merge train.
  */
-export const drawBoard = (grid: Grid, ctx: FrameContext): { w: number; x: number } => {
+export const drawBoard = (grid: Grid, ctx: FrameContext, end: number): { w: number; x: number } => {
   const { cols, rows: height } = ctx;
   const gap = drawHeader(grid, ctx);
   drawProgress(grid, ctx, 1);
@@ -459,7 +460,7 @@ export const drawBoard = (grid: Grid, ctx: FrameContext): { w: number; x: number
   const train = rows.some(row => row.queuePosition !== null);
   const footerY = height - 1;
   const captionY = footerY - 1;
-  const trainY = train ? captionY - 3 : captionY;
+  const trainY = train ? end - 3 : end;
   const titleY = 3;
   const layout = layoutOf(cols, titleY + 2, trainY - 1);
 
