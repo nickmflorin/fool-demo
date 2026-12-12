@@ -360,7 +360,7 @@ function* reviewOne(
         sim.nodeStep(
           reviewer,
           'review',
-          `challenge: ${String(serious.length)} serious findings, one refuter each`,
+          `challenge: ${counted(serious.length, 'serious finding')}, one refuter each`,
           'running',
         );
         const verdicts: boolean[] = [];
@@ -403,15 +403,14 @@ function* reviewOne(
       sim.nodeStep(
         reviewer,
         'review',
-        `merged ${String(raws.length)} findings → ${String(kept.length)} kept (${String(
-          duplicates,
-        )} duplicates, ${String(refuted)} refuted)`,
+        `merged ${counted(raws.length, 'finding')} → ${String(kept.length)} kept ` +
+          `(${counted(duplicates, 'duplicate')}, ${String(refuted)} refuted)`,
       );
       yield wait(sim.rng.around(sim.pace.reviewStage));
       sim.nodeStep(
         reviewer,
         'review',
-        `compose: ${VerdictText[plan.verdict]}, ${String(kept.length)} inline comments`,
+        `compose: ${VerdictText[plan.verdict]}, ${counted(kept.length, 'inline comment')}`,
       );
       yield wait(sim.rng.around(sim.pace.reviewStage));
       post(sim, developer, pr, plan, 'agent');

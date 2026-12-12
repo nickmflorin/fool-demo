@@ -14,20 +14,29 @@ import { openPrsOf, refusalOf, textOf } from './actions.mts';
 import { needsReviewFrom } from './autopilot.mts';
 import { Narrator } from './narrator.mts';
 import { readPrompt } from './phrases.mts';
-import { Nick, Teammate } from './scenario.mts';
+import { Nick } from './scenario.mts';
 import { wait } from './scheduler.mts';
-import { StandingOrders } from './types.mts';
 
 /**
  * Defines how long Claude takes to start answering a prompt, in seconds.
  */
 const ReplySeconds = 2;
 
+/**
+ * Defines what the work tree calls a developer's session in a conversation.
+ */
+export const TalkLabel = 'talks to Claude';
+
+/**
+ * Defines the words a developer calls the other one by, whatever their name.
+ */
+const OtherWords = ['colleague', 'teammate'];
+
 const WatchSeconds = 0.5;
 
 /**
- * Describes the pull requests a developer asked to review, by author or by number, which are
- * reviewed again after each answer until they are approved.
+ * Describes the pull requests a developer asked to review, which are reviewed again after each
+ * answer until they are approved: one by its number, or those an author opens during the run.
  */
 type ReviewWatch =
   | { by: 'author'; name: string; reviewer: DeveloperId }
@@ -49,13 +58,19 @@ const isNamed = (developer: Developer, name: string): boolean =>
   [developer.id, developer.name.toLowerCase()].includes(name.trim().toLowerCase());
 
 /**
+ * Returns whose a pull request is, as Claude says it: the teammate has a role for a name.
+ */
+const calledOf = (name: string): string =>
+  name.toLowerCase() === 'teammate' ? "your teammate's" : `${name}'s`;
+
+/**
  * Runs a world as conversations: developers join and leave, each says what they want, and Claude's
  * side of every conversation is told as the work happens.
  */
 export class Conversation {
   public get developers(): Developer[] {
     return [...this.#sim.developers.values()].flatMap(({ developer, here }) =>
-      here && developer.id !== Teammate ? [developer] : [],
+      here ? [developer] : [],
     );
   }
   readonly #asked = new Set<string>();
@@ -71,9 +86,6 @@ export class Conversation {
     sim.listen(body => {
       narrator.hear(body);
     });
-    for (const order of StandingOrders) {
-      sim.setOrder(Teammate, order, true);
-    }
     const conversation = new Conversation(sim);
     sim.spawn(conversation.#watch());
     return conversation;
@@ -90,7 +102,7 @@ export class Conversation {
     this.#sim.startNodeWithId(root, {
       developer: developer.id,
       kind: 'session',
-      label: 'talks to Claude',
+      label: TalkLabel,
       name: `${developer.name} · orchestrator`,
       parent: null,
     });
@@ -176,8 +188,23 @@ export class Conversation {
         this.#startSaid(developer, said);
         break;
       case 'review-when-opened':
-        this.#reviewWhenOpened(developer, said.author);
+        this.#reviewWhenOpened(developer, this.#nameMeant(developer, said.author));
     }
+  }
+
+  /**
+   * Returns the name a developer means, the other developer's where they say "my teammate".
+   */
+  #nameMeant(speaker: DeveloperId, name: string): string {
+    return OtherWords.includes(name.trim().toLowerCase())
+      ? (this.developers.find(({ id }) => id !== speaker)?.name ?? name)
+      : name;
+  }
+
+  #openOf(name: string): number[] {
+    return openPrsOf(this.#sim).flatMap(pr =>
+      isNamed(this.#sim.developer(pr.author).developer, name) ? [pr.number] : [],
+    );
   }
 
   /**
@@ -198,8 +225,10 @@ export class Conversation {
       }
       return;
     }
-    const own = openPrsOf(this.#sim).filter(pr => pr.author === id);
-    const reading = readPrompt(text, own.length === 1 ? own[0].number : null);
+    const reading = readPrompt(text, {
+      openOf: name => this.#openOf(this.#nameMeant(id, name)),
+      own: this.#openOf(this.#sim.nameOf(id)),
+    });
     switch (reading.kind) {
       case 'read':
         for (const said of reading.actions) {
@@ -217,7 +246,7 @@ export class Conversation {
       return;
     }
     this.#watches.push({ by: 'author', name, reviewer });
-    this.#sim.tell(reviewer, `I'll review ${name}'s pull request once it is open.`);
+    this.#sim.tell(reviewer, `I'll review ${calledOf(name)} pull request once it is open.`);
   }
 
   #startSaid(
@@ -284,10 +313,7 @@ export class Conversation {
             options: pr.reviewedHeads.has(watch.reviewer) ? [] : ['refuteFindings'],
             prs: [pr.number],
           };
-          this.#sim.tell(
-            watch.reviewer,
-            `${this.#sim.nameOf(pr.author)}'s #${String(pr.number)} is ready: reviewing it now.`,
-          );
+          this.#sim.tell(watch.reviewer, `#${String(pr.number)} is ready: reviewing it now.`);
           this.#sim.start(action, { by: 'presenter', under: null }, textOf(action));
         }
       }
@@ -297,7 +323,7 @@ export class Conversation {
   #watched(watch: ReviewWatch, pr: PrState): boolean {
     switch (watch.by) {
       case 'author':
-        return isNamed(this.#sim.developer(pr.author).developer, watch.name);
+        return pr.openedAt > 0 && isNamed(this.#sim.developer(pr.author).developer, watch.name);
       case 'number':
         return pr.number === watch.pr;
     }

@@ -218,8 +218,8 @@ export interface WorldOptions {
    */
   profile?: string;
   /**
-   * `conversation` starts with Larder's board and no developers: they join one at a time, and
-   * nothing runs until one of them says something.
+   * `conversation` starts with Larder's board and its two developers, and nothing runs until one
+   * of them says something.
    */
   scenario: 'conversation' | 'single' | 'team';
   seed: number;

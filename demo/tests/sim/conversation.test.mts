@@ -4,6 +4,7 @@ import type { SimEvent } from '../../sim/events.mts';
 import type { SayAction, World } from '../../sim/types.mts';
 
 import { readPrompt } from '../../sim/phrases.mts';
+import { Nick, Teammate } from '../../sim/scenario.mts';
 import { createWorld } from '../../sim/world.mts';
 
 import { eventsOf, named, run, runUntil } from './helpers.mts';
@@ -32,10 +33,13 @@ const asked = (world: World, words: string): { events: SimEvent[]; id: string } 
 };
 
 describe('who is in a conversation', () => {
-  it('starts with a board and no developers, and runs nothing until one speaks', () => {
+  it('starts with both developers, and runs nothing until one speaks', () => {
     const world = conversation();
     const events = run(world, 30 * Minute);
-    expect(world.developers).toStrictEqual([]);
+    expect(eventsOf(events, 'run.started').flatMap(({ developers }) => developers)).toStrictEqual([
+      { login: 'nickmflorin', name: 'Nick' },
+      { login: 'nicksfriend-ai', name: 'Teammate' },
+    ]);
     expect(eventsOf(events, 'ci.run')).toStrictEqual([]);
     expect(eventsOf(events, 'agent.launched')).toStrictEqual([]);
     expect(world.finished).toBe(false);
@@ -43,11 +47,10 @@ describe('who is in a conversation', () => {
 
   it('announces a developer by the name given, and refuses the same name twice', () => {
     const world = conversation();
-    const { id } = world.addDeveloper('Nick');
-    expect(eventsOf(world.tick(1), 'developer.joined')).toMatchObject([
-      { developer: 'nickmflorin', name: 'Nick' },
-    ]);
-    expect(id).toBe('nickmflorin');
+    const { id } = world.addDeveloper('Maya');
+    expect(eventsOf(world.tick(1), 'developer.joined')).toContainEqual(
+      expect.objectContaining({ developer: id, name: 'Maya' }),
+    );
     expect(() => world.addDeveloper('nick')).toThrow('already in the conversation');
   });
 
@@ -60,15 +63,19 @@ describe('who is in a conversation', () => {
     const { id: idle } = world.addDeveloper('Jonas');
     expect(world.removeDeveloper(idle)).toStrictEqual({ ok: true });
     world.addDeveloper('Jonas');
-    expect(world.developers.map(({ name }) => name)).toStrictEqual(['Maya', 'Jonas']);
+    expect(world.developers.map(({ name }) => name)).toStrictEqual([
+      'Nick',
+      'Teammate',
+      'Maya',
+      'Jonas',
+    ]);
   });
 });
 
 describe('a plan to approve', () => {
   it('writes no code until the plan is approved', () => {
     const world = conversation();
-    const { id } = world.addDeveloper('Nick');
-    world.say(id, 'plan it', [work([3], { planFirst: true })]);
+    world.say(Nick, 'plan it', [work([3], { planFirst: true })]);
     const plan = asked(world, 'Approve the plan');
     const waiting = run(world, 20 * Minute);
     expect(eventsOf([...plan.events, ...waiting], 'code.written')).toStrictEqual([]);
@@ -81,23 +88,45 @@ describe('a plan to approve', () => {
 
   it('revises the plan with a typed change and asks again', () => {
     const world = conversation();
-    const { id } = world.addDeveloper('Nick');
-    world.say(id, 'plan it', [work([3], { planFirst: true })]);
+    world.say(Nick, 'plan it', [work([3], { planFirst: true })]);
     const first = asked(world, 'Approve the plan');
     world.answer(first.id, 'no', 'keep cents whole');
     const second = asked(world, 'Approve the plan');
     expect(second.id).not.toBe(first.id);
-    expect(messagesOf(second.events, id).at(-1)).toContain('keep cents whole');
+    expect(messagesOf(second.events, Nick).at(-1)).toContain('keep cents whole');
   });
 
   it('frees the issue when the plan is turned down', () => {
     const world = conversation();
-    const { id } = world.addDeveloper('Nick');
-    world.say(id, 'plan it', [work([3], { planFirst: true })]);
+    world.say(Nick, 'plan it', [work([3], { planFirst: true })]);
     world.answer(asked(world, 'Approve the plan').id, 'no');
     run(world, 5);
-    expect(world.available(id).issues.find(({ number }) => number === 3)?.owner).toBeNull();
-    expect(world.removeDeveloper(id)).toStrictEqual({ ok: true });
+    expect(world.available(Nick).issues.find(({ number }) => number === 3)?.owner).toBeNull();
+    expect(world.removeDeveloper(Nick)).toStrictEqual({ ok: true });
+  });
+});
+
+describe('the two developers', () => {
+  it("asks the teammate about Nick's review of a pull request of theirs", () => {
+    const world = conversation();
+    world.say(Nick, 'review PR 12');
+    const { events } = asked(world, '#12 has 3 review comments');
+    expect(eventsOf(events, 'chat.question').at(-1)?.developer).toBe(Teammate);
+    expect(messagesOf(events, Teammate)).toContainEqual(
+      expect.stringMatching(
+        /^Nick requested changes on #12 with 3 comments\.\n {2}medium: .*\(.*:\d+\)/,
+      ),
+    );
+  });
+
+  it('reviews only what the teammate opens, not what was open at the start', () => {
+    const world = conversation();
+    world.say(Nick, "review my teammate's PR once it is open");
+    expect(eventsOf(run(world, 10 * Minute), 'review.posted')).toStrictEqual([]);
+    world.say(Teammate, 'pick up issue 4 with a self review, and address the feedback');
+    const posted = eventsOf(run(world, 60 * Minute), 'review.posted');
+    expect(posted.map(({ reviewer }) => reviewer).slice(0, 2)).toStrictEqual([Teammate, Nick]);
+    expect(posted.every(({ pullRequest }) => pullRequest > 19)).toBe(true);
   });
 });
 
@@ -135,11 +164,10 @@ describe('what a developer asks for', () => {
 
   it('says why a request cannot be carried out, and starts nothing', () => {
     const world = conversation();
-    const { id } = world.addDeveloper('Nick');
-    world.say(id, 'go', [work([5])]);
-    world.say(id, 'order me a pizza');
+    world.say(Nick, 'go', [work([5])]);
+    world.say(Nick, 'order me a pizza');
     const events = run(world, Minute);
-    expect(messagesOf(events, id)).toStrictEqual([
+    expect(messagesOf(events, Nick)).toStrictEqual([
       expect.stringContaining('#5 is not a ready issue'),
       expect.stringContaining("I can't simulate that"),
     ]);
@@ -150,8 +178,7 @@ describe('what a developer asks for', () => {
 describe("Claude's side of a conversation", () => {
   const playedWith = (choice: 'no' | 'once'): { events: SimEvent[]; world: World } => {
     const world = conversation();
-    const { id } = world.addDeveloper('Nick');
-    world.say(id, 'go', [work([3])]);
+    world.say(Nick, 'go', [work([3])]);
     const events: SimEvent[] = [];
     while (world.time < 70 * Minute) {
       events.push(...world.tick(1));
@@ -167,6 +194,23 @@ describe("Claude's side of a conversation", () => {
     const states = new Map(eventsOf(events, 'chat.tool').map(({ id, state }) => [id, state]));
     expect(states.size).toBeGreaterThan(5);
     expect([...states.values()].filter(state => state === 'running')).toStrictEqual([]);
+  });
+
+  it('shows each write, rule read and check, and names the failing check in CI', () => {
+    const { events } = playedWith('once');
+    const tools = new Set(eventsOf(events, 'chat.tool').map(({ tool }) => tool));
+    expect([...tools]).toStrictEqual(
+      expect.arrayContaining(['Commit hook', 'Edit', 'Read', 'Review', 'Stop hook', 'Write']),
+    );
+    expect(messagesOf(events, Nick)).toContainEqual(
+      expect.stringMatching(/^CI failed on #20:\n.*expected "\$4\.50", received "\$4\.51"/),
+    );
+  });
+
+  it('says which file a rebase conflicts on', () => {
+    const { events } = playedWith('once');
+    const conflicts = messagesOf(events, Teammate).filter(text => text.includes('conflicts with'));
+    expect(conflicts.every(text => /on \S+\.mts/.test(text))).toBe(true);
   });
 
   it('gives the agents under an agent no line of their own', () => {
@@ -188,11 +232,10 @@ describe("Claude's side of a conversation", () => {
 
   it('drops a question something else settles', () => {
     const world = conversation();
-    const { id } = world.addDeveloper('Nick');
-    world.say(id, 'go', [work([4])]);
+    world.say(Nick, 'go', [work([4])]);
     const question = asked(world, 'Self-review');
-    const { pr } = world.available(id).issues.find(({ number }) => number === 4) ?? {};
-    world.say(id, 'self review it', [{ kind: 'review-pr', pr: pr ?? 0 }]);
+    const { pr } = world.available(Nick).issues.find(({ number }) => number === 4) ?? {};
+    world.say(Nick, 'self review it', [{ kind: 'review-pr', pr: pr ?? 0 }]);
     expect(eventsOf(run(world, Minute), 'chat.answered')).toMatchObject([
       { answer: 'no longer needed', id: question.id },
     ]);
@@ -200,27 +243,34 @@ describe("Claude's side of a conversation", () => {
 });
 
 describe('readPrompt', () => {
+  const open = { openOf: (): number[] => [], own: [22] };
+
   it('reads an issue to plan first', () => {
-    expect(readPrompt('pick up issue 3 and create a plan for me to approve', null)).toStrictEqual({
+    expect(readPrompt('pick up issue 3 and create a plan for me to approve', open)).toStrictEqual({
       actions: [work([3], { planFirst: true })],
       kind: 'read',
     });
   });
 
-  it('reads a stack of issues and a colleague to review in one prompt', () => {
-    expect(
+  it("reads the presets' longer prompts as the actions they carry", () => {
+    expect([
       readPrompt(
-        'pick up issue 1 and get a PR open, self reviewed, stack on top of it for issue 2, and ' +
-          "please review Maya's PR once she opens it",
-        null,
+        'pick up issue 1 and get a PR open, self reviewed, stack on top of it for issue 2, get ' +
+          'them self reviewed and ready to go, and at the same time please review my ' +
+          "colleague's PR once he opens it",
+        open,
       ),
-    ).toStrictEqual({
-      actions: [
-        work([1, 2], { selfReview: true, stack: true }),
-        { author: 'Maya', kind: 'review-when-opened' },
-      ],
-      kind: 'read',
-    });
+      readPrompt('pick up issue 4 and get a draft PR open and do a self review', open),
+    ]).toStrictEqual([
+      {
+        actions: [
+          work([1, 2], { selfReview: true, stack: true }),
+          { author: 'colleague', kind: 'review-when-opened' },
+        ],
+        kind: 'read',
+      },
+      { actions: [work([4], { draft: true, selfReview: true })], kind: 'read' },
+    ]);
   });
 
   it.each([
@@ -230,13 +280,26 @@ describe('readPrompt', () => {
     ['address the review comments', { kind: 'address-feedback', pr: 22 }],
     ['merge it', { kind: 'merge', pr: 22 }],
   ])('reads "%s"', (text, action) => {
-    expect(readPrompt(text, 22)).toStrictEqual({ actions: [action], kind: 'read' });
+    expect(readPrompt(text, open)).toStrictEqual({ actions: [action], kind: 'read' });
   });
 
-  it('asks which pull request where none is named or open', () => {
-    expect(readPrompt('merge it', null)).toMatchObject({
+  it('lists the candidates where a pull request is not named', () => {
+    expect(readPrompt('merge it', { ...open, own: [11, 12] })).toStrictEqual({
       kind: 'unread',
-      why: expect.stringContaining('Which pull request') as string,
+      why: 'Which pull request? Open: #11, #12.',
     });
+  });
+
+  it('tells a pull request still to come from those already open', () => {
+    const board = { ...open, openOf: () => [11, 12] };
+    expect([
+      readPrompt("review my teammate's PR when it opens", board),
+      readPrompt("review the teammate's PRs", board),
+      readPrompt("review the teammate's PR", board),
+    ]).toMatchObject([
+      { actions: [{ author: 'teammate', kind: 'review-when-opened' }] },
+      { actions: [{ pr: 11 }, { pr: 12 }] },
+      { kind: 'unread' },
+    ]);
   });
 });

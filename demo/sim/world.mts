@@ -5,7 +5,7 @@ import type { Action, Developer, Issue, Pr, World, WorldOptions } from './types.
 
 import { availableKinds, refusalOf, runAction, textOf } from './actions.mts';
 import { Autopilot } from './autopilot.mts';
-import { Conversation } from './conversation.mts';
+import { Conversation, TalkLabel } from './conversation.mts';
 import { startCi } from './flows/ci.mts';
 import { post } from './flows/review.mts';
 import { paceOf } from './pace.mts';
@@ -139,12 +139,9 @@ const prOf = (sim: Sim, pr: PrState): Pr => ({
 });
 
 const opening = (sim: Sim, repo: null | string, talks: boolean): void => {
-  const developers = talks
-    ? []
-    : sim.seed.developers.map(developer => ({ login: developer.id, name: developer.name }));
   sim.emit('scenario', {
     agentCap: 24,
-    developers,
+    developers: sim.seed.developers.map(({ id, name }) => ({ login: id, name })),
     kind: 'run.started',
     label: 'SIMULATED RUN',
     product: 'larder',
@@ -167,7 +164,7 @@ const opening = (sim: Sim, repo: null | string, talks: boolean): void => {
     sim.startNodeWithId(state.root, {
       developer: developer.id,
       kind: 'session',
-      label: titles.label,
+      label: talks ? TalkLabel : titles.label,
       name: `${developer.name} · ${titles.role}`,
       parent: null,
     });

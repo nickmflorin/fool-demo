@@ -48,7 +48,7 @@ export const BoardIssues = [
     title: 'Add a shopping list endpoint to the API',
   },
   {
-    author: 'presenter',
+    author: 'peer',
     key: 'grams-to-ounces',
     labels: ['feature', 'ready'],
     title: 'Convert grams to ounces',

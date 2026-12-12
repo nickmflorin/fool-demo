@@ -420,7 +420,7 @@ const developersOf = (scenario: WorldOptions['scenario']): Developer[] => {
   ];
   switch (scenario) {
     case 'conversation':
-      return [{ id: Teammate, name: 'Teammate', works: 'hand' }];
+      return pair.map(developer => ({ ...developer, works: 'agents' }));
     case 'single':
       return pair;
     case 'team':
@@ -437,8 +437,8 @@ const AuthorOf: Record<'peer' | 'presenter', DeveloperId> = { peer: Teammate, pr
 /**
  * Builds the seed of a scenario from the simulated board: issues 1 to 10, then the pull requests
  * from 11, then the team's own issues. Issue 2 is in no backlog, so a presenter in manual mode has
- * a ready issue to hand an agent. A conversation starts with the whole board filed by the teammate
- * and nobody else there.
+ * a ready issue to hand an agent. In a conversation both developers work through agents, and every
+ * pull request open at the start is the teammate's.
  */
 export const seedOf = (scenario: WorldOptions['scenario']): ScenarioSeed => {
   const issues: IssueSeed[] = BoardIssues.map((issue, index) => ({
@@ -473,7 +473,13 @@ export const seedOf = (scenario: WorldOptions['scenario']): ScenarioSeed => {
       return {
         backlog: {},
         developers: developersOf(scenario),
-        issues: [...issues, ...TeamIssues].map(issue => ({ ...issue, author: Teammate })),
+        issues: [
+          ...issues,
+          ...TeamIssues.map(issue => ({
+            ...issue,
+            author: issue.author === Maya ? Nick : Teammate,
+          })),
+        ],
         name: 'larder',
         prs: prs.map(pr => ({ ...pr, author: Teammate, seededReview: null })),
       };

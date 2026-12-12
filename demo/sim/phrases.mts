@@ -23,7 +23,8 @@ const OptionPhrases = {
 const IssueNumbers = /\bissues?\s+#?\d+(?:\s*(?:,|and|&|then)\s*(?:issue\s+)?#?\d+\b)*/gi;
 const PrNumbers = /(?:\b(?:prs?|pull requests?)\s*#?|#)(\d+)/gi;
 const ReviewOf =
-  /\breview\s+(?:my\s+colleague\s+)?([a-z]+)['’]s\s+(?:draft\s+)?(?:prs?|pull\s+requests?)\b/i;
+  /\breview\s+(?:(?:my|the)\s+)?([a-z]+)['’]s\s+(?:(?:draft|open|new)\s+)?(prs?|pull\s+requests?)\b/i;
+const OnceOpened = /\b(?:when|once|as soon as|after)\b/i;
 
 /**
  * Defines the requests about a pull request that is already open.
@@ -47,14 +48,57 @@ const CannotRead =
   'rebase or merge.';
 
 /**
- * Reads a typed prompt for the requests the engine can simulate. A request about a pull request
- * that names no number is asked of `fallback`, the developer's only open one where there is one.
+ * Describes the open pull requests a prompt can mean without naming a number.
  */
-export const readPrompt = (text: string, fallback: null | number): Reading => {
+export interface OpenPullRequests {
+  /**
+   * The numbers of those by the developer a name or "teammate" stands for.
+   */
+  openOf: (name: string) => number[];
+  own: number[];
+}
+
+const whichOf = (numbers: readonly number[]): Reading => ({
+  kind: 'unread',
+  why:
+    numbers.length === 0
+      ? 'Which pull request? None is open that I can tell you mean.'
+      : `Which pull request? Open: ${numbers.map(number => `#${String(number)}`).join(', ')}.`,
+});
+
+/**
+ * Reads the request to review someone else's work: what they open later, or what is open now.
+ */
+const readReviewOf = (
+  text: string,
+  [whole, name, noun]: RegExpExecArray,
+  open: OpenPullRequests,
+): Reading => {
+  const numbers = open.openOf(name);
+  if (OnceOpened.test(text.slice(text.indexOf(whole))) || numbers.length === 0) {
+    return { actions: [{ author: name, kind: 'review-when-opened' }], kind: 'read' };
+  }
+  return numbers.length === 1 || noun.toLowerCase().endsWith('s')
+    ? { actions: numbers.map(pr => ({ kind: 'review-pr', pr })), kind: 'read' }
+    : whichOf(numbers);
+};
+
+/**
+ * Reads a typed prompt for the requests the engine can simulate. A request about a pull request
+ * that names no number means the developer's only open one, where there is one.
+ */
+export const readPrompt = (text: string, open: OpenPullRequests): Reading => {
   const actions: SayAction[] = [];
   const colleague = ReviewOf.exec(text);
   if (colleague !== null) {
-    actions.push({ author: colleague[1], kind: 'review-when-opened' });
+    const reading = readReviewOf(text, colleague, open);
+    switch (reading.kind) {
+      case 'read':
+        actions.push(...reading.actions);
+        break;
+      case 'unread':
+        return reading;
+    }
   }
   const rest = text.replace(ReviewOf, ' ');
   const issues = [...rest.matchAll(IssueNumbers)].flatMap(match =>
@@ -79,9 +123,9 @@ export const readPrompt = (text: string, fallback: null | number): Reading => {
   const asked = PrPhrases.find(([, phrase]) => phrase.test(rest));
   if (asked !== undefined) {
     const named = [...rest.matchAll(PrNumbers)].map(match => Number(match[1]));
-    const prs = named.length === 0 && fallback !== null ? [fallback] : named;
+    const prs = named.length === 0 && open.own.length === 1 ? open.own : named;
     if (prs.length === 0 && actions.length === 0) {
-      return { kind: 'unread', why: 'Which pull request? Give me its number.' };
+      return whichOf(open.own);
     }
     actions.push(...prs.map(pr => ({ kind: asked[0], pr })));
   }

@@ -7,7 +7,7 @@
 {"author":"nickmflorin","issue":1,"kind":"issue.state","labels":["bug","ready"],"pullRequest":null,"state":"open","title":"An item exactly at its threshold is not flagged for reorder","at":"2026-12-11T14:00:00.000Z","seq":7,"source":"github"}
 {"author":"nickmflorin","issue":2,"kind":"issue.state","labels":["feature","ready"],"pullRequest":null,"state":"open","title":"Round the reorder quantity up to the case size","at":"2026-12-11T14:00:00.000Z","seq":8,"source":"github"}
 {"author":"nickmflorin","issue":3,"kind":"issue.state","labels":["feature","ready"],"pullRequest":null,"state":"open","title":"Add a shopping list endpoint to the API","at":"2026-12-11T14:00:00.000Z","seq":9,"source":"github"}
-{"author":"nickmflorin","issue":4,"kind":"issue.state","labels":["feature","ready"],"pullRequest":null,"state":"open","title":"Convert grams to ounces","at":"2026-12-11T14:00:00.000Z","seq":10,"source":"github"}
+{"author":"nicksfriend-ai","issue":4,"kind":"issue.state","labels":["feature","ready"],"pullRequest":null,"state":"open","title":"Convert grams to ounces","at":"2026-12-11T14:00:00.000Z","seq":10,"source":"github"}
 {"author":"nickmflorin","issue":5,"kind":"issue.state","labels":["feature","needs-design"],"pullRequest":null,"state":"open","title":"Support several households in one pantry","at":"2026-12-11T14:00:00.000Z","seq":11,"source":"github"}
 {"author":"nicksfriend-ai","issue":6,"kind":"issue.state","labels":["feature"],"pullRequest":11,"state":"open","title":"Format amounts under one major unit in minor units","at":"2026-12-11T14:00:00.000Z","seq":12,"source":"github"}
 {"author":"nicksfriend-ai","issue":7,"kind":"issue.state","labels":["feature"],"pullRequest":12,"state":"open","title":"List the items that expire within a number of days","at":"2026-12-11T14:00:00.000Z","seq":13,"source":"github"}
@@ -400,7 +400,7 @@
 {"agentId":"n11","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":257,"at":"2026-12-11T14:04:37.015Z","seq":400,"source":"hook"}
 {"id":"n8","kind":"node.ended","state":"done","summary":"2 found","at":"2026-12-11T14:04:37.507Z","seq":401,"source":"sessions"}
 {"agentId":"n8","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":257,"at":"2026-12-11T14:04:37.507Z","seq":402,"source":"hook"}
-{"id":"n7","kind":"node.step","state":"running","step":"review","text":"challenge: 1 serious findings, one refuter each","at":"2026-12-11T14:04:37.507Z","seq":403,"source":"sessions"}
+{"id":"n7","kind":"node.step","state":"running","step":"review","text":"challenge: 1 serious finding, one refuter each","at":"2026-12-11T14:04:37.507Z","seq":403,"source":"sessions"}
 {"depth":3,"developer":"nickmflorin","id":"n32","kind":"node.started","label":"refute: bare Error on a lookup miss","model":"sonnet","name":"pr-finding-refuter","node":"agent","parent":"n7","at":"2026-12-11T14:04:37.507Z","seq":404,"source":"sessions"}
 {"agentId":"n32","agentType":"pr-finding-refuter","description":"Refute: bare Error on a lookup miss","developer":"nickmflorin","effort":"low","issue":8,"kind":"agent.launched","model":"sonnet","pullRequest":13,"skill":"pr-reviewing","at":"2026-12-11T14:04:37.507Z","seq":405,"source":"hook"}
 {"agentId":"n32","issue":8,"kind":"agent.moved","pullRequest":13,"skill":"pr-reviewing","station":"review","at":"2026-12-11T14:04:37.507Z","seq":406,"source":"hook"}
@@ -437,7 +437,7 @@
 {"id":"n36","kind":"node.rules","topics":{"TypeScript":1},"at":"2026-12-11T14:04:46.263Z","seq":437,"source":"sessions"}
 {"id":"n24","kind":"node.ended","state":"done","summary":"0 found","at":"2026-12-11T14:04:47.667Z","seq":438,"source":"sessions"}
 {"agentId":"n24","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":261,"at":"2026-12-11T14:04:47.667Z","seq":439,"source":"hook"}
-{"id":"n5","kind":"node.step","state":"running","step":"review","text":"challenge: 1 serious findings, one refuter each","at":"2026-12-11T14:04:47.667Z","seq":440,"source":"sessions"}
+{"id":"n5","kind":"node.step","state":"running","step":"review","text":"challenge: 1 serious finding, one refuter each","at":"2026-12-11T14:04:47.667Z","seq":440,"source":"sessions"}
 {"depth":3,"developer":"nickmflorin","id":"n37","kind":"node.started","label":"refute: compares before converting units","model":"sonnet","name":"pr-finding-refuter","node":"agent","parent":"n5","at":"2026-12-11T14:04:47.667Z","seq":441,"source":"sessions"}
 {"agentId":"n37","agentType":"pr-finding-refuter","description":"Refute: compares before converting units","developer":"nickmflorin","effort":"low","issue":6,"kind":"agent.launched","model":"sonnet","pullRequest":11,"skill":"pr-reviewing","at":"2026-12-11T14:04:47.667Z","seq":442,"source":"hook"}
 {"agentId":"n37","issue":6,"kind":"agent.moved","pullRequest":11,"skill":"pr-reviewing","station":"review","at":"2026-12-11T14:04:47.667Z","seq":443,"source":"hook"}
@@ -484,7 +484,7 @@
 {"id":"n32","kind":"node.step","state":"done","step":"review","text":"refuted: no input reaches it","at":"2026-12-11T14:05:49.289Z","seq":484,"source":"sessions"}
 {"id":"n32","kind":"node.ended","state":"done","summary":"refuted","at":"2026-12-11T14:05:49.289Z","seq":485,"source":"sessions"}
 {"agentId":"n32","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":72,"at":"2026-12-11T14:05:49.289Z","seq":486,"source":"hook"}
-{"id":"n7","kind":"node.step","state":"done","step":"review","text":"merged 3 findings → 1 kept (1 duplicates, 1 refuted)","at":"2026-12-11T14:05:49.289Z","seq":487,"source":"sessions"}
+{"id":"n7","kind":"node.step","state":"done","step":"review","text":"merged 3 findings → 1 kept (1 duplicate, 1 refuted)","at":"2026-12-11T14:05:49.289Z","seq":487,"source":"sessions"}
 {"attempt":1,"pullRequest":12,"runId":"12-60e33c7-1","sha":"60e33c7","durationMs":400,"failures":[],"index":0,"job":"ci-success","kind":"ci.step","output":["every needed job passed"],"state":"passed","step":"Require every needed job to have passed","at":"2026-12-11T14:05:50.754Z","seq":488,"source":"github"}
 {"attempt":1,"pullRequest":12,"runId":"12-60e33c7-1","sha":"60e33c7","durationMs":400,"job":"ci-success","kind":"ci.job","needs":["checks"],"state":"passed","at":"2026-12-11T14:05:50.754Z","seq":489,"source":"github"}
 {"attempt":1,"pullRequest":12,"runId":"12-60e33c7-1","sha":"60e33c7","jobs":[],"kind":"ci.run","state":"passed","workspaces":["@larder/units","@larder/pantry","api"],"at":"2026-12-11T14:05:50.754Z","seq":490,"source":"github"}
@@ -512,7 +512,7 @@
 {"agentId":null,"check":"ci","detail":"All checks passed","kind":"check.run","pullRequest":11,"stage":"ci","state":"passed","at":"2026-12-11T14:06:01.895Z","seq":512,"source":"github"}
 {"actor":"agent","kind":"pr.stage","operation":"ci","progress":1,"pullRequest":11,"queuePosition":null,"status":"done","step":"ci","text":"CI passed","writer":null,"at":"2026-12-11T14:06:01.895Z","seq":513,"source":"board"}
 {"author":"nicksfriend-ai","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"e083d00","isDraft":false,"isOwn":false,"issue":6,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":11,"review":"none","title":"feat(units): format small amounts in minor units","unresolvedThreads":0,"at":"2026-12-11T14:06:01.895Z","seq":514,"source":"github"}
-{"id":"n7","kind":"node.step","state":"done","step":"review","text":"compose: approved, 1 inline comments","at":"2026-12-11T14:06:06.877Z","seq":515,"source":"sessions"}
+{"id":"n7","kind":"node.step","state":"done","step":"review","text":"compose: approved, 1 inline comment","at":"2026-12-11T14:06:06.877Z","seq":515,"source":"sessions"}
 {"id":"n34","kind":"node.step","state":"done","step":"review","text":"confirmed: a failing input exists","at":"2026-12-11T14:06:06.920Z","seq":516,"source":"sessions"}
 {"id":"n34","kind":"node.ended","state":"done","summary":"confirmed","at":"2026-12-11T14:06:06.920Z","seq":517,"source":"sessions"}
 {"agentId":"n34","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":81,"at":"2026-12-11T14:06:06.920Z","seq":518,"source":"hook"}
@@ -540,7 +540,7 @@
 {"id":"n37","kind":"node.step","state":"done","step":"review","text":"refuted: no input reaches it","at":"2026-12-11T14:06:29.557Z","seq":540,"source":"sessions"}
 {"id":"n37","kind":"node.ended","state":"done","summary":"refuted","at":"2026-12-11T14:06:29.557Z","seq":541,"source":"sessions"}
 {"agentId":"n37","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":102,"at":"2026-12-11T14:06:29.557Z","seq":542,"source":"hook"}
-{"id":"n5","kind":"node.step","state":"done","step":"review","text":"merged 3 findings → 1 kept (1 duplicates, 1 refuted)","at":"2026-12-11T14:06:29.557Z","seq":543,"source":"sessions"}
+{"id":"n5","kind":"node.step","state":"done","step":"review","text":"merged 3 findings → 1 kept (1 duplicate, 1 refuted)","at":"2026-12-11T14:06:29.557Z","seq":543,"source":"sessions"}
 {"agentId":"n29","file":"services/api/src/handlers.mts","kind":"code.written","lines":38,"stage":"written","tool":"Edit","at":"2026-12-11T14:06:32.147Z","seq":544,"source":"hook"}
 {"agentId":"n29","check":"format","file":"services/api/src/handlers.mts","kind":"check.run","pullRequest":null,"stage":"after-write","state":"started","at":"2026-12-11T14:06:32.147Z","seq":545,"source":"hook"}
 {"agentId":"n29","file":"services/api/src/handlers.mts","id":"f3","kind":"finding.raised","line":14,"message":"stray spaces and double quotes","rule":"prettier","severity":"error","stage":"after-write","tool":"prettier","defect":"format-slip","injected":true,"at":"2026-12-11T14:06:32.147Z","seq":546,"source":"hook"}
@@ -580,7 +580,7 @@
 {"agentId":"n27","kind":"agent.activity","target":"packages/pantry/tests/reorder.test.mts","tool":"Write","at":"2026-12-11T14:06:49.446Z","seq":580,"source":"hook"}
 {"agentId":"n29","kind":"rule.read","rule":"code-quality/typescript/indexed-access","title":"Indexed Access","at":"2026-12-11T14:06:49.643Z","seq":581,"source":"hook"}
 {"id":"n29","kind":"node.rules","topics":{"TypeScript":5,"Error Handling":2},"at":"2026-12-11T14:06:49.643Z","seq":582,"source":"sessions"}
-{"id":"n5","kind":"node.step","state":"done","step":"review","text":"compose: approved, 1 inline comments","at":"2026-12-11T14:06:51.222Z","seq":583,"source":"sessions"}
+{"id":"n5","kind":"node.step","state":"done","step":"review","text":"compose: approved, 1 inline comment","at":"2026-12-11T14:06:51.222Z","seq":583,"source":"sessions"}
 {"agentId":"n29","file":"services/api/src/server.mts","kind":"gate.released","at":"2026-12-11T14:06:55.714Z","seq":584,"source":"hook"}
 {"agentId":"n29","check":"rules","file":"services/api/src/server.mts","kind":"check.run","pullRequest":null,"stage":"write-gate","state":"passed","at":"2026-12-11T14:06:55.714Z","seq":585,"source":"hook"}
 {"id":"n29","kind":"node.step","state":"done","step":"gate","text":"released: server.mts","at":"2026-12-11T14:06:55.714Z","seq":586,"source":"sessions"}
@@ -756,7 +756,7 @@
 {"agentId":"n31","by":"agent","id":"f9","kind":"finding.fixed","stage":"push","at":"2026-12-11T14:14:37.390Z","seq":756,"source":"hook"}
 {"agentId":"n31","check":"types","file":"packages/units/src/quantity.mts","kind":"check.run","pullRequest":null,"stage":"push","state":"passed","at":"2026-12-11T14:14:37.390Z","seq":757,"source":"hook"}
 {"id":"n31","kind":"node.step","state":"done","step":"check","text":"fixed by the agent: quantity.mts","at":"2026-12-11T14:14:37.390Z","seq":758,"source":"sessions"}
-{"author":"nickmflorin","issue":4,"kind":"issue.state","labels":["feature","ready"],"pullRequest":16,"state":"open","title":"Convert grams to ounces","at":"2026-12-11T14:14:37.390Z","seq":759,"source":"github"}
+{"author":"nicksfriend-ai","issue":4,"kind":"issue.state","labels":["feature","ready"],"pullRequest":16,"state":"open","title":"Convert grams to ounces","at":"2026-12-11T14:14:37.390Z","seq":759,"source":"github"}
 {"actor":"agent","kind":"pr.stage","operation":"open","progress":1,"pullRequest":16,"queuePosition":null,"status":"done","step":"open","text":"Opened #16","writer":null,"at":"2026-12-11T14:14:37.390Z","seq":760,"source":"board"}
 {"agentId":"n31","kind":"agent.said","text":"Opened #16: feat: convert grams to ounces","at":"2026-12-11T14:14:37.390Z","seq":761,"source":"hook"}
 {"depth":3,"developer":"nickmflorin","id":"n38","kind":"node.started","label":"#16","name":"pr-self-reviewing","node":"skill","parent":"n30","at":"2026-12-11T14:14:37.500Z","seq":762,"source":"sessions"}
@@ -1216,7 +1216,7 @@
 {"id":"n57","kind":"node.step","state":"done","step":"review","text":"confirmed: a failing input exists","at":"2026-12-11T14:23:24.682Z","seq":1216,"source":"sessions"}
 {"id":"n57","kind":"node.ended","state":"done","summary":"confirmed","at":"2026-12-11T14:23:24.682Z","seq":1217,"source":"sessions"}
 {"agentId":"n57","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":102,"at":"2026-12-11T14:23:24.682Z","seq":1218,"source":"hook"}
-{"id":"n47","kind":"node.step","state":"done","step":"review","text":"merged 4 findings → 2 kept (1 duplicates, 1 refuted)","at":"2026-12-11T14:23:24.682Z","seq":1219,"source":"sessions"}
+{"id":"n47","kind":"node.step","state":"done","step":"review","text":"merged 4 findings → 2 kept (1 duplicate, 1 refuted)","at":"2026-12-11T14:23:24.682Z","seq":1219,"source":"sessions"}
 {"attempt":1,"pullRequest":17,"runId":"17-98137f9-1","sha":"98137f9","durationMs":73370,"failures":[],"index":6,"job":"checks","kind":"ci.step","output":["Test Files  86 passed (86)"],"state":"passed","step":"Tests","at":"2026-12-11T14:23:33.388Z","seq":1220,"source":"github"}
 {"attempt":1,"pullRequest":17,"runId":"17-98137f9-1","sha":"98137f9","durationMs":337495,"job":"checks","kind":"ci.job","needs":[],"state":"passed","at":"2026-12-11T14:23:33.388Z","seq":1221,"source":"github"}
 {"attempt":1,"pullRequest":17,"runId":"17-98137f9-1","sha":"98137f9","durationMs":null,"job":"ci-success","kind":"ci.job","needs":["checks"],"state":"started","at":"2026-12-11T14:23:33.388Z","seq":1222,"source":"github"}
@@ -1426,7 +1426,7 @@
 {"id":"n85","kind":"node.step","state":"done","step":"review","text":"confirmed: a failing input exists","at":"2026-12-11T14:28:21.367Z","seq":1426,"source":"sessions"}
 {"id":"n85","kind":"node.ended","state":"done","summary":"confirmed","at":"2026-12-11T14:28:21.367Z","seq":1427,"source":"sessions"}
 {"agentId":"n85","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":86,"at":"2026-12-11T14:28:21.367Z","seq":1428,"source":"hook"}
-{"id":"n60","kind":"node.step","state":"done","step":"review","text":"merged 4 findings → 2 kept (1 duplicates, 1 refuted)","at":"2026-12-11T14:28:21.367Z","seq":1429,"source":"sessions"}
+{"id":"n60","kind":"node.step","state":"done","step":"review","text":"merged 4 findings → 2 kept (1 duplicate, 1 refuted)","at":"2026-12-11T14:28:21.367Z","seq":1429,"source":"sessions"}
 {"attempt":1,"pullRequest":15,"runId":"15-9102271-1","sha":"9102271","durationMs":27823,"failures":[],"index":2,"job":"checks","kind":"ci.step","output":["All matched files use Prettier code style!"],"state":"passed","step":"Prettier","at":"2026-12-11T14:28:23.817Z","seq":1430,"source":"github"}
 {"attempt":1,"pullRequest":15,"runId":"15-9102271-1","sha":"9102271","durationMs":null,"failures":[],"index":3,"job":"checks","kind":"ci.step","output":[],"state":"started","step":"ESLint","at":"2026-12-11T14:28:23.817Z","seq":1431,"source":"github"}
 {"attempt":1,"pullRequest":18,"runId":"18-1ca3e06-1","sha":"1ca3e06","durationMs":37441,"failures":[],"index":3,"job":"checks","kind":"ci.step","output":["0 problems"],"state":"passed","step":"ESLint","at":"2026-12-11T14:28:25.888Z","seq":1432,"source":"github"}
@@ -1733,7 +1733,7 @@
 {"id":"n94","kind":"node.step","state":"running","step":"merge","text":"merge gate clear on #16: CI green · approved · no open threads · no conflict","at":"2026-12-11T14:51:05.000Z","seq":1733,"source":"sessions"}
 {"actor":"agent","kind":"pr.stage","operation":"land","progress":1,"pullRequest":16,"queuePosition":null,"status":"done","step":"land","text":"Merged #16","writer":null,"at":"2026-12-11T14:51:33.288Z","seq":1734,"source":"board"}
 {"author":"nickmflorin","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"244ff18","isDraft":false,"isOwn":true,"issue":4,"kind":"pr.state","leftOpen":false,"merged":true,"pullRequest":16,"review":"approved","title":"feat: convert grams to ounces","unresolvedThreads":0,"at":"2026-12-11T14:51:33.288Z","seq":1735,"source":"github"}
-{"author":"nickmflorin","issue":4,"kind":"issue.state","labels":["feature","ready"],"pullRequest":16,"state":"closed","title":"Convert grams to ounces","at":"2026-12-11T14:51:33.288Z","seq":1736,"source":"github"}
+{"author":"nicksfriend-ai","issue":4,"kind":"issue.state","labels":["feature","ready"],"pullRequest":16,"state":"closed","title":"Convert grams to ounces","at":"2026-12-11T14:51:33.288Z","seq":1736,"source":"github"}
 {"branch":"feat/4-grams-to-ounces","detail":{},"event":"released","kind":"ledger","session":"nickmflorin","at":"2026-12-11T14:51:33.288Z","seq":1737,"source":"ledger"}
 {"developer":"nickmflorin","kind":"caption","text":"#16 \"Grams to ounces\" merged into main","tone":"good","at":"2026-12-11T14:51:33.288Z","seq":1738,"source":"scenario"}
 {"id":"n30","kind":"node.ended","state":"done","summary":"merged","at":"2026-12-11T14:51:33.288Z","seq":1739,"source":"sessions"}
