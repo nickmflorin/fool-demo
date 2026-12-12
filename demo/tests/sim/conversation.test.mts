@@ -154,6 +154,27 @@ describe('a plan to approve', () => {
     expect(messagesOf(run(world, 10), Nick)).toContain('Thanks. Writing it now.');
   });
 
+  it('approves the plan and does the rest where a yes asks for more', () => {
+    const world = conversation();
+    planned(world);
+    world.say(Nick, 'yes, and pick up issue 4 too');
+    expect(messagesOf(run(world, 10), Nick)).toStrictEqual([
+      "I'll pick up #4.",
+      'Thanks. Writing it now.',
+    ]);
+  });
+
+  it('says it cannot answer a question about the plan, and keeps it waiting', () => {
+    const world = conversation();
+    planned(world);
+    world.say(Nick, 'why step 2?');
+    expect(messagesOf(run(world, 10), Nick)).toStrictEqual([
+      expect.stringContaining('The plan still waits'),
+    ]);
+    world.say(Nick, 'ok, go ahead');
+    expect(messagesOf(run(world, 10), Nick)).toContain('Thanks. Writing it now.');
+  });
+
   it('asks which plan a change is for where two wait', () => {
     const world = conversation();
     planned(world, 'pick up issues 2 and 3 and plan them first');
@@ -508,6 +529,13 @@ describe('readReply', () => {
     ['yes but only the first one', 'words'],
     ['no, rebase it first', 'words'],
     ['please fix only the first one', 'words'],
+    ['drop it', 'no'],
+    ['never mind', 'no'],
+    ["let's do it", 'yes'],
+    ['go with a Map', 'words'],
+    ['why step 2?', 'question'],
+    ["what's the weather", 'question'],
+    ['what about using a Map?', 'words'],
   ])('reads "%s" as %s', (text, reply) => {
     expect(readReply(text)).toBe(reply);
   });
@@ -600,6 +628,15 @@ describe('readPrompt', () => {
     ["don't review PR 11"],
     ["don't review my colleague's PR"],
     ['assign issue 1 to my teammate'],
+    ['stop working on issue 1'],
+    ['let my teammate handle issue 1'],
+    ['is issue 1 done?'],
+    ['when will issue 1 be done?'],
+    ['pick up everything but issue 5'],
+    ['pick up issue 1 unless it is taken'],
+    ['merge PR 12 but not before CI passes'],
+    ['merge it after lunch'],
+    ['let my teammate merge it'],
     ['explain issue 3 to me'],
   ])('starts nothing for "%s"', text => {
     expect(readPrompt(text, open).kind).toBe('unread');
@@ -607,6 +644,34 @@ describe('readPrompt', () => {
 
   it.each([
     ['pick up issue 3 but skip issue 4', [work([3])], []],
+    ['pick up issue 1 and open a PR, but hold the merge', [work([1])], []],
+    ['pick up issues 1, 2 and 3 but not 2', [work([1, 3])], []],
+    ['pick up issues 1-4 except 3', [work([1, 2, 4])], []],
+    ['pick up issue 1 instead of issue 2', [work([1])], []],
+    ['my teammate will do issue 4 so pick up issue 1', [work([1])], []],
+    ["why don't you pick up issue 1", [work([1])], []],
+    [
+      'pick up issue 1 by friday and merge when ready',
+      [work([1])],
+      ['by friday', 'merge when ready'],
+    ],
+    [
+      'stack issue 3 on PR 11 and issue 7 on PR 12',
+      [
+        { ...work([3], { stack: true }), on: 11 },
+        { ...work([7], { stack: true }), on: 12 },
+      ],
+      [],
+    ],
+    ['stack issue 3 on my PR', [{ ...work([3], { stack: true }), on: 22 }], []],
+    [
+      'review 11, rebase 12',
+      [
+        { kind: 'review-pr', pr: 11 },
+        { kind: 'rebase', pr: 12 },
+      ],
+      [],
+    ],
     ['leave issue 4 for my teammate and pick up issue 3', [work([3])], []],
     ['pick up issue 1; close issue 2', [work([1])], ['close issue 2']],
     ['pick up issue 1 and never fix CI yourself', [work([1])], []],
@@ -636,6 +701,54 @@ describe('readPrompt', () => {
     ],
   ] as const)('does what "%s" asks and no more', (text, actions, missed) => {
     expect(readPrompt(text, open)).toStrictEqual({ actions, kind: 'read', missed });
+  });
+
+  it('does nothing it is told not to, however the refusal is put', () => {
+    const refusals = [
+      "don't",
+      'do not',
+      'never',
+      'please dont',
+      "you shouldn't",
+      "I'd rather you didn't",
+      "I don't want you to",
+      "we won't",
+      'avoid having to',
+      'no need to',
+    ];
+    const requests = [
+      'pick up issue 1',
+      'work on #1',
+      'merge PR 12',
+      'merge it',
+      'rebase PR 12',
+      'review PR 11',
+      'fix CI on PR 12',
+      'mark it ready for review',
+      "review my teammate's PR",
+    ];
+    expect(
+      refusals.flatMap(refusal =>
+        requests
+          .map(request => `${refusal} ${request}`)
+          .filter(text => readPrompt(text, { openOf: () => [11], own: [12] }).kind === 'read'),
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it('keeps the rest of a prompt and drops only what it refuses', () => {
+    const tails = [
+      "don't merge it",
+      'hold the merge',
+      'never merge',
+      'no merging',
+      'without merging',
+    ];
+    expect(
+      tails.map(tail => readPrompt(`pick up issue 1 with a self review, but ${tail}`, open)),
+    ).toStrictEqual(
+      tails.map(() => ({ actions: [work([1], { selfReview: true })], kind: 'read', missed: [] })),
+    );
   });
 
   it("never takes a colleague's pull request still to come for the developer's own", () => {

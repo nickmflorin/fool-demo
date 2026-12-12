@@ -13,7 +13,7 @@ import type {
 import { openPrsOf, refusalOf, textOf } from './actions.mts';
 import { needsReviewFrom } from './autopilot.mts';
 import { Narrator } from './narrator.mts';
-import { readPrompt, readReply } from './phrases.mts';
+import { readPrompt, readReply, readYesAnd } from './phrases.mts';
 import { Nick } from './scenario.mts';
 import { wait } from './scheduler.mts';
 
@@ -156,10 +156,17 @@ export class Conversation {
       case 'no':
         break;
     }
+    const more = readYesAnd(words);
+    if (more !== null && prompt !== undefined) {
+      this.#sim.answer(promptId, 'once');
+      this.#act(prompt.developer, more, null);
+      return;
+    }
     switch (words === '' || prompt === undefined ? 'no' : readReply(words)) {
       case 'no':
         this.#sim.answer(promptId, 'no');
         break;
+      case 'question':
       case 'words':
         if (prompt !== undefined && this.#sim.setAside(promptId, words)) {
           this.#act(prompt.developer, words, prPromptOf(prompt.would));
@@ -324,11 +331,25 @@ export class Conversation {
     if (meant.length === 0) {
       return false;
     }
+    const more = readYesAnd(text);
+    if (more !== null) {
+      for (const plan of meant) {
+        plan.answered = { verdict: 'approved' };
+      }
+      this.#act(id, more, null);
+      return true;
+    }
     switch (readReply(text)) {
       case 'no':
         for (const plan of meant) {
           plan.answered = { verdict: 'dropped' };
         }
+        return true;
+      case 'question':
+        this.#sim.tell(
+          id,
+          "I can't answer that here. The plan still waits: tell me to start, or what to change.",
+        );
         return true;
       case 'words':
         break;
