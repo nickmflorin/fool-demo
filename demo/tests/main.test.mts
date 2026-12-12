@@ -160,7 +160,11 @@ describe('main', () => {
 
     expect(main(['seed', '--json', '--stop-file', stopFile], environment())).toBe(1);
     expect(parsedOutput()).toStrictEqual([
-      { error: 'Stopped before it finished.', kind: 'failed' },
+      {
+        error: 'Stopped before it finished.',
+        fix: 'Run it again when you are ready.',
+        kind: 'failed',
+      },
     ]);
     rmSync(stopFile);
     main(['reset', '--yes', '--json'], environment());

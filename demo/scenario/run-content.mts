@@ -24,12 +24,28 @@ export interface RepositoryContent {
 
 const ClosingReference = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)/gi;
 
-const BranchIssueNumber = /(?:^|\/)(\d+)-/;
+const IssueBranch = /^feat\/(\d+)-(.+)$/;
+
+const RevertedPullRequest = /^Revert ".*\(#(\d+)\)"/;
 
 const MergedPullRequest = /(?:^Merge pull request #|\(#)(\d+)(?: from |\)$)/;
 
 const closedIssuesOf = ({ body }: RepositoryPullRequest): readonly number[] =>
   [...body.matchAll(ClosingReference)].map(match => Number(match.at(1)));
+
+/**
+ * Writes a title as the words of a branch name, which the branch an agent names may cut short.
+ */
+const slugOf = (title: string): string =>
+  title
+    .toLowerCase()
+    .replaceAll("'", '')
+    .replaceAll(/[^a-z0-9]+/g, '-');
+
+const pullRequestNumberOf = (subject: string, pattern: RegExp): null | number => {
+  const number = pattern.exec(subject)?.at(1);
+  return number === undefined ? null : Number(number);
+};
 
 const byNumber = (left: { readonly number: number }, right: { readonly number: number }): number =>
   left.number - right.number;
@@ -41,8 +57,8 @@ const isOpen = ({ state }: { readonly state: 'closed' | 'open' }): boolean => st
  * push branches and open pull requests for the demo's own code.
  *
  * Being newer than the seed proves nothing, since that work goes on after it. A pull request is a
- * run's where it closes a seeded issue, where its branch carries a seeded issue's number, or where
- * it is stacked on one of those.
+ * run's where it closes a seeded issue, where its branch is named for one
+ * (`feat/<number>-<title>`), or where it is stacked on one of those.
  */
 export class RunContent {
   /**
@@ -118,21 +134,24 @@ export class RunContent {
 
   readonly #content: RepositoryContent;
   readonly #pullRequests: readonly RepositoryPullRequest[];
-  readonly #seededIssues: ReadonlySet<number>;
+  readonly #seededIssues: ReadonlyMap<number, string>;
 
   private constructor(content: RepositoryContent) {
     this.#content = content;
-    this.#seededIssues = new Set(
+    this.#seededIssues = new Map(
       content.lock === null
         ? content.issues
             .filter(
               ({ isPullRequest, title }) =>
                 !isPullRequest && Issues.some(issue => issue.title === title),
             )
-            .map(({ number }) => number)
+            .map(({ number, title }) => [number, title])
         : Object.entries(content.lock.items)
             .filter(([key]) => key.startsWith(issueLockKey('')))
-            .map(([, { number }]) => number),
+            .map(([key, { number }]) => [
+              number,
+              Issues.find(issue => issueLockKey(issue.key) === key)?.title ?? '',
+            ]),
     );
     this.#pullRequests = this.#madeByRuns();
   }
@@ -145,11 +164,25 @@ export class RunContent {
    * Lists the commits that no pull request of a run brought in.
    */
   public commitsFromElsewhere(commits: readonly Commit[]): readonly Commit[] {
-    const numbers = new Set(this.#pullRequests.map(({ number }) => number));
-    return commits.filter(({ subject }) => {
-      const number = MergedPullRequest.exec(subject)?.at(1);
-      return number === undefined || !numbers.has(Number(number));
-    });
+    return commits.filter(({ subject }) => !this.#isMerge(subject));
+  }
+
+  /**
+   * Lists the commits a run merged and nobody reverted since.
+   */
+  public mergesOf(commits: readonly Commit[]): readonly Commit[] {
+    const reverted = new Set(
+      commits.map(({ subject }) => pullRequestNumberOf(subject, RevertedPullRequest)),
+    );
+    return commits.filter(
+      ({ subject }) =>
+        this.#isMerge(subject) && !reverted.has(pullRequestNumberOf(subject, MergedPullRequest)),
+    );
+  }
+
+  #isMerge(subject: string): boolean {
+    const merged = pullRequestNumberOf(subject, MergedPullRequest);
+    return this.#pullRequests.some(({ number }) => number === merged);
   }
 
   #madeByRuns(): readonly RepositoryPullRequest[] {
@@ -173,7 +206,8 @@ export class RunContent {
   }
 
   #namesSeededIssue(branch: string): boolean {
-    const number = BranchIssueNumber.exec(branch)?.at(1);
-    return number !== undefined && this.#seededIssues.has(Number(number));
+    const match = IssueBranch.exec(branch);
+    const title = this.#seededIssues.get(Number(match?.at(1)));
+    return title !== undefined && `${slugOf(title)}-`.startsWith(`${match?.at(2)}-`);
   }
 }

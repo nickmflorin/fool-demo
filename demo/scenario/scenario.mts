@@ -4,6 +4,7 @@ import type { Result } from '@tooling/lib/errors';
 
 import type { Author, IssueSpec } from './content.mts';
 import type { LockData, LockItem } from './lock.mts';
+import type { RepositoryContent } from './run-content.mts';
 import type { IScenarioGitHub, PlanLine, ScenarioOptions, StatusLine } from './types.mts';
 import type {
   RepositoryBranch,
@@ -42,6 +43,10 @@ interface ResetTargets {
   readonly commitsFromElsewhere: PlanLine['discardsCommits'];
   readonly issues: readonly { readonly number: number; readonly title: string }[];
   readonly mainSha: string;
+  /**
+   * The commits on `main` past the base that a run merged and nobody reverted.
+   */
+  readonly merges: PlanLine['discardsCommits'];
   readonly plan: PlanLine;
   readonly pullRequests: readonly RepositoryPullRequest[];
 }
@@ -52,10 +57,33 @@ const failure = (detail: string, fix?: string): { readonly error: ScenarioError 
   error: new ScenarioError({ detail, ...(fix === undefined ? {} : { fix }) }),
 });
 
+const Stopped = failure('Stopped before it finished.', 'Run it again when you are ready.');
+
+const shasOf = (commits: PlanLine['discardsCommits']): string =>
+  commits.map(({ sha }) => sha.slice(0, ShortShaLength)).join(', ');
+
 const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 
 const plural = (count: number, noun: string): string =>
   `${count} ${noun}${count === 1 ? '' : noun.endsWith('ch') ? 'es' : 's'}`;
+
+const heldByOtherWork = ({
+  commitsFromElsewhere,
+  merges,
+}: Pick<ResetTargets, 'commitsFromElsewhere' | 'merges'>): { readonly error: ScenarioError } =>
+  failure(
+    [
+      `main holds ${plural(commitsFromElsewhere.length, 'commit')}`,
+      `that no demo run merged (${shasOf(commitsFromElsewhere)}).`,
+    ].join(' '),
+    [
+      'To keep them,',
+      ...(merges.length === 0
+        ? []
+        : [`first revert what the run merged (${shasOf(merges)}) on main, then`]),
+      'run `yarn workspace @larder/demo scenario mark-base`, and run this again.',
+    ].join(' '),
+  );
 
 const OwnerArticle = {
   peer: "the teammate's",
@@ -117,6 +145,29 @@ export class Scenario {
   }
 
   public markBase(): Result<string, Error> {
+    const marked = this.#baseSha();
+    if (marked.error !== undefined) {
+      return marked;
+    }
+    const content = this.#readContent();
+    if (content.error !== undefined) {
+      return content;
+    }
+    const ahead = this.#aheadOfBase(marked.data);
+    if (ahead.error !== undefined) {
+      return ahead;
+    }
+    const run = RunContent.of(content.data);
+    const merges = run.mergesOf(ahead.data);
+    if (merges.length > 0) {
+      return failure(
+        `main holds work a demo run merged (${shasOf(merges)}), which the base would keep.`,
+        // A reset would drop the other work on main along with the run's.
+        run.commitsFromElsewhere(ahead.data).length === 0
+          ? 'Reset the scenario to drop it.'
+          : 'Revert those commits on main, then run this again. A reset would drop other work too.',
+      );
+    }
     return this.#step(
       'mark-base',
       'Marking the current main as the base a reset returns to',
@@ -145,6 +196,10 @@ export class Scenario {
   }
 
   public reset(yes: boolean): Result<string, Error> {
+    const idle = yes ? this.#checkNotRecording() : { data: null };
+    if (idle.error !== undefined) {
+      return idle;
+    }
     const targets = this.#resetTargets();
     if (targets.error !== undefined) {
       return targets;
@@ -161,11 +216,9 @@ export class Scenario {
    * run merged.
    */
   public restart(yes: boolean): Result<string, Error> {
-    if (ActivityLog.at({ primaryCheckoutRoot: this.#options.mainCheckoutRoot }).isRecording) {
-      return failure(
-        'A run is being recorded.',
-        'Stop it with `yarn workspace @larder/demo record stop`, then run this again.',
-      );
+    const idle = this.#checkNotRecording();
+    if (idle.error !== undefined) {
+      return idle;
     }
     const ready = this.#checkAccounts();
     if (ready.error !== undefined) {
@@ -177,11 +230,7 @@ export class Scenario {
     }
     this.#options.report(targets.data.plan);
     if (targets.data.commitsFromElsewhere.length > 0) {
-      const shas = targets.data.commitsFromElsewhere.map(({ sha }) => sha.slice(0, ShortShaLength));
-      return failure(
-        `main holds ${plural(shas.length, 'commit')} that no demo run merged (${shas.join(', ')}).`,
-        'Run `yarn workspace @larder/demo scenario mark-base` to keep them, then run this again.',
-      );
+      return heldByOtherWork(targets.data);
     }
     if (!yes) {
       return { data: 'Nothing was changed. Run restart --yes to carry out this plan and seed.' };
@@ -199,7 +248,7 @@ export class Scenario {
       return failure(
         this.#lock.isComplete
           ? 'The scenario is already seeded. Reset it before seeding again.'
-          : 'An earlier seed did not finish. Reset the scenario, then seed again.',
+          : 'An earlier seed or reset did not finish. Reset the scenario, then seed again.',
       );
     }
     const base = this.#baseSha();
@@ -420,6 +469,14 @@ export class Scenario {
   }
 
   #carryOut(targets: ResetTargets): Result<string, Error> {
+    if (this.#options.isStopped?.() === true) {
+      return Stopped;
+    }
+    const lock = this.#lock.read();
+    if (lock !== null) {
+      // A reset that stops partway leaves a board that is no longer seeded.
+      this.#lock.write({ ...lock, incomplete: true });
+    }
     for (const { number, title } of targets.pullRequests) {
       const closed = this.#step(
         `close-pull-request:${number}`,
@@ -463,23 +520,9 @@ export class Scenario {
       return moved;
     }
     const cleared = this.#step('local-state', 'Clearing the local run state', () => {
-      const deleted = new Set(targets.plan.deletesBranches);
-      const own = resolve(this.#options.checkoutRoot);
-      const removed = [...this.#options.git.getWorktreesByBranch()].filter(
-        ([branch, path]) =>
-          deleted.has(branch) &&
-          resolve(path) !== own &&
-          resolve(path) !== resolve(this.#options.mainCheckoutRoot),
-      );
-      for (const [, path] of removed) {
-        const gone = this.#options.git.removeWorktreeForcibly(path);
-        if (gone.error !== undefined) {
-          return gone;
-        }
-      }
       clearRunState(this.#options.mainCheckoutRoot);
       this.#lock.remove();
-      return { data: `removed ${plural(removed.length, 'worktree')}` };
+      return { data: undefined };
     });
     if (cleared.error !== undefined) {
       return cleared;
@@ -524,6 +567,15 @@ export class Scenario {
       : { data: null };
   }
 
+  #checkNotRecording(): Result<null, Error> {
+    return ActivityLog.at({ primaryCheckoutRoot: this.#options.mainCheckoutRoot }).isRecording
+      ? failure(
+          'A run is being recorded.',
+          'Stop it with `yarn workspace @larder/demo record stop`, then run this again.',
+        )
+      : { data: null };
+  }
+
   #close(number: number): Result<undefined, Error> {
     const closed = this.#options.github.closeIssue({ ...this.#repository, number });
     if (closed.error !== undefined) {
@@ -533,7 +585,19 @@ export class Scenario {
     return { data: undefined };
   }
 
+  /**
+   * Deletes a branch and its local worktree, the worktree first: a reset stopped between the two
+   * still finds the branch when it runs again.
+   */
   #deleteBranch(branch: string): Result<undefined, Error> {
+    const path = this.#options.git.getWorktreesByBranch().get(branch);
+    const own = [this.#options.checkoutRoot, this.#options.mainCheckoutRoot];
+    if (path !== undefined && !own.some(root => resolve(root) === resolve(path))) {
+      const removed = this.#options.git.removeWorktreeForcibly(path);
+      if (removed.error !== undefined) {
+        return removed;
+      }
+    }
     const deleted = this.#options.github.deleteRef({
       ...this.#repository,
       ref: `heads/${branch}`,
@@ -613,6 +677,28 @@ export class Scenario {
       : listed;
   }
 
+  #readContent(): Result<RepositoryContent, Error> {
+    const issues = this.#readIssuesAndPullRequests();
+    if (issues.error !== undefined) {
+      return issues;
+    }
+    const pullRequests = this.#readPullRequests();
+    if (pullRequests.error !== undefined) {
+      return pullRequests;
+    }
+    const branches = this.#readBranches();
+    return branches.error === undefined
+      ? {
+          data: {
+            branches: branches.data,
+            issues: issues.data,
+            lock: this.#lock.read(),
+            pullRequests: pullRequests.data,
+          },
+        }
+      : branches;
+  }
+
   #readIssuesAndPullRequests(): Result<readonly RepositoryIssue[], Error> {
     const listed = this.#options.github.readIssuesAndPullRequests(this.#repository);
     if (listed.error !== undefined) {
@@ -642,38 +728,26 @@ export class Scenario {
     if (base.data === null) {
       return failure(`The ${BaseTag} tag does not exist. Run mark-base first.`);
     }
-    const issues = this.#readIssuesAndPullRequests();
-    if (issues.error !== undefined) {
-      return issues;
-    }
-    const pullRequests = this.#readPullRequests();
-    if (pullRequests.error !== undefined) {
-      return pullRequests;
-    }
-    const branches = this.#readBranches();
-    if (branches.error !== undefined) {
-      return branches;
+    const content = this.#readContent();
+    if (content.error !== undefined) {
+      return content;
     }
     const ahead = this.#aheadOfBase(base.data);
     if (ahead.error !== undefined) {
       return ahead;
     }
-    const main = branches.data.find(({ name }) => name === MainBranch);
+    const main = content.data.branches.find(({ name }) => name === MainBranch);
     if (main === undefined) {
       return failure(`The repository has no ${MainBranch} branch.`);
     }
-    const run = RunContent.of({
-      branches: branches.data,
-      issues: issues.data,
-      lock: this.#lock.read(),
-      pullRequests: pullRequests.data,
-    });
+    const run = RunContent.of(content.data);
     return {
       data: {
         baseSha: base.data,
         commitsFromElsewhere: run.commitsFromElsewhere(ahead.data),
         issues: run.closingIssues,
         mainSha: main.sha,
+        merges: run.mergesOf(ahead.data),
         plan: {
           closes: {
             issues: run.closingIssues.map(({ number }) => number),
@@ -741,7 +815,7 @@ export class Scenario {
       typeof data === 'string' ? data : undefined,
   ): Result<Data, Error> {
     if (this.#options.isStopped?.() === true) {
-      return failure('Stopped before it finished.');
+      return Stopped;
     }
     this.#options.report({ id, kind: 'step', label, state: 'started' });
     const result =
