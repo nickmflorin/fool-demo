@@ -26,7 +26,7 @@ name to push to. You never enter, read or write another checkout.
 ## Start From the Base
 
 1. Fetch the base with `git fetch origin <base>`. The base is `main` unless your brief names
-   another, such as an integration branch.
+   another, such as an integration branch or the branch of an issue this one is stacked on.
 2. Check it out detached with `git checkout --detach origin/<base>`. Never check out a branch by
    name, since another worktree may hold it.
 3. Run `yarn install` with a Bash timeout of 600000 where the worktree has no `node_modules` or a
@@ -79,8 +79,8 @@ git push --force origin HEAD:feat/424-seat-ordering
 git push origin HEAD:main
 ```
 
-- Never force a push, never push to `main` or an integration branch, and never push to a branch your
-  brief does not name.
+- Never force a push, never push to `main`, an integration branch or your base, and never push to a
+  branch your brief does not name.
 - Where the push is rejected because the branch already exists, push nothing further and report the
   rejection.
 

@@ -78,6 +78,15 @@ Find the base each branch is cut from and each pull request targets, per
 there is one, and `main` otherwise. Where the developer has two or more active integration branches,
 stop, change nothing, and name each one to the developer.
 
+Stack one issue on another only where the request asks for it, as in "stack 10 on 9":
+
+- **Its base is the other issue's branch**: the head branch of the open pull request that closes
+  that issue, or the branch this run's implementer pushes for it.
+- **It waits for that branch.** Where this run implements both issues, the stacked one stays queued
+  until the other's report says it was pushed, and is parked where it was not.
+- **A dependency an issue's text states, such as "Depends on #9", stacks nothing.** Name it in the
+  report as a hint, so the developer can ask for the stack.
+
 Each issue's branch is `feat/<issue>-<slug>`, where the slug is the issue's title in hyphen-case,
 lowercase letters and digits only, cut to at most five words.
 
@@ -127,7 +136,7 @@ fails, fall back to `gh api` and say so in the same reply, per
 `.rule-library/workflow/tool-selection.md`:
 
 - **`draft`**: `true`
-- **`base`**: the base step 2 found
+- **`base`**: the base step 2 found, which for a stacked issue is the other issue's branch
 - **`head`**: the branch the report names
 - **`title`**: a conventional commit, whose type states what the change did, such as
   `feat(roster): seat ordering`
@@ -136,7 +145,8 @@ fails, fall back to `gh api` and say so in the same reply, per
   `.rule-library/workflow/pr-descriptions.md`
 
 A closing keyword links only where the base is the default branch, so a pull request based on an
-integration branch keeps the `Closes` line and is linked from the issue's Development panel as well.
+integration branch or on another issue's branch keeps the `Closes` line and is linked from the
+issue's Development panel as well.
 
 Once it opens as pull request `<n>`, drop the issue's entry and record the pull request in its
 place:
@@ -170,8 +180,8 @@ through `AskUserQuestion` with its recommended option marked, and a denial parks
 
 ## 5. Launch the Next Queued Issue
 
-As each implementer reports, its slot frees. Launch the first queued issue, record it as writing,
-and keep the queue in the order step 3 gave it until no issue is queued or running.
+As each implementer reports, its slot frees. Launch the first queued issue whose base exists, record
+it as writing, and keep the queue in the order step 3 gave it until no issue is queued or running.
 
 ## 6. Report
 
@@ -179,6 +189,8 @@ The report is one line per issue: the pull request it opened with its number and
 opened (skipped because pull request `<n>` already closes it or because it is assigned to someone
 else, or parked with the report's reason). It also names:
 
+- **Each dependency an issue's text states**: with the issue it names, where the request asked for
+  no stack
 - **Each item an implementer left**: every entry of its `left` list
 - **Each spec an implementer made false**: with the assertion and the behavior that replaces it
 - **The prose left to review**: each declaration an implementer left bare, with its reported why
