@@ -24,16 +24,22 @@ export const PanelIds: readonly PanelId[] = [
   'team',
 ];
 
-export const PanelNames: Record<PanelId, { short: string; title: string }> = {
-  ci: { short: 'CI', title: 'CI' },
-  code: { short: 'Code', title: 'CODE PIPELINE' },
-  flow: { short: 'Flow', title: 'SKILL FLOW' },
-  inspector: { short: 'Agent', title: 'UNDER THE HOOD' },
-  pulls: { short: 'PRs', title: 'PULL REQUESTS' },
-  reviews: { short: 'Reviews', title: 'REVIEWS' },
-  system: { short: 'System', title: 'THE SYSTEM AT WORK' },
-  team: { short: 'Team', title: 'DEVELOPERS' },
+export const PanelNames: Record<PanelId, { name: string; short: string; title: string }> = {
+  ci: { name: 'CI', short: 'CI', title: 'CI' },
+  code: { name: 'Code pipeline', short: 'Code', title: 'CODE PIPELINE' },
+  flow: { name: 'Skill flow', short: 'Flow', title: 'SKILL FLOW' },
+  inspector: { name: 'Under the hood', short: 'Agent', title: 'UNDER THE HOOD' },
+  pulls: { name: 'Pull requests', short: 'PRs', title: 'PULL REQUESTS' },
+  reviews: { name: 'Reviews', short: 'Reviews', title: 'REVIEWS' },
+  system: { name: 'The system at work', short: 'System', title: 'THE SYSTEM AT WORK' },
+  team: { name: 'Developers', short: 'Team', title: 'DEVELOPERS' },
 };
+
+/**
+ * Defines how deep the desk is opened: the grid of panels, one panel filling the screen with its rows selectable, or
+ * one row's detail.
+ */
+export type DeskLevel = 'detail' | 'grid' | 'panel';
 
 /**
  * What the desk shows: the focused panel, whether it fills the screen, and the tab each panel has open.
@@ -44,6 +50,11 @@ export interface Desk {
    * The cell the pointer is over, when mouse mode is on.
    */
   hover?: null | { x: number; y: number };
+  /**
+   * The row the cursor is on inside the open panel.
+   */
+  item: number;
+  level: DeskLevel;
   maximized: boolean;
   mouse?: boolean;
   /**
@@ -56,6 +67,8 @@ export interface Desk {
 export const initialDesk = (): Desk => ({
   focus: 'flow',
   hover: null,
+  item: 0,
+  level: 'grid',
   maximized: false,
   mouse: true,
   seek: null,

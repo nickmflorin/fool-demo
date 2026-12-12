@@ -114,7 +114,7 @@ const distinctLabels = (labels: readonly string[]): string[] =>
     return seen === 0 ? label : `${label} · ${seen + 1}`;
   });
 
-const writers = (ctx: FrameContext): AgentRow[] =>
+export const writers = (ctx: Pick<FrameContext, 'state'>): AgentRow[] =>
   ctx.state.agents.filter(agent => (ctx.state.activity.dossiers[agent.id]?.writes.length ?? 0) > 0);
 
 /**
