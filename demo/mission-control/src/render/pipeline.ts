@@ -122,7 +122,7 @@ const drawLane = (
       case 'active':
         grid.put(x, y, Math.floor(display * 4) % 2 === 0 ? '◐' : '◓', {
           bold: true,
-          fg: mix(Palette.amber, '#fff7d6', pulse(display)),
+          fg: Palette.amber,
         });
         break;
       case 'done':

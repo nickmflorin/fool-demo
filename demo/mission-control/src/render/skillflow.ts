@@ -4,7 +4,7 @@ import type { Rect } from './effects.ts';
 import type { Grid, Style } from './grid.ts';
 
 import { fit, width } from './grid.ts';
-import { developerColor, easeInOut, KindGlyph, mix, Palette, pulse } from './theme.ts';
+import { developerColor, easeInOut, KindGlyph, mix, Palette } from './theme.ts';
 
 /**
  * The skills a piece of work passes through, in order, with the agents each one runs.
@@ -266,7 +266,7 @@ export const drawSkillFlow = (
     const box = geo.boxes[index]!;
     const here = resting.filter(agent => nodeOf(agent) === node.id);
     const busy = here.some(agent => agent.finished === null);
-    const glow = busy ? 0.55 + 0.45 * pulse(display + index * 0.3, 0.8) : 0;
+    const glow = busy ? 1 : 0;
     const border: Style = { fg: busy ? mix(Palette.rail, Palette.accent, glow) : Palette.rail };
     grid.put(box.x, box.y, `╭${'─'.repeat(box.w - 2)}╮`, border);
     for (let row = box.y + 1; row < box.y + box.h - 1; row += 1) {

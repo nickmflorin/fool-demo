@@ -4,7 +4,6 @@ import type { Tween } from '../state.ts';
 
 import { tweenAt } from '../state.ts';
 
-import { bigDigits, bigDigitsWidth } from './digits.ts';
 import { width } from './grid.ts';
 import { mix, Palette } from './theme.ts';
 
@@ -128,7 +127,8 @@ const counters = (ctx: FrameContext): Counter[] => {
 };
 
 /**
- * The odometer strip. `tall` draws three-row digits over a label row; otherwise one bold row over the labels.
+ * Renders the counters as one row: each label, then its number right-aligned. `tall` is kept by the layout's callers
+ * and changes nothing.
  */
 export const drawCounters = (grid: Grid, ctx: FrameContext, y: number, tall: boolean): void => {
   const list = counters(ctx);
@@ -137,29 +137,14 @@ export const drawCounters = (grid: Grid, ctx: FrameContext, y: number, tall: boo
   list.forEach((counter, index) => {
     const x = left + index * cell;
     const room = cell - 2;
-    const ticking = counter.moved >= 0 && counter.moved < 0.7;
-    const glow = ticking ? 1 - counter.moved / 0.7 : 0;
-    const color =
-      counter.color === Palette.title
-        ? mix('#cbd5e1', Palette.white, glow)
-        : mix(counter.color, Palette.white, glow * 0.5);
+    // A label in amber at the left of its cell, and the number right-aligned after it, as one row of a table.
     const options = formats(counter.value, counter.big);
-    if (tall) {
-      const text =
-        options.find(option => bigDigitsWidth(option) <= room) ?? options[options.length - 1]!;
-      const lines = bigDigits(text);
-      const offset = Math.max(0, Math.floor((cell - bigDigitsWidth(text)) / 2));
-      lines.forEach((line, row) => grid.put(x + offset, y + row, line, { bold: true, fg: color }));
-    } else {
-      const text = options.find(option => width(option) <= room) ?? options[options.length - 1]!;
-      grid.put(x + Math.max(0, Math.floor((cell - width(text)) / 2)), y, text, {
-        bold: true,
-        fg: color,
-      });
-    }
-    const label = width(counter.label) < cell ? counter.label : counter.short;
-    grid.put(x + Math.max(0, Math.floor((cell - width(label)) / 2)), y + (tall ? 3 : 1), label, {
-      fg: ticking ? Palette.text : Palette.muted,
+    const text = options.find(option => width(option) <= room - 6) ?? options[options.length - 1]!;
+    const label = width(counter.label) + width(text) + 2 <= room ? counter.label : counter.short;
+    grid.put(x + 1, y, label, { fg: Palette.title });
+    grid.put(x + 1 + room - width(text), y, text, {
+      bold: true,
+      fg: counter.color === Palette.title ? Palette.text : counter.color,
     });
   });
 };

@@ -6,10 +6,9 @@ import type { Lane, PullRequestRow } from '../state.ts';
 import { baseName, Lanes, shownRow } from '../state.ts';
 
 import { drawCaption, drawFooter, drawHeader, segmentsWidth } from './chrome.ts';
-import { drawConfetti } from './effects.ts';
 import { clip, fit, width, wrap } from './grid.ts';
 import { drawProgress, nowSegments } from './progress.ts';
-import { developerColor, easeInOut, mix, Palette, pulse, SpinnerFrames } from './theme.ts';
+import { developerColor, easeInOut, mix, Palette, SpinnerFrames } from './theme.ts';
 
 /**
  * Seconds a card takes to slide from one lane to the next.
@@ -242,11 +241,11 @@ const drawCard = (
     bg = mix(CardBg, own, 0.22);
   }
   if (flash < FlashSeconds) {
-    bg = mix(CardBg, Palette.fail, 0.25 + 0.45 * pulse(flash, 3.2) * (1 - flash / FlashSeconds));
+    bg = mix(CardBg, Palette.fail, 0.5);
   } else if (failing) {
     bg = mix(CardBg, Palette.fail, 0.16);
   } else if (clash) {
-    bg = mix(CardBg, Palette.red, 0.1 + 0.12 * pulse(ctx.display, 1.6));
+    bg = mix(CardBg, Palette.red, 0.2);
   }
   if (row.lane === 'merged') {
     bg = mix(Palette.background, Palette.green, 0.12);
@@ -393,7 +392,7 @@ const drawTrain = (grid: Grid, ctx: FrameContext, y: number): void => {
     const own = developerColor(ctx.state, row.author);
     const front = index === 0;
     const landing = front && row.activeOp === 'land' && row.step === 'merging';
-    const glow = landing ? pulse(ctx.display, 2.4) : 0;
+    const glow = landing ? 1 : 0;
     const bg = front ? mix(Palette.panel, Palette.green, 0.2 + 0.35 * glow) : Palette.panel;
     const parent = parentOf(rows, row);
     const coupling =
@@ -501,20 +500,6 @@ export const drawBoard = (grid: Grid, ctx: FrameContext): void => {
     y: layout.top,
   };
   for (const card of placed) {
-    if (card.row.lane !== 'merged' || card.row.mergedDisplay === null) {
-      continue;
-    }
-    drawConfetti(
-      grid,
-      area,
-      card.x + Math.floor(layout.laneW / 2),
-      card.y,
-      card.row.number * 7919,
-      ctx.display - card.row.mergedDisplay - SlideSeconds * 0.6,
-      22,
-    );
-  }
-  for (const card of placed) {
     const parent = parentOf(rows, card.row);
     const target = parent === undefined ? undefined : at.get(parent.number);
     if (target !== undefined) {
@@ -537,7 +522,7 @@ export const drawBoard = (grid: Grid, ctx: FrameContext): void => {
     pairs.add(key);
     const style = {
       bold: true,
-      fg: mix(Palette.red, Palette.white, 0.4 * pulse(ctx.display, 2.5)),
+      fg: Palette.red,
     };
     connect(grid, card, other, layout.laneW, style, '↯');
   }

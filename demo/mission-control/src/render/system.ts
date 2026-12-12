@@ -7,15 +7,7 @@ import { baseName, checkLabel } from '../state.ts';
 
 import { panel } from './chrome.ts';
 import { clip, fit, width, wrap } from './grid.ts';
-import {
-  developerColor,
-  developerName,
-  KindGlyph,
-  mix,
-  Palette,
-  pulse,
-  SpinnerFrames,
-} from './theme.ts';
+import { developerColor, developerName, KindGlyph, mix, Palette, SpinnerFrames } from './theme.ts';
 
 /**
  * How long a finished entry stays in the top zone, showing its outcome, before it joins the history below.
@@ -374,7 +366,7 @@ const drawItem = (
   for (let row = 0; row < rows; row += 1) {
     rowTint(grid, rect, y + row, badge.color, fresh * 0.22);
   }
-  drawBadge(grid, x, y, badge, fade, item.active ? pulse(display, 2.5) : fresh);
+  drawBadge(grid, x, y, badge, fade, item.active ? 1 : fresh);
   drawMarker(grid, ctx, x + BadgeWidth, y, entry, fade);
   const textColor = item.active ? Palette.white : mix(Palette.text, Palette.faint, fade * 0.8);
 
@@ -516,7 +508,7 @@ const drawIdle = (grid: Grid, ctx: FrameContext, rect: Rect, top: number, rows: 
     return top + 1;
   }
   const lines: Segment[][] = [];
-  const cursor = pulse(display, 2) > 0.4 ? '▌' : ' ';
+  const cursor = '▌';
   if (last === undefined) {
     const ready = Object.values(state.issues).filter(
       issue => issue.state === 'open' && issue.labels.includes('ready'),

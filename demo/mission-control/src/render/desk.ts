@@ -19,15 +19,7 @@ import { drawSkillFlow, nodeOf } from './skillflow.ts';
 import { streamAgents } from './stream.ts';
 import { drawSystem } from './system.ts';
 import { drawTeam } from './team.ts';
-import {
-  developerColor,
-  developerName,
-  KindGlyph,
-  mix,
-  Palette,
-  pulse,
-  shortClock,
-} from './theme.ts';
+import { developerColor, developerName, KindGlyph, mix, Palette, shortClock } from './theme.ts';
 
 export interface Tab {
   bad?: boolean;
@@ -254,17 +246,17 @@ const drawFrame = (
   grid.put(
     x,
     y,
-    `${focused ? '┏' : '╭'}${(focused ? '━' : '─').repeat(Math.max(0, w - 2))}${focused ? '┓' : '╮'}`,
+    `╭${'─'.repeat(Math.max(0, w - 2))}╮`,
     edge,
   );
   for (let row = y + 1; row < y + h - 1; row += 1) {
-    grid.put(x, row, focused ? '┃' : '│', edge);
-    grid.put(x + w - 1, row, focused ? '┃' : '│', edge);
+    grid.put(x, row, '│', edge);
+    grid.put(x + w - 1, row, '│', edge);
   }
   grid.put(
     x,
     y + h - 1,
-    `${focused ? '┗' : '╰'}${(focused ? '━' : '─').repeat(Math.max(0, w - 2))}${focused ? '┛' : '╯'}`,
+    `╰${'─'.repeat(Math.max(0, w - 2))}╯`,
     edge,
   );
   const news = focused ? null : panelNews(id, ctx);
@@ -281,11 +273,7 @@ const drawFrame = (
       : [
           {
             bold: true,
-            fg: news.bad
-              ? pulse(ctx.display, 2) > 0.4
-                ? Palette.red
-                : mix(Palette.red, Palette.background, 0.5)
-              : Palette.amber,
+            fg: news.bad ? Palette.red : Palette.amber,
             text: ' ●',
           },
         ]),

@@ -1,17 +1,8 @@
 import type { Timeline } from './player.ts';
 
-/**
- * Seconds the title card holds before the log starts to play.
- */
-export const TitleSeconds = 1.6;
-/**
- * Seconds the summary stays animated after the log's last event.
- */
-export const HoldSeconds = 30;
-
 export interface ShowSegment {
   end: number;
-  id: 'run' | 'summary' | 'title';
+  id: 'run';
   /**
    * Where the log's display clock stands when the segment starts. A segment off the log's clock does not advance it.
    */
@@ -30,68 +21,25 @@ export interface Show {
    */
   duration: number;
   /**
-   * The last second the show can be played to: the summary keeps animating past `duration`.
+   * The last second the show can be played to, where it stops on the run's last frame.
    */
   end: number;
   segments: ShowSegment[];
   timeline: Timeline;
 }
 
-interface SegmentPlan {
-  id: ShowSegment['id'];
-  length: (timeline: Timeline, summaryAt: number) => number;
-  name: string;
-  onLog: boolean;
-}
-
 /**
- * The demo in order. A segment added here needs a branch in `renderShow` and nothing else.
+ * The show is the run alone, from its first event to its last: no card before it and none after, so it ends on the
+ * desk with every panel still showing what happened.
  */
-const Plan: SegmentPlan[] = [
-  { id: 'title', length: () => TitleSeconds, name: 'TITLE', onLog: false },
-  { id: 'run', length: (_timeline, summaryAt) => summaryAt, name: 'THE RUN', onLog: true },
-  {
-    id: 'summary',
-    length: (timeline, summaryAt) => timeline.displayDuration - summaryAt + HoldSeconds,
-    name: 'SUMMARY',
-    onLog: true,
-  },
-];
-
-const summaryStart = (timeline: Timeline): number => {
-  const session = timeline.entries.find(entry => entry.event.kind === 'run.started');
-  const name = session?.event.kind === 'run.started' ? session.event.session : null;
-  const done = timeline.entries.find(
-    entry =>
-      entry.event.kind === 'run.finished' ||
-      (entry.event.kind === 'session.state' &&
-        entry.event.state === 'done' &&
-        entry.event.session === name),
-  );
-  return done?.displayAt ?? timeline.displayDuration;
-};
-
 export const buildShow = (timeline: Timeline): Show => {
-  const summaryAt = summaryStart(timeline);
-  const segments: ShowSegment[] = [];
-  let start = 0;
-  let logStart = 0;
-  for (const plan of Plan) {
-    const length = Math.max(0, plan.length(timeline, summaryAt));
-    segments.push({
-      end: start + length,
-      id: plan.id,
-      logStart,
-      name: plan.name,
-      onLog: plan.onLog,
-      start,
-    });
-    start += length;
-    if (plan.onLog) {
-      logStart += length;
-    }
-  }
-  return { duration: start - HoldSeconds, end: start, segments, timeline };
+  const end = timeline.displayDuration;
+  return {
+    duration: end,
+    end,
+    segments: [{ end, id: 'run', logStart: 0, name: 'THE RUN', onLog: true, start: 0 }],
+    timeline,
+  };
 };
 
 export interface Position {

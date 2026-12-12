@@ -8,16 +8,7 @@ import { baseName } from '../state.ts';
 import { panel } from './chrome.ts';
 import { chars, clip, fit, width } from './grid.ts';
 import { nowSegments } from './progress.ts';
-import {
-  clock,
-  developerColor,
-  developerName,
-  KindGlyph,
-  KindVerb,
-  mix,
-  Palette,
-  pulse,
-} from './theme.ts';
+import { clock, developerColor, developerName, KindGlyph, KindVerb, mix, Palette } from './theme.ts';
 
 const TypeRate = 48;
 const LingerSeconds = 3.2;
@@ -108,7 +99,7 @@ const drawRow = (grid: Grid, ctx: FrameContext, rect: Rect, y: number, agent: Ag
       bold: !done && fresh > 0.6,
       fg: tint(mix(Palette.muted, Palette.white, done ? 0 : fresh)),
     });
-    if (line.typing && pulse(display, 6) > 0.3) {
+    if (line.typing) {
       grid.put(end, y, '▌', { fg: own });
     }
   }
@@ -246,7 +237,7 @@ const drawFocus = (grid: Grid, ctx: FrameContext, rect: Rect, agent: AgentRow): 
       bold: newest,
       fg: newest ? Palette.white : Palette.muted,
     });
-    if (line.typing && pulse(display, 6) > 0.3) {
+    if (line.typing) {
       grid.put(end, y, '▌', { fg: own });
     }
     y += 1;

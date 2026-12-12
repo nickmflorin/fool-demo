@@ -8,7 +8,7 @@ import { failureLine, latestRuns } from '../activity.ts';
 
 import { drawCaption, drawFooter, drawHeader, panel } from './chrome.ts';
 import { fit, width } from './grid.ts';
-import { mix, Palette, pulse, SpinnerFrames } from './theme.ts';
+import { mix, Palette, SpinnerFrames } from './theme.ts';
 
 const spinner = (display: number): string =>
   SpinnerFrames[Math.floor(display * 12) % SpinnerFrames.length]!;
@@ -111,9 +111,7 @@ const drawJob = (
   const edge = {
     bg,
     fg:
-      job.state === 'started'
-        ? mix(color, Palette.background, 0.4 * pulse(ctx.display, 1.5))
-        : color,
+      color,
   };
   for (let row = 0; row < 4; row += 1) {
     grid.paint(x, y + row, w, { bg });

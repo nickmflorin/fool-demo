@@ -15,10 +15,6 @@ import { foldEntries, initialState, reduce } from './state.ts';
  * A log whose first event is further from the wall clock than this was not written live, so it plays as it arrives.
  */
 const RealTimeWindowMs = 6 * 3600 * 1000;
-/**
- * Seconds the summary waits after the run says it finished.
- */
-const SummaryDelay = 3;
 
 /**
  * Reads what another process appends to a JSON Lines file. It polls the size rather than watching the file, keeps a
@@ -196,8 +192,6 @@ export const drawLive = (live: LiveRun, display: number, ui: LiveUi): Grid => {
       : finished || ui.paused
         ? last.logAt
         : last.logAt + Math.max(0, display - last.displayAt);
-  const summaryAt = state.summaryDisplay;
-  const summary = finished && summaryAt !== null && display >= summaryAt + SummaryDelay;
   return renderShow({
     cols: ui.cols,
     desk: ui.desk,
@@ -212,7 +206,8 @@ export const drawLive = (live: LiveRun, display: number, ui: LiveUi): Grid => {
       path: live.shown,
       recording: ui.run?.recording,
       stopping: ui.run?.stopping,
-      waiting: entries.length === 0,
+      // With nothing recording, an old log left on disk is not a run to show.
+      waiting: entries.length === 0 || ui.run?.idle === true,
     },
     paused: ui.paused,
     profile: ui.profile,
@@ -221,14 +216,11 @@ export const drawLive = (live: LiveRun, display: number, ui: LiveUi): Grid => {
     runDuration: 0,
     selected: ui.selected,
     show: {
-      active: summary ? 'summary' : 'run',
+      active: 'run',
       at: display,
       duration: display,
-      local: summary && summaryAt !== null ? display - summaryAt - SummaryDelay : display,
-      segments: [
-        { id: 'run', name: 'LIVE' },
-        { id: 'summary', name: 'SUMMARY' },
-      ],
+      local: display,
+      segments: [{ id: 'run', name: 'LIVE' }],
     },
     speed: 1,
     state,

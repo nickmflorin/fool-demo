@@ -7,7 +7,7 @@ import { Stations } from '../events.ts';
 
 import { seeded } from './effects.ts';
 import { width } from './grid.ts';
-import { developerColor, easeInOut, KindGlyph, KindVerb, mix, Palette, pulse } from './theme.ts';
+import { developerColor, easeInOut, KindGlyph, KindVerb, mix, Palette } from './theme.ts';
 
 export const FlowRows = 9;
 
@@ -221,10 +221,7 @@ const drawChip = (
   }
   const red = row.ciRed && !row.merged;
   const clash = !row.merged && row.conflict !== '' && sparks.has(row.conflict);
-  const flash = clash ? pulse(display, 5) : 0;
-  const solid = red
-    ? mix(Palette.fail, '#ff8a8a', pulse(display, 4) * 0.5)
-    : mix(own, Palette.amber, flash * 0.8);
+  const solid = red ? Palette.fail : clash ? Palette.amber : own;
   const ghost = row.isDraft && !red;
   const fill = mix(Palette.background, ghost ? mix(Palette.background, solid, 0.3) : solid, appear);
   put([
@@ -236,7 +233,7 @@ const drawChip = (
   if (sharesFile) {
     grid.put(x - 1, y, '↯', {
       bold: true,
-      fg: pulse(display, 5) > 0.5 ? Palette.amber : Palette.white,
+      fg: Palette.amber,
     });
   }
 };
@@ -315,7 +312,7 @@ const drawAgent = (grid: Grid, ctx: FrameContext, geo: Geometry, agent: AgentRow
   const picked = ctx.selected === agent.id;
   const color = mix(
     Palette.background,
-    held && pulse(display, 4) > 0.5 ? Palette.amber : own,
+    held ? Palette.amber : own,
     born,
   );
   const glyph = held ? HeldGlyph[agent.kind] : KindGlyph[agent.kind];

@@ -28,7 +28,6 @@ export const ScreenNames = [
   'seed-confirm-real',
   'reset-confirm',
   'reset',
-  'title',
   'flow',
   'board',
   'max-flow',
@@ -39,7 +38,7 @@ export const ScreenNames = [
   'max-system',
   'max-ci',
   'max-team',
-  'summary',
+  'end',
   'live',
   'live-board',
   'live-waiting',
@@ -149,13 +148,8 @@ const runScreen = (name: ScreenName, options: ScreenOptions): Grid => {
     );
   }
   const show = loadShow(file, options.timeline);
-  const segment = show.segments.find(
-    entry => entry.id === (name === 'title' ? 'title' : name === 'summary' ? 'summary' : 'run'),
-  )!;
-  const at =
-    name === 'title'
-      ? segment.start + (options.at ?? 1)
-      : showTimeOf(show, options.at ?? (name === 'summary' ? show.timeline.displayDuration : 30));
+  // `end` is the run's last frame, where playback stops.
+  const at = showTimeOf(show, options.at ?? (name === 'end' ? show.timeline.displayDuration : 30));
   return drawShow(show, stateAt(show, at), at, {
     cols: options.cols,
     desk: deskOf(name, options),

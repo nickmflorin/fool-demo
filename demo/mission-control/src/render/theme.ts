@@ -1,43 +1,105 @@
 import type { Actor } from '../events.ts';
 import type { AgentKind, BoardState, Tone } from '../state.ts';
 
-export const Palette = {
-  accent: '#7dd3fc',
-  agent: '#a78bfa',
-  amber: '#fbbf24',
-  background: '#0b1020',
-  band: '#141c38',
-  border: '#64748b',
-  fail: '#ef4444',
-  faint: '#6b7280',
-  flash: '#14532d',
-  green: '#22c55e',
-  ink: '#0b1020',
-  muted: '#9ca3af',
-  panel: '#1e293b',
-  rail: '#475569',
-  red: '#f43f5e',
-  teal: '#5eead4',
-  teammate: '#f472b6',
-  text: '#e5e7eb',
-  title: '#f8fafc',
-  track: '#334155',
-  violet: '#c4b5fd',
-  white: '#ffffff',
-  you: '#38bdf8',
+/**
+ * Defines the only colors a frame reaches the terminal in: a terminal's data on black, amber labels, grey for what is
+ * secondary, and green, red and amber only for what passed, failed or waits.
+ */
+export const Terminal = {
+  amber: '#ffb000',
+  background: '#000000',
+  dim: '#7a7a7a',
+  green: '#3ccb5a',
+  red: '#ff4d4d',
+  text: '#d7d7d7',
 } as const;
 
 /**
- * One hue per developer, dealt in the order the log names them. None is a status color.
+ * Defines one hue per developer, dealt in the order the log names them, for the small marks that say whose work a row
+ * is. None is a status color.
  */
 export const DeveloperColors = [
-  '#38bdf8',
+  '#4aa8ff',
   '#f472b6',
-  '#fbbf24',
   '#a78bfa',
   '#2dd4bf',
-  '#fb923c',
+  '#e879f9',
+  '#94a3b8',
 ] as const;
+
+/**
+ * Defines the names the renderers draw with, each mapped onto the terminal palette by what it means.
+ */
+export const Palette = {
+  accent: Terminal.amber,
+  agent: Terminal.text,
+  amber: Terminal.amber,
+  background: Terminal.background,
+  band: Terminal.background,
+  border: Terminal.dim,
+  fail: Terminal.red,
+  faint: Terminal.dim,
+  flash: Terminal.background,
+  green: Terminal.green,
+  ink: Terminal.background,
+  muted: Terminal.dim,
+  panel: Terminal.background,
+  rail: Terminal.dim,
+  red: Terminal.red,
+  teal: Terminal.text,
+  teammate: DeveloperColors[1],
+  text: Terminal.text,
+  title: Terminal.amber,
+  track: Terminal.dim,
+  violet: Terminal.dim,
+  white: Terminal.text,
+  you: DeveloperColors[0],
+} as const;
+
+const rgbOf = (hex: string): [number, number, number] => {
+  const value = Number.parseInt(hex.slice(1, 7), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+};
+
+const Allowed: readonly string[] = [...Object.values(Terminal), ...DeveloperColors];
+
+const nearestCache = new Map<string, string>();
+
+/**
+ * The allowed color nearest to any color a renderer computed, so a fade or a blend lands on a palette color.
+ */
+const nearest = (hex: string): string => {
+  const known = nearestCache.get(hex);
+  if (known !== undefined) {
+    return known;
+  }
+  const [r, g, b] = rgbOf(hex);
+  let best: string = Terminal.text;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const color of Allowed) {
+    const [cr, cg, cb] = rgbOf(color);
+    const distance = (r - cr) ** 2 + (g - cg) ** 2 + (b - cb) ** 2;
+    if (distance < bestDistance) {
+      best = color;
+      bestDistance = distance;
+    }
+  }
+  nearestCache.set(hex, best);
+  return best;
+};
+
+/**
+ * The colors a cell reaches the terminal in. The background is always black, so no fill, tint or glow survives; a
+ * badge drawn as dark text on a colored fill becomes text in that color instead; every foreground is the nearest
+ * palette color.
+ */
+export const terminalColors = (fg: string | undefined, bg: string | undefined): { bg: string; fg: string } => {
+  const fill = bg === undefined ? Terminal.background : nearest(bg);
+  const ink = fg === undefined ? Terminal.text : nearest(fg);
+  const badge = fill !== Terminal.background && fill !== Terminal.dim && ink === Terminal.background;
+  return { bg: Terminal.background, fg: badge ? fill : ink };
+};
+
 
 export const developerColor = (state: BoardState, login: string): string => {
   const index = state.developers.findIndex(developer => developer.login === login);
@@ -68,8 +130,6 @@ export const easeInOut = (p: number): number => {
 
 export const easeOut = (p: number): number => 1 - (1 - Math.min(1, Math.max(0, p))) ** 3;
 
-export const pulse = (display: number, speed = 3): number =>
-  (Math.sin(display * Math.PI * speed) + 1) / 2;
 
 export const ActorColor: Record<Actor, string> = {
   agent: Palette.agent,

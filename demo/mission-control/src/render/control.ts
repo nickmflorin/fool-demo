@@ -7,10 +7,9 @@ import { finishedSteps } from '../control/state.ts';
 
 import { centered, drawTooSmall, panel, profileSegments, segmentsWidth } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
-import { drawConfetti } from './effects.ts';
 import { fit, Grid, width } from './grid.ts';
 import { standInBadge } from './home.ts';
-import { mix, Palette, pulse, SpinnerFrames } from './theme.ts';
+import { mix, Palette, SpinnerFrames } from './theme.ts';
 
 export type ControlPhase = 'confirm' | 'done' | 'failed' | 'planning' | 'running';
 
@@ -266,7 +265,7 @@ const drawPlan = (grid: Grid, model: ControlModel, rect: Rect): void => {
     : [
         { fg: Palette.text, text: 'Press ' },
         {
-          bg: mix(Palette.amber, Palette.white, pulse(model.time, 1.5) * 0.4),
+          bg: Palette.amber,
           bold: true,
           fg: Palette.ink,
           text: ' Y ',
@@ -319,7 +318,7 @@ const drawSeedConfirm = (grid: Grid, model: ControlModel, rect: Rect): void => {
     [
       { fg: Palette.text, text: 'Press ' },
       {
-        bg: mix(Palette.amber, Palette.white, pulse(model.time, 1.5) * 0.4),
+        bg: Palette.amber,
         bold: true,
         fg: Palette.ink,
         text: ' Y ',
@@ -359,15 +358,7 @@ const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
   const { run } = model;
   const failed = run.failed !== null;
   const color = failed ? Palette.fail : Palette.green;
-  const since = model.endedAt === null ? 99 : model.time - model.endedAt;
-  panel(grid, rect, [{ bold: true, fg: color, text: failed ? 'IT STOPPED' : 'DONE' }], {
-    fg: color,
-  });
-  for (let row = rect.y + 1; row < rect.y + rect.h - 1; row += 1) {
-    grid.paint(rect.x + 1, row, rect.w - 2, {
-      bg: mix(Palette.background, color, 0.1 + 0.15 * Math.max(0, 1 - since / 0.8)),
-    });
-  }
+  // The result is lines under the checklist, in its color, never a window of its own.
   const message = endLines(model, rect.w);
   message.forEach((text, index) =>
     centered(
@@ -454,17 +445,6 @@ export const renderControl = (model: ControlModel): Grid => {
     drawChecklist(grid, model, { h: stepsH, w, x, y: top });
     if (endH > 0) {
       drawEnd(grid, model, { h: endH, w, x, y: top + stepsH + 1 });
-      if (model.run.failed === null && model.endedAt !== null) {
-        drawConfetti(
-          grid,
-          { h: rows - 2, w: cols, x: 0, y: 1 },
-          Math.floor(cols / 2),
-          top + stepsH,
-          4242,
-          model.time - model.endedAt,
-          60,
-        );
-      }
     }
   }
 

@@ -476,7 +476,8 @@ export const App = ({
    */
   const watchLive = (): void => {
     model.watcher = newWatcher(liveFile);
-    model.liveIdle = false;
+    // Until the recorder answers, nothing is known to be recording, so the default log is not shown as a live run.
+    model.liveIdle = liveRuns !== null;
     model.stoppingRun = false;
     open('live');
     findRun();

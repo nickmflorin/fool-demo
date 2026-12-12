@@ -1,3 +1,5 @@
+import { terminalColors } from './theme.ts';
+
 export interface Style {
   bg?: string;
   bold?: boolean;
@@ -284,15 +286,17 @@ export class Grid {
     return this.cells.map(row => {
       const out: Segment[] = [];
       for (const cell of row) {
+        // Every cell leaves through the terminal palette, so no screen can draw a fill or a color outside it.
+        const style = { ...cell.style, ...terminalColors(cell.style.fg, cell.style.bg) };
         const last = out[out.length - 1];
-        if (last !== undefined && sameStyle(last, cell.style)) {
+        if (last !== undefined && sameStyle(last, style)) {
           last.text += cell.ch;
         } else {
           out.push({
-            bg: cell.style.bg,
-            bold: cell.style.bold,
-            fg: cell.style.fg,
-            strike: cell.style.strike,
+            bg: style.bg,
+            bold: style.bold,
+            fg: style.fg,
+            strike: style.strike,
             text: cell.ch,
           });
         }

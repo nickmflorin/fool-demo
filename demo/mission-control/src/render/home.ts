@@ -9,9 +9,8 @@ import { recordedScenario } from '../scenarios.ts';
 
 import { centered, drawTooSmall, panel, profileSegments, segmentsWidth } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
-import { bannerLines, bigWidth, drawSolidLines } from './effects.ts';
 import { fit, Grid } from './grid.ts';
-import { mix, Palette, pulse, SpinnerFrames } from './theme.ts';
+import { mix, Palette, SpinnerFrames } from './theme.ts';
 
 export interface MenuItem {
   hint: string;
@@ -237,7 +236,7 @@ const drawEditor = (grid: Grid, model: HomeModel, rect: Rect): void => {
       grid.paint(rect.x + 1, y, rect.w - 2, { bg: Palette.panel });
     }
     const value = fieldValue(draft.profile, field);
-    const caret = on && field === 'name' && pulse(model.time, 1.1) > 0.5 ? '▌' : ' ';
+    const caret = on && field === 'name' ? '▌' : ' ';
     grid.segments(
       x,
       y,
@@ -297,10 +296,12 @@ export const standInBadge = (control: { name: string; standIn: boolean }): Segme
       ]
     : [{ bg: Palette.green, bold: true, fg: Palette.ink, text: ` LIVE · ${control.name} ` }];
 
-const drawBanner = (grid: Grid, cols: number, y: number, time: number): number => {
-  const banner = bannerLines(cols);
-  drawSolidLines(grid, banner, Math.floor((cols - bigWidth(banner)) / 2), y);
-  return banner.length;
+/**
+ * Renders the title line.
+ */
+const drawBanner = (grid: Grid, cols: number, y: number): number => {
+  centered(grid, y, [{ bold: true, fg: Palette.title, text: 'MOTLEY FOOL DEMO · MISSION CONTROL' }], 0, cols);
+  return 1;
 };
 
 const drawMenu = (grid: Grid, model: HomeModel, rect: Rect): void => {
@@ -527,7 +528,7 @@ export const renderHome = (model: HomeModel): Grid => {
     return drawTooSmall(cols, rows, MinColumns, MinRows);
   }
   const grid = new Grid(cols, rows);
-  const bannerRows = bannerLines(cols).length;
+  const bannerRows = 1;
   const panelW = Math.min(72, Math.floor((cols - 6) / 2));
   // Three rows an item, so the menu grows with it and its last item never meets the border. The picker grows further,
   // as far as the screen allows, so every profile shows at once where it can.
@@ -537,7 +538,7 @@ export const renderHome = (model: HomeModel): Grid => {
       ? menuH
       : Math.max(menuH, Math.min(pickerHeight(model.profiles, panelW), rows - bannerRows - 7));
   const top = Math.max(1, Math.floor((rows - 1 - (bannerRows + 4 + panelH)) / 2));
-  drawBanner(grid, cols, top, model.time);
+  drawBanner(grid, cols, top);
   centered(grid, top + bannerRows + 1, [
     { fg: Palette.text, text: 'the control room for the demo' },
     { fg: Palette.muted, text: '   ·   one sentence in, a fleet of agents out' },
@@ -561,7 +562,7 @@ export const renderHome = (model: HomeModel): Grid => {
 
   if (model.notice !== '') {
     centered(grid, y + panelH + 1, [
-      { fg: mix(Palette.muted, Palette.green, pulse(model.time, 0.8)), text: model.notice },
+      { fg: Palette.text, text: model.notice },
     ]);
   }
   const pairs = (list: [string, string][]): Segment[] =>

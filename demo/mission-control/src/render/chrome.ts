@@ -11,7 +11,7 @@ import type { KeyHint } from './nav.ts';
 import { PanelIds, PanelNames } from './context.ts';
 import { deskKeys, deskTrail, navSegments } from './nav.ts';
 import { Grid, width } from './grid.ts';
-import { clock, easeOut, mix, Palette, pulse, shortClock } from './theme.ts';
+import { clock, easeOut, mix, Palette, shortClock } from './theme.ts';
 
 export const segmentsWidth = (parts: Segment[]): number =>
   parts.reduce((sum, part) => sum + width(part.text), 0);
@@ -65,7 +65,6 @@ export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
 
 export const drawHeader = (grid: Grid, ctx: FrameContext): void => {
   const product = ctx.state.run?.product ?? '';
-  const beat = pulse(ctx.display, 1.2);
   const left: Segment[] =
     ctx.live === undefined
       ? [
@@ -84,12 +83,7 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): void => {
           { fg: Palette.muted, text: ` ${product}  ` },
           ctx.live.finished
             ? { bg: Palette.muted, bold: true, fg: Palette.ink, text: ' LIVE · RUN ENDED ' }
-            : {
-                bg: mix(Palette.fail, '#7f1d1d', 1 - beat),
-                bold: true,
-                fg: Palette.white,
-                text: ` ${beat > 0.5 ? '●' : '○'} LIVE `,
-              },
+            : { bold: true, fg: Palette.red, text: ' ● LIVE ' },
           { fg: Palette.muted, text: '  following ' },
           { fg: Palette.text, text: baseName(ctx.live.path) },
           { fg: Palette.muted, text: '  run clock ' },
@@ -152,11 +146,7 @@ const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
         ? {
             bg: Palette.panel,
             bold: true,
-            fg: news!.bad
-              ? pulse(ctx.display, 2) > 0.4
-                ? Palette.red
-                : mix(Palette.red, Palette.panel, 0.5)
-              : Palette.amber,
+            fg: news!.bad ? Palette.red : Palette.amber,
             text: news!.bad ? '●' : '•',
           }
         : { bg: active ? Palette.accent : Palette.panel, text: ' ' },

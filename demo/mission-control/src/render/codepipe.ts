@@ -11,7 +11,7 @@ import { baseName } from '../state.ts';
 
 import { fit, width } from './grid.ts';
 import { agentLabel } from './inspector.ts';
-import { developerColor, easeInOut, mix, Palette, pulse } from './theme.ts';
+import { developerColor, easeInOut, mix, Palette } from './theme.ts';
 
 /**
  * The stages as the pipeline names them: the stage, then what runs there.
@@ -229,7 +229,7 @@ export const drawCodePipeline = (
         text: `${baseName(finding.file)}:${finding.line}  `,
       },
       fixed === null
-        ? { bold: true, fg: Palette.amber, text: `◆ open ${pulse(display, 2) > 0.5 ? '●' : '○'}` }
+        ? { bold: true, fg: Palette.amber, text: '◆ open ●' }
         : {
             bg: fresh ? mix(Palette.background, Palette.green, 0.3) : undefined,
             bold: fresh,

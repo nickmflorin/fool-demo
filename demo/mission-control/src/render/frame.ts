@@ -17,7 +17,6 @@ import {
 import { MinColumns, MinRows } from './context.ts';
 import { drawCounters } from './counters.ts';
 import { drawDesk } from './desk.ts';
-import { bannerLines, bigWidth, drawConfetti, drawSolidLines } from './effects.ts';
 import { drawFlow, drawLegend, FlowRows } from './flow.ts';
 import { Grid, width } from './grid.ts';
 import { drawActivity, drawAgents, drawGuardrails, drawStacks, guardStops } from './panels.ts';
@@ -25,7 +24,6 @@ import { drawPipeline, laneRows } from './pipeline.ts';
 import { drawProgress, runProgress } from './progress.ts';
 import { flowBand } from './skillflow.ts';
 import { drawStream } from './stream.ts';
-import { drawSummary } from './summary.ts';
 import { drawSystem } from './system.ts';
 import { drawTeam, teamRows } from './team.ts';
 import { mix, Palette, Spark, tokens } from './theme.ts';
@@ -190,20 +188,6 @@ const drawTable = (grid: Grid, ctx: FrameContext): void => {
   );
   drawGuardrails(grid, ctx, { h: 2, w: cols - 2, x: 1, y: guardSeparator + 1 });
 
-  const merges = Object.values(ctx.state.pullRequests).filter(
-    row => row.mergedDisplay !== null && ctx.display - row.mergedDisplay < 1.6,
-  );
-  for (const row of merges) {
-    const y = rowsY.get(row.number) ?? pipelineRect.y + 2;
-    drawConfetti(
-      grid,
-      pipelineRect,
-      Math.floor(cols * 0.62),
-      y,
-      row.number * 7919,
-      ctx.display - (row.mergedDisplay ?? 0),
-    );
-  }
   drawFooter(grid, ctx);
 };
 
@@ -237,36 +221,6 @@ const drawFlowView = (grid: Grid, ctx: FrameContext): void => {
   drawFooter(grid, ctx);
 };
 
-const drawTitle = (grid: Grid, ctx: FrameContext): void => {
-  const banner = bannerLines(ctx.cols);
-  const bannerW = bigWidth(banner);
-  const top = Math.max(1, Math.floor(ctx.rows / 2) - banner.length);
-  const reveal = Math.min(1, ctx.show.local / 0.6);
-  const columns = Math.ceil(bannerW * reveal);
-  drawSolidLines(
-    grid,
-    banner.map(line => Array.from(line).slice(0, columns).join('')),
-    Math.floor((ctx.cols - bannerW) / 2),
-    top,
-  );
-  const product = ctx.state.run?.product ?? '';
-  const developers = ctx.state.developers.length;
-  const who =
-    developers > 2
-      ? `${developers} developers, each with a fleet of agents`
-      : 'one sentence, a fleet of agents';
-  const line: Segment[] = [
-    ...labelSegments(ctx),
-    { fg: Palette.text, text: `   ${product} · ${who} · a whole run as a time lapse` },
-  ];
-  grid.segments(
-    Math.max(0, Math.floor((ctx.cols - segmentsWidth(line)) / 2)),
-    top + banner.length + 2,
-    line,
-    ctx.cols,
-  );
-  drawFooter(grid, ctx);
-};
 
 /**
  * The live screen before the first event: what it is waiting for, and how to start something to watch.
@@ -338,7 +292,7 @@ export const tooSmall = (cols: number, rows: number): boolean =>
   cols < MinColumns || rows < MinRows;
 
 /**
- * One frame of the demo: the title card, the run in either view, or the summary.
+ * One frame of the demo: the desk, or the live screen waiting for its first event.
  */
 export const renderShow = (ctx: FrameContext): Grid => {
   if (tooSmall(ctx.cols, ctx.rows)) {
@@ -347,11 +301,6 @@ export const renderShow = (ctx: FrameContext): Grid => {
   const grid = new Grid(ctx.cols, ctx.rows);
   if (ctx.live?.waiting === true) {
     drawLiveWaiting(grid, ctx);
-  } else if (ctx.show.active === 'title') {
-    drawTitle(grid, ctx);
-  } else if (ctx.show.active === 'summary') {
-    drawSummary(grid, ctx);
-    drawFooter(grid, ctx);
   } else {
     // Toasts ride inside the skill flow's border, or the panel filling the screen, so they never cut a panel's edge.
     const map = drawDesk(grid, ctx);
