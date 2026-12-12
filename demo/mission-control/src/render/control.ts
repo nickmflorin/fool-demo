@@ -404,12 +404,13 @@ const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
     grid,
     below + 2,
     [
-      { bold: true, fg: Palette.title, text: '⏎' },
+      { bold: true, fg: Palette.title, text: '⏎ ← or esc' },
       { fg: Palette.muted, text: ' back to the control room' },
     ],
     rect.x,
     rect.w,
   );
+  grid.hit(rect.x + 1, below + 2, rect.w - 2, 1, { kind: 'back' }, 'back to the control room');
 };
 
 /**
@@ -484,14 +485,16 @@ export const renderControl = (model: ControlModel): Grid => {
           ]
         : model.phase === 'running' || model.phase === 'planning'
         ? [
-            { bold: true, fg: Palette.title, text: ' q' },
-            { fg: Palette.muted, text: model.phase === 'planning' ? ' go back' : ' stop partway' },
+            { bold: true, fg: Palette.title, text: ' ← esc or q' },
+            { fg: Palette.muted, text: model.phase === 'planning' ? ' back' : ' stop partway' },
           ]
         : [
-            { bold: true, fg: Palette.title, text: ' ⏎' },
+            { bold: true, fg: Palette.title, text: ' ⏎ ← or esc' },
             { fg: Palette.muted, text: ' back to the control room' },
           ];
   grid.segments(0, rows - 1, keys, cols);
+  // A click on the footer's back key does what the key does.
+  grid.hit(0, rows - 1, segmentsWidth(keys), 1, { kind: 'back' }, 'back');
   if (model.stopping === true) {
     const warn =
       model.command === 'seed'

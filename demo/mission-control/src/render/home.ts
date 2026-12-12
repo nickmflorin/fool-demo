@@ -210,7 +210,7 @@ const drawProfiles = (grid: Grid, model: HomeModel, rect: Rect): void => {
       { fg: Palette.muted, text: ' use   ' },
       { bold: true, fg: Palette.title, text: 'n' },
       { fg: Palette.muted, text: ' new profile   ' },
-      { bold: true, fg: Palette.title, text: 'esc' },
+      { bold: true, fg: Palette.title, text: '← or esc' },
       { fg: Palette.muted, text: ' back' },
     ],
     w,
@@ -393,7 +393,7 @@ const drawScenarios = (grid: Grid, model: HomeModel, rect: Rect): void => {
     [
       { bold: true, fg: Palette.title, text: '⏎' },
       { fg: Palette.muted, text: ' play   ' },
-      { bold: true, fg: Palette.title, text: 'esc' },
+      { bold: true, fg: Palette.title, text: '← or esc' },
       { fg: Palette.muted, text: ' back' },
     ],
     w,
@@ -584,13 +584,13 @@ export const renderHome = (model: HomeModel): Grid => {
             ['↑↓', 'move'],
             ['⏎', 'use'],
             ['n', 'new profile'],
-            ['esc', 'back'],
+            ['← or esc', 'back'],
           ])
         : model.choosing !== null
           ? pairs([
               ['↑↓', 'move'],
               ['⏎', 'play'],
-              ['esc', 'back'],
+              ['← or esc', 'back'],
             ])
           : pairs([
               ['↑↓', 'move'],

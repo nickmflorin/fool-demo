@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
+import type { Key } from 'ink';
+
 import { Box, Text, useApp, useInput } from 'ink';
 
 import type { Command, ScenarioControl, StatusLine } from './control/contract.ts';
@@ -790,6 +792,9 @@ export const App = ({
     model.click = double ? null : { at: now, key };
     const action = target.action;
     switch (action.kind) {
+      case 'back':
+        onKey('', { ...noKey, leftArrow: true } as Key);
+        return;
       case 'menu':
         if (model.screen === 'home' && model.choosing === null) {
           model.menu = action.index;
@@ -848,7 +853,10 @@ export const App = ({
     screen?.setMouse(model.mouse);
   });
 
-  useInput((input, key) => {
+  /**
+   * What a key does on the screen showing. A click on a "back" hint calls it with ←.
+   */
+  const onKey = (input: string, key: Key): void => {
     const letter = input.toLowerCase();
     if (
       letter === 'm' &&
@@ -864,7 +872,8 @@ export const App = ({
       if (model.editing !== null) {
         const draft = model.editing;
         const field = EditorFields[draft.field]!;
-        if (key.escape) {
+        // ← changes a value field, so only the name field, which has no values to step, takes it as back.
+        if (key.escape || (key.leftArrow && field === 'name')) {
           model.editing = null;
         } else if (key.return) {
           saveDraft();
@@ -886,7 +895,7 @@ export const App = ({
       }
       if (model.picking !== null) {
         const list = model.profileList;
-        if (key.escape || letter === 'q') {
+        if (key.escape || key.leftArrow || letter === 'q') {
           model.picking = null;
         } else if (key.upArrow || letter === 'k') {
           model.picking = (model.picking + list.length - 1) % list.length;
@@ -904,7 +913,7 @@ export const App = ({
       }
       if (model.choosing !== null) {
         const digit = Number.parseInt(input, 10);
-        if (key.escape || letter === 'q') {
+        if (key.escape || key.leftArrow || letter === 'q') {
           model.choosing = null;
         } else if (key.upArrow || letter === 'k') {
           model.choosing = (model.choosing + scenarios.length - 1) % scenarios.length;
@@ -950,14 +959,14 @@ export const App = ({
         return;
       }
       if (model.phase === 'done' || model.phase === 'failed') {
-        if (key.return || key.escape || letter === 'q' || input === ' ') {
+        if (key.return || key.escape || key.leftArrow || letter === 'q' || input === ' ') {
           goHome(model.run.done ?? '');
         }
         return;
       }
       if (model.phase === 'planning') {
         // Reading the plan changes nothing, so leaving it needs no question.
-        if (letter === 'q' || key.escape) {
+        if (letter === 'q' || key.escape || key.leftArrow) {
           goHome('Nothing was changed.');
         }
         return;
@@ -974,7 +983,7 @@ export const App = ({
         }
         return;
       }
-      if (letter === 'q' || key.escape) {
+      if (letter === 'q' || key.escape || key.leftArrow) {
         model.stopping = true;
       }
       return;
@@ -1056,7 +1065,8 @@ export const App = ({
     } else {
       deskKey(player, input, key, player.fold.state, syncFold(player), cols, rows);
     }
-  });
+  };
+  useInput(onKey);
 
   let grid: Grid;
   if (model.screen === 'run' && model.player !== null) {

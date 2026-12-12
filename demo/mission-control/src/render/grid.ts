@@ -91,6 +91,7 @@ export const clip = (text: string, size: number): string => {
  */
 export type HitAction =
   | { id: string; kind: 'agent' }
+  | { kind: 'back' }
   | { index: number; kind: 'menu' }
   | { index: number; kind: 'profile' }
   | { index: number; kind: 'scenario' }
