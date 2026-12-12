@@ -21,7 +21,8 @@ export interface SessionLevel {
  */
 export const LiveInstructions = `
 This session is a live demo, and the developer wants it quick and light on usage.
-- Keep a plan to a few lines, and end your turn on it.
+- Write a plan only where the developer asks for one: keep it to a few lines and end your turn on
+  it. Otherwise start the work at once, and carry it through without stopping to report.
 - Make the smallest change that meets the issue, with one or two specs and no new dependency, and
   write it yourself instead of launching agents for it.
 - Do not wait for CI, for a review or for the other developer, and do not poll for them: end your
