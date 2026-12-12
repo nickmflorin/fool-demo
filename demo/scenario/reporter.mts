@@ -46,13 +46,21 @@ const statusTextOf = (status: StatusLine): string =>
     `CI:                ${ciTextOf(status)}`,
   ].join('\n');
 
+const moveTextOf = ({ movesMain }: PlanLine): string =>
+  movesMain === null ? 'no' : `back to ${movesMain.to.slice(0, ShortShaLength)}`;
+
 const planTextOf = (plan: PlanLine): string =>
   [
     'A reset would:',
     `  close pull requests: ${listOf(plan.closes.pullRequests.map(number => `#${number}`))}`,
     `  close issues:        ${listOf(plan.closes.issues.map(number => `#${number}`))}`,
     `  delete branches:     ${listOf(plan.deletesBranches)}`,
+    `  move main:           ${moveTextOf(plan)}`,
     `  discard from main:   ${listOf(plan.discardsCommits.map(commitTextOf))}`,
+    `  left alone:          ${listOf([
+      ...plan.leavesAlone.pullRequests.map(number => `#${number}`),
+      ...plan.leavesAlone.branches,
+    ])}`,
     'Run it again with --yes to do this.',
   ].join('\n');
 
@@ -67,7 +75,7 @@ const textOf = (line: Line): string => {
       return line.summary;
     }
     case 'failed': {
-      return `Failed: ${line.error}`;
+      return [`Failed: ${line.error}`, ...(line.fix === undefined ? [] : [line.fix])].join('\n');
     }
     case 'issues': {
       return issuesTextOf(line);

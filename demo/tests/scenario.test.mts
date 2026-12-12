@@ -7,6 +7,7 @@ import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest';
 import type { Line, PeerAccess, PlanLine, StatusLine, StepLine } from '../scenario/types.mts';
 
 import { CiStateFile, ciStatePathOf } from '../ci/state.mts';
+import { RecordingMarkerPath } from '../recorder/config/run-recording.mts';
 import { LockFilePath, ScenarioLock } from '../scenario/lock.mts';
 import { Scenario } from '../scenario/scenario.mts';
 
@@ -28,11 +29,11 @@ describe('Scenario', () => {
   let git: FakeGit;
   let lines: Line[];
 
-  const scenario = (peer: PeerAccess = MissingToken): Scenario =>
+  const scenario = (peer: PeerAccess = MissingToken, presenter = Presenter): Scenario =>
     Scenario.of({
       checkoutRoot: join(root, 'own-worktree'),
       git,
-      github: repository.clientFor(Presenter),
+      github: repository.clientFor(presenter),
       mainCheckoutRoot: root,
       now: () => new Date('2026-12-10T12:00:00Z'),
       peer,
@@ -374,7 +375,7 @@ describe('Scenario', () => {
         title: 'Already here',
       });
       scenario().seed();
-      repository.addPullRequest({ branch: 'feat/extract-stock-level' });
+      repository.addPullRequest({ body: 'Closes #6', branch: 'feat/extract-stock-level' });
       repository.addPullRequest({
         base: 'feat/extract-stock-level',
         branch: 'feat/api-stock-level',
@@ -403,13 +404,14 @@ describe('Scenario', () => {
       expect(lines).toStrictEqual([
         {
           closes: { issues: [2, 3, 4, 5, 6, 7], pullRequests: [8, 9] },
-          deletesBranches: [
-            'feat/api-stock-level',
-            'feat/extract-stock-level',
-            'feat/no-pull-request',
-          ],
+          deletesBranches: ['feat/api-stock-level', 'feat/extract-stock-level'],
           discardsCommits: [],
           kind: 'plan',
+          leavesAlone: {
+            branches: ['feat/no-pull-request', 'feat/someone-else'],
+            pullRequests: [],
+          },
+          movesMain: null,
         } satisfies PlanLine,
       ]);
       expect(repository.issues.every(({ state }) => state === 'open')).toBe(true);
@@ -424,7 +426,7 @@ describe('Scenario', () => {
 
       expect(lines.at(0)).toMatchObject({
         closes: { pullRequests: [9] },
-        deletesBranches: ['feat/api-stock-level', 'feat/no-pull-request'],
+        deletesBranches: ['feat/api-stock-level'],
       });
     });
 
@@ -441,13 +443,17 @@ describe('Scenario', () => {
       expect(result.data).toBe(
         [
           'Reset: closed 2 pull requests and 6 issues,',
-          'deleted 3 branches, and main is at the base.',
+          'deleted 2 branches, and main is at the base.',
         ].join(' '),
       );
       expect(
         repository.issues.filter(({ state }) => state === 'open').map(({ number }) => number),
       ).toStrictEqual([1, 10]);
-      expect([...repository.branches.keys()]).toStrictEqual(['main', 'feat/someone-else']);
+      expect([...repository.branches.keys()]).toStrictEqual([
+        'main',
+        'feat/someone-else',
+        'feat/no-pull-request',
+      ]);
       expect(repository.branches.get('main')).toBe(BaseSha);
       expect(stepsOf(lines).findLast(({ id }) => id === 'move-main')).toMatchObject({
         detail: 'main is already at the base',
@@ -517,10 +523,191 @@ describe('Scenario', () => {
       expect(repository.branches.has('feat/someone-else')).toBe(true);
     });
 
+    it('keeps the branches and pull requests other sessions made after the seed', () => {
+      seeded();
+      git.worktrees.set('feat/sim-engine', join(root, '.claude/worktrees/engine'));
+      repository.branches.set('feat/sim-engine', 'sha');
+      const development = repository.addPullRequest({
+        body: 'Closes #1',
+        branch: 'fix/mission-control',
+      });
+
+      scenario().reset(true);
+
+      expect([...repository.branches.keys()]).toStrictEqual(
+        expect.arrayContaining(['feat/sim-engine', 'fix/mission-control']),
+      );
+      expect(repository.pullRequests.find(({ number }) => number === development)?.state).toBe(
+        'open',
+      );
+      expect(git.removedWorktrees).toStrictEqual([]);
+      expect(lines.at(0)).toMatchObject({
+        leavesAlone: {
+          branches: [
+            'feat/no-pull-request',
+            'feat/sim-engine',
+            'feat/someone-else',
+            'fix/mission-control',
+          ],
+          pullRequests: [development],
+        },
+      });
+    });
+
+    it('deletes a branch a run pushed for a seeded issue without opening a pull request', () => {
+      seeded();
+      repository.branches.set('feat/3-round-up', 'sha');
+      repository.branches.set('feat/1-someone-elses-issue', 'sha');
+
+      scenario().reset(false);
+
+      expect(lines.at(0)).toMatchObject({
+        deletesBranches: ['feat/3-round-up', 'feat/api-stock-level', 'feat/extract-stock-level'],
+      });
+    });
+
+    it('never deletes a branch that was there before the seed, even under a closed one', () => {
+      repository.tags.set('seed-base', BaseSha);
+      repository.branches.set('feat/older', 'sha');
+      scenario().seed();
+      repository.addPullRequest({ body: 'Closes #1', branch: 'feat/older' });
+
+      scenario().reset(true);
+
+      expect(repository.pullRequests.at(0)?.state).toBe('closed');
+      expect(repository.branches.has('feat/older')).toBe(true);
+    });
+
+    it('never deletes a branch for a pull request a fork opened under its name', () => {
+      seeded();
+      repository.addPullRequest({
+        body: 'Closes #2',
+        branch: 'feat/sim-engine',
+        isCrossRepository: true,
+      });
+
+      scenario().reset(true);
+
+      expect(repository.branches.has('feat/sim-engine')).toBe(true);
+    });
+
+    it('closes only scenario issues and deletes only pull request heads without a lock', () => {
+      seeded();
+      repository.branches.set('feat/3-round-up', 'sha');
+      rmSync(join(root, LockFilePath));
+
+      scenario().reset(false);
+
+      expect(lines.at(0)).toMatchObject({
+        closes: { issues: [2, 3, 4, 5, 6, 7], pullRequests: [8, 9] },
+        deletesBranches: ['feat/api-stock-level', 'feat/extract-stock-level'],
+        leavesAlone: {
+          branches: ['feat/3-round-up', 'feat/no-pull-request', 'feat/someone-else'],
+        },
+      });
+    });
+
+    it('keeps the recorded runs', () => {
+      seeded();
+      const recorded = join(root, '.store/.data.local/mission-control/runs/take-1.jsonl');
+      mkdirSync(join(recorded, '..'), { recursive: true });
+      writeFileSync(recorded, '{}');
+
+      scenario().reset(true);
+
+      expect(existsSync(recorded)).toBe(true);
+    });
+
     it('refuses where no base is marked', () => {
       const result = scenario().reset(true);
 
       expect(result.error?.message).toBe('The seed-base tag does not exist. Run mark-base first.');
+    });
+  });
+
+  describe('restart', () => {
+    const afterRun = (subject: string): void => {
+      repository.tags.set('seed-base', BaseSha);
+      repository.collaborators.push(Peer.login);
+      scenario(peerAccess()).seed();
+      repository.addPullRequest({ body: 'Closes #1', branch: 'feat/1-low-stock' });
+      repository.branches.set('main', 'merged');
+      repository.commitsAhead.push({ sha: 'merged00', subject });
+      lines.length = 0;
+    };
+
+    it('resets what a run made and files the issues again', () => {
+      afterRun('fix(pantry): flag an item at its threshold (#11)');
+
+      const result = scenario(peerAccess()).restart(true);
+
+      expect(result.data).toBe(
+        [
+          'Reset: closed 1 pull request and 10 issues, deleted 1 branch, and main is at the base.',
+          'Seeded 10 issues.',
+        ].join(' '),
+      );
+      expect(repository.branches.get('main')).toBe(BaseSha);
+      expect(lockOf()?.items['issue:low-stock-boundary']).toStrictEqual({ number: 12 });
+    });
+
+    it('changes nothing without --yes', () => {
+      afterRun('fix(pantry): flag an item at its threshold (#11)');
+
+      scenario(peerAccess()).restart(false);
+
+      expect(lines.map(({ kind }) => kind)).toStrictEqual(['plan']);
+      expect(repository.issues.every(({ state }) => state === 'open')).toBe(true);
+    });
+
+    it.each(['feat(demo): work a session landed', 'feat(demo): work a session landed (#99)'])(
+      'changes nothing where main holds a commit no run merged: %s',
+      subject => {
+        afterRun(subject);
+
+        const result = scenario(peerAccess()).restart(true);
+
+        expect(result.error?.message).toBe(
+          'main holds 1 commit that no demo run merged (merged0).',
+        );
+        expect(repository.branches.get('main')).toBe('merged');
+        expect(repository.issues.every(({ state }) => state === 'open')).toBe(true);
+      },
+    );
+
+    it('changes nothing where either account could not file its issues', () => {
+      afterRun('fix(pantry): flag an item at its threshold (#11)');
+
+      const noToken = scenario().restart(true);
+      const wrongAccount = scenario(peerAccess(), Peer).restart(true);
+      repository.collaborators.length = 0;
+      const notInvited = scenario(peerAccess()).restart(true);
+
+      expect(noToken.error?.message).toBe(
+        "The teammate's issues cannot be filed: the token file is missing.",
+      );
+      expect(wrongAccount.error?.message).toBe('gh is signed in as the teammate, nicksfriend-ai.');
+      expect(notInvited.error?.message).toBe(
+        [
+          "The teammate's issues cannot be filed:",
+          'nicksfriend-ai has not accepted the invitation to the repository.',
+        ].join(' '),
+      );
+      expect(lines).toStrictEqual([]);
+      expect(repository.issues.every(({ state }) => state === 'open')).toBe(true);
+    });
+
+    it('changes nothing while a run is being recorded', () => {
+      afterRun('fix(pantry): flag an item at its threshold (#11)');
+      const marker = join(root, RecordingMarkerPath);
+      mkdirSync(join(marker, '..'), { recursive: true });
+      writeFileSync(marker, '{}');
+
+      const result = scenario(peerAccess()).restart(true);
+
+      expect(result.error?.message).toBe('A run is being recorded.');
+      expect(lines).toStrictEqual([]);
+      expect(repository.issues.every(({ state }) => state === 'open')).toBe(true);
     });
   });
 });

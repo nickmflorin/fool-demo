@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -23,6 +23,7 @@ describe('main', () => {
     checkoutRoot: root,
     git: new FakeGit(),
     github: repository.clientFor(Presenter),
+    isSimulated: true,
     mainCheckoutRoot: root,
     now: () => new Date('2026-12-10T12:00:00Z'),
     peer: { skipReason: 'the token file is missing' },
@@ -121,6 +122,33 @@ describe('main', () => {
     expect(parsedOutput().at(0)).toMatchObject({ seeded: true });
     expect(output.at(0)).toContain('"key":"low-stock-boundary","number":1,');
     expect(output.at(0)).toContain('"key":"grams-to-ounces","number":null,');
+  });
+
+  it('stops before the next step once the stop file exists, and fails at a chosen step', () => {
+    repository.tags.set('seed-base', BaseSha);
+    const stopFile = join(root, 'stop');
+    writeFileSync(stopFile, '');
+
+    expect(main(['seed', '--json', '--stop-file', stopFile], environment())).toBe(1);
+    expect(parsedOutput()).toStrictEqual([
+      { error: 'Stopped before it finished.', kind: 'failed' },
+    ]);
+    rmSync(stopFile);
+    main(['reset', '--yes', '--json'], environment());
+    output.length = 0;
+
+    expect(main(['seed', '--json', '--fail-at', 'issue:reorder-case-size'], environment())).toBe(1);
+    expect(parsedOutput().at(-2)).toMatchObject({ id: 'issue:reorder-case-size', state: 'failed' });
+    expect(repository.issues.map(({ title }) => title)).toStrictEqual([
+      'An item exactly at its threshold is not flagged for reorder',
+    ]);
+  });
+
+  it('refuses to fail a step on real GitHub', () => {
+    expect(
+      main(['seed', '--json', '--fail-at', 'milestone'], environment({ isSimulated: false })),
+    ).toBe(2);
+    expect(repository.issues).toStrictEqual([]);
   });
 
   it('offers no command that answers as the teammate', () => {

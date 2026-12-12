@@ -46,6 +46,7 @@ process.exitCode = main(target.argv, {
   checkoutRoot,
   git,
   github: DemoGitHubClient.at({ cwd: checkoutRoot, runner }),
+  isSimulated: target.github === 'simulated',
   mainCheckoutRoot: target.mainCheckoutRoot,
   now: () => new Date(),
   peer,
