@@ -7,10 +7,11 @@ import type { AgentRow, PullRequestRow } from '../state.ts';
 
 import { StageName, ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
+import { lookup } from '../lookup.ts';
 import { baseName } from '../words.ts';
 
 import { fit, squeeze, width } from './grid.ts';
-import { agentLabel } from './inspector.ts';
+import { agentLabel, pullRequestOf } from './inspector.ts';
 import { developerColor, easeInOut, mix, Palette } from './theme.ts';
 
 /**
@@ -83,6 +84,18 @@ const CiWord = {
 } as const satisfies Record<PullRequestRow['checks'], string>;
 
 /**
+ * Returns how the push and the CI run an agent left to its session went, read off the pull request,
+ * once the agent is done.
+ */
+const stagesAfter = (ctx: FrameContext, agent: AgentRow): Partial<Record<CodeStage, string>> => {
+  const number = pullRequestOf(agent, ctx.state.pullRequests);
+  const row = number === null ? undefined : lookup(ctx.state.pullRequests, number);
+  return row !== undefined && (ctx.state.finished || agent.finished !== null)
+    ? { ci: CiWord[row.checks], push: 'clean' }
+    : {};
+};
+
+/**
  * Draws the checks as a list, one stage a row with what it caught, then the tools that caught
  * something, for a panel too narrow to set the stages side by side.
  */
@@ -95,11 +108,7 @@ const drawStageList = (
   agent: AgentRow,
 ): void => {
   const over = ctx.state.finished || agent.finished !== null;
-  const row = agent.pullRequest === null ? undefined : ctx.state.pullRequests[agent.pullRequest];
-  /* What an agent left to its session, its push and the CI it starts, is read off the pull
-     request. */
-  const after: Partial<Record<CodeStage, string>> =
-    over && row !== undefined ? { ci: CiWord[row.checks], push: 'clean' } : {};
+  const after = stagesAfter(ctx, agent);
   CodeStages.forEach((stage, index) => {
     const here = findings.filter(finding => finding.stage === stage);
     const open = here.filter(finding => finding.fixed === null).length;
@@ -217,6 +226,7 @@ export const drawCodePipeline = (
 
   const cw = Math.max(6, Math.floor(w / CodeStages.length));
   const reached = dossier?.reached ?? {};
+  const after = stagesAfter(ctx, agent);
   let frontier = -1;
   let frontierAt = 0;
   CodeStages.forEach((stage, index) => {
@@ -224,6 +234,8 @@ export const drawCodePipeline = (
     if (reachedAt !== undefined) {
       frontier = index;
       frontierAt = reachedAt;
+    } else if (after[stage] !== undefined) {
+      frontier = index;
     }
   });
   const findings = (dossier?.findings ?? [])
@@ -241,11 +253,18 @@ export const drawCodePipeline = (
   CodeStages.forEach((stage, index) => {
     const cx = x + index * cw;
     const at = reached[stage];
-    const lit = at !== undefined;
+    const lit = at !== undefined || after[stage] !== undefined;
     const here = findings.filter(finding => finding.stage === stage);
-    const open = here.some(finding => finding.fixed === null);
-    const newest = lit && display - at < 1.2;
-    const tone = open ? Palette.amber : lit ? Palette.green : Palette.faint;
+    const waits = after[stage] === 'running' || after[stage] === 'starting';
+    const open = waits || here.some(finding => finding.fixed === null);
+    const newest = at !== undefined && display - at < 1.2;
+    const tone = open
+      ? Palette.amber
+      : after[stage] === 'failing'
+        ? Palette.red
+        : lit
+          ? Palette.green
+          : Palette.faint;
     const bg = newest
       ? mix(Palette.background, tone, 0.35 * (1 - (display - at) / 1.2))
       : undefined;

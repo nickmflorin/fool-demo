@@ -321,7 +321,13 @@ export const treeLines = (
   /* Folds the subtree that finished longest ago until the lines fit; one that still overflows when
      all are folded scrolls, as before. */
   while (shown.lines.length > layout.room && shown.candidates.length > 0) {
-    const oldest = shown.candidates.reduce((best, node) =>
+    /* What is inside a finished subtree folds before the subtree itself, so finished work gives up
+       its detail first and goes down to one line only where that is not enough. */
+    const around = new Set(
+      shown.candidates.flatMap(node => ancestry(tree, node).slice(0, -1)).map(node => node.id),
+    );
+    const innermost = shown.candidates.filter(node => !around.has(node.id));
+    const oldest = innermost.reduce((best, node) =>
       (node.ended ?? lastTouched(tree, node.id)) < (best.ended ?? lastTouched(tree, best.id))
         ? node
         : best,

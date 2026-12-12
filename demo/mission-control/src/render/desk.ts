@@ -463,14 +463,26 @@ const TrackStages: readonly { stage: Stage; text: string }[] = [
   { stage: 'land', text: 'merge' },
 ];
 
+/**
+ * Defines how far a pull request's CI is, from its checks alone.
+ */
+const ChecksStatus = {
+  failing: 'failed',
+  none: undefined,
+  passing: 'done',
+  pending: 'active',
+} as const satisfies Record<PullRequestRow['checks'], StageStatus | undefined>;
+
 const stageStatus = (row: PullRequestRow, stage: Stage): StageStatus | undefined => {
   switch (stage) {
     case 'address':
-    case 'ci':
     case 'open':
     case 'rebase':
     case 'review':
       return row.stages[stage]?.status;
+    case 'ci':
+      // A run that started before any of the demo's own stages still says how it went.
+      return row.stages.ci?.status ?? ChecksStatus[row.checks];
     case 'land':
       return row.merged ? 'done' : row.stages[stage]?.status;
   }

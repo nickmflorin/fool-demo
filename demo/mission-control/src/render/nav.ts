@@ -202,7 +202,11 @@ export const deskHelp = (
           ...PlaybackKeys.filter(([name]) => name === 'm' || name === 'q'),
         ]
       : source === 'engine'
-        ? EngineKeys
+        ? conversation
+          ? EngineKeys.map(
+              ([name, does]): KeyHint => [name, name === 'q' ? 'back to the conversations' : does],
+            )
+          : EngineKeys
         : PlaybackKeys;
   switch (desk.level) {
     case 'detail':
