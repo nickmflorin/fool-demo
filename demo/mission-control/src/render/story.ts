@@ -4,6 +4,7 @@ import type { Grid, Segment } from './grid.ts';
 import type { StoryFlow, StoryKey, StoryLane, StoryMark, StoryStep } from '../story.ts';
 
 import { nodeAt } from '../flow.ts';
+import { lookup } from '../lookup.ts';
 import { developerTotals, isSettled } from '../outcome.ts';
 import { aheadOf, isUnderWay } from '../story.ts';
 import { plainTitle, plural } from '../words.ts';
@@ -36,8 +37,14 @@ const spinner = (display: number): string =>
 const isOpen = (flow: StoryFlow): boolean =>
   !flow.merged && !flow.leftOpen && flow.steps.length > 0;
 
-const nameOf = (flow: StoryFlow): string =>
-  `#${flow.pullRequest ?? flow.issue ?? '?'} ${plainTitle(flow.title)}`;
+/**
+ * Returns a change's number and name: its pull request's once it has one, as every other panel
+ * names it, and the issue's until then.
+ */
+const nameOf = (ctx: FrameContext, flow: StoryFlow): string => {
+  const row = flow.pullRequest === null ? null : lookup(ctx.state.pullRequests, flow.pullRequest);
+  return `#${flow.pullRequest ?? flow.issue ?? '?'} ${plainTitle(row?.title ?? flow.title)}`;
+};
 
 /**
  * Finds the step a change is at: the one under way, the latest where two are, else the last one
@@ -121,7 +128,7 @@ const isMoving = (flow: StoryFlow): boolean =>
  * The one line a finished or waiting change folds to. Its stage gives way before its name is cut.
  */
 const foldedLine = (ctx: FrameContext, flow: StoryFlow, w: number): Line => {
-  const name = nameOf(flow);
+  const name = nameOf(ctx, flow);
   const now = currentStep(flow);
   const [mark, color, stage, priority] = flow.merged
     ? ['✓ ', Palette.green, '', 2]
@@ -165,8 +172,8 @@ const foldedLine = (ctx: FrameContext, flow: StoryFlow, w: number): Line => {
 /**
  * The title on its own line, wrapped once where it is long.
  */
-const titleLines = (flow: StoryFlow, w: number): Line[] =>
-  wrapOnce(nameOf(flow), w).map((text, index) => ({
+const titleLines = (ctx: FrameContext, flow: StoryFlow, w: number): Line[] =>
+  wrapOnce(nameOf(ctx, flow), w).map((text, index) => ({
     /* The wrapped half of a title gives way before any step, and quietly, as the end of a line it
        continues. */
     detail: index > 0,
@@ -191,7 +198,7 @@ const wrapOnce = (text: string, w: number): string[] => {
  */
 const openLines = (ctx: FrameContext, flow: StoryFlow, w: number, compact: boolean): Line[] => {
   const waits = waitsFor(ctx, flow);
-  const lines = titleLines(flow, w);
+  const lines = titleLines(ctx, flow, w);
   const foldUpTo = compact ? flow.steps.length - 2 : 0;
   const early = flow.steps.slice(0, Math.max(0, foldUpTo)).filter(step => isOver(step.mark));
   if (early.length > 1) {

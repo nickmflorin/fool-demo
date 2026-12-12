@@ -11,25 +11,19 @@ import { fit, width } from './grid.ts';
 import { developerColor, Palette, span } from './theme.ts';
 
 /**
- * Defines one step of a change's path: what it is called, how long it took, and what it did, which
+ * Defines one step of a change's path: what it is called and what it did, which
  * is nothing where the change never took the step.
  */
 interface PathStep {
   isOpen?: boolean;
   lines: readonly string[];
-  time: string;
   title: string;
 }
 
 /**
  * Defines the columns between two steps, where the arrow runs.
  */
-const Gap = { narrow: 2, wide: 3 } as const;
-
-/**
- * Defines the narrowest box that holds the longest step's name.
- */
-const StepColumns = 17;
+const Gap = 3;
 
 /**
  * Defines the rows a change takes drawn as boxes: its title, its boxes, and the blank under them.
@@ -52,8 +46,8 @@ const pathOf = (outcome: PullOutcome): readonly PathStep[] => [
             outcome.written.fixed === 0
               ? 'no problems'
               : plural(outcome.written.fixed, 'fix', 'fixes'),
+            ...(outcome.written.seconds === null ? [] : [`in ${span(outcome.written.seconds)}`]),
           ],
-    time: typeof outcome.written?.seconds === 'number' ? span(outcome.written.seconds) : '',
     title: 'write',
   },
   {
@@ -61,11 +55,10 @@ const pathOf = (outcome: PullOutcome): readonly PathStep[] => [
       outcome.selfReview === null
         ? []
         : [
-            'own agents',
+            'by agents',
             outcome.selfReview === 0 ? 'no comments' : plural(outcome.selfReview, 'comment'),
           ],
-    time: '',
-    title: 'self-review',
+    title: 'own review',
   },
   {
     lines:
@@ -76,10 +69,9 @@ const pathOf = (outcome: PullOutcome): readonly PathStep[] => [
             plural(outcome.teammates.comments, 'comment'),
             ...(outcome.teammates.approved ? ['approved'] : []),
           ],
-    time: '',
     title: 'review',
   },
-  { lines: answersOf(outcome.answered), time: '', title: 'answers' },
+  { lines: answersOf(outcome.answered), title: 'answers' },
   {
     lines:
       outcome.ci.runs === 0
@@ -89,7 +81,6 @@ const pathOf = (outcome: PullOutcome): readonly PathStep[] => [
             outcome.ci.failed === 0 ? 'none failed' : `${outcome.ci.failed} failed`,
             ...(outcome.ci.fixed > 0 ? ['fixed'] : []),
           ],
-    time: '',
     title: 'tests',
   },
   {
@@ -99,7 +90,6 @@ const pathOf = (outcome: PullOutcome): readonly PathStep[] => [
         : /conflict/i.test(outcome.rebased)
           ? ['conflict', 'resolved']
           : ['caught up', 'with main'],
-    time: '',
     title: 'rebase',
   },
   {
@@ -107,7 +97,6 @@ const pathOf = (outcome: PullOutcome): readonly PathStep[] => [
     lines: outcome.merged
       ? ['into main', ...(outcome.took === null ? [] : [`after ${span(outcome.took)}`])]
       : ['still open'],
-    time: '',
     title: 'merge',
   },
 ];
@@ -123,13 +112,9 @@ const titleOf = (ctx: FrameContext, outcome: PullOutcome): Segment[] => [
  * arrow running straight past a step the change never took.
  */
 const drawPath = (grid: Grid, ctx: FrameContext, rect: Rect, path: readonly PathStep[]): void => {
-  const widthAt = (gap: number): number =>
-    Math.floor((rect.w - (path.length - 1) * gap) / path.length);
-
-  const gap = widthAt(Gap.wide) >= StepColumns ? Gap.wide : Gap.narrow;
-  const w = widthAt(gap);
+  const w = Math.floor((rect.w - (path.length - 1) * Gap) / path.length);
   const taken = path.flatMap((step, index) =>
-    step.lines.length === 0 ? [] : [{ step, x: rect.x + index * (w + gap) }],
+    step.lines.length === 0 ? [] : [{ step, x: rect.x + index * (w + Gap) }],
   );
   taken.forEach(({ step, x }, index) => {
     drawBox(
@@ -140,7 +125,7 @@ const drawPath = (grid: Grid, ctx: FrameContext, rect: Rect, path: readonly Path
         id: step.title,
         lines: step.lines.map(text => [{ fg: Palette.text, text }]),
         state: step.isOpen === true ? 'queued' : 'done',
-        time: step.time,
+        time: '',
         title: step.title,
       },
     );
