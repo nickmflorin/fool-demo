@@ -11,6 +11,7 @@ describe('the package entry', () => {
       'convert',
       'dimensionOf',
       'format',
+      'formatMinor',
       'formatQuantity',
       'lineTotal',
       'money',
