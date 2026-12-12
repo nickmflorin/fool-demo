@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ConversationSession } from '../../mission-control/src/entry/session.ts';
 
+import { standInWorld } from '../../mission-control/src/agents/stand-in.ts';
 import { stepEngine, withSpeed } from '../../mission-control/src/engine.ts';
-import { isWriting } from '../../mission-control/src/entry/host.ts';
+import { isWriting, releaseWords, returnWords } from '../../mission-control/src/entry/host.ts';
 import { createEnding, createPresenter } from '../../mission-control/src/entry/presenter.ts';
 import { loadPreset } from '../../mission-control/src/entry/presets.ts';
 import {
@@ -11,6 +12,7 @@ import {
   drawConversation,
   resumeOnWords,
   startConversation,
+  startLiveConversation,
   tickConversation,
 } from '../../mission-control/src/entry/session.ts';
 import { tickView } from '../../mission-control/src/host.ts';
@@ -52,8 +54,75 @@ describe('the view a run opens on', () => {
     expect([0, 1].flatMap(index => entriesOf(session, index))).toStrictEqual([]);
   });
 
-  it('opens no conversation where the agents are live', () => {
+  it('leaves live agents to a world of their own', () => {
     expect(startConversation({ agents: 'live', name: 'live' }, null)).toBeNull();
+  });
+});
+
+describe('a conversation with real agents', () => {
+  const openLive = () => {
+    const world = standInWorld();
+    return {
+      said: vi.spyOn(world, 'say'),
+      session: startLiveConversation({ name: 'live' }, null, world),
+    };
+  };
+
+  it('says nothing to an agent until the presenter lets them start', () => {
+    const { said, session } = openLive();
+    type(session, 'pick up issue 4');
+    press(session, '', { rightArrow: true });
+    type(session, 'review the open pull request');
+    play(session, 0, 30);
+    expect(said).not.toHaveBeenCalled();
+    releaseWords(session.entry, session.world);
+    expect(said).toHaveBeenCalledTimes(2);
+    expect(said).toHaveBeenNthCalledWith(1, session.entry.tiles.at(0)?.login, 'pick up issue 4');
+    press(session, '', { leftArrow: true });
+    type(session, 'and issue 5');
+    expect(said).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives the words back where the presenter says no, and asks again the next time', () => {
+    const { said, session } = openLive();
+    type(session, 'pick up issue 4');
+    returnWords(session.entry);
+    expect(session.entry.tiles.at(0)?.input).toBe('pick up issue 4');
+    expect(session.entry.sent).toBe(0);
+    press(session, '', { return: true });
+    expect(session.entry.held).toHaveLength(1);
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it('keeps the agents’ own speed', () => {
+    const { session } = openLive();
+    expect(withSpeed(session.engine.run, 20).speed).toBe(1);
+  });
+
+  it('says what stopped the agents', () => {
+    const { session } = openLive();
+    const frame = drawConversation(
+      {
+        ...session,
+        live: Object.assign(standInWorld(), { problem: 'The usage limit is reached.' }),
+      },
+      { cols: 220, now: 0, profile: { agents: 'live', github: 'real', name: 'live' }, rows: 64 },
+    ).toPlain();
+    expect(frame).toContain('✗ The usage limit is reached.');
+    expect(frame).not.toContain('×1');
+  });
+});
+
+describe('the arrows between the tiles', () => {
+  it('stop at the ends, so an answer never goes to the wrong developer', () => {
+    const session = open();
+    press(session, '', { leftArrow: true });
+    expect(session.entry.focus).toBe(0);
+    press(session, '', { rightArrow: true });
+    press(session, '', { rightArrow: true });
+    expect(session.entry.focus).toBe(1);
+    press(session, '', { leftArrow: true });
+    expect(session.entry.focus).toBe(0);
   });
 });
 

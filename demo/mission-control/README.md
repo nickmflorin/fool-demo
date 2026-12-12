@@ -29,7 +29,7 @@ and reads down to 200 by 58. It still draws at 118 by 34; below that it reports 
 | ------------- | ----------------- | ----------------------------------------------------------------- |
 | Conversations | type `⏎`          | Ask Claude for something, as the developer in focus               |
 | Conversations | `y` `a` `n`       | Answer a ⏸ question: yes, always or no; any other words reply     |
-| Conversations | `←` `→`           | The other developer, while the input is empty                     |
+| Conversations | `←` `→`           | The developer on the left or the right, while the input is empty  |
 | Conversations | `↑↓` PgUp PgDn    | Scroll the conversation                                           |
 | Conversations | `space`           | Carry on, while the run is paused                                 |
 | Both          | `tab`             | Flip between the conversations and the panels                     |

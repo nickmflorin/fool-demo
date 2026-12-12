@@ -1,6 +1,6 @@
 import type { Command } from './control/contract.ts';
 import type { ControlRun } from './control/state.ts';
-import type { MenuAction } from './menu.ts';
+import type { MenuQuestion } from './menu.ts';
 import type { TimelineOptions } from './player.ts';
 import type { RunProfile } from './profiles.ts';
 import type { Desk, FrameContext, PanelId } from './render/context.ts';
@@ -12,7 +12,7 @@ import { fakeExpectedSteps, fakeLines, fakeStatus } from './control/fake.ts';
 import { applyLine, startRun } from './control/state.ts';
 import { entryFrameAt } from './entry/frames.ts';
 import { drawLive, liveFrameAt, startLive } from './live.ts';
-import { menuItems, menuQuestion } from './menu.ts';
+import { menuItems, menuQuestion, startQuestion } from './menu.ts';
 import { buildTimeline, loadLog } from './player.ts';
 import { BuiltInProfiles } from './profiles.ts';
 import { initialDesk } from './render/context.ts';
@@ -28,6 +28,7 @@ export const ScreenNames = [
   'menu-live',
   'menu-again',
   'menu-start',
+  'open-live',
   'seed',
   'seed-confirm-real',
   'reset-confirm',
@@ -212,7 +213,7 @@ const menuScreen = (
   agents: RunProfile['agents'],
   other: RunProfile['agents'],
   options: ScreenOptions,
-  asksAbout: MenuAction | null = null,
+  question: MenuQuestion | null = null,
 ): Grid => {
   const profileWith = (wanted: RunProfile['agents']): RunProfile =>
     BuiltInProfiles.find(candidate => candidate.agents === wanted) ?? profileOf(options);
@@ -228,13 +229,9 @@ const menuScreen = (
       mouse: true,
       next: profileWith(other),
       profile,
-      startsAgents: true,
     }),
     note: '',
-    question:
-      asksAbout === null
-        ? null
-        : menuQuestion(asksAbout, profile.github, true, () => 'owner/repository'),
+    question,
     repository: fakeStatus(options.seeded),
   });
   return grid;
@@ -291,11 +288,43 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
     case 'menu':
       return menuScreen('entry', 'scripted', 'live', options);
     case 'menu-again':
-      return menuScreen('entry', 'scripted', 'live', options, 'again');
+      return menuScreen(
+        'entry',
+        'scripted',
+        'live',
+        options,
+        menuQuestion('again', {
+          isUnderWay: true,
+          originOf: () => null,
+          profile: profileOf(options),
+          resetsNext: false,
+        }),
+      );
     case 'menu-live':
-      return menuScreen('live-waiting', 'live', 'scripted', options);
+      return menuScreen('entry', 'live', 'scripted', options);
     case 'menu-start':
-      return menuScreen('live-waiting', 'live', 'scripted', options, 'start-agents');
+      return menuScreen(
+        'entry',
+        'live',
+        'scripted',
+        options,
+        startQuestion(() => 'owner/repository'),
+      );
+    case 'open-live': {
+      const at = options.at ?? 1.4;
+      const { endedAt, run } = scriptedRun('reset', true, true, at);
+      return renderControl({
+        cols,
+        command: 'open',
+        control: StandIn,
+        endedAt,
+        phase: 'running',
+        profile: badgeOf(options),
+        rows,
+        run: { ...run, done: null, plan: null },
+        time: at,
+      });
+    }
     case 'reset': {
       const at = options.at ?? 2.2;
       return renderControl({

@@ -24,14 +24,9 @@ const drawLiveWaiting = (
       {
         bold: true,
         fg: Palette.title,
-        text:
-          live.idle === true
-            ? `Waiting for a run to start${dots}`
-            : live.recording === true
-              ? `Starting the run: waiting for its first event${dots}`
-              : live.missing
-                ? `Waiting for ${live.path} to appear${dots}`
-                : `Waiting for the first event in ${live.path}${dots}`,
+        text: live.missing
+          ? `Waiting for ${live.path} to appear${dots}`
+          : `Waiting for the first event in ${live.path}${dots}`,
       },
     ],
     [],
@@ -41,40 +36,24 @@ const drawLiveWaiting = (
         text: 'The screens fill in as the run writes its log, one event at a time.',
       },
     ],
-    ...(live.idle === true
-      ? [
-          [],
-          [
-            { fg: Palette.muted, text: 'Press ' },
-            { bold: true, fg: Palette.title, text: 'm' },
-            { fg: Palette.muted, text: ', then ' },
-            { bold: true, fg: Palette.title, text: 'a' },
-            { fg: Palette.muted, text: ', to start the agents.' },
-          ],
-        ]
-      : []),
-    ...(live.recording === true || live.idle === true
-      ? []
-      : [
-          [],
-          [
-            {
-              fg: Palette.muted,
-              text: 'To watch a scripted run as if it were live, in another terminal:',
-            },
-          ],
-          [
-            {
-              bold: true,
-              fg: Palette.accent,
-              /* The script's first argument is the log it reads; the second is the one this screen
+    [],
+    [
+      {
+        fg: Palette.muted,
+        text: 'To watch a scripted run as if it were live, in another terminal:',
+      },
+    ],
+    [
+      {
+        bold: true,
+        fg: Palette.accent,
+        /* The script's first argument is the log it reads; the second is the one this screen
                  follows. */
-              text:
-                'yarn workspace @larder/demo mission-control:simulate ' +
-                `mission-control/recordings/scenario-v2.jsonl ${live.path}`,
-            },
-          ],
-        ]),
+        text:
+          'yarn workspace @larder/demo mission-control:simulate ' +
+          `mission-control/recordings/scenario-v2.jsonl ${live.path}`,
+      },
+    ],
   ];
   lines.forEach((line, index) => centered(grid, middle + index, line));
   drawFooter(grid, ctx);

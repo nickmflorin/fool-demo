@@ -22,6 +22,10 @@ export interface EntryFrame {
   cols: number;
   host: EntryHost;
   /**
+   * Whether real agents play the run, which has no speed to set.
+   */
+  isRealTime: boolean;
+  /**
    * Seconds since the app started, which the spinners and the cursor turn on.
    */
   now: number;
@@ -29,6 +33,10 @@ export interface EntryFrame {
    * The speed before the last change, which the header names.
    */
   previousSpeed: null | number;
+  /**
+   * Why the agents cannot go on, or null while they can.
+   */
+  problem: null | string;
   profile: ProfileBadge;
   rows: number;
   /**
@@ -429,7 +437,7 @@ const drawTile = (
     stopped === null ? (SpinnerFrames.at(Math.floor(now * 10) % SpinnerFrames.length) ?? '') : '⏸';
   const asks = questions.length > 0;
   const edge: Style = { bold: isFocused, fg: isFocused ? Palette.accent : Palette.rail };
-  grid.box(rect.x, rect.y, rect.w, rect.h, edge);
+  grid.box(rect.x, rect.y, rect.w, rect.h, edge, isFocused);
   grid.hit(
     rect.x,
     rect.y,
@@ -444,7 +452,9 @@ const drawTile = (
     rect.y,
     [
       { fg: color, text: ' ■ ' },
-      { bold: true, fg: isFocused ? Palette.title : Palette.text, text: `${tile.name} ` },
+      isFocused
+        ? { bold: true, fg: Palette.accent, text: `▶ ${tile.name} ` }
+        : { ...Faint, text: `${tile.name} ` },
     ],
     rect.w - 2,
   );
@@ -461,9 +471,8 @@ const drawTile = (
   const size = rect.w - 4;
   const input = inputLines(tile, isFocused, questions.at(0), size - 2, now);
   const boxY = rect.y + rect.h - 3 - input.length;
-  const boxEdge: Style = {
-    fg: asks ? Palette.amber : isFocused ? Palette.text : Palette.rail,
-  };
+  // Two questions at once must not look alike: only the tile the keys go to has its input lit.
+  const boxEdge: Style = { fg: isFocused ? (asks ? Palette.amber : Palette.text) : Palette.rail };
   grid.put(x, boxY, `╭${'─'.repeat(size - 2)}╮`, boxEdge);
   input.forEach((line, index) => {
     grid.put(x, boxY + 1 + index, '│', boxEdge);
@@ -512,18 +521,21 @@ const drawTile = (
  */
 const drawHeader = (
   grid: Grid,
-  { cols, previousSpeed, profile, runClock, speed, stopped }: EntryFrame,
+  { cols, isRealTime, previousSpeed, problem, profile, runClock, speed, stopped }: EntryFrame,
 ): void => {
   const right: Segment[] =
-    stopped === null ? [] : [{ bold: true, fg: Palette.amber, text: `⏸ ${stopped} ` }];
+    problem === null
+      ? stopped === null
+        ? []
+        : [{ bold: true, fg: Palette.amber, text: `⏸ ${stopped} ` }]
+      : [{ bold: true, fg: Palette.red, text: `✗ ${problem} ` }];
   grid.segments(
     0,
     0,
     [
       { bold: true, text: ' MOTLEY FOOL DEMO ' },
       ...profileSegments(profile),
-      { text: '  ' },
-      ...speedSegments(speed, previousSpeed),
+      ...(isRealTime ? [] : [{ text: '  ' }, ...speedSegments(speed, previousSpeed)]),
       { ...Faint, text: '  run clock ' },
       { bold: true, fg: Palette.title, text: clock(runClock) },
     ],
@@ -536,22 +548,27 @@ interface FooterKey {
   does: string;
   flips?: true;
   name: string;
+  /**
+   * Set on a key that only a simulated run has a use for.
+   */
+  simulated?: true;
 }
 
 const FooterKeys: readonly FooterKey[] = [
   { does: 'developer', name: '←→' },
   { does: 'scroll', name: '↑↓' },
   { does: 'send', name: '⏎' },
-  { does: 'speed', name: '+ -' },
+  { does: 'speed', name: '+ -', simulated: true },
   { does: 'panels', flips: true, name: 'tab' },
   { does: 'menu', name: 'm' },
   { does: 'keys', name: '?' },
 ];
 
-const drawFooter = (grid: Grid, y: number, resumes: boolean): void => {
-  const keys: readonly FooterKey[] = resumes
-    ? [{ does: 'resume', name: 'space' }, ...FooterKeys]
-    : FooterKeys;
+const drawFooter = (grid: Grid, y: number, resumes: boolean, isRealTime: boolean): void => {
+  const keys: readonly FooterKey[] = [
+    ...(resumes ? [{ does: 'resume', name: 'space' }] : []),
+    ...FooterKeys.filter(({ simulated }) => simulated !== true || !isRealTime),
+  ];
   let x = 1;
   for (const { does, flips, name } of keys) {
     const end = grid.put(
@@ -583,6 +600,11 @@ export const renderEntry = (frame: EntryFrame): Grid => {
     const rect = { h: frame.rows - 2, w: Math.floor((index + 1) * size) - x, x, y: 1 };
     drawTile(grid, frame, tile, rect, index === frame.host.focus);
   });
-  drawFooter(grid, frame.rows - 1, frame.stopped !== null && !isWriting(frame.host));
+  drawFooter(
+    grid,
+    frame.rows - 1,
+    frame.stopped !== null && !isWriting(frame.host),
+    frame.isRealTime,
+  );
   return grid;
 };

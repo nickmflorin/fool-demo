@@ -244,12 +244,21 @@ const ConversationKeys: readonly KeyHint[] = [
 ];
 
 /**
+ * Defines the keys of a run real agents play, which the screen can hold still but never slow down.
+ */
+const LiveConversationKeys: readonly KeyHint[] = [
+  ['space', 'hold the picture while the agents carry on, or follow again'],
+  ...ConversationKeys.filter(([name]) => name !== 'space' && name !== '+ -'),
+];
+
+/**
  * Returns the keys that work where the desk is, with a title naming the place.
  */
 export const deskHelp = (
   ctx: NavContext,
   source: 'engine' | 'live' | 'log',
   conversation = false,
+  isRealTime = false,
 ): { keys: KeyHint[]; title: string } => {
   const offered = stepsOf(ctx);
   const playback =
@@ -260,7 +269,9 @@ export const deskHelp = (
         ]
       : source === 'engine'
         ? conversation
-          ? ConversationKeys
+          ? isRealTime
+            ? LiveConversationKeys
+            : ConversationKeys
           : EngineKeys
         : PlaybackKeys;
   switch (ctx.desk.level) {

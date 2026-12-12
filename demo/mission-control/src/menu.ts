@@ -3,7 +3,7 @@ import type { RunProfile } from './profiles.ts';
 /**
  * Defines what the menu can do.
  */
-export type MenuAction = 'again' | 'mode' | 'mouse' | 'quit' | 'reset' | 'seed' | 'start-agents';
+export type MenuAction = 'again' | 'mode' | 'mouse' | 'quit' | 'reset' | 'seed';
 
 /**
  * Defines one line of the menu, and the letter that picks it.
@@ -32,10 +32,6 @@ export interface MenuSetting {
    */
   next: null | RunProfile;
   profile: RunProfile;
-  /**
-   * Whether this screen can start live agents, rather than only follow a run's log.
-   */
-  startsAgents: boolean;
 }
 
 const AgentWords = {
@@ -50,45 +46,11 @@ const GitHubWords = {
 
 const modeName = (profile: RunProfile): string => profile.name.toUpperCase();
 
-const startItems = ({ profile, startsAgents }: MenuSetting): MenuItem[] => {
-  switch (profile.agents) {
-    case 'live':
-      return startsAgents
-        ? [
-            {
-              action: 'start-agents',
-              does: 'they work on real GitHub, and the panels follow them',
-              key: 'a',
-              label: 'Start the agents',
-            },
-          ]
-        : [];
-    case 'scripted':
-      return [
-        {
-          action: 'again',
-          does: 'both developers, with nothing asked of them yet',
-          key: 'n',
-          label: 'New conversations',
-        },
-      ];
-  }
-};
-
-const startsOver = ({ profile }: MenuSetting): '' | ', then start new conversations' => {
-  switch (profile.agents) {
-    case 'live':
-      return '';
-    case 'scripted':
-      return ', then start new conversations';
-  }
-};
-
 /**
  * Defines what the menu asks before a line that cannot be taken back.
  */
 export interface MenuQuestion {
-  action: MenuAction;
+  action: 'start-agents' | MenuAction;
   asks: string;
   /**
    * What a yes does, in a sentence under the question.
@@ -102,64 +64,121 @@ export interface MenuQuestion {
 }
 
 /**
- * Returns what to ask before a line of the menu acts, or null where it can simply act. A seed or a
- * reset of real GitHub, and every reset, asks on its own screen.
- *
- * @param {boolean} isUnderWay Whether either developer has been asked for something.
- * @param {() => null | string} originOf Returns the repository real agents would work on, as
- *   owner/name; it is called only where the question names it.
+ * Defines what the menu's question depends on.
  */
-export const menuQuestion = (
+export interface MenuMoment {
+  /**
+   * Whether either developer has been asked for something.
+   */
+  isUnderWay: boolean;
+  /**
+   * The repository real agents work on, as owner/name, which is looked up only where the question
+   * names it.
+   */
+  originOf: () => null | string;
+  profile: Pick<RunProfile, 'agents' | 'github'>;
+  /**
+   * Whether the mode the menu switches to puts its board back to the start as it opens.
+   */
+  resetsNext: boolean;
+}
+
+const repositoryName = (originOf: () => null | string): string =>
+  originOf() ?? 'the real repository';
+
+/**
+ * Defines what is lost where the conversations are left, which real agents' pushed work is not.
+ */
+const Losses = {
+  live: 'The agents stop now. What they already pushed stays on GitHub.',
+  scripted: 'What Nick and the Teammate are doing now will be lost.',
+} as const satisfies Record<RunProfile['agents'], string>;
+
+/**
+ * Returns the question before a line that stops agents at work, or null where none are.
+ */
+const stopQuestion = (
   action: MenuAction,
-  github: RunProfile['github'],
-  isUnderWay: boolean,
-  originOf: () => null | string,
+  { isUnderWay, profile }: MenuMoment,
+  then: string,
 ): MenuQuestion | null => {
-  const lost = 'What Nick and the Teammate are doing now will be lost.';
-  switch (action) {
-    case 'again':
+  switch (profile.agents) {
+    case 'live':
       return isUnderWay
         ? {
             action,
+            asks: `Stop the agents and ${then}?`,
+            means: Losses[profile.agents],
+            title: 'STOP THE AGENTS',
+            yes: 'stop them',
+          }
+        : null;
+    case 'scripted':
+      return null;
+  }
+};
+
+/**
+ * Returns what to ask before a line of the menu acts, or null where it can simply act. A seed or a
+ * reset of real GitHub, and every reset, also asks on its own screen.
+ */
+export const menuQuestion = (action: MenuAction, moment: MenuMoment): MenuQuestion | null => {
+  switch (action) {
+    case 'again':
+      return moment.isUnderWay
+        ? {
+            action,
             asks: 'Start both conversations over?',
-            means: lost,
+            means: Losses[moment.profile.agents],
             title: 'NEW CONVERSATIONS',
             yes: 'start over',
           }
         : null;
     case 'mode':
+      return moment.resetsNext
+        ? {
+            action,
+            asks: `Switch to LIVE and reset ${repositoryName(moment.originOf)}?`,
+            means:
+              'It closes the demo’s pull requests and issues there, then files ten new issues.',
+            title: 'SWITCH TO LIVE',
+            yes: 'switch and reset',
+          }
+        : stopQuestion(action, moment, 'switch to DEV');
     case 'mouse':
-    case 'quit':
-    case 'reset':
       return null;
+    case 'quit':
+      return stopQuestion(action, moment, 'quit');
+    case 'reset':
+      return stopQuestion(action, moment, 'go on to the reset');
     case 'seed':
-      switch (github) {
+      switch (moment.profile.github) {
         case 'real':
-          return null;
+          return stopQuestion(action, moment, 'go on to the seed');
         case 'simulated':
-          return isUnderWay
+          return moment.isUnderWay
             ? {
                 action,
                 asks: 'Seed the demo and start both conversations over?',
-                means: lost,
+                means: Losses[moment.profile.agents],
                 title: 'SEED THE DEMO',
                 yes: 'seed it',
               }
             : null;
       }
-      break;
-    case 'start-agents':
-      return {
-        action,
-        asks:
-          'Start real agents for Nick and the Teammate on ' +
-          `${originOf() ?? 'the real repository'}?`,
-        means: 'They will open real pull requests.',
-        title: 'START THE AGENTS',
-        yes: 'start them',
-      };
   }
 };
+
+/**
+ * Returns the question before the first words reach real agents.
+ */
+export const startQuestion = (originOf: () => null | string): MenuQuestion => ({
+  action: 'start-agents',
+  asks: `Start real agents for Nick and the Teammate on ${repositoryName(originOf)}?`,
+  means: 'They will open real pull requests.',
+  title: 'START THE AGENTS',
+  yes: 'start them',
+});
 
 /**
  * Returns the menu's lines, in order.
@@ -168,17 +187,23 @@ export const menuItems = (setting: MenuSetting): readonly MenuItem[] => [
   ...(setting.isAlone
     ? []
     : ([
-        ...startItems(setting),
+        {
+          action: 'again',
+          does: 'both developers, with nothing asked of them yet',
+          key: 'n',
+          label: 'New conversations',
+        },
         {
           action: 'seed',
-          does: `put the board in its starting state${startsOver(setting)}`,
+          does: 'put the board in its starting state, then start new conversations',
           key: 's',
           label: 'Seed the demo',
         },
         {
           action: 'reset',
           does:
-            'take away everything the demo made; it lists it and asks first' + startsOver(setting),
+            'take away everything the demo made; it lists it and asks first, ' +
+            'then start new conversations',
           key: 'r',
           label: 'Reset the demo',
         },

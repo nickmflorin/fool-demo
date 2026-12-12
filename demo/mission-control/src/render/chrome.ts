@@ -208,46 +208,42 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
   const repository: Segment[] =
     product === '' ? [] : [{ fg: Palette.muted, text: ` repo ${product}  ` }];
   const left: Segment[] =
-    ctx.live?.idle === true
+    ctx.live === undefined
       ? [
           { bold: true, text: ' MOTLEY FOOL DEMO ' },
           ...profileSegments(ctx.profile),
-          { fg: Palette.amber, text: '  LIVE · waiting for a run to start' },
+          ...repository,
+          ...(ctx.mode === undefined ? labelSegments(ctx) : []),
+          // A conversation run has no autopilot to be off, so it names no mode.
+          ...(ctx.mode === undefined
+            ? [
+                { fg: Palette.muted, text: '  TIME-LAPSE ' },
+                { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
+              ]
+            : ctx.conversation === true
+              ? ctx.isRealTime === true
+                ? []
+                : [{ text: '  ' }, ...speedSegments(ctx.speed, ctx.previousSpeed ?? null)]
+              : speedTag(ctx.mode, ctx.speed, ctx.previousSpeed ?? null)),
+          ...(ctx.syncing === true
+            ? [{ fg: Palette.muted, text: '  syncing with GitHub' }]
+            : [
+                { fg: Palette.muted, text: '  run clock ' },
+                { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
+              ]),
         ]
-      : ctx.live === undefined
-        ? [
-            { bold: true, text: ' MOTLEY FOOL DEMO ' },
-            ...profileSegments(ctx.profile),
-            ...repository,
-            ...(ctx.mode === undefined ? labelSegments(ctx) : []),
-            // A conversation run has no autopilot to be off, so it names no mode.
-            ...(ctx.mode === undefined
-              ? [
-                  { fg: Palette.muted, text: '  TIME-LAPSE ' },
-                  { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
-                ]
-              : ctx.conversation === true
-                ? [{ text: '  ' }, ...speedSegments(ctx.speed, ctx.previousSpeed ?? null)]
-                : speedTag(ctx.mode, ctx.speed, ctx.previousSpeed ?? null)),
-            ...(ctx.syncing === true
-              ? [{ fg: Palette.muted, text: '  syncing with GitHub' }]
-              : [
-                  { fg: Palette.muted, text: '  run clock ' },
-                  { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
-                ]),
-          ]
-        : [
-            { bold: true, text: ' MOTLEY FOOL DEMO ' },
-            ...profileSegments(ctx.profile),
-            ...repository,
-            ctx.live.finished
-              ? { bg: Palette.muted, bold: true, fg: Palette.ink, text: ' LIVE · RUN ENDED ' }
-              : { bold: true, fg: Palette.red, text: ' ● LIVE ' },
-            { fg: Palette.muted, text: '  following ' },
-            { fg: Palette.text, text: baseName(ctx.live.path) },
-            { fg: Palette.muted, text: '  run clock ' },
-            { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
-          ];
+      : [
+          { bold: true, text: ' MOTLEY FOOL DEMO ' },
+          ...profileSegments(ctx.profile),
+          ...repository,
+          ctx.live.finished
+            ? { bg: Palette.muted, bold: true, fg: Palette.ink, text: ' LIVE · RUN ENDED ' }
+            : { bold: true, fg: Palette.red, text: ' ● LIVE ' },
+          { fg: Palette.muted, text: '  following ' },
+          { fg: Palette.text, text: baseName(ctx.live.path) },
+          { fg: Palette.muted, text: '  run clock ' },
+          { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
+        ];
   const long = tabBar(ctx, false);
   const short = tabBar(ctx, true);
   // The tab bar always shows; the header gives up its product name and time-lapse words first.
@@ -462,24 +458,11 @@ const seekChip = (ctx: FrameContext): Segment[] =>
 
 const drawLiveFooter = (grid: Grid, ctx: FrameContext): void => {
   const y = ctx.rows - 1;
-  const used = deskFooter(grid, ctx, 'Live', [
-    ['space', ctx.paused ? 'follow again' : 'hold'],
-    ...(ctx.live?.recording === true ? [['q', 'stop the run'] as const] : []),
-  ]);
-  if (ctx.live?.stopping === true) {
-    grid.paint(0, y - 2, ctx.cols, { bg: mix(Palette.background, Palette.amber, 0.3) });
-    centered(grid, y - 2, [
-      { bold: true, fg: Palette.amber, text: '⚠  ' },
-      { bold: true, fg: Palette.white, text: 'Stop the run? The agents stop where they are.' },
-      { fg: Palette.muted, text: '   y stops it · any other key keeps it running' },
-    ]);
-  }
+  const used = deskFooter(grid, ctx, 'Live', [['space', ctx.paused ? 'follow again' : 'hold']]);
   const right: Segment[] = [
     ctx.paused
       ? { bold: true, fg: Palette.amber, text: ' ❚❚ HELD, still reading the log ' }
-      : ctx.live?.idle === true
-        ? { fg: Palette.amber, text: ' waiting for a run ' }
-        : { bold: true, fg: Palette.red, text: ' ● following as it is written ' },
+      : { bold: true, fg: Palette.red, text: ' ● following as it is written ' },
     { fg: Palette.text, text: `${shortClock(ctx.display)} watched ` },
   ];
   const total = segmentsWidth(right);

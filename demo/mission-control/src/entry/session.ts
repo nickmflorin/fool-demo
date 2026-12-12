@@ -1,3 +1,4 @@
+import type { LiveWorld } from '../agents/live.ts';
 import type { EngineHost } from '../host.ts';
 import type { MouseEvent } from '../mouse.ts';
 import type { RunProfile } from '../profiles.ts';
@@ -40,6 +41,10 @@ export interface ConversationSession {
    */
   heard: number;
   /**
+   * The world of real agents the run is on, or null where the engine plays them.
+   */
+  live: LiveWorld | null;
+  /**
    * The profile the run was started under.
    */
   profile: string;
@@ -52,6 +57,7 @@ export interface ConversationSession {
 export const startEngine = (
   profile: Pick<RunProfile, 'engine' | 'name'>,
   options: Parameters<typeof startProfileRun>[1],
+  make?: Parameters<typeof startProfileRun>[2],
 ): EngineHost => ({
   desk: initialDesk(),
   focused: false,
@@ -59,14 +65,44 @@ export const startEngine = (
   formOpen: false,
   halt: null,
   paused: false,
-  run: startProfileRun(profile, options),
+  run: startProfileRun(profile, options, make),
   seenPause: -1,
   selected: null,
 });
 
+const converse = (
+  engine: EngineHost,
+  profile: string,
+  preset: null | Preset,
+  live: LiveWorld | null,
+): ConversationSession => {
+  const { world } = engine.run;
+  return {
+    engine,
+    entry: createEntry(
+      world,
+      preset === null
+        ? null
+        : numberPrompts(
+            preset,
+            world.developers.flatMap(({ id }) =>
+              world
+                .available(id)
+                .issues.flatMap(({ key, number }) => (key === null ? [] : [{ key, number }])),
+            ),
+          ),
+      live !== null,
+    ),
+    heard: 0,
+    live,
+    profile,
+    world,
+  };
+};
+
 /**
  * Opens a run with both developers present and nothing asked of them yet, or returns null where the
- * profile's agents are live, whose runs write their own log.
+ * profile's agents are live, which open on a world of their own.
  */
 export const startConversation = (
   profile: Pick<RunProfile, 'agents' | 'engine' | 'name'>,
@@ -75,36 +111,40 @@ export const startConversation = (
   switch (profile.agents) {
     case 'live':
       return null;
-    case 'scripted': {
-      const engine = startEngine(profile, {
-        mode: 'manual',
-        scenario: 'conversation',
-        seed: preset?.seed,
-        speed: ConversationSpeed,
-      });
-      const { world } = engine.run;
-      return {
-        engine,
-        entry: createEntry(
-          world,
-          preset === null
-            ? null
-            : numberPrompts(
-                preset,
-                world.developers.flatMap(({ id }) =>
-                  world
-                    .available(id)
-                    .issues.flatMap(({ key, number }) => (key === null ? [] : [{ key, number }])),
-                ),
-              ),
-        ),
-        heard: 0,
-        profile: profile.name,
-        world,
-      };
-    }
+    case 'scripted':
+      return converse(
+        startEngine(profile, {
+          mode: 'manual',
+          scenario: 'conversation',
+          seed: preset?.seed,
+          speed: ConversationSpeed,
+        }),
+        profile.name,
+        preset,
+        null,
+      );
   }
 };
+
+/**
+ * Opens the same two conversations on a world of real agents, which move at their own speed. The
+ * first words a developer sends wait until the presenter lets the agents start.
+ */
+export const startLiveConversation = (
+  profile: Pick<RunProfile, 'engine' | 'name'>,
+  preset: null | Preset,
+  world: LiveWorld,
+): ConversationSession =>
+  converse(
+    startEngine(
+      profile,
+      { isRealTime: true, mode: 'manual', scenario: 'conversation', speed: 1 },
+      () => world,
+    ),
+    profile.name,
+    preset,
+    world,
+  );
 
 /**
  * Flips between the tiles and the panels, with the developer focused in one focused in the other.
@@ -219,22 +259,26 @@ export const tickConversation = (
  * Returns why a run is paused and the key that resumes it: space edits the words of a presenter who
  * is writing, and sending them resumes the run instead.
  */
-const stopWords = ({ halt }: EngineHost, isBusy: boolean): string =>
-  `paused${halt === null ? '' : `: ${halt.reason}`} · ` +
-  (isBusy ? '⏎ sends and resumes' : 'space resumes');
+const stopWords = ({ halt, run }: EngineHost, isBusy: boolean): string =>
+  run.isRealTime
+    ? `screen held, the agents carry on · ${isBusy ? '⏎ sends and follows' : 'space follows'}`
+    : `paused${halt === null ? '' : `: ${halt.reason}`} · ` +
+      (isBusy ? '⏎ sends and resumes' : 'space resumes');
 
 /**
  * Draws the tiles of a run, whose panels are drawn as any engine run's are.
  */
 export const drawConversation = (
-  { engine, entry }: Pick<ConversationSession, 'engine' | 'entry'>,
+  { engine, entry, live }: Pick<ConversationSession, 'engine' | 'entry' | 'live'>,
   size: { cols: number; now: number; profile: ProfileBadge; rows: number },
 ): Grid =>
   renderEntry({
     ...size,
     host: entry,
+    isRealTime: engine.run.isRealTime,
     previousSpeed: engine.run.previousSpeed,
-    profile: engineBadge(size.profile, engine.run.mirror),
+    problem: live?.problem ?? null,
+    profile: engineBadge(size.profile, engine.run),
     runClock: engine.run.world.time,
     speed: engine.run.speed,
     state: engine.run.state,
@@ -242,16 +286,16 @@ export const drawConversation = (
   });
 
 /**
- * Defines the entry view's keys, as the list of keys shows them.
+ * Returns the entry view's keys, as the list of keys shows them; real agents have no speed to set.
  */
-export const EntryHelp: { keys: KeyHint[]; title: string } = {
+export const entryHelp = (isRealTime: boolean): { keys: KeyHint[]; title: string } => ({
   keys: [
     ['type', 'ask Claude for something, as the developer in focus'],
     ['⏎', 'send it'],
     ['y a n', 'answer a ⏸ question: yes, always or no; or type a reply'],
-    ['← →', 'the other developer, while the input is empty'],
+    ['← →', 'the developer on the left or the right, while the input is empty'],
     ['↑ ↓', 'scroll the conversation; PgUp and PgDn by the page'],
-    ['+ -', 'run faster or slower'],
+    ...(isRealTime ? [] : [['+ -', 'run faster or slower'] as const]),
     ['esc', 'clear the input; while a prompt types itself, drop the script for your own words'],
     ['space', 'carry on, while the run is paused; sending something does too'],
     ['tab', 'the panels: what the conversations set off'],
@@ -259,4 +303,4 @@ export const EntryHelp: { keys: KeyHint[]; title: string } = {
     ['ctrl+c', 'quit'],
   ],
   title: 'developers',
-};
+});

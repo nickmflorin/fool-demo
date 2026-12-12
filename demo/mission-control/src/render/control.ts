@@ -16,7 +16,10 @@ export type ControlPhase = 'confirm' | 'done' | 'failed' | 'planning' | 'running
 
 export interface ControlModel {
   cols: number;
-  command: 'reset' | 'seed';
+  /**
+   * What the screen carries out; `open` puts the board back and opens the live conversations.
+   */
+  command: 'open' | 'reset' | 'seed';
   control: { name: string; standIn: boolean };
   /**
    * The second the command ended, for the end card's entrance.
@@ -57,11 +60,47 @@ const standInBadge = (control: { name: string; standIn: boolean }): Segment[] =>
     : [{ bg: Palette.green, bold: true, fg: Palette.ink, text: ` LIVE · ${control.name} ` }];
 
 const Titles = {
+  open: {
+    blurb: 'Getting the board ready, then opening the conversations',
+    title: 'OPENING LIVE',
+  },
   reset: { blurb: 'Taking away everything the demo made', title: 'RESET THE DEMO' },
   seed: {
     blurb: 'Putting the board in its starting state, one step at a time',
     title: 'SEED THE DEMO',
   },
+};
+
+/**
+ * Defines what stopping a command partway leaves behind.
+ */
+const StopWarnings = {
+  open: 'Stop now? The board may be left partly reset; opening again finishes it.',
+  reset: 'Stop now? The reset is left unfinished; run Reset again to finish it.',
+  seed: 'Stop now? The repository is left half-seeded, and Seed refuses until you Reset it.',
+} as const satisfies Record<ControlModel['command'], string>;
+
+/**
+ * Returns the keys under a command that has ended.
+ */
+const endKeys = (command: ControlModel['command']): Segment[] => {
+  switch (command) {
+    case 'open':
+      return [
+        { bold: true, fg: Palette.title, text: ' ⏎' },
+        { fg: Palette.muted, text: ' try again  ' },
+        { bold: true, fg: Palette.title, text: 'm' },
+        { fg: Palette.muted, text: ' menu  ' },
+        { bold: true, fg: Palette.title, text: 'q' },
+        { fg: Palette.muted, text: ' quit' },
+      ];
+    case 'reset':
+    case 'seed':
+      return [
+        { bold: true, fg: Palette.title, text: ' ⏎ ← or esc' },
+        { fg: Palette.muted, text: ' back' },
+      ];
+  }
 };
 
 const stepIcon = (step: StepRow, time: number): Segment => {
@@ -508,10 +547,7 @@ export const renderControl = (model: ControlModel): Grid => {
               { bold: true, fg: Palette.title, text: ' ← esc or q' },
               { fg: Palette.muted, text: model.phase === 'planning' ? ' back' : ' stop partway' },
             ]
-          : [
-              { bold: true, fg: Palette.title, text: ' ⏎ ← or esc' },
-              { fg: Palette.muted, text: ' back' },
-            ];
+          : endKeys(model.command);
   const said = grid.segments(0, rows - 1, keys, cols);
   if (model.idleKey !== undefined && model.idleKey !== null) {
     grid.segments(
@@ -524,14 +560,10 @@ export const renderControl = (model: ControlModel): Grid => {
   // A click on the footer's back key does what the key does.
   grid.hit(0, rows - 1, segmentsWidth(keys), 1, { kind: 'back' }, 'back');
   if (model.stopping === true) {
-    const warn =
-      model.command === 'seed'
-        ? 'Stop now? The repository is left half-seeded, and Seed refuses until you Reset it.'
-        : 'Stop now? The reset is left unfinished; run Reset again to finish it.';
     grid.paint(0, rows - 3, cols, { bg: mix(Palette.background, Palette.amber, 0.3) });
     centered(grid, rows - 3, [
       { bold: true, fg: Palette.amber, text: '⚠  ' },
-      { bold: true, fg: Palette.white, text: warn },
+      { bold: true, fg: Palette.white, text: StopWarnings[model.command] },
       { fg: Palette.muted, text: '   y stops it · any other key keeps going' },
     ]);
   }

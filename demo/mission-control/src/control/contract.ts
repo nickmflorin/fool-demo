@@ -21,13 +21,21 @@ export interface PlanLine {
   deletesBranches: string[];
   discardsCommits: { sha: string; subject: string }[];
   kind: 'plan';
+  /**
+   * What the command found beside the demo's own content and does not touch.
+   */
+  leavesAlone?: { branches: string[]; pullRequests: number[] };
+  /**
+   * Where main goes back to, or null where it stays.
+   */
+  movesMain?: null | { from: string; to: string };
 }
 
 export type Line =
   | PlanLine
   | StatusLine
   | { detail?: string; id: string; kind: 'step'; label: string; state: StepState }
-  | { error: string; kind: 'failed' }
+  | { error: string; fix?: string; kind: 'failed' }
   | { kind: 'done'; summary: string }
   | { kind: 'steps'; total: number };
 
