@@ -728,7 +728,7 @@ export const App = ({
         engine.run = stepEngine(engine.run, Math.min(0.25, (current - model.last) / 1000));
       }
       if (model.conversation !== null && engine !== null) {
-        tickConversation(model.conversation);
+        tickConversation(model.conversation, current / 1000);
       }
       const watcher = model.watcher;
       if (
@@ -975,7 +975,13 @@ export const App = ({
     const left =
       model.conversation === null || model.help
         ? null
-        : conversationKey(model.conversation, input, key, Math.floor(rows / 2));
+        : conversationKey(
+            model.conversation,
+            input,
+            key,
+            performance.now() / 1000,
+            Math.floor(rows / 2),
+          );
     switch (left) {
       case 'handled':
         return;

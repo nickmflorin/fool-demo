@@ -42,5 +42,15 @@ export const typedPart = (text: string, elapsed: number): string => {
 /**
  * Counts the seconds a prompt takes to type out whole.
  */
-export const typingSeconds = (text: string): number =>
+const typingSeconds = (text: string): number =>
   Array.from(text).reduce((sum, character, index) => sum + secondsFor(character, index), 0);
+
+/**
+ * Defines how long a prompt typed whole stands in the input before it is sent.
+ */
+const SendSeconds = 0.5;
+
+/**
+ * Counts the seconds from a prompt's first letter to its sending.
+ */
+export const promptSeconds = (text: string): number => typingSeconds(text) + SendSeconds;

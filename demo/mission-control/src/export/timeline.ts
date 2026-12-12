@@ -1,3 +1,7 @@
+import type { Key } from 'ink';
+
+import { NoKey } from '../keys.ts';
+
 /**
  * Reads a video time written as seconds (`41`, `41.5s`) or minutes and seconds (`0:41`, `1:02.5s`).
  */
@@ -28,7 +32,7 @@ export const parseSpeeds = (text: string): SpeedSpan[] =>
       if (match === null) {
         throw new Error(`a speed is written <duration>@x<speed>, as 0:20s@x20: ${part}`);
       }
-      return { seconds: parseTime(match[1]!), speed: Number(match[2]) };
+      return { seconds: parseTime(match.at(1) ?? ''), speed: Number(match.at(2)) };
     });
 
 /**
@@ -42,7 +46,7 @@ export const speedAt = (spans: readonly SpeedSpan[], at: number, fallback: numbe
     }
     start += span.seconds;
   }
-  return spans[spans.length - 1]?.speed ?? fallback;
+  return spans.at(-1)?.speed ?? fallback;
 };
 
 /**
@@ -54,7 +58,8 @@ export interface KeyCue {
 }
 
 /**
- * Reads key cues written `<time>:<key>`, as `0:41s:tab,0:43s:x`. The time is everything before the last colon.
+ * Reads key cues written `<time>:<key>`, as `0:41s:tab,0:43s:x`. The time is everything before the
+ * last colon.
  */
 export const parseKeys = (text: string): KeyCue[] =>
   text
@@ -72,17 +77,17 @@ export const parseKeys = (text: string): KeyCue[] =>
 /**
  * Defines the key names a cue may use beside a single character, as the terminal would send them.
  */
-export const NamedKeys: Record<string, { input: string; key: Record<string, boolean> }> = {
-  backtab: { input: '', key: { shift: true, tab: true } },
-  down: { input: '', key: { downArrow: true } },
-  enter: { input: '', key: { return: true } },
-  esc: { input: '', key: { escape: true } },
-  left: { input: '', key: { leftArrow: true } },
-  pagedown: { input: '', key: { pageDown: true } },
-  pageup: { input: '', key: { pageUp: true } },
-  plus: { input: '+', key: {} },
-  right: { input: '', key: { rightArrow: true } },
-  space: { input: ' ', key: {} },
-  tab: { input: '', key: { tab: true } },
-  up: { input: '', key: { upArrow: true } },
-};
+export const NamedKeys: ReadonlyMap<string, { input: string; key: Key }> = new Map([
+  ['backtab', { input: '', key: { ...NoKey, shift: true, tab: true } }],
+  ['down', { input: '', key: { ...NoKey, downArrow: true } }],
+  ['enter', { input: '', key: { ...NoKey, return: true } }],
+  ['esc', { input: '', key: { ...NoKey, escape: true } }],
+  ['left', { input: '', key: { ...NoKey, leftArrow: true } }],
+  ['pagedown', { input: '', key: { ...NoKey, pageDown: true } }],
+  ['pageup', { input: '', key: { ...NoKey, pageUp: true } }],
+  ['plus', { input: '+', key: NoKey }],
+  ['right', { input: '', key: { ...NoKey, rightArrow: true } }],
+  ['space', { input: ' ', key: NoKey }],
+  ['tab', { input: '', key: { ...NoKey, tab: true } }],
+  ['up', { input: '', key: { ...NoKey, upArrow: true } }],
+]);

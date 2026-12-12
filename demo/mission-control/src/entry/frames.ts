@@ -3,32 +3,9 @@ import type { Grid } from '../render/grid.ts';
 
 import { drawEngine, stepEngine } from '../engine.ts';
 
-import { entryKey, tickEntry } from './host.ts';
+import { createPresenter } from './presenter.ts';
 import { loadPreset } from './presets.ts';
-import { drawConversation, flipView, startConversation } from './session.ts';
-
-const NoKey = {
-  backspace: false,
-  capsLock: false,
-  ctrl: false,
-  delete: false,
-  downArrow: false,
-  end: false,
-  escape: false,
-  home: false,
-  hyper: false,
-  leftArrow: false,
-  meta: false,
-  numLock: false,
-  pageDown: false,
-  pageUp: false,
-  return: false,
-  rightArrow: false,
-  shift: false,
-  super: false,
-  tab: false,
-  upArrow: false,
-};
+import { drawConversation, flipView, startConversation, tickConversation } from './session.ts';
 
 const StepSeconds = 0.1;
 
@@ -48,27 +25,16 @@ export const entryFrameAt = (
   size: { cols: number; profile: ProfileBadge; rows: number },
   view: 'panels' | 'tiles' = 'tiles',
 ): Grid => {
-  const session = startConversation({ agents: 'scripted', name: 'dev' }, loadPreset(preset));
+  const rehearsed = loadPreset(preset);
+  const session = startConversation({ agents: 'scripted', name: 'dev' }, rehearsed);
   if (session === null) {
     throw new Error('A scripted profile opens on its conversations.');
   }
-  const asked = new Map<string, number>();
+  const present = createPresenter(session, rehearsed, { answerAfter: AnswerSeconds });
   for (let now = 0; now <= at; now += StepSeconds) {
-    for (const [index, tile] of session.entry.tiles.entries()) {
-      // Each tile's first key comes a second after the one before, as a presenter moves along them.
-      if (tile.turns.length > 0 && tile.typing === null && now >= 1 + index) {
-        session.entry.focus = index;
-        entryKey(session.entry, session.world, 'p', NoKey, now, size.rows);
-      }
-    }
-    for (const { id } of session.world.prompts()) {
-      asked.set(id, asked.get(id) ?? now);
-      if (now - (asked.get(id) ?? now) >= AnswerSeconds) {
-        session.world.answer(id, 'once');
-      }
-    }
+    present(now);
     session.engine.run = stepEngine(session.engine.run, StepSeconds);
-    tickEntry(session.entry, session.world, session.engine.run.entries, now);
+    tickConversation(session, now);
   }
   session.entry.focus = 0;
   switch (view) {
