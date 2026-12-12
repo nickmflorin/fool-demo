@@ -1,0 +1,316 @@
+import type { Process } from './scheduler.mts';
+import type { PrState, Sim } from './state.mts';
+import type {
+  Action,
+  Developer,
+  DeveloperId,
+  LeaveResult,
+  Option,
+  SayAction,
+  WorkOption,
+} from './types.mts';
+
+import { openPrsOf, refusalOf, textOf } from './actions.mts';
+import { needsReviewFrom } from './autopilot.mts';
+import { Narrator } from './narrator.mts';
+import { readPrompt } from './phrases.mts';
+import { Nick, Teammate } from './scenario.mts';
+import { wait } from './scheduler.mts';
+import { StandingOrders } from './types.mts';
+
+/**
+ * Defines how long Claude takes to start answering a prompt, in seconds.
+ */
+const ReplySeconds = 2;
+
+const WatchSeconds = 0.5;
+
+/**
+ * Describes the pull requests a developer asked to review, by author or by number, which are
+ * reviewed again after each answer until they are approved.
+ */
+type ReviewWatch =
+  | { by: 'author'; name: string; reviewer: DeveloperId }
+  | { by: 'number'; pr: number; reviewer: DeveloperId };
+
+const WorkNotes = [
+  ['planFirst', "I'll write a plan for you to approve before I change anything"],
+  ['stack', "I'll stack each pull request on the one before it"],
+  ['draft', "I'll open it as a draft"],
+  ['selfReview', "I'll review my own work before anyone else reads it"],
+] as const satisfies readonly (readonly [Option | WorkOption, string])[];
+
+const idOf = (name: string): DeveloperId => {
+  const lower = name.trim().toLowerCase();
+  return lower === 'nick' ? Nick : lower;
+};
+
+const isNamed = (developer: Developer, name: string): boolean =>
+  [developer.id, developer.name.toLowerCase()].includes(name.trim().toLowerCase());
+
+/**
+ * Runs a world as conversations: developers join and leave, each says what they want, and Claude's
+ * side of every conversation is told as the work happens.
+ */
+export class Conversation {
+  public get developers(): Developer[] {
+    return [...this.#sim.developers.values()].flatMap(({ developer, here }) =>
+      here && developer.id !== Teammate ? [developer] : [],
+    );
+  }
+  readonly #asked = new Set<string>();
+  readonly #sim: Sim;
+  #watches: ReviewWatch[] = [];
+
+  private constructor(sim: Sim) {
+    this.#sim = sim;
+  }
+
+  public static of(sim: Sim): Conversation {
+    const narrator = Narrator.of(sim);
+    sim.listen(body => {
+      narrator.hear(body);
+    });
+    for (const order of StandingOrders) {
+      sim.setOrder(Teammate, order, true);
+    }
+    const conversation = new Conversation(sim);
+    sim.spawn(conversation.#watch());
+    return conversation;
+  }
+
+  public join(name: string): Developer {
+    const shown = name.trim();
+    const { developer, root } = this.#sim.join({ id: idOf(shown), name: shown, works: 'agents' });
+    this.#sim.emit('sessions', {
+      developer: developer.id,
+      kind: 'developer.joined',
+      name: developer.name,
+    });
+    this.#sim.startNodeWithId(root, {
+      developer: developer.id,
+      kind: 'session',
+      label: 'talks to Claude',
+      name: `${developer.name} · orchestrator`,
+      parent: null,
+    });
+    this.#sim.nodeState(root, 'queued', 'idle');
+    return developer;
+  }
+
+  public leave(id: DeveloperId): LeaveResult {
+    const developer = this.developers.find(entry => entry.id === id);
+    if (developer === undefined) {
+      return { ok: false, reason: `there is no developer ${id}` };
+    }
+    const working = openPrsOf(this.#sim).find(
+      pr => pr.author === id && (pr.busy || (pr.ci !== null && !pr.ci.done)),
+    );
+    if (this.#sim.developer(id).active > 0 || working !== undefined) {
+      return { ok: false, reason: `${developer.name} still has work under way` };
+    }
+    this.#sim.lapse(prompt => prompt.developer === id);
+    this.#watches = this.#watches.filter(watch => watch.reviewer !== id);
+    this.#sim.leave(id);
+    this.#sim.emit('sessions', { developer: id, kind: 'developer.left' });
+    return { ok: true };
+  }
+
+  public say(id: DeveloperId, text: string, actions?: readonly SayAction[]): void {
+    if (!this.#sim.talks(id)) {
+      throw new Error(`No developer ${id} in the conversation.`);
+    }
+    this.#sim.emit('sessions', { developer: id, kind: 'chat.prompt', text });
+    this.#sim.spawn(this.#reply(id, text, actions));
+  }
+
+  #actionOf(
+    developer: DeveloperId,
+    said: Exclude<SayAction, { kind: 'review-when-opened' }>,
+  ): Action {
+    switch (said.kind) {
+      case 'address-feedback':
+        return { developer, do: 'addressFeedback', pr: said.pr };
+      case 'fix-ci':
+        return { developer, do: 'fixCi', pr: said.pr };
+      case 'merge':
+        return { developer, do: 'merge', pr: said.pr };
+      case 'rebase':
+        return { developer, do: 'rebase', pr: said.pr };
+      case 'review-pr':
+        return {
+          developer,
+          do: 'reviewPrs',
+          options: ['refuteFindings'],
+          prs: [said.pr],
+        };
+      case 'work-on-issues': {
+        const { options = {} } = said;
+        const wanted = [
+          'planFirst',
+          'stack',
+          'draft',
+          'selfReview',
+          'addressFeedback',
+          'fixCi',
+          'mergeWhenReady',
+        ] as const;
+        return {
+          developer,
+          do: 'workOnIssues',
+          issues: [...said.issues],
+          options: wanted.filter(option => options[option] === true),
+        };
+      }
+    }
+  }
+
+  #carryOut(developer: DeveloperId, said: SayAction): void {
+    switch (said.kind) {
+      case 'address-feedback':
+      case 'fix-ci':
+      case 'merge':
+      case 'rebase':
+      case 'review-pr':
+      case 'work-on-issues':
+        this.#startSaid(developer, said);
+        break;
+      case 'review-when-opened':
+        this.#reviewWhenOpened(developer, said.author);
+    }
+  }
+
+  /**
+   * True where a developer who was asked to review a pull request should start now: it has been
+   * self-reviewed where that was asked for, and its current head is unread.
+   */
+  #readyFor(pr: PrState, reviewer: DeveloperId): boolean {
+    const { orders } = this.#sim.developer(pr.author);
+    const selfReviews = pr.follow.has('selfReview') || orders.has('selfReview');
+    return needsReviewFrom(this.#sim, pr, reviewer, pr.selfReviewed || !selfReviews);
+  }
+
+  *#reply(id: DeveloperId, text: string, actions?: readonly SayAction[]): Process {
+    yield wait(ReplySeconds);
+    if (actions !== undefined) {
+      for (const said of actions) {
+        this.#carryOut(id, said);
+      }
+      return;
+    }
+    const own = openPrsOf(this.#sim).filter(pr => pr.author === id);
+    const reading = readPrompt(text, own.length === 1 ? own[0].number : null);
+    switch (reading.kind) {
+      case 'read':
+        for (const said of reading.actions) {
+          this.#carryOut(id, said);
+        }
+        break;
+      case 'unread':
+        this.#sim.tell(id, reading.why);
+    }
+  }
+
+  #reviewWhenOpened(reviewer: DeveloperId, name: string): void {
+    if (isNamed(this.#sim.developer(reviewer).developer, name)) {
+      this.#sim.tell(reviewer, 'That is your own work. Ask me for a self-review of it instead.');
+      return;
+    }
+    this.#watches.push({ by: 'author', name, reviewer });
+    this.#sim.tell(reviewer, `I'll review ${name}'s pull request once it is open.`);
+  }
+
+  #startSaid(
+    developer: DeveloperId,
+    said: Exclude<SayAction, { kind: 'review-when-opened' }>,
+  ): void {
+    const action = this.#actionOf(developer, said);
+    const refusal = refusalOf(this.#sim, action);
+    if (refusal !== null) {
+      this.#sim.tell(developer, `I can't ${textOf(action)}: ${refusal}.`);
+      return;
+    }
+    switch (said.kind) {
+      case 'address-feedback':
+      case 'fix-ci':
+      case 'merge':
+      case 'rebase':
+        this.#sim.tell(developer, `On it: ${textOf(action)}.`);
+        break;
+      case 'review-pr':
+        this.#sim.tell(developer, `I'll review #${String(said.pr)} now.`);
+        this.#watchNumber(developer, said.pr);
+        break;
+      case 'work-on-issues': {
+        const { options = {} } = said;
+        const issues = said.issues.map(number => `#${String(number)}`).join(' and ');
+        const notes = WorkNotes.flatMap(([option, note]) =>
+          options[option] === true ? [` ${note}.`] : [],
+        );
+        this.#sim.tell(developer, `I'll pick up ${issues}.${notes.join('')}`);
+      }
+    }
+    this.#sim.start(action, { by: 'presenter', under: null }, textOf(action));
+  }
+
+  *#watch(): Process {
+    for (;;) {
+      yield wait(WatchSeconds);
+      this.#sim.lapse(({ kind, would }) => {
+        switch (kind) {
+          case 'ciFailed':
+          case 'conflict':
+          case 'feedback':
+          case 'mergeable':
+            return refusalOf(this.#sim, would) !== null;
+          case 'opened':
+            return (
+              refusalOf(this.#sim, would) !== null ||
+              (would.do === 'reviewPrs' &&
+                would.prs.every(number => this.#sim.pr(number).selfReviewed))
+            );
+        }
+      });
+      for (const watch of this.#watches) {
+        for (const pr of openPrsOf(this.#sim).filter(open => this.#watched(watch, open))) {
+          const key = `${String(pr.number)}:${pr.head}:${watch.reviewer}`;
+          if (this.#asked.has(key) || !this.#readyFor(pr, watch.reviewer)) {
+            continue;
+          }
+          this.#asked.add(key);
+          const action: Action = {
+            developer: watch.reviewer,
+            do: 'reviewPrs',
+            options: pr.reviewedHeads.has(watch.reviewer) ? [] : ['refuteFindings'],
+            prs: [pr.number],
+          };
+          this.#sim.tell(
+            watch.reviewer,
+            `${this.#sim.nameOf(pr.author)}'s #${String(pr.number)} is ready: reviewing it now.`,
+          );
+          this.#sim.start(action, { by: 'presenter', under: null }, textOf(action));
+        }
+      }
+    }
+  }
+
+  #watched(watch: ReviewWatch, pr: PrState): boolean {
+    switch (watch.by) {
+      case 'author':
+        return isNamed(this.#sim.developer(pr.author).developer, watch.name);
+      case 'number':
+        return pr.number === watch.pr;
+    }
+  }
+
+  /**
+   * Keeps reviewing another developer's pull request after this first review, until it is approved.
+   */
+  #watchNumber(reviewer: DeveloperId, number: number): void {
+    const pr = this.#sim.pr(number);
+    if (pr.author !== reviewer) {
+      this.#asked.add(`${String(number)}:${pr.head}:${reviewer}`);
+      this.#watches.push({ by: 'number', pr: number, reviewer });
+    }
+  }
+}

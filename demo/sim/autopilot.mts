@@ -42,7 +42,12 @@ const reviewerOf = (sim: Sim, pr: PrState): DeveloperId => {
  * True where a pull request is ready for another developer's eyes and the reviewer has not seen
  * its current head.
  */
-const needsReviewFrom = (sim: Sim, pr: PrState, reviewer: DeveloperId): boolean => {
+export const needsReviewFrom = (
+  sim: Sim,
+  pr: PrState,
+  reviewer: DeveloperId,
+  selfReviewed = pr.selfReviewed,
+): boolean => {
   switch (pr.state) {
     case 'closed':
     case 'merged':
@@ -51,7 +56,7 @@ const needsReviewFrom = (sim: Sim, pr: PrState, reviewer: DeveloperId): boolean 
       if (
         pr.busy ||
         pr.reviewing.size !== 0 ||
-        !pr.selfReviewed ||
+        !selfReviewed ||
         sim.unresolvedOf(pr) !== 0 ||
         pr.approvedBy.has(reviewer) ||
         pr.reviewedHeads.get(reviewer) === pr.head ||
@@ -197,7 +202,7 @@ export class Autopilot {
    * Takes the follow-ups the presenter decides off their open pull requests, which the autopilot
    * chose when it started the work, or gives back the ones it took.
    */
-  #handBack(presenter: DeveloperId | undefined, on: boolean): void {
+  #handBack(presenter: DeveloperId | null, on: boolean): void {
     for (const pr of this.#sim.prs.values()) {
       if (on) {
         for (const option of this.#handedBack.get(pr.number) ?? []) {
@@ -233,18 +238,18 @@ export class Autopilot {
       case 'autonomous':
         return true;
       case 'manual':
-        return developer !== this.#sim.seed.developers.at(0)?.id;
+        return developer !== this.#sim.presenter;
     }
   }
 
   #setOrders(on: boolean): void {
-    const presenter = this.#sim.seed.developers.at(0)?.id;
-    this.#handBack(presenter, on);
+    this.#handBack(this.#sim.presenter, on);
     for (const state of this.#sim.developers.values()) {
       for (const order of StandingOrders) {
         if (
           on ||
-          (state.developer.id === presenter && PresenterDecides.some(decided => decided === order))
+          (state.developer.id === this.#sim.presenter &&
+            PresenterDecides.some(decided => decided === order))
         ) {
           this.#sim.setOrder(state.developer.id, order, on);
         }

@@ -9,6 +9,12 @@ export type Option =
   | 'refuteFindings'
   | 'selfReview';
 
+/**
+ * Defines how an agent goes about an issue: plan it and ask first, open a draft, or stack each
+ * pull request on the one before it.
+ */
+export type WorkOption = 'draft' | 'planFirst' | 'stack';
+
 export type StandingOrder =
   | 'addressFeedback'
   | 'fixCi'
@@ -38,9 +44,32 @@ export type Action =
   | { developer: DeveloperId; do: 'restack' }
   | { developer: DeveloperId; do: 'reviewPrs'; options: Option[]; prs: number[] }
   | { developer: DeveloperId; do: 'standingOrder'; on: boolean; order: StandingOrder }
-  | { developer: DeveloperId; do: 'workOnIssues'; issues: number[]; options: Option[] };
+  | {
+      developer: DeveloperId;
+      do: 'workOnIssues';
+      issues: number[];
+      options: (Option | WorkOption)[];
+    };
 
 export type ActionKind = Action['do'];
+
+/**
+ * Describes one thing a developer's prompt asks for, as a preset file holds it.
+ */
+export type SayAction =
+  | {
+      /**
+       * The name of a developer, who may not have joined yet.
+       */
+      author: string;
+      kind: 'review-when-opened';
+    }
+  | {
+      issues: number[];
+      kind: 'work-on-issues';
+      options?: Partial<Record<Exclude<Option, 'refuteFindings'> | WorkOption, boolean>>;
+    }
+  | { kind: 'address-feedback' | 'fix-ci' | 'merge' | 'rebase' | 'review-pr'; pr: number };
 
 /**
  * Describes one ⏸ item of the queue: something an unchecked option would have handled,
@@ -188,7 +217,11 @@ export interface WorldOptions {
    * The run profile in demo/profiles the world takes its pause points and GitHub target from.
    */
   profile?: string;
-  scenario: 'single' | 'team';
+  /**
+   * `conversation` starts with Larder's board and no developers: they join one at a time, and
+   * nothing runs until one of them says something.
+   */
+  scenario: 'conversation' | 'single' | 'team';
   seed: number;
 }
 
@@ -200,8 +233,18 @@ export interface Available {
 
 export type SubmitResult = { id: string; ok: true } | { ok: false; reason: string };
 
+export type LeaveResult = { ok: false; reason: string } | { ok: true };
+
 export interface World {
-  answer(promptId: string, choice: 'always' | 'no' | 'once'): void;
+  /**
+   * Adds a developer to a conversation, or brings back one who left. Throws where one of that name
+   * is already there.
+   */
+  addDeveloper(name: string): Developer;
+  /**
+   * Answers a question. On a plan, `no` with `text` asks for that change and `no` alone drops it.
+   */
+  answer(promptId: string, choice: 'always' | 'no' | 'once', text?: string): void;
   available(developer: DeveloperId): Available;
   readonly developers: readonly Developer[];
   /**
@@ -211,10 +254,19 @@ export interface World {
   prompts(): Prompt[];
   queue(): QueueItem[];
   /**
+   * Takes a developer out of a conversation, refused while any work of theirs is under way.
+   */
+  removeDeveloper(id: DeveloperId): LeaveResult;
+  /**
    * The GitHub repository the run's pull requests live on, as owner/name, or null where GitHub is
    * simulated.
    */
   readonly repo: null | string;
+  /**
+   * Types a prompt into a developer's conversation. With no `actions`, the text is read for the
+   * requests the engine can simulate.
+   */
+  say(developer: DeveloperId, text: string, actions?: readonly SayAction[]): void;
   /**
    * Switches who submits actions: the autopilot (`autonomous`) or the presenter (`manual`).
    */

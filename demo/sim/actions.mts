@@ -1,18 +1,28 @@
 import type { Process } from './scheduler.mts';
 import type { Origin, PrState, Sim } from './state.mts';
-import type { Action, ActionKind, DeveloperId, Option, StandingOrder } from './types.mts';
+import type {
+  Action,
+  ActionKind,
+  DeveloperId,
+  Option,
+  StandingOrder,
+  WorkOption,
+} from './types.mts';
 
 import { addressFeedback, fixCi, merge, rebase, restack } from './flows/follow.mts';
 import { handAddress, handFixCi, handRebase, handReview } from './flows/hand.mts';
 import { workIssues } from './flows/implement.mts';
 import { reviewPrs } from './flows/review.mts';
 
-const OptionText: Record<Option, string> = {
+const OptionText: Record<Option | WorkOption, string> = {
   addressFeedback: 'address feedback',
+  draft: 'open as a draft',
   fixCi: 'fix CI',
   mergeWhenReady: 'merge when ready',
+  planFirst: 'plan first',
   refuteFindings: 'refute findings',
   selfReview: 'self-review',
+  stack: 'stacked',
 };
 
 export const OrderText: Record<StandingOrder, string> = {
@@ -26,7 +36,7 @@ export const OrderText: Record<StandingOrder, string> = {
 const list = (numbers: readonly number[]): string =>
   numbers.map(number => `#${String(number)}`).join(', ');
 
-const withOptions = (text: string, options: readonly Option[]): string =>
+const withOptions = (text: string, options: readonly (Option | WorkOption)[]): string =>
   options.length === 0 ? text : `${text} (${options.map(option => OptionText[option]).join(', ')})`;
 
 export const textOf = (action: Action): string => {

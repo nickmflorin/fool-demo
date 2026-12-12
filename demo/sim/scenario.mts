@@ -1,4 +1,4 @@
-import type { Developer, DeveloperId } from './types.mts';
+import type { Developer, DeveloperId, WorldOptions } from './types.mts';
 import type { Severity } from '../mission-control/src/events.ts';
 
 import { BoardIssues, BoardPullRequests } from './board.mts';
@@ -413,12 +413,14 @@ const seededReviewOf = (key: string): PrSeed['seededReview'] => {
   };
 };
 
-const developersOf = (scenario: 'single' | 'team'): Developer[] => {
+const developersOf = (scenario: WorldOptions['scenario']): Developer[] => {
   const pair: Developer[] = [
     { id: Nick, name: 'Nick', works: 'agents' },
     { id: Teammate, name: 'Teammate', works: 'hand' },
   ];
   switch (scenario) {
+    case 'conversation':
+      return [{ id: Teammate, name: 'Teammate', works: 'hand' }];
     case 'single':
       return pair;
     case 'team':
@@ -435,9 +437,10 @@ const AuthorOf: Record<'peer' | 'presenter', DeveloperId> = { peer: Teammate, pr
 /**
  * Builds the seed of a scenario from the simulated board: issues 1 to 10, then the pull requests
  * from 11, then the team's own issues. Issue 2 is in no backlog, so a presenter in manual mode has
- * a ready issue to hand an agent.
+ * a ready issue to hand an agent. A conversation starts with the whole board filed by the teammate
+ * and nobody else there.
  */
-export const seedOf = (scenario: 'single' | 'team'): ScenarioSeed => {
+export const seedOf = (scenario: WorldOptions['scenario']): ScenarioSeed => {
   const issues: IssueSeed[] = BoardIssues.map((issue, index) => ({
     author: AuthorOf[issue.author],
     labels: [...issue.labels],
@@ -466,6 +469,14 @@ export const seedOf = (scenario: 'single' | 'team'): ScenarioSeed => {
     title: spec.title,
   }));
   switch (scenario) {
+    case 'conversation':
+      return {
+        backlog: {},
+        developers: developersOf(scenario),
+        issues: [...issues, ...TeamIssues].map(issue => ({ ...issue, author: Teammate })),
+        name: 'larder',
+        prs: prs.map(pr => ({ ...pr, author: Teammate, seededReview: null })),
+      };
     case 'single':
       return {
         backlog: { [Nick]: [1, 3, 4] },

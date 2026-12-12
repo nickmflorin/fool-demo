@@ -526,7 +526,7 @@
 {"developer":"nickmflorin","kind":"caption","text":"Nick reviewed #13: approved, 1 comments","tone":"good","at":"2026-12-11T14:06:21.894Z","seq":526,"source":"scenario"}
 {"author":"nicksfriend-ai","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"0bc6587","isDraft":false,"isOwn":false,"issue":8,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":13,"review":"approved","title":"feat(units): return formatted money as parts","unresolvedThreads":1,"at":"2026-12-11T14:06:21.894Z","seq":527,"source":"github"}
 {"id":"n7","kind":"node.step","state":"done","step":"review","text":"posted on #13: approved","at":"2026-12-11T14:06:21.894Z","seq":528,"source":"sessions"}
-{"id":"n7","kind":"node.ended","state":"done","summary":"approved · 1 comments","at":"2026-12-11T14:06:21.894Z","seq":529,"source":"sessions"}
+{"id":"n7","kind":"node.ended","state":"done","summary":"approved · 1 comment","at":"2026-12-11T14:06:21.894Z","seq":529,"source":"sessions"}
 {"agentId":"n7","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":378,"at":"2026-12-11T14:06:21.894Z","seq":530,"source":"hook"}
 {"id":"n33","kind":"node.step","state":"done","step":"review","text":"confirmed: a failing input exists","at":"2026-12-11T14:06:25.604Z","seq":531,"source":"sessions"}
 {"id":"n33","kind":"node.ended","state":"done","summary":"confirmed","at":"2026-12-11T14:06:25.604Z","seq":532,"source":"sessions"}
@@ -598,7 +598,7 @@
 {"developer":"nickmflorin","kind":"caption","text":"Nick reviewed #11: approved, 1 comments","tone":"good","at":"2026-12-11T14:07:15.631Z","seq":598,"source":"scenario"}
 {"author":"nicksfriend-ai","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"e083d00","isDraft":false,"isOwn":false,"issue":6,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":11,"review":"approved","title":"feat(units): format small amounts in minor units","unresolvedThreads":1,"at":"2026-12-11T14:07:15.631Z","seq":599,"source":"github"}
 {"id":"n5","kind":"node.step","state":"done","step":"review","text":"posted on #11: approved","at":"2026-12-11T14:07:15.631Z","seq":600,"source":"sessions"}
-{"id":"n5","kind":"node.ended","state":"done","summary":"approved · 1 comments","at":"2026-12-11T14:07:15.631Z","seq":601,"source":"sessions"}
+{"id":"n5","kind":"node.ended","state":"done","summary":"approved · 1 comment","at":"2026-12-11T14:07:15.631Z","seq":601,"source":"sessions"}
 {"agentId":"n5","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":433,"at":"2026-12-11T14:07:15.631Z","seq":602,"source":"hook"}
 {"id":"n4","kind":"node.ended","state":"done","summary":"3 reviews posted","at":"2026-12-11T14:07:15.631Z","seq":603,"source":"sessions"}
 {"id":"nicksfriend-ai/orchestrator","kind":"node.state","state":"running","at":"2026-12-11T14:07:22.000Z","seq":604,"source":"sessions"}
@@ -1074,7 +1074,7 @@
 {"id":"n39","kind":"node.step","state":"done","step":"review","text":"posted on #16: commented","at":"2026-12-11T14:21:21.607Z","seq":1074,"source":"sessions"}
 {"id":"n39","kind":"node.ended","state":"done","summary":"commented · 3 comments","at":"2026-12-11T14:21:21.607Z","seq":1075,"source":"sessions"}
 {"agentId":"n39","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":404,"at":"2026-12-11T14:21:21.607Z","seq":1076,"source":"hook"}
-{"id":"n38","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:21:21.607Z","seq":1077,"source":"sessions"}
+{"id":"n38","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:21:21.607Z","seq":1077,"source":"sessions"}
 {"agentId":"n29","check":"lint","kind":"check.run","pullRequest":null,"stage":"stop","state":"passed","at":"2026-12-11T14:21:24.330Z","seq":1078,"source":"hook"}
 {"agentId":"n29","check":"spelling","kind":"check.run","pullRequest":null,"stage":"stop","state":"started","at":"2026-12-11T14:21:24.330Z","seq":1079,"source":"hook"}
 {"agentId":"n29","check":"spelling","kind":"check.run","pullRequest":null,"stage":"stop","state":"passed","at":"2026-12-11T14:21:29.294Z","seq":1080,"source":"hook"}
@@ -1240,7 +1240,7 @@
 {"id":"n47","kind":"node.step","state":"done","step":"review","text":"posted on #17: commented","at":"2026-12-11T14:24:03.931Z","seq":1240,"source":"sessions"}
 {"id":"n47","kind":"node.ended","state":"done","summary":"commented · 2 comments","at":"2026-12-11T14:24:03.931Z","seq":1241,"source":"sessions"}
 {"agentId":"n47","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":416,"at":"2026-12-11T14:24:03.931Z","seq":1242,"source":"hook"}
-{"id":"n46","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:24:03.931Z","seq":1243,"source":"sessions"}
+{"id":"n46","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:24:03.931Z","seq":1243,"source":"sessions"}
 {"id":"n66","kind":"node.step","state":"done","step":"review","text":"found (medium): switch is not exhaustive","at":"2026-12-11T14:24:05.294Z","seq":1244,"source":"sessions"}
 {"actor":"teammate","kind":"pr.stage","operation":"land","progress":1,"pullRequest":13,"queuePosition":null,"status":"done","step":"land","text":"Merged #13","writer":null,"at":"2026-12-11T14:24:18.597Z","seq":1245,"source":"board"}
 {"author":"nicksfriend-ai","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"50a64c4","isDraft":false,"isOwn":false,"issue":8,"kind":"pr.state","leftOpen":false,"merged":true,"pullRequest":13,"review":"approved","title":"feat(units): return formatted money as parts","unresolvedThreads":0,"at":"2026-12-11T14:24:18.597Z","seq":1246,"source":"github"}
@@ -1441,7 +1441,7 @@
 {"id":"n60","kind":"node.step","state":"done","step":"review","text":"posted on #18: commented","at":"2026-12-11T14:29:08.130Z","seq":1441,"source":"sessions"}
 {"id":"n60","kind":"node.ended","state":"done","summary":"commented · 2 comments","at":"2026-12-11T14:29:08.130Z","seq":1442,"source":"sessions"}
 {"agentId":"n60","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":415,"at":"2026-12-11T14:29:08.130Z","seq":1443,"source":"hook"}
-{"id":"n59","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:29:08.130Z","seq":1444,"source":"sessions"}
+{"id":"n59","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:29:08.130Z","seq":1444,"source":"sessions"}
 {"attempt":1,"pullRequest":15,"runId":"15-9102271-1","sha":"9102271","durationMs":46842,"failures":[],"index":3,"job":"checks","kind":"ci.step","output":["0 problems"],"state":"passed","step":"ESLint","at":"2026-12-11T14:29:10.659Z","seq":1445,"source":"github"}
 {"attempt":1,"pullRequest":15,"runId":"15-9102271-1","sha":"9102271","durationMs":null,"failures":[],"index":4,"job":"checks","kind":"ci.step","output":[],"state":"started","step":"CSpell","at":"2026-12-11T14:29:10.659Z","seq":1446,"source":"github"}
 {"attempt":1,"pullRequest":18,"runId":"18-1ca3e06-1","sha":"1ca3e06","durationMs":41696,"failures":[],"index":5,"job":"checks","kind":"ci.step","output":["tsc: no errors in 19 workspaces"],"state":"passed","step":"Typecheck","at":"2026-12-11T14:29:26.505Z","seq":1447,"source":"github"}
@@ -1504,7 +1504,7 @@
 {"id":"n77","kind":"node.step","state":"done","step":"review","text":"posted on #12: approved","at":"2026-12-11T14:31:35.494Z","seq":1504,"source":"sessions"}
 {"id":"n77","kind":"node.ended","state":"done","summary":"approved · 0 comments","at":"2026-12-11T14:31:35.494Z","seq":1505,"source":"sessions"}
 {"agentId":"n77","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":323,"at":"2026-12-11T14:31:35.494Z","seq":1506,"source":"hook"}
-{"id":"n76","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:31:35.494Z","seq":1507,"source":"sessions"}
+{"id":"n76","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:31:35.494Z","seq":1507,"source":"sessions"}
 {"attempt":1,"pullRequest":15,"runId":"15-9102271-1","sha":"9102271","durationMs":400,"failures":[],"index":0,"job":"ci-success","kind":"ci.step","output":["every needed job passed"],"state":"passed","step":"Require every needed job to have passed","at":"2026-12-11T14:31:41.784Z","seq":1508,"source":"github"}
 {"attempt":1,"pullRequest":15,"runId":"15-9102271-1","sha":"9102271","durationMs":400,"job":"ci-success","kind":"ci.job","needs":["checks"],"state":"passed","at":"2026-12-11T14:31:41.784Z","seq":1509,"source":"github"}
 {"attempt":1,"pullRequest":15,"runId":"15-9102271-1","sha":"9102271","jobs":[],"kind":"ci.run","state":"passed","workspaces":["@larder/units","@larder/pantry","api"],"at":"2026-12-11T14:31:41.784Z","seq":1510,"source":"github"}
@@ -1783,7 +1783,7 @@
 {"id":"n92","kind":"node.step","state":"done","step":"note","text":"replied on 1 threads","at":"2026-12-11T14:53:54.749Z","seq":1783,"source":"sessions"}
 {"actor":"agent","kind":"pr.stage","operation":"address","progress":1,"pullRequest":17,"queuePosition":null,"status":"done","step":"address","text":"Answered 1 comments","writer":null,"at":"2026-12-11T14:53:54.749Z","seq":1784,"source":"board"}
 {"author":"nickmflorin","base":"main","behindBase":0,"checks":"pending","children":[],"conflict":"","head":"6709a5c","isDraft":false,"isOwn":true,"issue":1,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":17,"review":"approved","title":"feat: an item exactly at its threshold is not flagged for reorder","unresolvedThreads":0,"at":"2026-12-11T14:53:54.749Z","seq":1785,"source":"github"}
-{"id":"n92","kind":"node.ended","state":"done","summary":"1 comments answered","at":"2026-12-11T14:53:54.749Z","seq":1786,"source":"sessions"}
+{"id":"n92","kind":"node.ended","state":"done","summary":"1 comment answered","at":"2026-12-11T14:53:54.749Z","seq":1786,"source":"sessions"}
 {"attempt":1,"pullRequest":17,"runId":"17-6709a5c-1","sha":"6709a5c","jobs":[{"id":"checks","name":"checks","needs":[],"steps":["Check out the repository","Set up Node and Yarn, and install","Prettier","ESLint","CSpell","Typecheck","Tests"]},{"id":"ci-success","name":"ci-success","needs":["checks"],"steps":["Require every needed job to have passed"]}],"kind":"ci.run","state":"started","workspaces":[],"at":"2026-12-11T14:53:54.749Z","seq":1787,"source":"github"}
 {"attempt":1,"pullRequest":17,"runId":"17-6709a5c-1","sha":"6709a5c","durationMs":null,"job":"checks","kind":"ci.job","needs":[],"state":"queued","at":"2026-12-11T14:53:54.749Z","seq":1788,"source":"github"}
 {"attempt":1,"pullRequest":17,"runId":"17-6709a5c-1","sha":"6709a5c","durationMs":null,"job":"ci-success","kind":"ci.job","needs":["checks"],"state":"queued","at":"2026-12-11T14:53:54.749Z","seq":1789,"source":"github"}

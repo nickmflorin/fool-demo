@@ -5,7 +5,17 @@ import type { DeveloperId } from '../types.mts';
 
 import { until, wait } from '../scheduler.mts';
 
-import { agent, baseName, commit, push, readRules, say, stopChecks, writeFile } from './common.mts';
+import {
+  agent,
+  baseName,
+  commit,
+  counted,
+  push,
+  readRules,
+  say,
+  stopChecks,
+  writeFile,
+} from './common.mts';
 
 const skillNode = (
   sim: Sim,
@@ -162,7 +172,7 @@ export function* addressFeedback(
   sim.prStage(pr, 'address', 'done', `Answered ${String(threads.length)} comments`);
   unlock(pr);
   sim.emitPr(pr);
-  sim.endNode(node, 'done', `${String(threads.length)} comments answered`);
+  sim.endNode(node, 'done', `${counted(threads.length, 'comment')} answered`);
 }
 
 /**
@@ -377,6 +387,11 @@ export function* merge(sim: Sim, developer: DeveloperId, pr: PrState, origin: Or
       'no conflict',
     'running',
   );
+  if (pr.draft) {
+    pr.draft = false;
+    sim.nodeStep(node, 'merge', `marked #${String(pr.number)} ready for review`);
+    sim.emitPr(pr);
+  }
   yield wait(sim.rng.around(hand ? sim.pace.handStep : sim.pace.gitOp));
   landPr(sim, developer, pr);
   sim.nodeStep(node, 'merge', `squash-merged #${String(pr.number)} into main`);

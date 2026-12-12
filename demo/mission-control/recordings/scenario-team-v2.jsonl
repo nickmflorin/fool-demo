@@ -727,9 +727,9 @@
 {"developer":"maya","kind":"caption","text":"Maya reviewed #13: approved, 1 comments","tone":"good","at":"2026-12-11T14:06:45.323Z","seq":727,"source":"scenario"}
 {"author":"nicksfriend-ai","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"0bc6587","isDraft":false,"isOwn":false,"issue":8,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":13,"review":"approved","title":"feat(units): return formatted money as parts","unresolvedThreads":1,"at":"2026-12-11T14:06:45.323Z","seq":728,"source":"github"}
 {"id":"n11","kind":"node.step","state":"done","step":"review","text":"posted on #13: approved","at":"2026-12-11T14:06:45.323Z","seq":729,"source":"sessions"}
-{"id":"n11","kind":"node.ended","state":"done","summary":"approved · 1 comments","at":"2026-12-11T14:06:45.323Z","seq":730,"source":"sessions"}
+{"id":"n11","kind":"node.ended","state":"done","summary":"approved · 1 comment","at":"2026-12-11T14:06:45.323Z","seq":730,"source":"sessions"}
 {"agentId":"n11","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":402,"at":"2026-12-11T14:06:45.323Z","seq":731,"source":"hook"}
-{"id":"n8","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:06:45.323Z","seq":732,"source":"sessions"}
+{"id":"n8","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:06:45.323Z","seq":732,"source":"sessions"}
 {"agentId":"n41","kind":"rule.read","rule":"code-quality/testing/spec-structure","title":"Spec Structure","at":"2026-12-11T14:06:45.402Z","seq":733,"source":"hook"}
 {"id":"n41","kind":"node.rules","topics":{"TypeScript":4,"Testing":2},"at":"2026-12-11T14:06:45.402Z","seq":734,"source":"sessions"}
 {"comments":[{"body":"The window is built by casting the parsed date `as unknown as number`. A parse with no cast lets the compiler check the arithmetic.","excerpt":["  8 │ export const expiresWithin = (item: Item, today: string, days: number): boolean => {","  9 │   const start = Date.parse(today) as unknown as number;"," 10 │   return item.expires !== undefined && dayOf(item.expires) < start + days * DayMs;"],"file":"packages/pantry/src/expiry.mts","id":"c4","line":9,"severity":"medium"},{"body":"This spec is skipped with `it.skip`, so the last day of the window is never checked.","excerpt":[" 30 │ export const resultOf = (input: Input): Result => {"," 31 │   const value = parse(input);"," 32 │   return value === undefined ? miss(input) : hit(value);"],"file":"packages/pantry/tests/expiry.test.mts","id":"c5","line":31,"severity":"medium"},{"body":"Off by one: `<` leaves the last day of the window out, and the issue says it counts.","excerpt":[" 13 │ export const expiresWithin = (item: Item, today: string, days: number): boolean => {"," 14 │   const start = Date.parse(today) as unknown as number;"," 15 │   return item.expires !== undefined && dayOf(item.expires) < start + days * DayMs;"],"file":"packages/pantry/src/expiry.mts","id":"c6","line":14,"severity":"high"}],"findings":[{"severity":"medium","text":"date cast as unknown as number"},{"severity":"medium","text":"spec for the last day is skipped"},{"severity":"high","text":"last day of the window left out"}],"kind":"review.posted","pullRequest":12,"reviewer":"nickmflorin","reviewerKind":"agent","summary":"The last day of the window is left out, and the spec that would catch it is skipped. Three inline comments: date cast as unknown as number, spec for the last day is skipped and last day of the window left out. It can merge once those are fixed and CI is green again.","verdict":"REQUEST_CHANGES","at":"2026-12-11T14:06:48.545Z","seq":735,"source":"github"}
@@ -739,7 +739,7 @@
 {"id":"n10","kind":"node.step","state":"done","step":"review","text":"posted on #12: changes requested","at":"2026-12-11T14:06:48.545Z","seq":739,"source":"sessions"}
 {"id":"n10","kind":"node.ended","state":"done","summary":"changes requested · 3 comments","at":"2026-12-11T14:06:48.545Z","seq":740,"source":"sessions"}
 {"agentId":"n10","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":405,"at":"2026-12-11T14:06:48.545Z","seq":741,"source":"hook"}
-{"id":"n7","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:06:48.545Z","seq":742,"source":"sessions"}
+{"id":"n7","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:06:48.545Z","seq":742,"source":"sessions"}
 {"agentId":"n41","file":"packages/pantry/tests/pantry.test.mts","kind":"gate.released","at":"2026-12-11T14:06:52.814Z","seq":743,"source":"hook"}
 {"agentId":"n41","check":"rules","file":"packages/pantry/tests/pantry.test.mts","kind":"check.run","pullRequest":null,"stage":"write-gate","state":"passed","at":"2026-12-11T14:06:52.814Z","seq":744,"source":"hook"}
 {"id":"n41","kind":"node.step","state":"done","step":"gate","text":"released: pantry.test.mts","at":"2026-12-11T14:06:52.814Z","seq":745,"source":"sessions"}
@@ -750,9 +750,9 @@
 {"developer":"jonas","kind":"caption","text":"Jonas reviewed #11: approved, 1 comments","tone":"good","at":"2026-12-11T14:06:57.843Z","seq":750,"source":"scenario"}
 {"author":"nicksfriend-ai","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"e083d00","isDraft":false,"isOwn":false,"issue":6,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":11,"review":"approved","title":"feat(units): format small amounts in minor units","unresolvedThreads":1,"at":"2026-12-11T14:06:57.843Z","seq":751,"source":"github"}
 {"id":"n9","kind":"node.step","state":"done","step":"review","text":"posted on #11: approved","at":"2026-12-11T14:06:57.843Z","seq":752,"source":"sessions"}
-{"id":"n9","kind":"node.ended","state":"done","summary":"approved · 1 comments","at":"2026-12-11T14:06:57.843Z","seq":753,"source":"sessions"}
+{"id":"n9","kind":"node.ended","state":"done","summary":"approved · 1 comment","at":"2026-12-11T14:06:57.843Z","seq":753,"source":"sessions"}
 {"agentId":"n9","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":414,"at":"2026-12-11T14:06:57.843Z","seq":754,"source":"hook"}
-{"id":"n6","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:06:57.843Z","seq":755,"source":"sessions"}
+{"id":"n6","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:06:57.843Z","seq":755,"source":"sessions"}
 {"agentId":"n37","file":"packages/units/src/quantity.mts","kind":"code.written","lines":79,"stage":"written","tool":"Edit","at":"2026-12-11T14:07:22.095Z","seq":756,"source":"hook"}
 {"agentId":"n37","check":"format","file":"packages/units/src/quantity.mts","kind":"check.run","pullRequest":null,"stage":"after-write","state":"started","at":"2026-12-11T14:07:22.095Z","seq":757,"source":"hook"}
 {"agentId":"n37","file":"packages/units/src/quantity.mts","id":"f3","kind":"finding.raised","line":23,"message":"stray spaces and double quotes","rule":"prettier","severity":"error","stage":"after-write","tool":"prettier","at":"2026-12-11T14:07:22.095Z","seq":758,"source":"hook"}
@@ -1713,7 +1713,7 @@
 {"id":"n53","kind":"node.step","state":"done","step":"review","text":"posted on #21: commented","at":"2026-12-11T14:18:46.812Z","seq":1713,"source":"sessions"}
 {"id":"n53","kind":"node.ended","state":"done","summary":"commented · 3 comments","at":"2026-12-11T14:18:46.812Z","seq":1714,"source":"sessions"}
 {"agentId":"n53","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":360,"at":"2026-12-11T14:18:46.812Z","seq":1715,"source":"hook"}
-{"id":"n52","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:18:46.812Z","seq":1716,"source":"sessions"}
+{"id":"n52","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:18:46.812Z","seq":1716,"source":"sessions"}
 {"id":"n81","kind":"node.ended","state":"done","summary":"2 found","at":"2026-12-11T14:18:48.051Z","seq":1717,"source":"sessions"}
 {"agentId":"n81","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":209,"at":"2026-12-11T14:18:48.051Z","seq":1718,"source":"hook"}
 {"id":"n106","kind":"node.step","state":"running","step":"review","text":"fan out: 6 reviewers at once","at":"2026-12-11T14:18:48.371Z","seq":1719,"source":"sessions"}
@@ -1835,7 +1835,7 @@
 {"id":"n51","kind":"node.step","state":"done","step":"review","text":"posted on #20: commented","at":"2026-12-11T14:19:38.740Z","seq":1835,"source":"sessions"}
 {"id":"n51","kind":"node.ended","state":"done","summary":"commented · 2 comments","at":"2026-12-11T14:19:38.740Z","seq":1836,"source":"sessions"}
 {"agentId":"n51","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":423,"at":"2026-12-11T14:19:38.740Z","seq":1837,"source":"hook"}
-{"id":"n50","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:19:38.740Z","seq":1838,"source":"sessions"}
+{"id":"n50","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:19:38.740Z","seq":1838,"source":"sessions"}
 {"id":"maya/orchestrator","kind":"node.state","state":"queued","detail":"idle","at":"2026-12-11T14:19:38.740Z","seq":1839,"source":"sessions"}
 {"id":"n91","kind":"node.ended","state":"done","summary":"1 found","at":"2026-12-11T14:19:40.339Z","seq":1840,"source":"sessions"}
 {"agentId":"n91","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":195,"at":"2026-12-11T14:19:40.339Z","seq":1841,"source":"hook"}
@@ -1848,7 +1848,7 @@
 {"id":"n67","kind":"node.step","state":"done","step":"review","text":"posted on #22: commented","at":"2026-12-11T14:19:41.958Z","seq":1848,"source":"sessions"}
 {"id":"n67","kind":"node.ended","state":"done","summary":"commented · 3 comments","at":"2026-12-11T14:19:41.958Z","seq":1849,"source":"sessions"}
 {"agentId":"n67","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":380,"at":"2026-12-11T14:19:41.958Z","seq":1850,"source":"hook"}
-{"id":"n66","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:19:41.958Z","seq":1851,"source":"sessions"}
+{"id":"n66","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:19:41.958Z","seq":1851,"source":"sessions"}
 {"attempt":1,"pullRequest":13,"runId":"13-6284428-1","sha":"6284428","durationMs":78276,"failures":[],"index":1,"job":"checks","kind":"ci.step","output":["Done in 21s"],"state":"passed","step":"Set up Node and Yarn, and install","at":"2026-12-11T14:19:44.728Z","seq":1852,"source":"github"}
 {"attempt":1,"pullRequest":13,"runId":"13-6284428-1","sha":"6284428","durationMs":null,"failures":[],"index":2,"job":"checks","kind":"ci.step","output":[],"state":"started","step":"Prettier","at":"2026-12-11T14:19:44.728Z","seq":1853,"source":"github"}
 {"attempt":1,"pullRequest":23,"runId":"23-55ceec8-1","sha":"55ceec8","durationMs":64129,"failures":[],"index":5,"job":"checks","kind":"ci.step","output":["tsc: no errors in 19 workspaces"],"state":"passed","step":"Typecheck","at":"2026-12-11T14:19:45.065Z","seq":1854,"source":"github"}
@@ -1981,7 +1981,7 @@
 {"id":"n75","kind":"node.step","state":"done","step":"review","text":"posted on #23: commented","at":"2026-12-11T14:21:49.579Z","seq":1981,"source":"sessions"}
 {"id":"n75","kind":"node.ended","state":"done","summary":"commented · 2 comments","at":"2026-12-11T14:21:49.579Z","seq":1982,"source":"sessions"}
 {"agentId":"n75","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":412,"at":"2026-12-11T14:21:49.579Z","seq":1983,"source":"hook"}
-{"id":"n74","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:21:49.579Z","seq":1984,"source":"sessions"}
+{"id":"n74","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:21:49.579Z","seq":1984,"source":"sessions"}
 {"id":"n108","kind":"node.ended","state":"done","summary":"1 found","at":"2026-12-11T14:21:54.680Z","seq":1985,"source":"sessions"}
 {"agentId":"n108","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":186,"at":"2026-12-11T14:21:54.680Z","seq":1986,"source":"hook"}
 {"id":"n118","kind":"node.step","state":"done","step":"review","text":"refuted: no input reaches it","at":"2026-12-11T14:21:55.134Z","seq":1987,"source":"sessions"}
@@ -2049,7 +2049,7 @@
 {"id":"n83","kind":"node.step","state":"done","step":"review","text":"posted on #24: commented","at":"2026-12-11T14:22:44.760Z","seq":2049,"source":"sessions"}
 {"id":"n83","kind":"node.ended","state":"done","summary":"commented · 2 comments","at":"2026-12-11T14:22:44.760Z","seq":2050,"source":"sessions"}
 {"agentId":"n83","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":403,"at":"2026-12-11T14:22:44.760Z","seq":2051,"source":"hook"}
-{"id":"n82","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:22:44.760Z","seq":2052,"source":"sessions"}
+{"id":"n82","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:22:44.760Z","seq":2052,"source":"sessions"}
 {"depth":3,"developer":"jonas","id":"n124","kind":"node.started","label":"#23 Expiry in the list command","name":"pr-addressing","node":"skill","parent":"n34","at":"2026-12-11T14:22:49.750Z","seq":2053,"source":"sessions"}
 {"id":"n124","kind":"node.state","state":"running","at":"2026-12-11T14:22:49.750Z","seq":2054,"source":"sessions"}
 {"actor":"agent","kind":"pr.stage","operation":"address","progress":0.5,"pullRequest":23,"queuePosition":null,"status":"active","step":"address","text":"Answering 2 comments","writer":null,"at":"2026-12-11T14:22:49.750Z","seq":2055,"source":"board"}
@@ -2080,7 +2080,7 @@
 {"id":"n85","kind":"node.step","state":"done","step":"review","text":"posted on #25: commented","at":"2026-12-11T14:22:51.544Z","seq":2080,"source":"sessions"}
 {"id":"n85","kind":"node.ended","state":"done","summary":"commented · 3 comments","at":"2026-12-11T14:22:51.544Z","seq":2081,"source":"sessions"}
 {"agentId":"n85","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":402,"at":"2026-12-11T14:22:51.544Z","seq":2082,"source":"hook"}
-{"id":"n84","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:22:51.544Z","seq":2083,"source":"sessions"}
+{"id":"n84","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:22:51.544Z","seq":2083,"source":"sessions"}
 {"agentId":"n125","kind":"agent.said","text":"Fixing list.test.mts:70","at":"2026-12-11T14:22:57.731Z","seq":2084,"source":"hook"}
 {"agentId":"n125","kind":"agent.activity","target":"clis/larder/tests/commands/list.test.mts","tool":"Edit","at":"2026-12-11T14:22:57.731Z","seq":2085,"source":"hook"}
 {"attempt":1,"pullRequest":13,"runId":"13-6284428-1","sha":"6284428","durationMs":73555,"failures":[],"index":6,"job":"checks","kind":"ci.step","output":["Test Files  86 passed (86)"],"state":"passed","step":"Tests","at":"2026-12-11T14:23:34.204Z","seq":2086,"source":"github"}
@@ -2140,7 +2140,7 @@
 {"id":"n106","kind":"node.step","state":"done","step":"review","text":"posted on #26: commented","at":"2026-12-11T14:24:51.492Z","seq":2140,"source":"sessions"}
 {"id":"n106","kind":"node.ended","state":"done","summary":"commented · 3 comments","at":"2026-12-11T14:24:51.492Z","seq":2141,"source":"sessions"}
 {"agentId":"n106","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":383,"at":"2026-12-11T14:24:51.492Z","seq":2142,"source":"hook"}
-{"id":"n105","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:24:51.492Z","seq":2143,"source":"sessions"}
+{"id":"n105","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:24:51.492Z","seq":2143,"source":"sessions"}
 {"agentId":"n123","file":"services/api/src/handlers.mts","kind":"code.written","lines":110,"stage":"written","tool":"Edit","at":"2026-12-11T14:24:58.529Z","seq":2144,"source":"hook"}
 {"agentId":"n123","kind":"agent.said","text":"Fixing handlers.test.mts:15","at":"2026-12-11T14:24:58.529Z","seq":2145,"source":"hook"}
 {"agentId":"n123","kind":"agent.activity","target":"services/api/tests/handlers.test.mts","tool":"Edit","at":"2026-12-11T14:24:58.529Z","seq":2146,"source":"hook"}
@@ -2460,7 +2460,7 @@
 {"id":"n136","kind":"node.step","state":"done","step":"review","text":"posted on #12: approved","at":"2026-12-11T14:32:10.973Z","seq":2460,"source":"sessions"}
 {"id":"n136","kind":"node.ended","state":"done","summary":"approved · 0 comments","at":"2026-12-11T14:32:10.973Z","seq":2461,"source":"sessions"}
 {"agentId":"n136","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":318,"at":"2026-12-11T14:32:10.973Z","seq":2462,"source":"hook"}
-{"id":"n135","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:32:10.973Z","seq":2463,"source":"sessions"}
+{"id":"n135","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:32:10.973Z","seq":2463,"source":"sessions"}
 {"attempt":1,"pullRequest":20,"runId":"20-5c28e60-1","sha":"5c28e60","durationMs":59261,"failures":[],"index":1,"job":"checks","kind":"ci.step","output":["Done in 21s"],"state":"passed","step":"Set up Node and Yarn, and install","at":"2026-12-11T14:32:14.553Z","seq":2464,"source":"github"}
 {"attempt":1,"pullRequest":20,"runId":"20-5c28e60-1","sha":"5c28e60","durationMs":null,"failures":[],"index":2,"job":"checks","kind":"ci.step","output":[],"state":"started","step":"Prettier","at":"2026-12-11T14:32:14.553Z","seq":2465,"source":"github"}
 {"attempt":1,"pullRequest":23,"runId":"23-e119605-1","sha":"e119605","durationMs":null,"job":"checks","kind":"ci.job","needs":[],"state":"started","at":"2026-12-11T14:32:14.676Z","seq":2466,"source":"github"}
@@ -3068,9 +3068,9 @@
 {"developer":"jonas","kind":"caption","text":"Jonas reviewed #20: changes requested, 1 comments","tone":"warn","at":"2026-12-11T14:46:03.008Z","seq":3068,"source":"scenario"}
 {"author":"maya","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"5c28e60","isDraft":false,"isOwn":false,"issue":18,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":20,"review":"changes-requested","title":"feat: add teaspoons and tablespoons to the volume units","unresolvedThreads":1,"at":"2026-12-11T14:46:03.008Z","seq":3069,"source":"github"}
 {"id":"n155","kind":"node.step","state":"done","step":"review","text":"posted on #20: changes requested","at":"2026-12-11T14:46:03.008Z","seq":3070,"source":"sessions"}
-{"id":"n155","kind":"node.ended","state":"done","summary":"changes requested · 1 comments","at":"2026-12-11T14:46:03.008Z","seq":3071,"source":"sessions"}
+{"id":"n155","kind":"node.ended","state":"done","summary":"changes requested · 1 comment","at":"2026-12-11T14:46:03.008Z","seq":3071,"source":"sessions"}
 {"agentId":"n155","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":386,"at":"2026-12-11T14:46:03.008Z","seq":3072,"source":"hook"}
-{"id":"n154","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:46:03.008Z","seq":3073,"source":"sessions"}
+{"id":"n154","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:46:03.008Z","seq":3073,"source":"sessions"}
 {"id":"jonas/orchestrator","kind":"node.state","state":"queued","detail":"idle","at":"2026-12-11T14:46:03.008Z","seq":3074,"source":"sessions"}
 {"id":"nickmflorin/orchestrator","kind":"node.state","state":"running","at":"2026-12-11T14:46:33.500Z","seq":3075,"source":"sessions"}
 {"depth":3,"developer":"nickmflorin","id":"n181","kind":"node.started","label":"#24 Low-stock boundary","name":"pr-merging","node":"skill","parent":"n32","at":"2026-12-11T14:46:33.500Z","seq":3076,"source":"sessions"}
@@ -3202,9 +3202,9 @@
 {"developer":"maya","kind":"caption","text":"Maya reviewed #23: approved, 1 comments","tone":"good","at":"2026-12-11T14:49:11.976Z","seq":3202,"source":"scenario"}
 {"author":"jonas","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"8af31b3","isDraft":false,"isOwn":false,"issue":19,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":23,"review":"approved","title":"feat: show expiry dates in the larder list command","unresolvedThreads":1,"at":"2026-12-11T14:49:11.976Z","seq":3203,"source":"github"}
 {"id":"n164","kind":"node.step","state":"done","step":"review","text":"posted on #23: approved","at":"2026-12-11T14:49:11.976Z","seq":3204,"source":"sessions"}
-{"id":"n164","kind":"node.ended","state":"done","summary":"approved · 1 comments","at":"2026-12-11T14:49:11.976Z","seq":3205,"source":"sessions"}
+{"id":"n164","kind":"node.ended","state":"done","summary":"approved · 1 comment","at":"2026-12-11T14:49:11.976Z","seq":3205,"source":"sessions"}
 {"agentId":"n164","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":404,"at":"2026-12-11T14:49:11.976Z","seq":3206,"source":"hook"}
-{"id":"n163","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:49:11.976Z","seq":3207,"source":"sessions"}
+{"id":"n163","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:49:11.976Z","seq":3207,"source":"sessions"}
 {"id":"n192","kind":"node.step","state":"done","step":"review","text":"found (low): loose assertion","at":"2026-12-11T14:49:12.714Z","seq":3208,"source":"sessions"}
 {"id":"jonas/orchestrator","kind":"node.state","state":"running","at":"2026-12-11T14:49:25.000Z","seq":3209,"source":"sessions"}
 {"depth":3,"developer":"jonas","id":"n195","kind":"node.started","label":"#22 Reject a negative restock","name":"pr-addressing","node":"skill","parent":"n30","at":"2026-12-11T14:49:25.000Z","seq":3210,"source":"sessions"}
@@ -3289,9 +3289,9 @@
 {"developer":"maya","kind":"caption","text":"Maya reviewed #25: changes requested, 1 comments","tone":"warn","at":"2026-12-11T14:51:51.807Z","seq":3289,"source":"scenario"}
 {"author":"nickmflorin","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"5f172d8","isDraft":false,"isOwn":true,"issue":4,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":25,"review":"changes-requested","title":"feat: convert grams to ounces","unresolvedThreads":1,"at":"2026-12-11T14:51:51.807Z","seq":3290,"source":"github"}
 {"id":"n174","kind":"node.step","state":"done","step":"review","text":"posted on #25: changes requested","at":"2026-12-11T14:51:51.807Z","seq":3291,"source":"sessions"}
-{"id":"n174","kind":"node.ended","state":"done","summary":"changes requested · 1 comments","at":"2026-12-11T14:51:51.807Z","seq":3292,"source":"sessions"}
+{"id":"n174","kind":"node.ended","state":"done","summary":"changes requested · 1 comment","at":"2026-12-11T14:51:51.807Z","seq":3292,"source":"sessions"}
 {"agentId":"n174","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":389,"at":"2026-12-11T14:51:51.807Z","seq":3293,"source":"hook"}
-{"id":"n173","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:51:51.807Z","seq":3294,"source":"sessions"}
+{"id":"n173","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:51:51.807Z","seq":3294,"source":"sessions"}
 {"id":"n184","kind":"node.step","state":"done","step":"push","text":"pushed 2e2d229: answers 1 comments","at":"2026-12-11T14:51:53.265Z","seq":3295,"source":"sessions"}
 {"branch":"feat/18-spoon-units","detail":{"sha":"2e2d229"},"event":"pushed","kind":"ledger","session":"n184","at":"2026-12-11T14:51:53.265Z","seq":3296,"source":"ledger"}
 {"author":"maya","base":"main","behindBase":0,"checks":"pending","children":[],"conflict":"","head":"2e2d229","isDraft":false,"isOwn":false,"issue":18,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":20,"review":"changes-requested","title":"feat: add teaspoons and tablespoons to the volume units","unresolvedThreads":1,"at":"2026-12-11T14:51:53.265Z","seq":3297,"source":"github"}
@@ -3301,7 +3301,7 @@
 {"id":"n183","kind":"node.step","state":"done","step":"note","text":"replied on 1 threads","at":"2026-12-11T14:51:53.265Z","seq":3301,"source":"sessions"}
 {"actor":"agent","kind":"pr.stage","operation":"address","progress":1,"pullRequest":20,"queuePosition":null,"status":"done","step":"address","text":"Answered 1 comments","writer":null,"at":"2026-12-11T14:51:53.265Z","seq":3302,"source":"board"}
 {"author":"maya","base":"main","behindBase":0,"checks":"pending","children":[],"conflict":"","head":"2e2d229","isDraft":false,"isOwn":false,"issue":18,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":20,"review":"changes-requested","title":"feat: add teaspoons and tablespoons to the volume units","unresolvedThreads":0,"at":"2026-12-11T14:51:53.265Z","seq":3303,"source":"github"}
-{"id":"n183","kind":"node.ended","state":"done","summary":"1 comments answered","at":"2026-12-11T14:51:53.265Z","seq":3304,"source":"sessions"}
+{"id":"n183","kind":"node.ended","state":"done","summary":"1 comment answered","at":"2026-12-11T14:51:53.265Z","seq":3304,"source":"sessions"}
 {"id":"maya/orchestrator","kind":"node.state","state":"queued","detail":"idle","at":"2026-12-11T14:51:53.265Z","seq":3305,"source":"sessions"}
 {"attempt":1,"pullRequest":20,"runId":"20-2e2d229-1","sha":"2e2d229","jobs":[{"id":"checks","name":"checks","needs":[],"steps":["Check out the repository","Set up Node and Yarn, and install","Prettier","ESLint","CSpell","Typecheck","Tests"]},{"id":"ci-success","name":"ci-success","needs":["checks"],"steps":["Require every needed job to have passed"]}],"kind":"ci.run","state":"started","workspaces":[],"at":"2026-12-11T14:51:53.265Z","seq":3306,"source":"github"}
 {"attempt":1,"pullRequest":20,"runId":"20-2e2d229-1","sha":"2e2d229","durationMs":null,"job":"checks","kind":"ci.job","needs":[],"state":"queued","at":"2026-12-11T14:51:53.265Z","seq":3307,"source":"github"}
@@ -3346,9 +3346,9 @@
 {"developer":"nickmflorin","kind":"caption","text":"Nick reviewed #21: approved, 1 comments","tone":"good","at":"2026-12-11T14:53:37.212Z","seq":3346,"source":"scenario"}
 {"author":"maya","base":"main","behindBase":0,"checks":"passing","children":[],"conflict":"","head":"f4c24da","isDraft":false,"isOwn":false,"issue":16,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":21,"review":"approved","title":"feat: sort the low-stock list by how far each item is below its threshold","unresolvedThreads":1,"at":"2026-12-11T14:53:37.212Z","seq":3347,"source":"github"}
 {"id":"n186","kind":"node.step","state":"done","step":"review","text":"posted on #21: approved","at":"2026-12-11T14:53:37.212Z","seq":3348,"source":"sessions"}
-{"id":"n186","kind":"node.ended","state":"done","summary":"approved · 1 comments","at":"2026-12-11T14:53:37.212Z","seq":3349,"source":"sessions"}
+{"id":"n186","kind":"node.ended","state":"done","summary":"approved · 1 comment","at":"2026-12-11T14:53:37.212Z","seq":3349,"source":"sessions"}
 {"agentId":"n186","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":379,"at":"2026-12-11T14:53:37.212Z","seq":3350,"source":"hook"}
-{"id":"n185","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T14:53:37.212Z","seq":3351,"source":"sessions"}
+{"id":"n185","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T14:53:37.212Z","seq":3351,"source":"sessions"}
 {"id":"n194","kind":"node.step","state":"done","step":"push","text":"pushed 977975e: fixes the failing test","at":"2026-12-11T14:53:45.263Z","seq":3352,"source":"sessions"}
 {"branch":"feat/3-shopping-list","detail":{"sha":"977975e"},"event":"pushed","kind":"ledger","session":"n194","at":"2026-12-11T14:53:45.263Z","seq":3353,"source":"ledger"}
 {"author":"nickmflorin","base":"main","behindBase":0,"checks":"pending","children":[],"conflict":"","head":"977975e","isDraft":false,"isOwn":true,"issue":3,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":26,"review":"commented","title":"feat: add a shopping list endpoint to the API","unresolvedThreads":0,"at":"2026-12-11T14:53:45.263Z","seq":3354,"source":"github"}
@@ -3381,7 +3381,7 @@
 {"id":"n199","kind":"node.step","state":"done","step":"note","text":"replied on 1 threads","at":"2026-12-11T14:54:25.877Z","seq":3381,"source":"sessions"}
 {"actor":"agent","kind":"pr.stage","operation":"address","progress":1,"pullRequest":23,"queuePosition":null,"status":"done","step":"address","text":"Answered 1 comments","writer":null,"at":"2026-12-11T14:54:25.877Z","seq":3382,"source":"board"}
 {"author":"jonas","base":"main","behindBase":0,"checks":"pending","children":[],"conflict":"","head":"84f06c4","isDraft":false,"isOwn":false,"issue":19,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":23,"review":"approved","title":"feat: show expiry dates in the larder list command","unresolvedThreads":0,"at":"2026-12-11T14:54:25.877Z","seq":3383,"source":"github"}
-{"id":"n199","kind":"node.ended","state":"done","summary":"1 comments answered","at":"2026-12-11T14:54:25.877Z","seq":3384,"source":"sessions"}
+{"id":"n199","kind":"node.ended","state":"done","summary":"1 comment answered","at":"2026-12-11T14:54:25.877Z","seq":3384,"source":"sessions"}
 {"attempt":1,"pullRequest":23,"runId":"23-84f06c4-1","sha":"84f06c4","jobs":[{"id":"checks","name":"checks","needs":[],"steps":["Check out the repository","Set up Node and Yarn, and install","Prettier","ESLint","CSpell","Typecheck","Tests"]},{"id":"ci-success","name":"ci-success","needs":["checks"],"steps":["Require every needed job to have passed"]}],"kind":"ci.run","state":"started","workspaces":[],"at":"2026-12-11T14:54:25.877Z","seq":3385,"source":"github"}
 {"attempt":1,"pullRequest":23,"runId":"23-84f06c4-1","sha":"84f06c4","durationMs":null,"job":"checks","kind":"ci.job","needs":[],"state":"queued","at":"2026-12-11T14:54:25.877Z","seq":3386,"source":"github"}
 {"attempt":1,"pullRequest":23,"runId":"23-84f06c4-1","sha":"84f06c4","durationMs":null,"job":"ci-success","kind":"ci.job","needs":["checks"],"state":"queued","at":"2026-12-11T14:54:25.877Z","seq":3387,"source":"github"}
@@ -3415,7 +3415,7 @@
 {"id":"n195","kind":"node.step","state":"done","step":"note","text":"replied on 1 threads","at":"2026-12-11T14:54:58.554Z","seq":3415,"source":"sessions"}
 {"actor":"agent","kind":"pr.stage","operation":"address","progress":1,"pullRequest":22,"queuePosition":null,"status":"done","step":"address","text":"Answered 1 comments","writer":null,"at":"2026-12-11T14:54:58.554Z","seq":3416,"source":"board"}
 {"author":"jonas","base":"main","behindBase":0,"checks":"pending","children":[],"conflict":"","head":"3a58353","isDraft":false,"isOwn":false,"issue":17,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":22,"review":"approved","title":"feat: reject a negative restock amount in the API","unresolvedThreads":0,"at":"2026-12-11T14:54:58.554Z","seq":3417,"source":"github"}
-{"id":"n195","kind":"node.ended","state":"done","summary":"1 comments answered","at":"2026-12-11T14:54:58.554Z","seq":3418,"source":"sessions"}
+{"id":"n195","kind":"node.ended","state":"done","summary":"1 comment answered","at":"2026-12-11T14:54:58.554Z","seq":3418,"source":"sessions"}
 {"id":"jonas/orchestrator","kind":"node.state","state":"queued","detail":"idle","at":"2026-12-11T14:54:58.554Z","seq":3419,"source":"sessions"}
 {"attempt":1,"pullRequest":22,"runId":"22-3a58353-1","sha":"3a58353","jobs":[{"id":"checks","name":"checks","needs":[],"steps":["Check out the repository","Set up Node and Yarn, and install","Prettier","ESLint","CSpell","Typecheck","Tests"]},{"id":"ci-success","name":"ci-success","needs":["checks"],"steps":["Require every needed job to have passed"]}],"kind":"ci.run","state":"started","workspaces":[],"at":"2026-12-11T14:54:58.554Z","seq":3420,"source":"github"}
 {"attempt":1,"pullRequest":22,"runId":"22-3a58353-1","sha":"3a58353","durationMs":null,"job":"checks","kind":"ci.job","needs":[],"state":"queued","at":"2026-12-11T14:54:58.554Z","seq":3421,"source":"github"}
@@ -3471,7 +3471,7 @@
 {"id":"n202","kind":"node.step","state":"done","step":"note","text":"replied on 1 threads","at":"2026-12-11T14:57:55.177Z","seq":3471,"source":"sessions"}
 {"actor":"agent","kind":"pr.stage","operation":"address","progress":1,"pullRequest":25,"queuePosition":null,"status":"done","step":"address","text":"Answered 1 comments","writer":null,"at":"2026-12-11T14:57:55.177Z","seq":3472,"source":"board"}
 {"author":"nickmflorin","base":"main","behindBase":0,"checks":"pending","children":[],"conflict":"","head":"f918ad4","isDraft":false,"isOwn":true,"issue":4,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":25,"review":"changes-requested","title":"feat: convert grams to ounces","unresolvedThreads":0,"at":"2026-12-11T14:57:55.177Z","seq":3473,"source":"github"}
-{"id":"n202","kind":"node.ended","state":"done","summary":"1 comments answered","at":"2026-12-11T14:57:55.177Z","seq":3474,"source":"sessions"}
+{"id":"n202","kind":"node.ended","state":"done","summary":"1 comment answered","at":"2026-12-11T14:57:55.177Z","seq":3474,"source":"sessions"}
 {"attempt":1,"pullRequest":25,"runId":"25-f918ad4-1","sha":"f918ad4","jobs":[{"id":"checks","name":"checks","needs":[],"steps":["Check out the repository","Set up Node and Yarn, and install","Prettier","ESLint","CSpell","Typecheck","Tests"]},{"id":"ci-success","name":"ci-success","needs":["checks"],"steps":["Require every needed job to have passed"]}],"kind":"ci.run","state":"started","workspaces":[],"at":"2026-12-11T14:57:55.177Z","seq":3475,"source":"github"}
 {"attempt":1,"pullRequest":25,"runId":"25-f918ad4-1","sha":"f918ad4","durationMs":null,"job":"checks","kind":"ci.job","needs":[],"state":"queued","at":"2026-12-11T14:57:55.177Z","seq":3476,"source":"github"}
 {"attempt":1,"pullRequest":25,"runId":"25-f918ad4-1","sha":"f918ad4","durationMs":null,"job":"ci-success","kind":"ci.job","needs":["checks"],"state":"queued","at":"2026-12-11T14:57:55.177Z","seq":3477,"source":"github"}
@@ -3528,7 +3528,7 @@
 {"id":"n205","kind":"node.step","state":"done","step":"note","text":"replied on 1 threads","at":"2026-12-11T14:59:42.425Z","seq":3528,"source":"sessions"}
 {"actor":"agent","kind":"pr.stage","operation":"address","progress":1,"pullRequest":21,"queuePosition":null,"status":"done","step":"address","text":"Answered 1 comments","writer":null,"at":"2026-12-11T14:59:42.425Z","seq":3529,"source":"board"}
 {"author":"maya","base":"main","behindBase":0,"checks":"pending","children":[],"conflict":"","head":"d4b9e66","isDraft":false,"isOwn":false,"issue":16,"kind":"pr.state","leftOpen":false,"merged":false,"pullRequest":21,"review":"approved","title":"feat: sort the low-stock list by how far each item is below its threshold","unresolvedThreads":0,"at":"2026-12-11T14:59:42.425Z","seq":3530,"source":"github"}
-{"id":"n205","kind":"node.ended","state":"done","summary":"1 comments answered","at":"2026-12-11T14:59:42.425Z","seq":3531,"source":"sessions"}
+{"id":"n205","kind":"node.ended","state":"done","summary":"1 comment answered","at":"2026-12-11T14:59:42.425Z","seq":3531,"source":"sessions"}
 {"id":"maya/orchestrator","kind":"node.state","state":"queued","detail":"idle","at":"2026-12-11T14:59:42.425Z","seq":3532,"source":"sessions"}
 {"attempt":1,"pullRequest":21,"runId":"21-d4b9e66-1","sha":"d4b9e66","jobs":[{"id":"checks","name":"checks","needs":[],"steps":["Check out the repository","Set up Node and Yarn, and install","Prettier","ESLint","CSpell","Typecheck","Tests"]},{"id":"ci-success","name":"ci-success","needs":["checks"],"steps":["Require every needed job to have passed"]}],"kind":"ci.run","state":"started","workspaces":[],"at":"2026-12-11T14:59:42.425Z","seq":3533,"source":"github"}
 {"attempt":1,"pullRequest":21,"runId":"21-d4b9e66-1","sha":"d4b9e66","durationMs":null,"job":"checks","kind":"ci.job","needs":[],"state":"queued","at":"2026-12-11T14:59:42.425Z","seq":3534,"source":"github"}
@@ -3740,7 +3740,7 @@
 {"id":"n212","kind":"node.step","state":"done","step":"review","text":"posted on #20: approved","at":"2026-12-11T15:07:03.868Z","seq":3740,"source":"sessions"}
 {"id":"n212","kind":"node.ended","state":"done","summary":"approved · 0 comments","at":"2026-12-11T15:07:03.868Z","seq":3741,"source":"sessions"}
 {"agentId":"n212","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":316,"at":"2026-12-11T15:07:03.868Z","seq":3742,"source":"hook"}
-{"id":"n211","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T15:07:03.868Z","seq":3743,"source":"sessions"}
+{"id":"n211","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T15:07:03.868Z","seq":3743,"source":"sessions"}
 {"id":"jonas/orchestrator","kind":"node.state","state":"queued","detail":"idle","at":"2026-12-11T15:07:03.868Z","seq":3744,"source":"sessions"}
 {"attempt":1,"pullRequest":26,"runId":"26-f91e7cc-1","sha":"f91e7cc","durationMs":45545,"failures":[],"index":3,"job":"checks","kind":"ci.step","output":["0 problems"],"state":"passed","step":"ESLint","at":"2026-12-11T15:07:32.114Z","seq":3745,"source":"github"}
 {"attempt":1,"pullRequest":26,"runId":"26-f91e7cc-1","sha":"f91e7cc","durationMs":null,"failures":[],"index":4,"job":"checks","kind":"ci.step","output":[],"state":"started","step":"CSpell","at":"2026-12-11T15:07:32.114Z","seq":3746,"source":"github"}
@@ -3870,7 +3870,7 @@
 {"id":"n221","kind":"node.step","state":"done","step":"review","text":"posted on #25: approved","at":"2026-12-11T15:13:04.481Z","seq":3870,"source":"sessions"}
 {"id":"n221","kind":"node.ended","state":"done","summary":"approved · 0 comments","at":"2026-12-11T15:13:04.481Z","seq":3871,"source":"sessions"}
 {"agentId":"n221","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":301,"at":"2026-12-11T15:13:04.481Z","seq":3872,"source":"hook"}
-{"id":"n220","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T15:13:04.481Z","seq":3873,"source":"sessions"}
+{"id":"n220","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T15:13:04.481Z","seq":3873,"source":"sessions"}
 {"id":"maya/orchestrator","kind":"node.state","state":"queued","detail":"idle","at":"2026-12-11T15:13:04.481Z","seq":3874,"source":"sessions"}
 {"attempt":1,"pullRequest":25,"runId":"25-c985d78-1","sha":"c985d78","durationMs":56688,"failures":[],"index":1,"job":"checks","kind":"ci.step","output":["Done in 21s"],"state":"passed","step":"Set up Node and Yarn, and install","at":"2026-12-11T15:13:10.558Z","seq":3875,"source":"github"}
 {"attempt":1,"pullRequest":25,"runId":"25-c985d78-1","sha":"c985d78","durationMs":null,"failures":[],"index":2,"job":"checks","kind":"ci.step","output":[],"state":"started","step":"Prettier","at":"2026-12-11T15:13:10.558Z","seq":3876,"source":"github"}
@@ -3982,7 +3982,7 @@
 {"id":"n232","kind":"node.step","state":"done","step":"review","text":"posted on #26: approved","at":"2026-12-11T15:20:52.887Z","seq":3982,"source":"sessions"}
 {"id":"n232","kind":"node.ended","state":"done","summary":"approved · 0 comments","at":"2026-12-11T15:20:52.887Z","seq":3983,"source":"sessions"}
 {"agentId":"n232","kind":"agent.finished","status":"completed","tokensRead":null,"wallSeconds":384,"at":"2026-12-11T15:20:52.887Z","seq":3984,"source":"hook"}
-{"id":"n231","kind":"node.ended","state":"done","summary":"1 reviews posted","at":"2026-12-11T15:20:52.887Z","seq":3985,"source":"sessions"}
+{"id":"n231","kind":"node.ended","state":"done","summary":"1 review posted","at":"2026-12-11T15:20:52.887Z","seq":3985,"source":"sessions"}
 {"id":"jonas/orchestrator","kind":"node.state","state":"queued","detail":"idle","at":"2026-12-11T15:20:52.887Z","seq":3986,"source":"sessions"}
 {"id":"nickmflorin/orchestrator","kind":"node.state","state":"running","at":"2026-12-11T15:21:53.000Z","seq":3987,"source":"sessions"}
 {"depth":3,"developer":"nickmflorin","id":"n241","kind":"node.started","label":"#26 Shopping list","name":"pr-merging","node":"skill","parent":"n38","at":"2026-12-11T15:21:53.000Z","seq":3988,"source":"sessions"}

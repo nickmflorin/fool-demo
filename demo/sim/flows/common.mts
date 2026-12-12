@@ -85,6 +85,12 @@ export function* agent(
   });
 }
 
+/**
+ * Returns a count with its noun, plural where it is not one.
+ */
+export const counted = (count: number, noun: string): string =>
+  `${String(count)} ${noun}${count === 1 ? '' : 's'}`;
+
 export const say = (sim: Sim, agentId: string, text: string): void => {
   sim.emit('hook', { agentId, kind: 'agent.said', text: text.slice(0, 120) });
 };

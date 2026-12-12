@@ -5,6 +5,7 @@ import type { Action, Developer, Issue, Pr, World, WorldOptions } from './types.
 
 import { availableKinds, refusalOf, runAction, textOf } from './actions.mts';
 import { Autopilot } from './autopilot.mts';
+import { Conversation } from './conversation.mts';
 import { startCi } from './flows/ci.mts';
 import { post } from './flows/review.mts';
 import { paceOf } from './pace.mts';
@@ -32,7 +33,9 @@ function* watch(sim: Sim): Process {
         case 'merged':
           break;
         case 'open':
-          evaluate(sim, pr);
+          if (sim.developer(pr.author).here) {
+            evaluate(sim, pr);
+          }
       }
     }
     yield wait(WatchSeconds);
@@ -77,7 +80,7 @@ const evaluate = (sim: Sim, pr: PrState): void => {
       open.map(thread => thread.id).join(','),
       { developer, do: 'addressFeedback', pr: pr.number },
       `${n} has ${String(open.length)} review ${open.length === 1 ? 'comment' : 'comments'}: ` +
-        'address them',
+        `address ${open.length === 1 ? 'it' : 'them'}`,
     );
   }
   if (pr.conflict && !pr.busy) {
@@ -95,7 +98,9 @@ const evaluate = (sim: Sim, pr: PrState): void => {
       'mergeable',
       pr.head,
       { developer, do: 'merge', pr: pr.number },
-      `${n} is approved and green: merge it`,
+      pr.draft
+        ? `${n} is approved and green, still a draft: mark it ready and merge it`
+        : `${n} is approved and green: merge it`,
     );
   }
 };
@@ -133,11 +138,10 @@ const prOf = (sim: Sim, pr: PrState): Pr => ({
   unresolvedThreads: sim.unresolvedOf(pr),
 });
 
-const opening = (sim: Sim, repo: null | string): void => {
-  const developers = sim.seed.developers.map(developer => ({
-    login: developer.id,
-    name: developer.name,
-  }));
+const opening = (sim: Sim, repo: null | string, talks: boolean): void => {
+  const developers = talks
+    ? []
+    : sim.seed.developers.map(developer => ({ login: developer.id, name: developer.name }));
   sim.emit('scenario', {
     agentCap: 24,
     developers,
@@ -174,6 +178,9 @@ const opening = (sim: Sim, repo: null | string): void => {
   }
   for (const seed of sim.seed.prs) {
     const pr = sim.pr(seed.number);
+    if (talks && pr.stackedOn === null) {
+      pr.checks = 'passing';
+    }
     sim.emitPr(pr);
     if (seed.seededReview !== null) {
       post(sim, seed.seededReview.by, pr, seed.seededReview.plan, 'teammate');
@@ -181,7 +188,7 @@ const opening = (sim: Sim, repo: null | string): void => {
     }
   }
   for (const pr of sim.prs.values()) {
-    if (sim.baseOf(pr) === 'main') {
+    if (!talks && sim.baseOf(pr) === 'main') {
       startCi(sim, pr);
     }
   }
@@ -194,16 +201,37 @@ const opening = (sim: Sim, repo: null | string): void => {
  */
 export const createWorld = (options: WorldOptions): World => {
   const target = targetOf(options.profile, options.pausePoints ?? [], process.cwd());
+  const talks = (() => {
+    switch (options.scenario) {
+      case 'conversation':
+        return true;
+      case 'single':
+      case 'team':
+        return false;
+    }
+  })();
+  const mode = talks ? 'manual' : options.mode;
   const sim = new Sim({
-    mode: options.mode,
+    mode,
     pace: paceOf(options.pace),
     pausePlan: target.pausePoints,
     runner: runAction,
     seed: seedOf(options.scenario),
     seedNumber: options.seed,
   });
-  opening(sim, target.repo);
+  opening(sim, target.repo, talks);
   sim.spawn(watch(sim));
+  const conversation = talks ? Conversation.of(sim) : null;
+
+  const conversing = (): Conversation => {
+    if (conversation === null) {
+      throw new Error(
+        `Only a conversation takes developers and prompts, not a ${options.scenario} run.`,
+      );
+    }
+    return conversation;
+  };
+
   let autopilot: Autopilot | null = null;
 
   const startAutopilot = (): void => {
@@ -213,7 +241,7 @@ export const createWorld = (options: WorldOptions): World => {
     }
   };
 
-  switch (options.mode) {
+  switch (mode) {
     case 'autonomous':
       startAutopilot();
       break;
@@ -224,6 +252,7 @@ export const createWorld = (options: WorldOptions): World => {
 
   const finished = (): boolean => {
     if (
+      talks ||
       sim.busy ||
       sim.prompts().length !== 0 ||
       ![...sim.prs.values()].every(pr => pr.state !== 'open')
@@ -238,22 +267,32 @@ export const createWorld = (options: WorldOptions): World => {
     }
   };
   return {
-    answer: (promptId, choice) => sim.answer(promptId, choice),
+    addDeveloper: name => conversing().join(name),
+    answer: (promptId, choice, text) => sim.answer(promptId, choice, text),
     available: developer => ({
       actions: availableKinds(sim, developer),
       issues: [...sim.issues.keys()].map(number => issueOf(sim, number)),
       prs: [...sim.prs.values()].map(pr => prOf(sim, pr)),
     }),
-    developers: sim.seed.developers,
+    get developers() {
+      return conversation?.developers ?? sim.seed.developers;
+    },
     get finished() {
       return finished();
     },
     prompts: () => sim.prompts(),
     queue: () => sim.queue(),
+    removeDeveloper: id => conversing().leave(id),
     repo: target.repo,
-    setMode: mode => {
-      sim.mode = mode;
-      switch (mode) {
+    say: (developer, text, actions) => {
+      conversing().say(developer, text, actions);
+    },
+    setMode: next => {
+      if (talks) {
+        return;
+      }
+      sim.mode = next;
+      switch (next) {
         case 'autonomous':
           autopilot?.resume();
           startAutopilot();

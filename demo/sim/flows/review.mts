@@ -8,7 +8,7 @@ import type { DeveloperId } from '../types.mts';
 import { GenericFindings, LensNames } from '../catalogue.mts';
 import { until, wait } from '../scheduler.mts';
 
-import { agent, say } from './common.mts';
+import { agent, counted, say } from './common.mts';
 
 interface Worker {
   key: string;
@@ -228,7 +228,7 @@ export function* reviewPrs(
     sim.spawn(reviewOne(sim, developer, pr, skillNode, skill, refute, index * 0.8)),
   );
   yield until(() => handles.every(handle => handle.done));
-  sim.endNode(skillNode, 'done', `${String(prs.length)} reviews posted`);
+  sim.endNode(skillNode, 'done', `${counted(prs.length, 'review')} posted`);
 }
 
 function* reviewOne(
@@ -420,7 +420,7 @@ function* reviewOne(
         'review',
         `posted on #${String(pr.number)}: ${VerdictText[plan.verdict]}`,
       );
-      return `${VerdictText[plan.verdict]} · ${String(kept.length)} comments`;
+      return `${VerdictText[plan.verdict]} · ${counted(kept.length, 'comment')}`;
     },
   );
   pr.reviewing.delete(developer);

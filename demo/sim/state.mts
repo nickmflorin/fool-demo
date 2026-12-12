@@ -85,6 +85,7 @@ export interface PrState {
    * The files both sides changed, where a merge left the pull request in conflict.
    */
   conflictFiles: string[];
+  draft: boolean;
   files: string[];
   firstReview: null | ReviewPlan;
   /**
@@ -132,9 +133,33 @@ const OptionOfOccurrence: Partial<Record<OccurrenceKind, Option>> = {
   opened: 'selfReview',
 };
 
-interface PendingPrompt extends Prompt {
+interface OccurrencePrompt extends Prompt {
   kind: OccurrenceKind;
+  /**
+   * The occurrence it asks about, so one that lapses can be asked about again.
+   */
+  occurrence: string;
 }
+
+/**
+ * Describes what a developer said to a plan: go ahead, stop, or change it as the text says.
+ */
+export type PlanAnswer =
+  | { change: string; verdict: 'change' }
+  | { verdict: 'approved' | 'dropped' };
+
+interface PlanPrompt extends Prompt {
+  answered: null | PlanAnswer;
+  kind: 'plan';
+}
+
+type PendingPrompt = OccurrencePrompt | PlanPrompt;
+
+const SpokenAnswer = {
+  always: 'always',
+  no: 'no',
+  once: 'yes',
+} as const satisfies Record<'always' | 'no' | 'once', string>;
 
 /**
  * Describes who started an action and where in the tree it grows.
@@ -150,6 +175,10 @@ export interface Origin {
 export interface DeveloperState {
   active: number;
   developer: Developer;
+  /**
+   * False once the developer has left the conversation; their pull requests stay.
+   */
+  here: boolean;
   orders: Set<StandingOrder>;
   root: string;
 }
@@ -211,7 +240,22 @@ export class Sim {
   public get now(): number {
     return this.scheduler.now;
   }
+
+  /**
+   * The developer whose work the run follows: the first who works through agents.
+   */
+  public get presenter(): DeveloperId | null {
+    for (const { developer } of this.developers.values()) {
+      switch (developer.works) {
+        case 'agents':
+          return developer.id;
+        case 'hand':
+      }
+    }
+    return null;
+  }
   #events: SimEvent[] = [];
+  #hear: ((body: SimEventBody) => void) | null = null;
   #ids = new Map<string, number>();
   /**
    * From when a merge that comes to wait on a person pauses the run: a little after they answer a
@@ -250,6 +294,7 @@ export class Sim {
       this.developers.set(developer.id, {
         active: 0,
         developer,
+        here: true,
         orders: new Set(),
         root: `${developer.id}/orchestrator`,
       });
@@ -285,6 +330,7 @@ export class Sim {
         conflict: false,
         conflictCount: 0,
         conflictFiles: [],
+        draft: false,
         files: seed.files,
         firstReview: seed.firstReview,
         follow: new Set(),
@@ -340,34 +386,45 @@ export class Sim {
     return thread;
   }
 
-  public answer(promptId: string, choice: 'always' | 'no' | 'once'): void {
+  public answer(promptId: string, choice: 'always' | 'no' | 'once', text = ''): void {
     const prompt = this.#prompts.find(entry => entry.id === promptId);
     if (prompt === undefined) {
       return;
     }
-    switch (choice) {
-      case 'always':
-        this.#resolvePrompt(prompt, true);
-        this.setOrder(prompt.developer, OrderOfOccurrence[prompt.kind], true);
-        break;
-      case 'no':
-        this.#prompts = this.#prompts.filter(entry => entry !== prompt);
-        this.decide(prompt.text, 'not now');
-        break;
-      case 'once':
-        this.#resolvePrompt(prompt, true);
-        break;
-    }
     switch (prompt.kind) {
       case 'ciFailed':
-        this.#armMergePause();
-        break;
       case 'conflict':
       case 'feedback':
       case 'mergeable':
       case 'opened':
+        this.#answered(prompt, SpokenAnswer[choice]);
+        this.#answerOccurrence(prompt, choice);
         break;
+      case 'plan':
+        this.#answerPlan(prompt, choice, text.trim());
     }
+  }
+
+  /**
+   * Puts a plan to a developer and waits for what they say to it.
+   */
+  public *ask(
+    developer: DeveloperId,
+    text: string,
+    would: Action,
+  ): Generator<ReturnType<typeof until>, PlanAnswer, void> {
+    const question: PlanPrompt = {
+      answered: null,
+      developer,
+      id: this.#nextPromptId(),
+      kind: 'plan',
+      text,
+      would,
+    };
+    this.#prompts.push(question);
+    this.#question(question, ['y', 'n']);
+    yield until(() => question.answered !== null);
+    return question.answered ?? { verdict: 'dropped' };
   }
 
   public baseOf(pr: PrState): string {
@@ -456,6 +513,7 @@ export class Sim {
       seq: this.#seq,
       source,
     } as SimEvent);
+    this.#hear?.(body);
   }
 
   public emitIssue(issue: IssueState): void {
@@ -479,8 +537,8 @@ export class Sim {
       children: this.childrenOf(pr),
       conflict: pr.conflict ? (pr.conflictFiles.at(0) ?? '') : '',
       head: pr.head,
-      isDraft: false,
-      isOwn: pr.author === this.seed.developers[0]?.id,
+      isDraft: pr.draft,
+      isOwn: pr.author === this.presenter,
       issue: pr.issue,
       kind: 'pr.state',
       leftOpen: false,
@@ -512,6 +570,17 @@ export class Sim {
     };
     this.#queue.push(item);
     return item;
+  }
+
+  /**
+   * Puts an issue back on the board for anyone to pick up.
+   */
+  public freeIssue(number: number): void {
+    const issue = this.issues.get(number);
+    if (issue !== undefined) {
+      issue.owner = null;
+      this.emitIssue(issue);
+    }
   }
 
   /**
@@ -569,6 +638,63 @@ export class Sim {
 
   public *hold(pr: PrState): Process {
     yield until(() => this.now >= pr.holdUntil);
+  }
+
+  /**
+   * Adds a developer, or brings back one who left under a new root node. Throws where one of that
+   * id is already there.
+   */
+  public join(developer: Developer): DeveloperState {
+    const earlier = this.developers.get(developer.id);
+    if (earlier?.here === true) {
+      throw new Error(`${developer.name} is already in the conversation.`);
+    }
+    const state: DeveloperState = {
+      active: 0,
+      developer,
+      here: true,
+      orders: new Set(),
+      root: this.nextId(`${developer.id}/orchestrator-`),
+    };
+    this.developers.set(developer.id, state);
+    return state;
+  }
+
+  /**
+   * Drops the questions `stale` picks, whose matter something else has settled, and lets each be
+   * asked again if it comes back.
+   */
+  public lapse(stale: (prompt: Prompt & { kind: OccurrenceKind }) => boolean): void {
+    for (const prompt of [...this.#prompts]) {
+      switch (prompt.kind) {
+        case 'ciFailed':
+        case 'conflict':
+        case 'feedback':
+        case 'mergeable':
+        case 'opened':
+          if (stale(prompt)) {
+            this.#prompts = this.#prompts.filter(entry => entry !== prompt);
+            this.#occurrences.delete(prompt.occurrence);
+            this.#answered(prompt, 'no longer needed');
+          }
+          break;
+        case 'plan':
+      }
+    }
+  }
+
+  public leave(id: DeveloperId): void {
+    const state = this.developer(id);
+    state.here = false;
+    this.endNode(state.root, 'done', 'left');
+  }
+
+  /**
+   * Passes every event to `hear` as it is emitted, which is how a conversation is told in step with
+   * the work.
+   */
+  public listen(hear: (body: SimEventBody) => void): void {
+    this.#hear = hear;
   }
 
   public *lock(pr: PrState): Process {
@@ -636,14 +762,16 @@ export class Sim {
       this.start(would, { by: OriginOfMode[this.mode], under: pr.home }, text);
       return;
     }
-    this.#promptCount += 1;
-    this.#prompts.push({
+    const question: OccurrencePrompt = {
       developer,
-      id: `p${String(this.#promptCount)}`,
+      id: this.#nextPromptId(),
       kind,
+      occurrence: id,
       text: `${text}?`,
       would,
-    });
+    };
+    this.#prompts.push(question);
+    this.#question(question, ['y', 'a', 'n']);
     this.#reachMergePrompt();
   }
 
@@ -739,10 +867,20 @@ export class Sim {
     if (!on) {
       return;
     }
-    for (const prompt of this.#prompts.filter(
-      entry => entry.developer === developer && OrderOfOccurrence[entry.kind] === order,
-    )) {
-      this.#resolvePrompt(prompt, true);
+    for (const prompt of [...this.#prompts]) {
+      switch (prompt.kind) {
+        case 'ciFailed':
+        case 'conflict':
+        case 'feedback':
+        case 'mergeable':
+        case 'opened':
+          if (prompt.developer === developer && OrderOfOccurrence[prompt.kind] === order) {
+            this.#answered(prompt, 'always');
+            this.#resolvePrompt(prompt, true);
+          }
+          break;
+        case 'plan':
+      }
     }
   }
 
@@ -821,12 +959,88 @@ export class Sim {
     return id;
   }
 
+  /**
+   * True where the developer has a conversation that Claude's side can be told in.
+   */
+  public talks(id: DeveloperId): boolean {
+    const state = this.developers.get(id);
+    if (this.#hear === null || state?.here !== true) {
+      return false;
+    }
+    switch (state.developer.works) {
+      case 'agents':
+        return true;
+      case 'hand':
+        return false;
+    }
+  }
+
+  /**
+   * Says a line on Claude's side of a developer's conversation, where they have one.
+   */
+  public tell(developer: DeveloperId, text: string): void {
+    if (this.talks(developer)) {
+      this.emit('sessions', { developer, kind: 'chat.message', text });
+    }
+  }
+
   public topicsOf(id: string): Record<string, number> {
     return { ...(this.#nodeTopics.get(id) ?? {}) };
   }
 
   public unresolvedOf(pr: PrState): number {
     return pr.threads.filter(thread => !thread.resolved).length;
+  }
+
+  #answered(prompt: PendingPrompt, answer: string): void {
+    if (this.talks(prompt.developer)) {
+      this.emit('sessions', {
+        answer,
+        developer: prompt.developer,
+        id: prompt.id,
+        kind: 'chat.answered',
+      });
+    }
+  }
+
+  #answerOccurrence(prompt: OccurrencePrompt, choice: 'always' | 'no' | 'once'): void {
+    switch (choice) {
+      case 'always':
+        this.#resolvePrompt(prompt, true);
+        this.setOrder(prompt.developer, OrderOfOccurrence[prompt.kind], true);
+        break;
+      case 'no':
+        this.#prompts = this.#prompts.filter(entry => entry !== prompt);
+        this.decide(prompt.text, 'not now');
+        break;
+      case 'once':
+        this.#resolvePrompt(prompt, true);
+        break;
+    }
+    switch (prompt.kind) {
+      case 'ciFailed':
+        this.#armMergePause();
+        break;
+      case 'conflict':
+      case 'feedback':
+      case 'mergeable':
+      case 'opened':
+        break;
+    }
+  }
+
+  #answerPlan(prompt: PlanPrompt, choice: 'always' | 'no' | 'once', change: string): void {
+    this.#prompts = this.#prompts.filter(entry => entry !== prompt);
+    switch (choice) {
+      case 'always':
+      case 'once':
+        this.#answered(prompt, 'yes');
+        prompt.answered = { verdict: 'approved' };
+        break;
+      case 'no':
+        this.#answered(prompt, change === '' ? 'no' : change);
+        prompt.answered = change === '' ? { verdict: 'dropped' } : { change, verdict: 'change' };
+    }
   }
 
   /**
@@ -845,6 +1059,26 @@ export class Sim {
     );
   }
 
+  #nextPromptId(): string {
+    this.#promptCount += 1;
+    return `p${String(this.#promptCount)}`;
+  }
+
+  /**
+   * Asks a question in its developer's conversation, where the run is one.
+   */
+  #question(prompt: PendingPrompt, choices: ('a' | 'n' | 'y')[]): void {
+    if (this.talks(prompt.developer)) {
+      this.emit('sessions', {
+        choices,
+        developer: prompt.developer,
+        id: prompt.id,
+        kind: 'chat.question',
+        prompt: prompt.text,
+      });
+    }
+  }
+
   /**
    * Reaches the merge pause point where it is armed and a merge waits on a person, so the pause
    * follows the answer to a failed CI run rather than coming before it.
@@ -860,7 +1094,7 @@ export class Sim {
     }
   }
 
-  #resolvePrompt(prompt: PendingPrompt, run: boolean): void {
+  #resolvePrompt(prompt: OccurrencePrompt, run: boolean): void {
     this.#prompts = this.#prompts.filter(entry => entry !== prompt);
     if (run) {
       this.start(

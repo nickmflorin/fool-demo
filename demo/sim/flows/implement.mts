@@ -1,6 +1,7 @@
+import type { WorkSpec } from '../scenario.mts';
 import type { Handle, Process } from '../scheduler.mts';
 import type { IssueState, Origin, PrState, Sim } from '../state.mts';
-import type { DeveloperId, Option } from '../types.mts';
+import type { DeveloperId, Option, WorkOption } from '../types.mts';
 
 import { WriteFindings } from '../catalogue.mts';
 import { until, wait } from '../scheduler.mts';
@@ -8,6 +9,7 @@ import { until, wait } from '../scheduler.mts';
 import {
   agent,
   commit,
+  counted,
   finding,
   progress,
   push,
@@ -49,6 +51,37 @@ const SkillLabels = {
 >;
 
 /**
+ * Describes what a stacked pull request waits for: the one below it, or the session opening it.
+ */
+interface Below {
+  issue: IssueState;
+  /**
+   * The session working on the issue, or null where its pull request is already open.
+   */
+  session: Handle | null;
+}
+
+/**
+ * Returns the developer's newest open pull request, as what one more would stack on.
+ */
+const newestOpenOf = (sim: Sim, developer: DeveloperId): Below | null => {
+  let newest: Below | null = null;
+  for (const pr of sim.prs.values()) {
+    const issue = pr.issue === null ? undefined : sim.issues.get(pr.issue);
+    switch (pr.state) {
+      case 'closed':
+      case 'merged':
+        break;
+      case 'open':
+        if (pr.author === developer && issue !== undefined) {
+          newest = { issue, session: null };
+        }
+    }
+  }
+  return newest;
+};
+
+/**
  * Works a set of issues: a skill node under the developer's orchestrator, and one session per
  * issue, each with an issue-implementer that writes the change and opens its pull request.
  */
@@ -56,7 +89,7 @@ export function* workIssues(
   sim: Sim,
   developer: DeveloperId,
   numbers: readonly number[],
-  options: readonly Option[],
+  options: readonly (Option | WorkOption)[],
   origin: Origin,
   skill: 'backlog-working' | 'issues-implementing',
 ): Process {
@@ -89,37 +122,123 @@ export function* workIssues(
       break;
   }
   const handles: Handle[] = [];
+  const stacks = options.includes('stack');
+  let below = stacks && numbers.length === 1 ? newestOpenOf(sim, developer) : null;
   for (const [index, number] of numbers.entries()) {
     const issue = sim.issues.get(number);
     if (issue === undefined) {
       continue;
     }
-    handles.push(sim.spawn(issueSession(sim, developer, issue, options, skillNode, index * 1.6)));
+    const handle = sim.spawn(
+      issueSession(sim, {
+        below,
+        delay: index * 1.6,
+        developer,
+        issue,
+        options,
+        parent: skillNode,
+      }),
+    );
+    handles.push(handle);
+    below = stacks ? { issue, session: handle } : null;
   }
   yield until(() => handles.every(handle => handle.done));
   const opened = numbers.filter(number => sim.issues.get(number)?.pr !== null).length;
-  sim.endNode(skillNode, 'done', `${String(opened)} PRs opened`);
+  sim.endNode(skillNode, 'done', `${counted(opened, 'PR')} opened`);
 }
 
-function* issueSession(
+interface SessionPlan {
+  below: Below | null;
+  delay: number;
+  developer: DeveloperId;
+  issue: IssueState;
+  options: readonly (Option | WorkOption)[];
+  parent: string;
+}
+
+/**
+ * Writes the plan for an issue as a numbered list, with each change the developer asked for last.
+ */
+const planOf = (work: WorkSpec, changes: readonly string[]): string => {
+  const specs = work.files.filter(file => file.includes('/tests/'));
+  return [
+    `${work.build}.`,
+    ...work.files.filter(file => !specs.includes(file)).map(file => `Change ${file}.`),
+    ...specs.map(file => `Pin it in ${file}.`),
+    ...changes.map(change => `As you asked: ${change}`),
+  ]
+    .map((line, index) => `${String(index + 1)}. ${line}`)
+    .join('\n');
+};
+
+/**
+ * Puts the plan for an issue to the developer until they approve or drop it, revising it with each
+ * change they ask for. Returns true where they approve.
+ */
+function* approvePlan(
   sim: Sim,
-  developer: DeveloperId,
-  issue: IssueState,
-  options: readonly Option[],
-  parent: string,
-  delay: number,
-): Process {
-  yield wait(delay);
+  agentId: string,
+  { developer, issue, options }: SessionPlan,
+  work: WorkSpec,
+): Generator<ReturnType<typeof until> | ReturnType<typeof wait>, boolean, void> {
+  const changes: string[] = [];
+  for (;;) {
+    sim.tell(
+      developer,
+      `${changes.length === 0 ? 'Plan' : 'Revised plan'} for #${String(issue.number)}\n` +
+        planOf(work, changes),
+    );
+    sim.nodeState(agentId, 'held', 'waits for the plan to be approved');
+    const answer = yield* sim.ask(developer, `Approve the plan for #${String(issue.number)}?`, {
+      developer,
+      do: 'workOnIssues',
+      issues: [issue.number],
+      options: [...options],
+    });
+    sim.nodeState(agentId, 'running');
+    switch (answer.verdict) {
+      case 'approved':
+        sim.nodeStep(agentId, 'note', 'plan approved');
+        return true;
+      case 'change':
+        sim.nodeStep(agentId, 'note', `plan changed: ${answer.change}`);
+        changes.push(answer.change);
+        yield wait(sim.rng.around(sim.pace.read));
+        break;
+      case 'dropped':
+        sim.nodeStep(agentId, 'note', 'plan not approved', 'failed');
+        return false;
+    }
+  }
+}
+
+/**
+ * Waits until there is a pull request to stack on, or none is coming.
+ */
+function* openBelow(below: Below): Process {
+  yield until(() => below.issue.pr !== null || below.session?.done === true);
+}
+
+function* issueSession(sim: Sim, plan: SessionPlan): Process {
+  yield wait(plan.delay);
+  if (plan.below !== null) {
+    yield* openBelow(plan.below);
+  }
   const session = sim.startNode({
-    developer,
+    developer: plan.developer,
     kind: 'session',
     label: 'background session',
-    name: `#${String(issue.number)} ${issue.short}`,
-    parent,
+    name: `#${String(plan.issue.number)} ${plan.issue.short}`,
+    parent: plan.parent,
   });
   sim.nodeState(session, 'running');
-  sim.emit('sessions', { kind: 'session.state', name: issue.short, session, state: 'working' });
-  const work = issue.work;
+  sim.emit('sessions', {
+    kind: 'session.state',
+    name: plan.issue.short,
+    session,
+    state: 'working',
+  });
+  const work = plan.issue.work;
   if (work === null) {
     sim.endNode(session, 'failed', 'the issue needs a design first');
     return;
@@ -128,9 +247,9 @@ function* issueSession(
   yield* agent(
     sim,
     {
-      description: `Implement #${String(issue.number)}: ${issue.title}`,
-      developer,
-      issue: issue.number,
+      description: `Implement #${String(plan.issue.number)}: ${plan.issue.title}`,
+      developer: plan.developer,
+      issue: plan.issue.number,
       model: 'opus',
       parent: session,
       pr: null,
@@ -140,12 +259,15 @@ function* issueSession(
     },
     function* body(id) {
       const steps = work.files.length + 3;
-      say(sim, id, `Reading #${String(issue.number)}: ${issue.title}`);
+      say(sim, id, `Reading #${String(plan.issue.number)}: ${plan.issue.title}`);
       progress(sim, id, 'reading the issue', 1, steps);
       yield wait(sim.rng.around(sim.pace.read));
       const first = work.topics.at(0);
       if (first !== undefined) {
         yield* readRules(sim, id, first, sim.rng.int(2, 3));
+      }
+      if (plan.options.includes('planFirst') && !(yield* approvePlan(sim, id, plan, work))) {
+        return 'plan not approved';
       }
       say(sim, id, work.build);
       let fixed = 0;
@@ -170,11 +292,11 @@ function* issueSession(
       }
       progress(sim, id, 'running the checks', steps - 1, steps);
       fixed += yield* stopChecks(sim, id, null, work.files, sim.rng.int(1, 3), {
-        plant: developer === sim.seed.developers.at(0)?.id && sim.once('planted-stop'),
+        plant: plan.developer === sim.presenter && sim.once('planted-stop'),
       });
       fixed += yield* commit(sim, id, null, work.files, sim.rng.chance(0.3));
       fixed += yield* pushChecks(sim, id, null, work.files, sim.rng.chance(0.3));
-      const pr = openPr(sim, developer, issue, options, session);
+      const pr = openPr(sim, plan, session);
       opened.pr = pr;
       say(sim, id, `Opened #${String(pr.number)}: ${pr.title}`);
       yield* push(sim, id, pr, `${pr.branch}, opening #${String(pr.number)}`, { session });
@@ -182,21 +304,39 @@ function* issueSession(
       return `1 PR opened · ${String(fixed)} problems fixed`;
     },
   );
-  if (opened.pr !== null) {
+  if (opened.pr === null) {
+    sim.freeIssue(plan.issue.number);
+    sim.endNode(session, 'done', 'stopped before any code was written');
+  } else {
     sim.nodeState(session, 'running', `#${String(opened.pr.number)} open`);
     sim.caption(
-      `${sim.nameOf(developer)}'s agent opened #${String(opened.pr.number)} for "${issue.short}"`,
+      `${sim.nameOf(plan.developer)}'s agent opened #${String(opened.pr.number)} ` +
+        `for "${plan.issue.short}"`,
       'good',
-      developer,
+      plan.developer,
     );
   }
 }
 
+const followUpsOf = (options: SessionPlan['options']) =>
+  options.flatMap(option => {
+    switch (option) {
+      case 'addressFeedback':
+      case 'fixCi':
+      case 'mergeWhenReady':
+      case 'refuteFindings':
+      case 'selfReview':
+        return [option];
+      case 'draft':
+      case 'planFirst':
+      case 'stack':
+        return [];
+    }
+  });
+
 const openPr = (
   sim: Sim,
-  developer: DeveloperId,
-  issue: IssueState,
-  options: readonly Option[],
+  { below, developer, issue, options }: SessionPlan,
   session: string,
 ): PrState => {
   const work = issue.work;
@@ -213,9 +353,10 @@ const openPr = (
     conflict: false,
     conflictCount: 0,
     conflictFiles: [],
+    draft: options.includes('draft'),
     files: work?.files ?? [],
     firstReview: null,
-    follow: new Set(options),
+    follow: new Set(followUpsOf(options)),
     head: sim.rng.sha(),
     holdUntil: 0,
     home: session,
@@ -228,7 +369,7 @@ const openPr = (
     reviewing: new Set(),
     selfReviewed: false,
     short: issue.short,
-    stackedOn: null,
+    stackedOn: below?.issue.pr ?? null,
     state: 'open',
     threads: [],
     title: `feat: ${issue.title.charAt(0).toLowerCase()}${issue.title.slice(1)}`,
