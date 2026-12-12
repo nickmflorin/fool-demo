@@ -40,8 +40,16 @@ const span = (seconds: number): string => {
 /**
  * A short name for an agent: its shape, then the pull request or issue it works on.
  */
-export const agentLabel = (agent: AgentRow): string =>
-  `${KindGlyph[agent.kind]} ${agent.pullRequest === null ? (agent.issue === null ? agent.id : `issue ${agent.issue}`) : `#${agent.pullRequest}`}`;
+export const agentLabel = (agent: AgentRow, pulls: Record<number, { issue: null | number }> = {}): string => {
+  // An agent on an issue goes by its pull request once one is open, as every other panel counts by pull request.
+  const pull =
+    agent.pullRequest ??
+    (agent.issue === null
+      ? null
+      : (Object.entries(pulls).find(([, row]) => row.issue === agent.issue)?.[0] ?? null));
+  const target = pull === null ? (agent.issue === null ? agent.id : `issue #${agent.issue}`) : `#${pull}`;
+  return `${KindGlyph[agent.kind]} ${target}`;
+};
 
 /**
  * The context an agent holds, estimated from what it has read: the log carries the total only when it finishes.
@@ -139,7 +147,7 @@ export const drawInspector = (
         agent.pullRequest === null
           ? agent.issue === null
             ? ''
-            : `issue ${agent.issue} `
+            : `issue #${agent.issue} `
           : `#${agent.pullRequest} `,
     },
     { fg: Palette.text, text: work?.title ?? agent.description },
@@ -190,10 +198,9 @@ export const drawInspector = (
     const hooks = agent.toolCalls * 2 + (dossier?.rules.length ?? 0);
     const frontier = frontierOf(dossier);
     const parts = [
-      { bold: true, fg: Palette.title, text: `≈${tokens(contextTokens(agent, dossier))}` },
       {
         fg: Palette.muted,
-        text: ` · ${agent.toolCalls} tools · ${hooks} hooks · ${dossier?.holds ?? 0} hold${dossier?.holds === 1 ? '' : 's'}`,
+        text: `${dossier?.holds ?? 0} write${dossier?.holds === 1 ? '' : 's'} held`,
       },
     ];
     const stage = frontier === null ? '' : ` · at ${StageName[frontier]}`;

@@ -42,6 +42,50 @@ const shorten = (list: string[], size: number): string => {
   return `${cut.join('')}…`;
 };
 
+/**
+ * Shortens text to a width by cutting its middle, so its start and its outcome both stay: the part after the last
+ * arrow is kept whole where it fits, and otherwise the end is.
+ */
+export const cutMiddle = (text: string, size: number): string => {
+  const list = chars(text);
+  if (list.length <= size) {
+    return text;
+  }
+  if (size <= 8) {
+    return shorten(list, size);
+  }
+  const arrow = text.lastIndexOf(' → ');
+  if (arrow <= 0) {
+    return shorten(list, size);
+  }
+  const tail = chars(text.slice(arrow));
+  const keep = tail.length <= size - 6 ? tail : list.slice(-Math.floor(size / 3));
+  const head = list.slice(0, size - keep.length - 1);
+  return `${head.join('').trimEnd()}…${keep.join('')}`;
+};
+
+/**
+ * Fits segments to a width by cutting the middle of one of them, the one that carries the detail, rather than the end.
+ */
+export const squeeze = (segments: Segment[], size: number, index: number): Segment[] => {
+  const total = segments.reduce((sum, part) => sum + width(part.text), 0);
+  const target = segments[index];
+  if (total <= size || target === undefined) {
+    return segments;
+  }
+  const room = width(target.text) - (total - size);
+  return room < 4
+    ? segments
+    : segments.map((part, at) =>
+        at !== index
+          ? part
+          : // A segment that ends in a space keeps it, so it stays apart from the next one.
+            part.text.endsWith(' ')
+            ? { ...part, text: `${cutMiddle(part.text.trimEnd(), room - 1)} ` }
+            : { ...part, text: cutMiddle(part.text, room) },
+      );
+};
+
 export const fit = (text: string, size: number): string => {
   if (size <= 0) {
     return '';

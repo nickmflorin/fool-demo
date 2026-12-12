@@ -555,8 +555,9 @@ export const createLog = (options: { seed: number; session: string; you: string 
         shape.by === 'autofix' ? 0.12 : 0.35 + random() * 0.2,
       );
     }
+    // The typecheck runs only at push (checks.config.mts), so a type finding never shows before it.
     if (turn % 4 === 1) {
-      finding(stopAt + 0.1 + count * 0.06, agentId, file, 'stop', pick(TypeShapes), 0.5);
+      finding(commitAt + 0.04, agentId, file, 'push', pick(TypeShapes), 0.04);
     }
     if (turn % 5 === 3) {
       emit(

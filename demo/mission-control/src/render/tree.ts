@@ -8,7 +8,7 @@ import { agentCount, busy, lastTouched, runningAgents, shownState, waiting } fro
 import type { ShownState } from '../tree.ts';
 
 import { segmentsWidth } from './chrome.ts';
-import { fit } from './grid.ts';
+import { fit, squeeze } from './grid.ts';
 import { drawInspector } from './inspector.ts';
 import { Palette, SpinnerFrames } from './theme.ts';
 
@@ -140,11 +140,13 @@ export const treeTabs = (
           ? ` ${spin}${running}`
           : root !== undefined && waiting(tree, root.id)
             ? ' ⏸'
-            : finished
-              ? ' ✓'
-              : root !== undefined && root.children.length > 0
-                ? ' ·'
-                : '';
+            : root !== undefined && busy(tree, root.id)
+              ? ` ${spin}`
+              : finished
+                ? ' ✓'
+                : root !== undefined && root.children.length > 0
+                  ? ' ·'
+                  : '';
       return { label: `${first}${mark}` };
     }),
     { label: 'All' },
@@ -169,7 +171,7 @@ const isFolded = (
   !unfolded.includes(node.id) &&
   (node.ended === null
     ? !busy(tree, node.id) && !waiting(tree, node.id) && display - lastTouched(tree, node.id) >= FoldSeconds
-    : display - node.ended >= FoldSeconds);
+    : display - node.ended >= FoldSeconds || (tree.finished !== null && display >= tree.finished));
 
 /**
  * The lines of one developer's tree, with guide lines, finished subtrees folded, and no node not yet started.
@@ -286,6 +288,8 @@ export const span = (seconds: number): string => {
 const elapsed = (node: TreeNode, runClock: number): string =>
   span((node.endedLog ?? runClock) - node.startedLog);
 
+const NarrowColumn = 40;
+
 const topicsText = (topics: Record<string, number>): string =>
   Object.entries(topics)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -339,7 +343,7 @@ const lineSegments = (
       fg: Palette.muted,
       text: ` · ${node.summary ?? (node.ended === null ? 'idle' : state === 'failed' ? 'failed' : 'done')}${agents > 0 ? ` · ${agents} agent${agents === 1 ? '' : 's'}` : ''}`,
     });
-  } else if (node.label !== null && node.kind !== 'agent') {
+  } else if (node.label !== null && node.kind !== 'agent' && !(finished && node.kind === 'skill')) {
     left.push({ fg: Palette.muted, text: ` · ${node.label}` });
   }
   if (!finished && node.detail !== null && node.kind !== 'step') {
@@ -376,11 +380,20 @@ const drawLines = (
     }
     const y = rect.y + row;
     const here = index === cursor;
-    const { left, right } = lineSegments(ctx, line, here);
+    const whole = lineSegments(ctx, line, here);
+    // A narrow column (the All tab's) keeps the name and drops the label and the time, so every line says what it is.
+    const narrow = rect.w < NarrowColumn && !line.rules;
+    const left = narrow
+      ? whole.left
+          .slice(0, 5)
+          .map((part, at) => (at === 4 ? { ...part, text: part.text.replace(/^issue #\d+ → /, '') } : part))
+      : whole.left;
+    const right = narrow ? [] : whole.right;
     const rightW = segmentsWidth(right);
     const room = rect.w - 1 - (rightW > 0 ? rightW + 1 : 0);
     grid.put(rect.x, y, here ? '▸' : ' ', { bold: true, fg: Palette.title });
-    grid.segments(rect.x + 1, y, left, Math.max(0, room));
+    // The name carries the detail, so it gives way in the middle and the line keeps its outcome.
+    grid.segments(rect.x + 1, y, squeeze(left, Math.max(0, room), 4), Math.max(0, room));
     if (rightW > 0 && rightW < rect.w - 12) {
       grid.segments(rect.x + rect.w - rightW, y, right, rightW);
     }

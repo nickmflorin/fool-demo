@@ -9,7 +9,7 @@ import { StageName, ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
 import { baseName } from '../state.ts';
 
-import { fit, width } from './grid.ts';
+import { fit, squeeze, width } from './grid.ts';
 import { agentLabel } from './inspector.ts';
 import { developerColor, easeInOut, mix, Palette } from './theme.ts';
 
@@ -38,6 +38,7 @@ const ToolShort: Record<string, string> = {
   CSpell: 'spell',
   ESLint: 'lint',
   JSDoc: 'doc',
+  'JSDoc check': 'doc',
   Prettier: 'fmt',
   'rule check': 'rules',
   tests: 'test',
@@ -95,7 +96,7 @@ export const drawCodePipeline = (
     x,
     top,
     [
-      { bold: true, fg: color, text: agentLabel(agent) },
+      { bold: true, fg: color, text: agentLabel(agent, ctx.state.pullRequests) },
       { fg: Palette.muted, text: ` ${agent.type}  ` },
       {
         fg: files.length === 0 ? Palette.faint : Palette.text,
@@ -138,7 +139,7 @@ export const drawCodePipeline = (
       cx,
       nameY + (stagger ? index % 2 : 0),
       [
-        { bg, bold: true, fg: tone, text: lit ? (open ? '◆' : '●') : '○' },
+        { bg, bold: true, fg: tone, text: lit ? '●' : '○' },
         { bg, bold: lit, fg: lit ? Palette.title : Palette.faint, text: ` ${labels[stage].name}` },
       ],
       stagger ? 2 * cw - 1 : cw - 1,
@@ -192,7 +193,7 @@ export const drawCodePipeline = (
         cw - 1,
         `${rows.length} ${name}`,
         `${rows.length} ${ToolShort[name] ?? name}`,
-        String(rows.length),
+        `${rows.length}${(ToolShort[name] ?? name).slice(0, 1)}`,
       );
       grid.put(
         cx,
@@ -229,7 +230,7 @@ export const drawCodePipeline = (
         text: `${baseName(finding.file)}:${finding.line}  `,
       },
       fixed === null
-        ? { bold: true, fg: Palette.amber, text: '◆ open ●' }
+        ? { bold: true, fg: Palette.amber, text: ctx.state.finished ? '● left open' : '● open' }
         : {
             bg: fresh ? mix(Palette.background, Palette.green, 0.3) : undefined,
             bold: fresh,
@@ -237,7 +238,14 @@ export const drawCodePipeline = (
             text: `✓ ${FixedBy[fixed.by]}${fixed.stage === finding.stage ? '' : ` at ${StageName[fixed.stage]}`}`,
           },
     ];
-    grid.segments(x, y, parts, w);
+    // The rule's name, then the file, give way in the middle, so the result at the end always shows.
+    const rule = parts.findIndex(part => part.text === `${finding.rule} `);
+    const total = parts.reduce((sum, part) => sum + width(part.text), 0);
+    const short =
+      total > w && finding.rule.includes('/')
+        ? parts.map((part, at) => (at === rule ? { ...part, text: `${finding.rule.split('/').pop()} ` } : part))
+        : parts;
+    grid.segments(x, y, squeeze(squeeze(short, w, rule), w, rule + 1), w);
     y += 1;
   }
 };

@@ -214,7 +214,7 @@ const statusOf = (ctx: FrameContext, rows: PullRequestRow[], row: PullRequestRow
           ? { fg: Palette.violet, text: `${spinner} being reviewed` }
           : {
               fg: Palette.muted,
-              text: row.review === 'approved' ? '◆ approved' : 'needs a review',
+              text: row.review === 'approved' ? '✓ approved' : 'needs a review',
             },
       ];
     default:

@@ -1,4 +1,4 @@
-import type { NodeKind, NodeState, NodeStepKind, RunEvent } from './events.ts';
+import type { NodeKind, NodeState, NodeStepKind, RunEvent, Stage } from './events.ts';
 
 /**
  * Defines what a line of the work tree is: a session, an agent, a skill, or a step inside one of them.
@@ -38,6 +38,10 @@ export interface WorkTree {
   derive: Derive;
   developers: { login: string; name: string }[];
   /**
+   * When the run finished, if it has: everything finished then folds at once rather than after the usual pause.
+   */
+  finished: null | number;
+  /**
    * True once the log carries node events of its own, so nothing is derived from the older kinds.
    */
   native: boolean;
@@ -55,7 +59,7 @@ export interface WorkTree {
  */
 interface Derive {
   /**
-   * The developers whose fleet has launched an agent; the rest work by hand.
+   * True for a developer whose fleet has launched an agent, false for one seen working by hand, absent until either.
    */
   fleets: Record<string, boolean>;
   issueTitles: Record<number, string>;
@@ -82,6 +86,7 @@ export const initialTree = (): WorkTree => ({
     you: '',
   },
   developers: [],
+  finished: null,
   native: false,
   nodes: {},
   reading: {},
@@ -215,6 +220,24 @@ const end = (
 /**
  * Adds a step under a node, or moves the node's last step on where it is the same kind and still under way.
  */
+const HandStep: Record<Stage, NodeStepKind> = {
+  address: 'push',
+  ci: 'ci',
+  land: 'merge',
+  open: 'push',
+  rebase: 'rebase',
+  review: 'review',
+};
+
+const HandWords: Record<Stage, string> = {
+  address: 'answers the review',
+  ci: 'CI',
+  land: 'merge',
+  open: 'opens the pull request',
+  rebase: 'rebase',
+  review: 'review',
+};
+
 const step = (
   tree: WorkTree,
   id: string,
@@ -420,7 +443,7 @@ const workSession = (
   const title =
     linked === null
       ? `reviews #${pullRequest} ${memory.prTitles[pullRequest!] ?? ''}`
-      : `#${linked} ${memory.issueTitles[linked] ?? ''}`;
+      : `issue #${linked} ${memory.issueTitles[linked] ?? ''}`;
   const id = `work:${key}`;
   next = start(next, { developer, id, kind: 'session', name: title.trim(), parent }, log, display);
   return {
@@ -595,10 +618,33 @@ const derive = (tree: WorkTree, event: RunEvent, log: number, display: number): 
         derive: { ...memory, issueTitles: { ...memory.issueTitles, [event.issue]: event.title } },
       };
       return renameWork(next, (key, node) =>
-        key.endsWith(`:${event.issue}`) && node.name === `#${event.issue}`
-          ? `#${event.issue} ${event.title}`
+        key.endsWith(`:${event.issue}`) && node.name === `issue #${event.issue}`
+          ? `issue #${event.issue} ${event.title}`
           : null,
       );
+    }
+    case 'pr.stage': {
+      // Work a person does by hand has no agent under it, so it shows as steps on the pull request's session.
+      if (event.actor === 'agent') {
+        return tree;
+      }
+      const author = memory.prAuthor[event.pullRequest];
+      if (author === undefined) {
+        return tree;
+      }
+      const person = developerOf(tree, author);
+      const seen =
+        memory.fleets[person] === undefined
+          ? labelRoot({ ...tree, derive: { ...memory, fleets: { ...memory.fleets, [person]: false } } }, person)
+          : tree;
+      const session = workSession(seen, person, null, event.pullRequest, log, display);
+      if (session.id === null) {
+        return session.tree;
+      }
+      const state =
+        event.status === 'active' ? 'running' : event.status === 'failed' ? 'failed' : 'done';
+      const words = event.text === '' ? HandWords[event.operation] : `${HandWords[event.operation]}: ${event.text}`;
+      return step(session.tree, session.id, HandStep[event.operation], `by hand · ${words}`, state, log, display);
     }
     case 'pr.state': {
       let next: WorkTree = {
@@ -617,6 +663,12 @@ const derive = (tree: WorkTree, event: RunEvent, log: number, display: number): 
       next = session.tree;
       if (session.id === null) {
         return next;
+      }
+      const linked = memory.prIssue[event.pullRequest] ?? event.issue;
+      const sessionNode = next.nodes[session.id];
+      // Once its pull request opens, a session names both, so the tree matches the panels that count by PR.
+      if (sessionNode !== undefined && linked !== null && sessionNode.name.startsWith(`issue #${linked}`)) {
+        next = withNode(next, { ...sessionNode, name: `issue #${linked} → #${event.pullRequest} ${event.title}` });
       }
       if (opened) {
         const writer = Object.values(next.nodes)
@@ -689,7 +741,10 @@ const derive = (tree: WorkTree, event: RunEvent, log: number, display: number): 
     case 'run.finished':
       return Object.values(tree.nodes)
         .filter(node => node.ended === null && (node.kind === 'session' || node.kind === 'skill'))
-        .reduce((next, node) => end(next, node.id, 'done', null, log, display), tree);
+        .reduce<WorkTree>((next, node) => end(next, node.id, 'done', null, log, display), {
+          ...tree,
+          finished: display,
+        });
     default:
       return tree;
   }
@@ -714,12 +769,10 @@ const endReviews = (
  */
 const labelRoot = (tree: WorkTree, developer: string): WorkTree => {
   const root = tree.nodes[`dev:${developer}`];
-  const label = tree.derive.fleets[developer] === true ? 'works the backlog' : 'works by hand';
-  if (
-    root === undefined ||
-    root.label === label ||
-    (root.label !== null && label === 'works by hand')
-  ) {
+  // Unlabelled until the log shows which: an agent of theirs, or work by hand.
+  const fleet = tree.derive.fleets[developer];
+  const label = fleet === undefined ? null : fleet ? 'works the backlog' : 'works by hand';
+  if (root === undefined || label === null || root.label === label || (root.label !== null && !fleet)) {
     return tree;
   }
   return withNode(tree, { ...root, label });

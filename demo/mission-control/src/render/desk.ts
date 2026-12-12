@@ -104,7 +104,7 @@ const pullRows = (ctx: FrameContext): PullRequestRow[] =>
 
 const VerdictGlyph: Record<ReviewCard['verdict'], string> = {
   APPROVE: '✓',
-  COMMENT: '◆',
+  COMMENT: '✎',
   REQUEST_CHANGES: '✗',
 };
 
@@ -125,7 +125,7 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
     case 'code':
       return [
         { label: 'latest' },
-        ...distinctLabels(writers(ctx).map(agentLabel)).map(label => ({ label })),
+        ...distinctLabels(writers(ctx).map(agent => agentLabel(agent, ctx.state.pullRequests))).map(label => ({ label })),
       ];
     case 'pulls':
       return [
@@ -133,10 +133,16 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
         ...pullRows(ctx).map(row => ({ bad: row.checks === 'failing', label: `#${row.number}` })),
       ];
     case 'reviews':
-      return activity.reviewCards.map(card => ({
-        bad: card.verdict === 'REQUEST_CHANGES',
-        label: `#${card.pullRequest} ${VerdictGlyph[card.verdict]}`,
-      }));
+      // A pull request reviewed again gets its round, so its two tabs are told apart.
+      return activity.reviewCards.map((card, index) => {
+        const round = activity.reviewCards
+          .slice(0, index + 1)
+          .filter(other => other.pullRequest === card.pullRequest).length;
+        return {
+          bad: card.verdict === 'REQUEST_CHANGES',
+          label: `#${card.pullRequest}${round > 1 ? ` r${round}` : ''} ${VerdictGlyph[card.verdict]}`,
+        };
+      });
     case 'tree':
       return treeTabs(ctx);
     default:
@@ -360,9 +366,6 @@ const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] => {
   const parts: Segment[] = [];
   TrackStages.forEach(({ stage, text }, index) => {
     const cell = row.stages[stage];
-    if (stage === 'rebase' && cell === undefined) {
-      return;
-    }
     const merged = stage === 'land' && row.merged;
     const status = merged ? 'done' : cell?.status;
     const mark: Segment =
@@ -372,7 +375,7 @@ const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] => {
           ? { bold: true, fg: Palette.red, text: '✗' }
           : status === 'active'
             ? { bold: true, fg: Palette.amber, text: spinner(ctx.display) }
-            : status === 'skipped'
+            : status === 'skipped' && stage !== 'rebase'
               ? { fg: Palette.faint, text: '–' }
               : { fg: Palette.faint, text: '·' };
     if (index > 0) {
@@ -380,7 +383,7 @@ const stageTrack = (ctx: FrameContext, row: PullRequestRow): Segment[] => {
     }
     parts.push(mark, {
       fg: status === undefined || status === 'skipped' ? Palette.faint : Palette.text,
-      text: ` ${text}`,
+      text: status === 'skipped' && stage !== 'rebase' ? ` no ${text}` : ` ${text}`,
     });
   });
   return parts;
@@ -580,7 +583,8 @@ const drawReviews = (grid: Grid, ctx: FrameContext, rect: Rect, tab: number): vo
     }
     y += 1;
     const sev = SeverityColor[thread.severity] ?? Palette.amber;
-    const outcome = thread.outcome === null ? { fg: Palette.faint, text: '… answering' } : OutcomeStyle[thread.outcome]!;
+    const outcome = thread.outcome === null
+        ? { fg: Palette.faint, text: ctx.state.finished ? 'unanswered' : '… answering' } : OutcomeStyle[thread.outcome]!;
     const place = thread.file === '' ? '' : `${thread.file}:${thread.line}`;
     grid.segments(
       x,
@@ -754,7 +758,7 @@ const focusedPullRequest = (ctx: FrameContext): null | number => {
     case 'tree': {
       let node = cursorNode(ctx, treeBodyHeight(ctx.cols, ctx.rows));
       while (node !== undefined) {
-        const named = /#(\d+)/.exec(`${node.label ?? ''} ${node.name}`);
+        const named = /(?:→ |reviews |pull request )#(\d+)/.exec(`${node.label ?? ''} ${node.name}`);
         if (named !== null) {
           return Number(named[1]);
         }

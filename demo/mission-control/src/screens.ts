@@ -2,7 +2,7 @@ import type { Command } from './control/contract.ts';
 import type { ControlRun } from './control/state.ts';
 import type { TimelineOptions } from './player.ts';
 import type { RunProfile } from './profiles.ts';
-import type { Desk, PanelId } from './render/context.ts';
+import type { Desk, FrameContext, PanelId } from './render/context.ts';
 import type { ControlPhase } from './render/control.ts';
 import type { Grid } from './render/grid.ts';
 import type { Show } from './segments.ts';
@@ -14,6 +14,7 @@ import { buildTimeline, loadLog } from './player.ts';
 import { BuiltInProfiles } from './profiles.ts';
 import { initialDesk } from './render/context.ts';
 import { renderControl } from './render/control.ts';
+import { panelTabs } from './render/desk.ts';
 import { renderHome } from './render/home.ts';
 import { availableScenarios, defaultLiveFile } from './scenarios.ts';
 import { buildShow, showTimeOf } from './segments.ts';
@@ -149,9 +150,20 @@ const runScreen = (name: ScreenName, options: ScreenOptions): Grid => {
   const show = loadShow(file, options.timeline);
   // `end` is the run's last frame, where playback stops.
   const at = showTimeOf(show, options.at ?? (name === 'end' ? show.timeline.displayDuration : 30));
-  return drawShow(show, stateAt(show, at), at, {
+  const state = stateAt(show, at);
+  const desk = deskOf(name, options);
+  if (options.tab !== undefined) {
+    // A tab past the last is an error, never a silent fallback to another tab.
+    const tabs = panelTabs(desk.focus, { cols: options.cols, desk, display: at, rows: options.rows, state } as FrameContext);
+    if (options.tab < 0 || options.tab >= tabs.length) {
+      throw new Error(
+        `--tab ${options.tab} is past the last tab of ${desk.focus}: ${tabs.map((tab, index) => `${index} ${tab.label}`).join(', ')}`,
+      );
+    }
+  }
+  return drawShow(show, state, at, {
     cols: options.cols,
-    desk: deskOf(name, options),
+    desk,
     focused: options.focus !== null,
     paused: false,
     profile: badgeOf(options),

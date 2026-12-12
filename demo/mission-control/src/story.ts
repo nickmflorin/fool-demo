@@ -440,6 +440,18 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
           return named;
         },
       );
+    case 'thread.replied':
+      // A reply means a review was posted, even one from before the run, so the story says so where it happened.
+      return update(story, ofPull(event.pullRequest), null, null, flow => {
+        if (flow.steps.some(step => step.key === 'review')) {
+          return flow;
+        }
+        const at = flow.steps.findIndex(step => step.key !== 'open');
+        const reviewed: StoryStep = { detail: null, key: 'review', mark: 'done', text: 'Gets reviewed' };
+        const steps =
+          at === -1 ? [...flow.steps, reviewed] : [...flow.steps.slice(0, at), reviewed, ...flow.steps.slice(at)];
+        return { ...flow, steps };
+      });
     case 'pr.stage': {
       return update(story, ofPull(event.pullRequest), null, null, flow => {
         if (flow.merged) {

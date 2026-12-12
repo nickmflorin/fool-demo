@@ -56,7 +56,7 @@ export const NowStyle: Record<
   { color: string; glyph: string; short: string; word: string }
 > = {
   checks: { color: Palette.teal, glyph: '⧗', short: 'on checks', word: 'on checks' },
-  reviewing: { color: Palette.violet, glyph: '◆', short: 'reviewing', word: 'reviewing' },
+  reviewing: { color: Palette.violet, glyph: '◎', short: 'reviewing', word: 'reviewing' },
   rules: { color: Palette.amber, glyph: '▣', short: 'on rules', word: 'reading rules' },
   writing: { color: Palette.you, glyph: '✎', short: 'writing', word: 'writing' },
 };

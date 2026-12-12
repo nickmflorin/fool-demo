@@ -1692,8 +1692,28 @@ const reduceEvent = (
             ? 'CHANGES REQUESTED'
             : 'COMMENT';
       const count = event.findings.length;
+      // A review posted is the review stage reached, whoever posted it, so the track never skips it.
+      const reviewed = state.pullRequests[event.pullRequest];
+      const pullRequests =
+        reviewed === undefined
+          ? state.pullRequests
+          : {
+              ...state.pullRequests,
+              [event.pullRequest]: {
+                ...reviewed,
+                stages: {
+                  ...reviewed.stages,
+                  review: {
+                    actor: reviewed.stages.review?.actor ?? 'agent',
+                    display,
+                    progress: reviewed.stages.review?.progress ?? 0,
+                    status: event.verdict === 'REQUEST_CHANGES' ? ('failed' as const) : ('done' as const),
+                  },
+                },
+              },
+            };
       let next = pushSystem(
-        { ...state, findings, reviews },
+        { ...state, findings, pullRequests, reviews },
         {
           kind: 'review',
           pullRequest: event.pullRequest,
@@ -1801,8 +1821,23 @@ const reduceEvent = (
         declined: state.threads.declined + (event.outcome === 'declined' ? 1 : 0),
         fixed: state.threads.fixed + (event.outcome === 'fixed' ? 1 : 0),
       };
+      // A reply to a review thread means a review was there to answer, even one posted before the run began.
+      const answered = state.pullRequests[event.pullRequest];
+      const pullRequests =
+        answered === undefined || answered.stages.review !== undefined
+          ? state.pullRequests
+          : {
+              ...state.pullRequests,
+              [event.pullRequest]: {
+                ...answered,
+                stages: {
+                  ...answered.stages,
+                  review: { actor: 'teammate' as const, display, progress: 0, status: 'done' as const },
+                },
+              },
+            };
       const next = pushSystem(
-        { ...state, threads },
+        { ...state, pullRequests, threads },
         {
           kind: 'fix',
           pullRequest: event.pullRequest,

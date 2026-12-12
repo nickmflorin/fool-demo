@@ -39,7 +39,7 @@ const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
   const [mark, color, stage, priority] = flow.merged
     ? ['✓ ', Palette.green, ' · merged', 2]
     : flow.leftOpen
-      ? ['◆ ', Palette.amber, ' · left for a person', 2]
+      ? ['⏸ ', Palette.amber, ' · left for a person', 2]
       : [
           `${spinner(display)} `,
           Palette.amber,

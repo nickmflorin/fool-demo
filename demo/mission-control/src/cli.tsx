@@ -135,7 +135,7 @@ if (args.switches.has('help') || command === 'help') {
         .join(', ')}`,
     );
   }
-  const grid = renderScreen(name, {
+  const render = (): ReturnType<typeof renderScreen> => renderScreen(name, {
     at: args.number('at'),
     cols: args.number('columns') ?? 150,
     file: (isFile ? first : rest[1]) ?? null,
@@ -147,6 +147,13 @@ if (args.switches.has('help') || command === 'help') {
     tab: args.number('tab') ?? undefined,
     timeline: args.timeline,
   });
+  let grid: ReturnType<typeof renderScreen>;
+  try {
+    grid = render();
+  } catch (error) {
+    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.exit(1);
+  }
   process.stdout.write(`${args.switches.has('ansi') ? grid.toAnsi() : grid.toPlain()}\n`);
 } else if (command === 'start' || command === 'replay' || command === 'live') {
   if (command === 'replay' && rest[0] === undefined) {

@@ -112,7 +112,7 @@ export const developerName = (state: BoardState, login: string): string =>
 export const KindGlyph: Record<AgentKind, string> = {
   implementer: '●',
   resolver: '▲',
-  reviewer: '◆',
+  reviewer: '◎',
   writer: '■',
 };
 
