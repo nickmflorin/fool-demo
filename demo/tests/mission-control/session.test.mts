@@ -76,6 +76,34 @@ describe('typing in a tile', () => {
   });
 });
 
+describe('a rehearsed reply', () => {
+  const reply = { prompt: 'yes, go ahead', when: 'your move' } as const;
+
+  const replying = (isYourMove: boolean): string => {
+    const session = open();
+    session.entry.tiles.forEach(tile => {
+      tile.turns = [reply];
+    });
+    session.entry.chat = {
+      ...session.entry.chat,
+      conversations: session.entry.chat.conversations.map(row => ({ ...row, isYourMove })),
+    };
+    press(session, 'x');
+    play(session, 0, 1);
+    return session.entry.tiles.at(0)?.input ?? '';
+  };
+
+  it('types itself once Claude has ended its turn', () => {
+    const shown = replying(true);
+    expect(shown).not.toBe('');
+    expect(reply.prompt.startsWith(shown)).toBe(true);
+  });
+
+  it("leaves the keys to the presenter's own words while Claude works", () => {
+    expect(replying(false)).toBe('x');
+  });
+});
+
 describe('a question in a tile', () => {
   const asking = (): ConversationSession => {
     const session = open();

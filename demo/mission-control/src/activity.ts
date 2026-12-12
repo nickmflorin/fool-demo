@@ -482,6 +482,7 @@ export const reduceActivity = (
     case 'chat.prompt':
     case 'chat.question':
     case 'chat.tool':
+    case 'chat.turn':
     case 'developer.joined':
     case 'developer.left':
     case 'issue.state':

@@ -29,6 +29,10 @@ export type OpenQuestion = Extract<ChatEntry, { kind: 'question' }>;
  */
 export interface Conversation {
   entries: readonly ChatEntry[];
+  /**
+   * Whether Claude has ended its turn, or null until the run says.
+   */
+  isYourMove: boolean | null;
   login: string;
   /**
    * The place of the developer's color in the palette.
@@ -54,6 +58,7 @@ export const initialChat = (
 ): Chat => ({
   conversations: developers.map(({ id, name }, mark) => ({
     entries: [],
+    isYourMove: null,
     login: id,
     mark,
     name,
@@ -105,6 +110,33 @@ const withEntry = (entries: readonly ChatEntry[], event: ChatEvent): readonly Ch
       };
       return index < 0 ? [...entries, call] : entries.with(index, call);
     }
+    case 'chat.turn':
+      return entries;
+  }
+};
+
+/**
+ * Says how an event moves the turn: a prompt hands it to Claude, and the run says when it is back.
+ */
+const turned = (
+  event: ChatEvent,
+  logAt: number,
+): Partial<Pick<Conversation, 'isYourMove' | 'promptedAt'>> => {
+  switch (event.kind) {
+    case 'chat.answered':
+    case 'chat.message':
+    case 'chat.question':
+    case 'chat.tool':
+      return {};
+    case 'chat.prompt':
+      return { isYourMove: false, promptedAt: logAt };
+    case 'chat.turn':
+      switch (event.state) {
+        case 'working':
+          return { isYourMove: false };
+        case 'yours':
+          return { isYourMove: true };
+      }
   }
 };
 
@@ -120,7 +152,7 @@ const said = (
       ? {
           ...conversation,
           entries: withEntry(conversation.entries, event),
-          promptedAt: event.kind === 'chat.prompt' ? logAt : conversation.promptedAt,
+          ...turned(event, logAt),
         }
       : conversation,
   );

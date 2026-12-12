@@ -74,6 +74,19 @@ export const questionFor = (host: EntryHost, tile: Tile): OpenQuestion | undefin
 };
 
 /**
+ * Returns the rehearsed prompt a tile would type now; a reply is held back while Claude works.
+ */
+export const nextTurn = (host: EntryHost, tile: Tile): PresetTurn | undefined => {
+  const turn = tile.turns.at(0);
+  switch (turn?.when) {
+    case undefined:
+      return turn;
+    case 'your move':
+      return conversationOf(host, tile)?.isYourMove === true ? turn : undefined;
+  }
+};
+
+/**
  * Builds the entry view as the screen opens: a tile for each of the run's developers, and nothing
  * asked of them yet.
  */
@@ -268,6 +281,9 @@ export const entryKey = (
     return 'handled';
   }
   if (tile.typing !== null) {
+    if (SpeedKeys.has(input)) {
+      return 'speed';
+    }
     if (key.return) {
       finishTyping(world, tile);
     } else if (key.escape) {
@@ -294,7 +310,7 @@ export const entryKey = (
     return 'speed';
   }
   const question = questionFor(host, tile);
-  const turn = tile.turns.at(0);
+  const turn = nextTurn(host, tile);
   if (question === undefined && turn !== undefined && (text !== '' || key.return)) {
     tile.typing = { since: now, turn };
     return 'handled';

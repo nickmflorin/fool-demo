@@ -334,6 +334,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
     case 'chat.prompt':
     case 'chat.question':
     case 'chat.tool':
+    case 'chat.turn':
     case 'check.run':
     case 'ci.job':
     case 'ci.run':

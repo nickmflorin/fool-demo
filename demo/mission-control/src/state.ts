@@ -1354,6 +1354,7 @@ const reduceEvent = (
     case 'chat.prompt':
     case 'chat.question':
     case 'chat.tool':
+    case 'chat.turn':
     case 'ci.job':
     case 'ci.run':
     case 'ci.step':

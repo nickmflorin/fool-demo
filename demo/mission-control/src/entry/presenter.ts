@@ -2,8 +2,9 @@ import type { Preset } from './presets.ts';
 import type { ConversationSession } from './session.ts';
 
 import { NoKey } from '../keys.ts';
+import { runningAgents } from '../tree.ts';
 
-import { entryKey, focusDeveloper } from './host.ts';
+import { entryKey, focusDeveloper, nextTurn } from './host.ts';
 import { promptSeconds } from './typing.ts';
 
 /**
@@ -44,29 +45,42 @@ export const typingTimes = (
 
 /**
  * Builds the presenter a film or a snapshot plays a preset with: each call starts the prompts due
- * by then and says yes to each question that has waited long enough, and returns what it did.
+ * by then, replies once Claude has waited long enough, says yes to each question that has, and
+ * returns what it did.
  */
 export const createPresenter = (
   { entry, world }: ConversationSession,
   { answerAfter, typeAt }: { answerAfter: number; typeAt?: readonly number[] },
 ): ((at: number) => readonly PresenterMove[]) => {
-  const times = entry.preset === null ? [] : typingTimes(entry.preset, typeAt);
-  const started = new Set<string>();
-  const asked = new Map<string, number>();
+  const times = new Map(
+    entry.preset === null
+      ? []
+      : typingTimes(entry.preset, typeAt).map(({ at, name }) => [name, at]),
+  );
+  const waiting = new Map<string, number>();
+
+  /* Returns whether something has been waiting on the presenter for `delay`, from the first call
+     that saw it. */
+  const waited = (id: string, at: number, delay: number): boolean => {
+    waiting.set(id, waiting.get(id) ?? at);
+    return at - (waiting.get(id) ?? at) >= delay;
+  };
   return at => {
-    const due = times.filter(time => time.at <= at && !started.has(time.name));
-    for (const { name } of due) {
-      started.add(name);
-      const tile = entry.tiles.find(row => row.name === name);
-      if (tile !== undefined) {
-        focusDeveloper(entry, tile.login);
-        entryKey(entry, world, 'p', NoKey, at, 1);
+    const due = entry.tiles.filter(tile => {
+      const turn = nextTurn(entry, tile);
+      if (turn === undefined || tile.typing !== null) {
+        waiting.delete(tile.login);
+        return false;
       }
+      const first = times.get(tile.name);
+      return first === undefined ? waited(tile.login, at, turn.delay ?? answerAfter) : first <= at;
+    });
+    for (const { login, name } of due) {
+      times.delete(name);
+      focusDeveloper(entry, login);
+      entryKey(entry, world, 'p', NoKey, at, 1);
     }
-    for (const { id } of world.prompts()) {
-      asked.set(id, asked.get(id) ?? at);
-    }
-    const ripe = world.prompts().filter(({ id }) => at - (asked.get(id) ?? at) >= answerAfter);
+    const ripe = world.prompts().filter(({ id }) => waited(id, at, answerAfter));
     for (const { id } of ripe) {
       world.answer(id, 'once');
     }
@@ -76,3 +90,13 @@ export const createPresenter = (
     ];
   };
 };
+
+/**
+ * Tells whether a conversation has nothing left to show: every rehearsed prompt is sent, no
+ * question is open, and no agent or check is still at work.
+ */
+export const isSettled = ({ engine, entry, world }: ConversationSession): boolean =>
+  entry.tiles.every(({ turns, typing }) => turns.length === 0 && typing === null) &&
+  world.prompts().length === 0 &&
+  runningAgents(engine.run.state.tree, null) === 0 &&
+  Object.values(engine.run.state.pullRequests).every(({ checks }) => checks !== 'pending');

@@ -94,4 +94,13 @@ describe('a conversation folded from a run', () => {
     ]);
     expect(answered.conversations.flatMap(openQuestions)).toStrictEqual([]);
   });
+
+  it("is Claude's turn from a prompt until the run hands it back", () => {
+    const prompt: Body = { developer: 'nick', kind: 'chat.prompt', text: 'plan issue 3' };
+    const turnOf = (chat: Chat) => chat.conversations.at(0)?.isYourMove;
+    expect(turnOf(said([prompt]))).toBe(false);
+    expect(turnOf(said([prompt, { developer: 'nick', kind: 'chat.turn', state: 'yours' }]))).toBe(
+      true,
+    );
+  });
 });

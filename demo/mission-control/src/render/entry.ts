@@ -300,7 +300,7 @@ const rowStarts = (cells: readonly string[], room: number): readonly number[] =>
 const inputLines = (
   tile: Tile,
   isFocused: boolean,
-  asking: boolean,
+  question: OpenQuestion | undefined,
   size: number,
   now: number,
 ): Line[] => {
@@ -312,7 +312,13 @@ const inputLines = (
       [
         { ...(isFocused ? Plain : Faint), text: '> ' },
         ...(isFocused ? [{ ...Plain, text: cursor ? '▌' : ' ' }] : []),
-        { ...Faint, text: asking ? 'y, n or your own words' : 'Tell Claude what to do' },
+        {
+          ...Faint,
+          text:
+            question === undefined
+              ? 'Tell Claude what to do'
+              : `${question.choices.join(', ')} or your own words`,
+        },
       ],
     ];
   }
@@ -376,7 +382,10 @@ const workOf = (conversation: Conversation, state: BoardState): Work => {
     activity:
       call?.kind === 'tool' ? `${ToolWords.get(call.tool) ?? call.tool} ${call.detail}` : null,
     agents,
-    busy: agents > 0 || call !== undefined,
+    busy:
+      conversation.isYourMove === null
+        ? agents > 0 || call !== undefined
+        : !conversation.isYourMove,
   };
 };
 
@@ -403,7 +412,7 @@ const workingLine = (
 
 const drawTile = (
   grid: Grid,
-  { host, now, runClock, state }: EntryFrame,
+  { host, now, runClock, state, stopped }: EntryFrame,
   tile: Tile,
   rect: Rect,
   isFocused: boolean,
@@ -414,7 +423,8 @@ const drawTile = (
     conversation === undefined
       ? { activity: null, agents: 0, busy: false }
       : workOf(conversation, state);
-  const spinner = SpinnerFrames.at(Math.floor(now * 10) % SpinnerFrames.length) ?? '';
+  const spinner =
+    stopped === null ? (SpinnerFrames.at(Math.floor(now * 10) % SpinnerFrames.length) ?? '') : '⏸';
   const asks = questions.length > 0;
   const edge: Style = { bold: isFocused, fg: isFocused ? Palette.accent : Palette.rail };
   grid.box(rect.x, rect.y, rect.w, rect.h, edge);
@@ -439,13 +449,15 @@ const drawTile = (
   const status: Segment[] = asks
     ? [{ bold: true, fg: Palette.amber, text: ' ⏸ NEEDS AN ANSWER ' }]
     : work.busy
-      ? [{ fg: Palette.amber, text: ` ${spinner} working ` }]
-      : [{ ...Faint, text: ' idle ' }];
+      ? [{ fg: Palette.amber, text: ` ${spinner} ${stopped === null ? 'working' : 'paused'} ` }]
+      : conversation?.promptedAt == null
+        ? [{ ...Faint, text: ' idle ' }]
+        : [{ bold: true, ...Plain, text: ' your move ' }];
   grid.segments(rect.x + rect.w - 1 - segmentsWidth(status), rect.y, status);
 
   const x = rect.x + 2;
   const size = rect.w - 4;
-  const input = inputLines(tile, isFocused, asks, size - 2, now);
+  const input = inputLines(tile, isFocused, questions.at(0), size - 2, now);
   const boxY = rect.y + rect.h - 3 - input.length;
   const boxEdge: Style = {
     fg: asks ? Palette.amber : isFocused ? Palette.text : Palette.rail,
@@ -476,17 +488,17 @@ const drawTile = (
     : work.busy && conversation !== undefined
       ? [workingLine(conversation, work, spinner, runClock)]
       : [];
-  foot.forEach((line, index) => grid.segments(x, boxY - foot.length + index, line, size));
   const lines = conversation === undefined ? [] : conversationLines(conversation.entries, size);
   const room = Math.max(1, boxY - foot.length - 1 - (from + 1));
   // Scrolling past the first line stops there, so the keys back down act at once.
   tile.scroll = Math.min(tile.scroll, Math.max(0, lines.length - room));
   const end = lines.length - tile.scroll;
   const shown = lines.slice(Math.max(0, end - room), end);
-  // The newest line sits just above the input, as in a terminal that has filled.
-  shown.forEach((line, index) =>
-    grid.segments(x, boxY - foot.length - 1 - shown.length + index, line, size),
-  );
+  // A conversation starts at the top and grows down to the input, as in Claude Code.
+  shown.forEach((line, index) => grid.segments(x, from + 1 + index, line, size));
+  // Claude's status line follows what it last said; a question stays on the input that answers it.
+  const footY = asks ? boxY - foot.length : from + 1 + shown.length + 1;
+  foot.forEach((line, index) => grid.segments(x, footY + index, line, size));
   if (tile.scroll > 0) {
     const note = ` ▼ ${tile.scroll} more below `;
     grid.put(x + size - width(note) - 2, boxY, note, { fg: Palette.amber });
@@ -518,7 +530,13 @@ const drawHeader = (
   grid.segments(cols - segmentsWidth(right), 0, right);
 };
 
-const FooterKeys: readonly { does: string; flips?: true; name: string }[] = [
+interface FooterKey {
+  does: string;
+  flips?: true;
+  name: string;
+}
+
+const FooterKeys: readonly FooterKey[] = [
   { does: 'developer', name: '←→' },
   { does: 'scroll', name: '↑↓' },
   { does: 'send', name: '⏎' },
@@ -527,9 +545,11 @@ const FooterKeys: readonly { does: string; flips?: true; name: string }[] = [
   { does: 'keys', name: '?' },
 ];
 
-const drawFooter = (grid: Grid, y: number): void => {
-  let x = 1;
-  for (const { does, flips, name } of FooterKeys) {
+const drawFooter = (grid: Grid, y: number, stopped: null | string): void => {
+  const keys: readonly FooterKey[] =
+    stopped === null ? FooterKeys : [{ does: 'resume', name: 'space' }, ...FooterKeys];
+  let x = stopped === null ? 1 : grid.put(1, y, `⏸ ${stopped}`, { fg: Palette.amber }) + 3;
+  for (const { does, flips, name } of keys) {
     const end = grid.put(
       grid.put(x, y, name, { bold: true, fg: Palette.title }),
       y,
@@ -559,6 +579,6 @@ export const renderEntry = (frame: EntryFrame): Grid => {
     const rect = { h: frame.rows - 2, w: Math.floor((index + 1) * size) - x, x, y: 1 };
     drawTile(grid, frame, tile, rect, index === frame.host.focus);
   });
-  drawFooter(grid, frame.rows - 1);
+  drawFooter(grid, frame.rows - 1, frame.stopped);
   return grid;
 };

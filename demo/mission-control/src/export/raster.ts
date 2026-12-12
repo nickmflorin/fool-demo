@@ -21,7 +21,10 @@ const glyphProgram = (): string => {
   const binary = join(dir, `glyphs-${digest}`);
   if (!existsSync(binary)) {
     mkdirSync(dir, { recursive: true });
-    execFileSync('swiftc', ['-O', GlyphSource, '-o', binary], { stdio: ['ignore', 'ignore', 'inherit'] });
+    // cspell:disable-next-line
+    execFileSync('swiftc', ['-O', GlyphSource, '-o', binary], {
+      stdio: ['ignore', 'ignore', 'inherit'],
+    });
   }
   return binary;
 };
@@ -43,20 +46,24 @@ const rgbOf = (hex: string | undefined, fallback: string): [number, number, numb
 };
 
 /**
- * The parts of a cell a box-drawing character lights: which of its four arms, and whether heavy or dashed.
+ * Defines the parts of a cell a box-drawing character lights: which of its four arms, and whether
+ * heavy or dashed.
  */
-type Arms = { dash?: boolean; down?: boolean; heavy?: boolean; left?: boolean; right?: boolean; up?: boolean };
+type Arms = {
+  dash?: boolean;
+  down?: boolean;
+  heavy?: boolean;
+  left?: boolean;
+  right?: boolean;
+  up?: boolean;
+};
 
-const BoxArms: Record<string, Arms> = {
+const BoxArms: Partial<Record<string, Arms>> = {
   '─': { left: true, right: true },
   '━': { heavy: true, left: true, right: true },
   '│': { down: true, up: true },
   '┃': { down: true, heavy: true, up: true },
   '┆': { dash: true, down: true, up: true },
-  '╭': { down: true, right: true },
-  '╮': { down: true, left: true },
-  '╰': { right: true, up: true },
-  '╯': { left: true, up: true },
   '┌': { down: true, right: true },
   '┐': { down: true, left: true },
   '└': { right: true, up: true },
@@ -66,6 +73,10 @@ const BoxArms: Record<string, Arms> = {
   '┬': { down: true, left: true, right: true },
   '┴': { left: true, right: true, up: true },
   '┼': { down: true, left: true, right: true, up: true },
+  '╭': { down: true, right: true },
+  '╮': { down: true, left: true },
+  '╯': { left: true, up: true },
+  '╰': { right: true, up: true },
 };
 
 /**
@@ -83,11 +94,62 @@ export class Rasterizer {
   constructor(cols: number, rows: number, width: number, height: number) {
     this.width = width;
     this.height = height;
-    // Cells keep the terminal's 1:2 shape, as large as the frame allows.
-    this.cellW = Math.min(Math.floor(width / cols), Math.floor(height / rows / 2));
+    // Cells keep a terminal's shape, about 1:2 and at widest 5:9, as large as the frame allows.
+    this.cellW = Math.min(Math.floor(width / cols), Math.floor((height / rows) * (5 / 9)));
     this.cellH = Math.min(Math.floor(height / rows), this.cellW * 2 + 1);
     this.#x = Math.floor((width - cols * this.cellW) / 2);
     this.#y = Math.floor((height - rows * this.cellH) / 2);
+  }
+
+  /**
+   * One frame of the grid, as packed RGB rows.
+   */
+  frame(grid: Grid): Buffer {
+    this.prepare([grid]);
+    const pixels = Buffer.alloc(this.width * this.height * 3);
+    const { cellH, cellW } = this;
+    grid.toLines().forEach((line, row) => {
+      let col = 0;
+      for (const segment of line) {
+        const fg = rgbOf(segment.fg, Terminal.text);
+        const bg = rgbOf(segment.bg, Terminal.background);
+        for (const ch of Array.from(segment.text)) {
+          const x0 = this.#x + col * cellW;
+          const y0 = this.#y + row * cellH;
+          for (let y = 0; y < cellH; y += 1) {
+            for (let x = 0; x < cellW; x += 1) {
+              const at = ((y0 + y) * this.width + x0 + x) * 3;
+              pixels[at] = bg[0];
+              pixels[at + 1] = bg[1];
+              pixels[at + 2] = bg[2];
+            }
+          }
+          const coverage = this.#coverage(ch, segment.bold === true);
+          if (coverage !== null) {
+            for (let i = 0; i < coverage.length; i += 1) {
+              const alpha = (coverage[i] ?? 0) / 255;
+              if (alpha > 0) {
+                const at = ((y0 + Math.floor(i / cellW)) * this.width + x0 + (i % cellW)) * 3;
+                pixels[at] = Math.round(bg[0] + (fg[0] - bg[0]) * alpha);
+                pixels[at + 1] = Math.round(bg[1] + (fg[1] - bg[1]) * alpha);
+                pixels[at + 2] = Math.round(bg[2] + (fg[2] - bg[2]) * alpha);
+              }
+            }
+          }
+          if (segment.strike === true) {
+            const y = y0 + Math.floor(cellH / 2);
+            for (let x = 0; x < cellW; x += 1) {
+              const at = (y * this.width + x0 + x) * 3;
+              pixels[at] = fg[0];
+              pixels[at + 1] = fg[1];
+              pixels[at + 2] = fg[2];
+            }
+          }
+          col += 1;
+        }
+      }
+    });
+    return pixels;
   }
 
   /**
@@ -120,58 +182,8 @@ export class Rasterizer {
   }
 
   /**
-   * One frame of the grid, as packed RGB rows.
-   */
-  frame(grid: Grid): Buffer {
-    this.prepare([grid]);
-    const pixels = Buffer.alloc(this.width * this.height * 3);
-    const { cellH, cellW } = this;
-    grid.toLines().forEach((line, row) => {
-      let col = 0;
-      for (const segment of line) {
-        const fg = rgbOf(segment.fg, Terminal.text);
-        const bg = rgbOf(segment.bg, Terminal.background);
-        for (const ch of Array.from(segment.text)) {
-          const x0 = this.#x + col * cellW;
-          const y0 = this.#y + row * cellH;
-          for (let y = 0; y < cellH; y += 1) {
-            for (let x = 0; x < cellW; x += 1) {
-              const at = ((y0 + y) * this.width + x0 + x) * 3;
-              pixels[at] = bg[0];
-              pixels[at + 1] = bg[1];
-              pixels[at + 2] = bg[2];
-            }
-          }
-          const coverage = this.#coverage(ch, segment.bold === true);
-          if (coverage !== null) {
-            for (let i = 0; i < coverage.length; i += 1) {
-              const alpha = coverage[i]! / 255;
-              if (alpha > 0) {
-                const at = ((y0 + Math.floor(i / cellW)) * this.width + x0 + (i % cellW)) * 3;
-                pixels[at] = Math.round(bg[0] + (fg[0] - bg[0]) * alpha);
-                pixels[at + 1] = Math.round(bg[1] + (fg[1] - bg[1]) * alpha);
-                pixels[at + 2] = Math.round(bg[2] + (fg[2] - bg[2]) * alpha);
-              }
-            }
-          }
-          if (segment.strike === true) {
-            const y = y0 + Math.floor(cellH / 2);
-            for (let x = 0; x < cellW; x += 1) {
-              const at = (y * this.width + x0 + x) * 3;
-              pixels[at] = fg[0];
-              pixels[at + 1] = fg[1];
-              pixels[at + 2] = fg[2];
-            }
-          }
-          col += 1;
-        }
-      }
-    });
-    return pixels;
-  }
-
-  /**
-   * A cell's coverage mask: drawn by rule for a box line, so neighbours join with no gap, and from the font otherwise.
+   * Returns a cell's coverage mask: drawn by rule for a box line, so neighbors join with no gap,
+   * and from the font otherwise.
    */
   #coverage(ch: string, bold: boolean): Buffer | null {
     if (ch === ' ') {
@@ -191,6 +203,7 @@ export class Rasterizer {
     const thick = Math.max(1, Math.round(cellW / (arms.heavy === true ? 4 : 8)));
     const cx = Math.floor((cellW - thick) / 2);
     const cy = Math.floor((cellH - thick) / 2);
+
     const fill = (x0: number, y0: number, x1: number, y1: number): void => {
       for (let y = y0; y < y1; y += 1) {
         if (arms.dash === true && Math.floor(y / Math.max(2, Math.floor(cellH / 6))) % 2 === 1) {
@@ -201,10 +214,19 @@ export class Rasterizer {
         }
       }
     };
-    if (arms.left === true) fill(0, cy, cx + thick, cy + thick);
-    if (arms.right === true) fill(cx, cy, cellW, cy + thick);
-    if (arms.up === true) fill(cx, 0, cx + thick, cy + thick);
-    if (arms.down === true) fill(cx, cy, cx + thick, cellH);
+
+    if (arms.left === true) {
+      fill(0, cy, cx + thick, cy + thick);
+    }
+    if (arms.right === true) {
+      fill(cx, cy, cellW, cy + thick);
+    }
+    if (arms.up === true) {
+      fill(cx, 0, cx + thick, cy + thick);
+    }
+    if (arms.down === true) {
+      fill(cx, cy, cx + thick, cellH);
+    }
     this.#masks.set(key, mask);
     return mask;
   }

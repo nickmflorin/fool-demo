@@ -38,6 +38,14 @@ With ffmpeg on the PATH it writes <dir>/run.mp4; otherwise <dir>/frames/%06d.png
 sheet (cues.txt, cues.json) gives the video time of each pause, key, speed change, prompt, answer
 and the first held write.`;
 
+/**
+ * Defines the terminal a film shows: its cells, 9 by 17 pixels at 1080p and 18 by 34 at 2160p, fill
+ * a 16:9 frame to within a few pixels.
+ */
+const FilmColumns = 213;
+
+const FilmRows = 63;
+
 const argv = process.argv.slice(2);
 const value = (name: string): string | undefined => {
   const index = argv.indexOf(`--${name}`);
@@ -111,7 +119,7 @@ if (flag('title-card')) {
   const presetName = value('preset');
   const { cues, output } = await exportRun({
     answerAfter: parseTime(value('answer-after') ?? '3'),
-    cols: 220,
+    cols: FilmColumns,
     fps,
     height,
     keys: parseKeys(value('keys') ?? ''),
@@ -123,7 +131,7 @@ if (flag('title-card')) {
     pauseHold: parseTime(value('pause-hold') ?? '4'),
     preset: presetName === undefined ? null : presetNamed(presetName),
     profile: { agents: profile.agents, ci: profile.ci, github: profile.github, name: profile.name },
-    rows: 64,
+    rows: FilmRows,
     runProfile: profile,
     scenario: scenarioNamed(value('scenario')),
     seed: value('seed') === undefined ? undefined : Number(value('seed')),

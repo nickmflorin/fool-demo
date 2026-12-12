@@ -21,7 +21,7 @@ import {
   syncing,
   withSpeed,
 } from '../engine.ts';
-import { createPresenter } from '../entry/presenter.ts';
+import { createPresenter, isSettled } from '../entry/presenter.ts';
 import {
   conversationKey,
   drawConversation,
@@ -168,6 +168,12 @@ const frameKey = (grid: Grid): string =>
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
+ * Defines how long, on the run's clock, a conversation stands idle before its film ends, since
+ * an agent can start a moment after the one before it finishes.
+ */
+const SettledSeconds = 60;
+
+/**
  * Defines one moment the cue sheet records, at its video time.
  */
 interface Cue {
@@ -256,6 +262,7 @@ export const exportRun = async (
   let wroteHeld = false;
   let speed = host.run.speed;
   let endedAt: null | number = null;
+  let unsettledAt = 0;
   for (;;) {
     const at = frame * dt;
     if (options.until !== null && at >= options.until) {
@@ -263,7 +270,15 @@ export const exportRun = async (
     }
     /* A run ends three seconds after its world finishes, so the last state is on screen long enough
        to read. */
-    if (endedAt === null && host.run.world.finished) {
+    if (session !== null && !isSettled(session)) {
+      unsettledAt = host.run.world.time;
+    }
+    if (
+      endedAt === null &&
+      (session === null
+        ? host.run.world.finished
+        : host.run.world.time - unsettledAt >= SettledSeconds)
+    ) {
       endedAt = at;
       cues.push({ at, detail: 'the run finished', kind: 'end' });
     }

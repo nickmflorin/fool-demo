@@ -433,6 +433,15 @@ export type RunEventBody =
       tone: CaptionTone;
     }
   | { developer: string; kind: 'chat.message' | 'chat.prompt'; text: string }
+  | {
+      developer: string;
+      kind: 'chat.turn';
+      /**
+       * Whose move it is: Claude's while it or an agent it launched is at work, and the developer's
+       * once nothing of theirs runs. CI on its own is nobody's work.
+       */
+      state: 'working' | 'yours';
+    }
   | { developer: string; kind: 'developer.joined'; name: string }
   | { developer: string; kind: 'developer.left' }
   | { id: string; kind: 'node.ended'; state: 'done' | 'failed'; summary?: string }

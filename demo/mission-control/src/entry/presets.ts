@@ -10,13 +10,18 @@ import { withIssueNumbers } from '../../../scenario/seeded-issues.mts';
 
 const Turn = z.strictObject({
   /**
-   * The seconds a film waits before typing this prompt, from the moment the one before was sent.
+   * The seconds a film waits before typing this prompt, from the moment the one before was sent or
+   * the turn it waits for came.
    */
   delay: z.number().nonnegative().optional(),
   /**
    * The words typed, where `{{<issue key>}}` stands for the number the board gave that issue.
    */
   prompt: z.string().min(1),
+  /**
+   * Set on a reply, which waits until Claude has ended its turn.
+   */
+  when: z.literal('your move').optional(),
 });
 
 const PresetSchema = z.strictObject({
