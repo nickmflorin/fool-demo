@@ -58,16 +58,23 @@ const fail = (message: string): never => {
   process.exit(1);
 };
 
+/**
+ * Reads an argument, and ends the export with the reason on one it cannot read.
+ */
+const read = <T>(parse: (text: string) => T, text: string): T => {
+  try {
+    return parse(text);
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
+};
+
 const presetNamed = (name: string): Preset => {
   const clash = ['log', 'mirror', 'mode', 'no-mirror', 'scenario', 'seed'].find(flag);
   if (clash !== undefined) {
     fail(`--preset sets the whole run, so it takes no --${clash}.`);
   }
-  try {
-    return loadPreset(name);
-  } catch (error) {
-    return fail(error instanceof Error ? error.message : String(error));
-  }
+  return read(loadPreset, name);
 };
 
 /**
@@ -97,9 +104,9 @@ if (flag('title-card')) {
     fps,
     height,
     out: resolve(out),
-    seconds: parseTime(value('seconds') ?? '6'),
+    seconds: read(parseTime, value('seconds') ?? '6'),
     subtitle: value('subtitle') ?? null,
-    subtitleAt: parseTime(value('subtitle-at') ?? '1.5'),
+    subtitleAt: read(parseTime, value('subtitle-at') ?? '1.5'),
     title: 'MOTLEY FOOL DEMO',
     width,
   });
@@ -118,26 +125,29 @@ if (flag('title-card')) {
   const started = Date.now();
   const presetName = value('preset');
   const { cues, output } = await exportRun({
-    answerAfter: parseTime(value('answer-after') ?? '3'),
+    answerAfter: read(parseTime, value('answer-after') ?? '3'),
     cols: FilmColumns,
     fps,
     height,
-    keys: parseKeys(value('keys') ?? ''),
+    keys: read(parseKeys, value('keys') ?? ''),
     make: log === undefined ? undefined : replayWorld(resolve(log)),
     mirror: flag('mirror') ? true : flag('no-mirror') ? false : undefined,
     mode: value('mode') === 'manual' ? 'manual' : 'autonomous',
     onPause: value('on-pause') ?? null,
     out: resolve(out),
-    pauseHold: parseTime(value('pause-hold') ?? '4'),
+    pauseHold: read(parseTime, value('pause-hold') ?? '4'),
     preset: presetName === undefined ? null : presetNamed(presetName),
     profile: { agents: profile.agents, ci: profile.ci, github: profile.github, name: profile.name },
     rows: FilmRows,
     runProfile: profile,
     scenario: scenarioNamed(value('scenario')),
     seed: value('seed') === undefined ? undefined : Number(value('seed')),
-    speeds: parseSpeeds(value('speeds') ?? (presetName === undefined ? '0s@x20' : '0s@x6')),
-    typeAt: (value('type-at') ?? '').split(',').filter(Boolean).map(parseTime),
-    until: until === undefined ? null : parseTime(until),
+    speeds: read(parseSpeeds, value('speeds') ?? (presetName === undefined ? '0s@x20' : '0s@x6')),
+    typeAt: (value('type-at') ?? '')
+      .split(',')
+      .filter(Boolean)
+      .map(time => read(parseTime, time)),
+    until: until === undefined ? null : read(parseTime, until),
     width,
   });
   process.stdout.write(
