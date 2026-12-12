@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { MenuSetting } from '../../mission-control/src/menu.ts';
 
@@ -68,21 +68,32 @@ describe('the next mode', () => {
 
 describe('what the menu asks first', () => {
   it('lets a conversation go only once the presenter says so', () => {
-    expect(menuQuestion('again', 'simulated', false, null)).toBeNull();
-    expect(menuQuestion('again', 'simulated', true, null)?.asks).toBe(
+    expect(menuQuestion('again', 'simulated', false, () => null)).toBeNull();
+    expect(menuQuestion('again', 'simulated', true, () => null)?.asks).toBe(
       'Start both conversations over?',
     );
-    expect(menuQuestion('seed', 'simulated', true, null)?.yes).toBe('seed it');
+    expect(menuQuestion('seed', 'simulated', true, () => null)?.yes).toBe('seed it');
   });
 
   it('names the repository before real agents start, whatever is under way', () => {
-    const question = menuQuestion('start-agents', 'real', false, 'owner/larder');
+    const question = menuQuestion('start-agents', 'real', false, () => 'owner/larder');
     expect(question?.asks).toBe('Start real agents for Nick and the Teammate on owner/larder?');
     expect(question?.means).toBe('They will open real pull requests.');
   });
 
+  it('looks the repository up only for the question that names it', () => {
+    const originOf = vi.fn(() => null);
+    for (const action of ['again', 'mode', 'quit', 'reset', 'seed'] as const) {
+      menuQuestion(action, 'simulated', true, originOf);
+    }
+    expect(originOf).not.toHaveBeenCalled();
+    expect(menuQuestion('start-agents', 'real', false, originOf)?.asks).toContain(
+      'the real repository',
+    );
+  });
+
   it('leaves the questions about real GitHub to the seed and reset screens', () => {
-    expect(menuQuestion('seed', 'real', true, null)).toBeNull();
-    expect(menuQuestion('reset', 'simulated', true, null)).toBeNull();
+    expect(menuQuestion('seed', 'real', true, () => null)).toBeNull();
+    expect(menuQuestion('reset', 'simulated', true, () => null)).toBeNull();
   });
 });

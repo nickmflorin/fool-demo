@@ -679,8 +679,12 @@ export const App = ({
           return;
         }
         const isUnderWay = (model.conversation?.entry.sent ?? 0) > 0;
-        const origin = liveRuns?.repository() ?? null;
-        menu.question = menuQuestion(action, model.profile.github, isUnderWay, origin);
+        menu.question = menuQuestion(
+          action,
+          model.profile.github,
+          isUnderWay,
+          () => liveRuns?.repository() ?? null,
+        );
         if (menu.question === null) {
           model.menu = null;
           leaveBy(action);

@@ -232,7 +232,9 @@ const menuScreen = (
     }),
     note: '',
     question:
-      asksAbout === null ? null : menuQuestion(asksAbout, profile.github, true, 'owner/repository'),
+      asksAbout === null
+        ? null
+        : menuQuestion(asksAbout, profile.github, true, () => 'owner/repository'),
     repository: fakeStatus(options.seeded),
   });
   return grid;

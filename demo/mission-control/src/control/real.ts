@@ -57,7 +57,8 @@ export interface LiveRuns {
    */
   find: () => Promise<null | string>;
   /**
-   * The GitHub repository the agents would work on, as owner/name; null where GitHub is simulated.
+   * The GitHub repository the agents would work on, as owner/name; null where GitHub is
+   * simulated or it cannot be told.
    */
   repository: () => null | string;
   start: () => Recording;
@@ -72,7 +73,14 @@ export const createLiveRuns = (
   runsDir: string,
 ): LiveRuns => ({
   find: () => recordedLog(repoRoot, profile()),
-  repository: () => targetOf(profile().name, [], repoRoot).repo,
+  repository: () => {
+    try {
+      return targetOf(profile().name, [], repoRoot).repo;
+    } catch {
+      // A profile kept only under --profiles, or a checkout with no GitHub origin, names none.
+      return null;
+    }
+  },
   start: () => {
     mkdirSync(runsDir, { recursive: true });
     const file = join(runsDir, `${new Date().toISOString().replaceAll(':', '-')}.jsonl`);

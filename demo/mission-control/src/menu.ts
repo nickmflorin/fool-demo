@@ -106,13 +106,14 @@ export interface MenuQuestion {
  * reset of real GitHub, and every reset, asks on its own screen.
  *
  * @param {boolean} isUnderWay Whether either developer has been asked for something.
- * @param {null | string} origin The repository real agents would work on, as owner/name.
+ * @param {() => null | string} originOf Returns the repository real agents would work on, as
+ *   owner/name; it is called only where the question names it.
  */
 export const menuQuestion = (
   action: MenuAction,
   github: RunProfile['github'],
   isUnderWay: boolean,
-  origin: null | string,
+  originOf: () => null | string,
 ): MenuQuestion | null => {
   const lost = 'What Nick and the Teammate are doing now will be lost.';
   switch (action) {
@@ -150,7 +151,9 @@ export const menuQuestion = (
     case 'start-agents':
       return {
         action,
-        asks: `Start real agents for Nick and the Teammate on ${origin ?? 'the real repository'}?`,
+        asks:
+          'Start real agents for Nick and the Teammate on ' +
+          `${originOf() ?? 'the real repository'}?`,
         means: 'They will open real pull requests.',
         title: 'START THE AGENTS',
         yes: 'start them',
