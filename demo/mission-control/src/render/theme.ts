@@ -183,6 +183,20 @@ export const clock = (seconds: number): string => {
   return [h, m, s].map(part => String(part).padStart(2, '0')).join(':');
 };
 
+/**
+ * A run-clock span as every panel prints it, at any length of run: 45s, 2m10, 1h04.
+ */
+export const span = (seconds: number): string => {
+  const whole = Math.max(0, Math.round(seconds));
+  if (whole < 60) {
+    return `${whole}s`;
+  }
+  if (whole < 3600) {
+    return `${Math.floor(whole / 60)}m${String(whole % 60).padStart(2, '0')}`;
+  }
+  return `${Math.floor(whole / 3600)}h${String(Math.floor((whole % 3600) / 60)).padStart(2, '0')}`;
+};
+
 export const shortClock = (seconds: number): string => {
   const total = Math.max(0, Math.floor(seconds));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;

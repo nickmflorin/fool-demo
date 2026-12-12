@@ -14,7 +14,7 @@ import type { Grid, Segment } from './grid.ts';
 
 import { panel } from './chrome.ts';
 import { fit, width } from './grid.ts';
-import { Palette, SpinnerFrames } from './theme.ts';
+import { Palette, span, SpinnerFrames } from './theme.ts';
 
 const KindLabel: Record<ActionKind, string> = {
   addressFeedback: 'Address feedback',
@@ -458,8 +458,7 @@ export const drawActionPanel = (grid: Grid, world: World, form: ActionForm, rect
       break;
     }
     const mark = QueueMark[item.state];
-    const age = Math.max(0, Math.round(world.time - item.at));
-    const clock = `${Math.floor(age / 60)}:${String(age % 60).padStart(2, '0')}`;
+    const clock = span(world.time - item.at);
     const by = item.by === 'autopilot' ? 'autopilot' : '';
     grid.segments(
       x,

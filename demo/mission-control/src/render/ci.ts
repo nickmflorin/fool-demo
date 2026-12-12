@@ -8,20 +8,10 @@ import { failureLine, latestRuns } from '../activity.ts';
 
 import { drawCaption, drawFooter, drawHeader, panel } from './chrome.ts';
 import { fit, width } from './grid.ts';
-import { mix, Palette, SpinnerFrames } from './theme.ts';
+import { mix, Palette, span, SpinnerFrames } from './theme.ts';
 
 const spinner = (display: number): string =>
   SpinnerFrames[Math.floor(display * 12) % SpinnerFrames.length]!;
-
-/**
- * Run-clock seconds as "1m 12s" or "42s".
- */
-const span = (seconds: number): string => {
-  const whole = Math.max(0, Math.round(seconds));
-  return whole >= 60
-    ? `${Math.floor(whole / 60)}m ${String(whole % 60).padStart(2, '0')}s`
-    : `${whole}s`;
-};
 
 const StateColor = {
   cancelled: Palette.faint,

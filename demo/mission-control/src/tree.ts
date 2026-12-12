@@ -350,10 +350,21 @@ export const reduceTree = (
       const next = { ...tree, derive: { ...tree.derive, you: event.you }, developers };
       return next.native ? next : orchestrators(next, log, display);
     }
+    case 'run.finished':
+      return finishRun(tree, log, display);
     default:
       return tree.native ? tree : derive(tree, event, log, display);
   }
 };
+
+/**
+ * Ends everything still open when the run ends, a step by hand included, so nothing spins after it, whether the log
+ * names its own nodes or the tree is derived.
+ */
+const finishRun = (tree: WorkTree, log: number, display: number): WorkTree =>
+  Object.values(tree.nodes)
+    .filter(node => node.ended === null && node.parent !== null)
+    .reduce<WorkTree>((next, node) => end(next, node.id, 'done', null, log, display), { ...tree, finished: display });
 
 const orchestrators = (tree: WorkTree, log: number, display: number): WorkTree =>
   tree.developers.reduce(
@@ -738,14 +749,6 @@ const derive = (tree: WorkTree, event: RunEvent, log: number, display: number): 
     }
     case 'rule.read':
       return addRules(tree, event.agentId, { [topicOf(event.rule)]: 1 }, display);
-    case 'run.finished':
-      return Object.values(tree.nodes)
-        // Everything still open ends with the run, a step by hand included, so nothing spins after it.
-        .filter(node => node.ended === null && node.parent !== null)
-        .reduce<WorkTree>((next, node) => end(next, node.id, 'done', null, log, display), {
-          ...tree,
-          finished: display,
-        });
     default:
       return tree;
   }

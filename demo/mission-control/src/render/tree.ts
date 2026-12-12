@@ -11,7 +11,7 @@ import { segmentsWidth } from './chrome.ts';
 import { treeBodyHeight } from './desk.ts';
 import { fit, squeeze } from './grid.ts';
 import { drawInspector } from './inspector.ts';
-import { Palette, SpinnerFrames } from './theme.ts';
+import { Palette, span, SpinnerFrames } from './theme.ts';
 
 /**
  * Seconds a finished subtree stays open before it folds to one line.
@@ -291,19 +291,7 @@ export const markOf = (state: ShownState, display: number): Segment => {
   return { bold: true, fg: mark.color, text: state === 'running' ? spinner(display) : mark.text };
 };
 
-/**
- * A run-clock span as the tree prints it: 45s, 2m10, 1h04.
- */
-export const span = (seconds: number): string => {
-  const whole = Math.max(0, Math.round(seconds));
-  if (whole < 60) {
-    return `${whole}s`;
-  }
-  if (whole < 3600) {
-    return `${Math.floor(whole / 60)}m${String(whole % 60).padStart(2, '0')}`;
-  }
-  return `${Math.floor(whole / 3600)}h${String(Math.floor((whole % 3600) / 60)).padStart(2, '0')}`;
-};
+
 
 const elapsed = (node: TreeNode, runClock: number): string =>
   span((node.endedLog ?? runClock) - node.startedLog);
@@ -363,7 +351,13 @@ const lineSegments = (
       fg: Palette.muted,
       text: ` · ${node.summary ?? (node.ended === null ? 'idle' : state === 'failed' ? 'failed' : 'done')}${agents > 0 ? ` · ${agents} agent${agents === 1 ? '' : 's'}` : ''}`,
     });
-  } else if (node.label !== null && node.kind !== 'agent' && !(finished && node.kind === 'skill')) {
+  } else if (
+    node.label !== null &&
+    node.kind !== 'agent' &&
+    !(finished && node.kind === 'skill') &&
+    // A label the name already says ("Nick · orchestrator", labelled orchestrator) is not said twice.
+    !node.name.endsWith(node.label)
+  ) {
     left.push({ fg: Palette.muted, text: ` · ${node.label}` });
   }
   if (!finished && node.detail !== null && node.kind !== 'step') {

@@ -8,7 +8,7 @@ import { frontierOf, StageName, ToolName } from '../activity.ts';
 import { baseName } from '../state.ts';
 
 import { fit, width } from './grid.ts';
-import { developerColor, developerName, KindGlyph, ModelColor, Palette, tokens } from './theme.ts';
+import { developerColor, developerName, KindGlyph, ModelColor, Palette, span, tokens } from './theme.ts';
 
 const StationSkill: Record<string, string> = {
   ci: 'pr-watching-ci',
@@ -29,13 +29,6 @@ const nodeOf = (agent: AgentRow): string =>
   (agent.type === 'test-writer' || /\bCI\b|failing|red check/i.test(agent.description))
     ? 'pr-fixing-ci'
     : (StationSkill[agent.station] ?? 'backlog-working');
-
-const span = (seconds: number): string => {
-  const whole = Math.max(0, Math.round(seconds));
-  return whole < 60
-    ? `${whole}s`
-    : `${Math.floor(whole / 60)}m${String(whole % 60).padStart(2, '0')}`;
-};
 
 /**
  * A short name for an agent: its shape, then the pull request or issue it works on.
