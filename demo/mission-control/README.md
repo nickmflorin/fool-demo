@@ -105,10 +105,11 @@ yarn workspace @larder/demo mission-control:export --title-card --subtitle '<tex
 `mission-control:export` films an engine run (or a recording, with `--log`) at 30 frames a second:
 to `run.mp4` where ffmpeg is installed, else to a PNG sequence, with a cue sheet (`cues.txt`) of
 each pause, key and speed change. `--on-pause '<command>'` runs at each pause point with `PAUSE_PR`,
-`PAUSE_REASON` and `PAUSE_URL` set, and the video waits for it. A profile's `engine` block gives the
-scenario, seed and mirroring, the same in the app's engine runs and the exporter; `--scenario`,
-`--seed`, `--mirror` and `--no-mirror` override it for one export. `--help`-style usage prints on
-any missing option.
+`PAUSE_REASON` and `PAUSE_URL` set, and the video waits for it. A recording that marks no pauses, as
+a live run's does not, is held at its first self-review, its first failed CI run and the first pull
+request ready to merge after that. A profile's `engine` block gives the scenario, seed and
+mirroring, the same in the app's engine runs and the exporter; `--scenario`, `--seed`, `--mirror`
+and `--no-mirror` override it for one export. `--help`-style usage prints on any missing option.
 
 `snapshot` prints one frame as text; `mission-control snapshot --help` lists the screens, among them
 `entry`, `entry-panels`, `menu`, `flow` (the grid), `max-<panel>`, `seed-confirm-real` and `live`.
