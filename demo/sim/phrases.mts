@@ -572,6 +572,7 @@ class Reader {
   #colleagues(): string {
     let left = this.#source
       .replace(Polite, words => ' '.repeat(words.length))
+      .replace(/\bunmerged\b/gi, 'no merge')
       .replace(SecondThoughts, words => ' '.repeat(words.length))
       .replace(ExceptIf, words => 'unless'.padEnd(words.length))
       .replace(Idioms, words => ' '.repeat(words.length))
@@ -971,7 +972,7 @@ const NoReply = new RegExp(
  * Defines the answers that put a decision off, or say something is wrong without saying what.
  */
 const NotYet =
-  /^\s*(?:(?:please\s+)?(?:wait|hold(?: on| off)?|later|not (?:yet|now)|one (?:moment|sec(?:ond)?)|give me a (?:moment|minute|sec(?:ond)?))\b|(?:i (?:hate|dislike|don['’]?t (?:like|love)) (?:it|this|that|the plan)|not (?:good|great|happy))[\s.!]*$)/i;
+  /^\s*(?:(?:(?:no|nope|yes|yeah|ok|okay|please)\b[\s,.!]*(?:but\s+)?)?(?:wait|h[ao](?:ng|ld)(?: on| off)?|not so fast|later|not (?:yet|now)|one (?:moment|sec(?:ond)?)|give me a (?:moment|minute|sec(?:ond)?))\b|(?:i (?:hate|dislike|don['’]?t (?:like|love)) (?:it|this|that|the plan)|not (?:good|great|happy))[\s.!]*$)/i;
 
 /**
  * Defines the small words a reply can open with before it says no.

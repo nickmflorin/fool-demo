@@ -555,7 +555,9 @@ export class Conversation {
         const { options = {} } = said;
         const issues = said.issues.map(number => `#${String(number)}`).join(' and ');
         const notes = WorkNotes.flatMap(([option, note]) =>
-          options[option] === true ? [` ${note}.`] : [],
+          options[option] === true
+            ? [` ${said.issues.length > 1 ? note.replace('it once', 'each once') : note}.`]
+            : [],
         );
         this.#sim.tell(developer, `I'll pick up ${issues}.${notes.join('')}`);
       }
