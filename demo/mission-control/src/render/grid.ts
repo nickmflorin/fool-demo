@@ -168,6 +168,7 @@ export interface HitTarget {
 
 export class Grid {
   readonly cells: Cell[][];
+  readonly cols: number;
   /**
    * The first column of the footer's right-hand block (chips, clock, progress), once the footer is
    * drawn.
@@ -178,16 +179,15 @@ export class Grid {
    * one in focus.
    */
   pullRequest: null | number = null;
+  readonly rows: number;
   /**
    * The clickable parts of the frame, in drawing order: a later one lies on top.
    */
   readonly targets: HitTarget[] = [];
 
-  constructor(
-    readonly cols: number,
-    readonly rows: number,
-    base: Style = {},
-  ) {
+  constructor(cols: number, rows: number, base: Style = {}) {
+    this.cols = cols;
+    this.rows = rows;
     this.cells = Array.from({ length: rows }, () =>
       Array.from({ length: cols }, () => ({ ch: ' ', style: { ...base } })),
     );
