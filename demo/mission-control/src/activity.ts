@@ -696,6 +696,10 @@ export const reduceActivity = (
       });
     }
     case 'code.written': {
+      // A file outside the checkout, such as a pull request's body under /tmp, is not code.
+      if (event.file.startsWith('/')) {
+        return activity;
+      }
       activity = dossier(activity, event.agentId, entry => {
         const previous = entry.writes.find(write => write.file === event.file);
         const row: WriteRow = {

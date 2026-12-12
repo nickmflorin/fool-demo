@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+
+import type { RunEvent, RunEventBody } from '../../mission-control/src/events.ts';
+import type { FrameContext } from '../../mission-control/src/render/context.ts';
+
+import { initialDesk } from '../../mission-control/src/render/context.ts';
+import { drawDesk } from '../../mission-control/src/render/desk.ts';
+import { Grid } from '../../mission-control/src/render/grid.ts';
+import { foldEntries } from '../../mission-control/src/state.ts';
+
+const Session = 'nick/orchestrator';
+
+const Sizes = [
+  { cols: 220, rows: 64 },
+  { cols: 200, rows: 58 },
+] as const;
+
+/**
+ * Defines a live run as its log tells it: the sessions and agents are nodes, and no agent is ever
+ * launched by name.
+ */
+const Opening: readonly RunEventBody[] = [
+  ...['nick', 'teammate'].map(
+    (developer): RunEventBody => ({
+      depth: 0,
+      developer,
+      id: `${developer}/orchestrator`,
+      kind: 'node.started',
+      label: 'talks to Claude',
+      name: `${developer} · orchestrator`,
+      node: 'session',
+      parent: null,
+    }),
+  ),
+  { id: Session, kind: 'node.state', state: 'running' },
+];
+
+const wrote = (file: string): RunEventBody => ({
+  agentId: Session,
+  file,
+  kind: 'code.written',
+  lines: 0,
+  stage: 'written',
+  tool: 'Edit',
+});
+
+const stepped = (step: 'check' | 'push', text: string): RunEventBody => ({
+  id: Session,
+  kind: 'node.step',
+  state: 'done',
+  step,
+  text,
+});
+
+const Landed: readonly RunEventBody[] = [
+  wrote('packages/units/src/quantity.mts'),
+  stepped('check', 'committed: fix/1-reorder'),
+  stepped('push', 'pushed fix/1-reorder'),
+];
+
+/**
+ * Draws the panels of a live run after these events and returns the frame's rows as text.
+ */
+const panelsAfter = (
+  bodies: readonly RunEventBody[],
+  size: Pick<FrameContext, 'cols' | 'rows'> = Sizes[0],
+  isRealTime = true,
+): string[] => {
+  const events = [...Opening, ...bodies].map(
+    (body, index): RunEvent => ({
+      ...body,
+      at: new Date(Date.UTC(2026, 11, 12, 10, 0, index)).toISOString(),
+      seq: index,
+      source: 'sessions',
+    }),
+  );
+  const grid = new Grid(size.cols, size.rows);
+  drawDesk(grid, {
+    ...size,
+    conversation: true,
+    desk: initialDesk(),
+    display: events.length,
+    displayDuration: events.length,
+    factor: 1,
+    focused: false,
+    isRealTime,
+    mode: 'manual',
+    paused: false,
+    runClock: events.length,
+    runDuration: events.length,
+    selected: null,
+    show: { active: 'run', at: 0, duration: 0, local: 0, segments: [] },
+    speed: 1,
+    state: foldEntries(
+      events.map((event, index) => ({ displayAt: index, event, logAt: index })),
+      events.length,
+    ),
+  });
+  return grid.toPlain().split('\n');
+};
+
+const rowWith = (rows: readonly string[], words: string): string =>
+  rows.find(row => row.includes(words)) ?? '';
+
+describe.each(Sizes)('the panels of a live run at $cols columns', size => {
+  it('show the checks on what a developer’s own session wrote', () => {
+    const rows = panelsAfter(Landed, size);
+    expect(rowWith(rows, '◉ nick orchestrator')).not.toBe('');
+    expect(rowWith(rows, 'write gate')).toMatch(/✓ write gate +clean/);
+    expect(rowWith(rows, 'commit hook')).toMatch(/✓ commit hook +clean/);
+    expect(rowWith(rows, '· CI ')).toMatch(/· CI +waits/);
+  });
+
+  it('keep the name and the time of an agent whose report is long', () => {
+    const rows = panelsAfter(
+      [
+        {
+          depth: 1,
+          developer: 'nick',
+          id: 'agent-1',
+          kind: 'node.started',
+          label: 'Write specs',
+          name: 'test-writer',
+          node: 'agent',
+          parent: Session,
+        },
+        {
+          id: 'agent-1',
+          kind: 'node.ended',
+          state: 'done',
+          summary: 'All edits are applied and nothing was run, as the brief asked of me. '.repeat(
+            3,
+          ),
+        },
+      ],
+      size,
+    );
+    expect(rowWith(rows, 'All edits')).toMatch(/✓ ● test-writer +All edits .*… \d+s /);
+  });
+});
+
+describe('the panels of a live run', () => {
+  it('do not call an earlier commit the check of a write that came after it', () => {
+    expect(
+      rowWith(panelsAfter([...Landed, wrote('packages/units/src/mass.mts')]), 'commit hook'),
+    ).toMatch(/· commit hook +waits/);
+  });
+
+  it('take no file outside the checkout for code', () => {
+    expect(rowWith(panelsAfter([wrote('/tmp/pr-body.md')]), 'No code written yet')).not.toBe('');
+  });
+
+  it('count the developers’ own sessions', () => {
+    expect(panelsAfter([]).at(0)).toContain('2 sessions');
+  });
+
+  it.each([
+    ['offer a speed only where the run is simulated', '+ - speed'],
+    ['send six reviewers only where the run is simulated', 'six reviewers'],
+  ])('%s', (_label, words) => {
+    expect(rowWith(panelsAfter([], Sizes[0], true), words)).toBe('');
+    expect(rowWith(panelsAfter([], Sizes[0], false), words)).not.toBe('');
+  });
+});

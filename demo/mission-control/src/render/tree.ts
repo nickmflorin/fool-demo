@@ -11,7 +11,7 @@ import { plainStep, plural } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
 import { treeBodyHeight } from './desk.ts';
-import { fit, squeeze, width } from './grid.ts';
+import { clip, fit, squeeze, width } from './grid.ts';
 import { drawInspector } from './inspector.ts';
 import { Palette, span, SpinnerFrames } from './theme.ts';
 
@@ -523,13 +523,35 @@ const topicsText = (topics: Record<string, number>): string =>
     .join(' · ');
 
 /**
- * One line of the tree as segments, and the right-hand part (summary and time) drawn flush right.
+ * Returns what a line ends on: what a finished node came to, unless its folded line says it
+ * already, and the time it took. A step has neither.
+ */
+const endOf = (
+  ctx: FrameContext,
+  { folded, node }: TreeLine,
+): { summary: string; time: string } => {
+  switch (node.kind) {
+    case 'agent':
+    case 'session':
+    case 'skill':
+      return {
+        summary: node.ended === null || folded ? '' : (node.summary ?? ''),
+        time: elapsed(node, ctx.runClock),
+      };
+    case 'step':
+      return { summary: '', time: '' };
+  }
+};
+
+/**
+ * Returns one line of the tree: its words as segments, what a finished node came to, and the time
+ * it took, which is drawn flush right.
  */
 const lineSegments = (
   ctx: FrameContext,
   line: TreeLine,
   cursor: boolean,
-): { left: Segment[]; right: Segment[] } => {
+): { left: Segment[]; summary: string; time: string } => {
   const { node } = line;
   const tree = ctx.state.tree;
   const guide: Segment = { fg: Palette.faint, text: line.prefix };
@@ -541,7 +563,8 @@ const lineSegments = (
         { bold: true, fg: Palette.title, text: 'rules  ' },
         { fg: Palette.text, text: topicsText(node.topics) },
       ],
-      right: [],
+      summary: '',
+      time: '',
     };
   }
   const state = shownState(tree, node);
@@ -588,17 +611,13 @@ const lineSegments = (
   if (!finished && node.detail !== null && node.kind !== 'step') {
     left.push({ fg: Palette.muted, text: ` · ${node.detail}` });
   }
-  const right: Segment[] =
-    node.kind === 'step'
-      ? []
-      : [
-          ...(finished && node.summary !== null && !line.folded
-            ? [{ fg: Palette.muted, text: `${node.summary} ` }]
-            : []),
-          { fg: Palette.faint, text: elapsed(node, ctx.runClock) },
-        ];
-  return { left, right };
+  return { left, ...endOf(ctx, line) };
 };
+
+/**
+ * Defines which of a tree line's words is the name, after its guide, its mark and its shape.
+ */
+const NameAt = 4;
 
 /**
  * Defines what a tree line says beside the name that can go before the name is cut, the least
@@ -611,14 +630,34 @@ const Asides = [
 ] as const;
 
 /**
- * Returns a line's words without the asides it has no room for.
+ * Returns a line's words without the asides it has no room for, and with what is left after the
+ * name held to half the row, since a real agent's words can be any length and the name has to stay.
  */
-const withRoom = (parts: Segment[], room: number): Segment[] =>
-  Asides.reduce(
-    (kept, aside) =>
-      segmentsWidth(kept) > room ? kept.filter(({ text }) => !aside.test(text)) : kept,
+const withRoom = (parts: Segment[], room: number, half: number): Segment[] => {
+  const kept = Asides.reduce(
+    (rest, aside) =>
+      segmentsWidth(rest) > room ? rest.filter(({ text }) => !aside.test(text)) : rest,
     parts,
   );
+  return segmentsWidth(kept) > room
+    ? kept.map((part, at) => (at > NameAt ? { ...part, text: clip(part.text, half) } : part))
+    : kept;
+};
+
+/**
+ * Returns what a finished node came to beside its time: whole where the row has room for it, else
+ * cut to the room its name leaves, and never to less than half the row.
+ */
+const outcomeParts = (
+  summary: string,
+  time: string,
+  { half, spare }: { half: number; spare: number },
+): Segment[] => [
+  ...(summary === ''
+    ? []
+    : [{ fg: Palette.muted, text: `${clip(summary, Math.max(half, spare))} ` }]),
+  ...(time === '' ? [] : [{ fg: Palette.faint, text: time }]),
+];
 
 /**
  * Draws a list of tree lines into a rect, from line `top`, with the cursor's line marked.
@@ -645,18 +684,24 @@ const drawLines = (
     const narrow = rect.w < NarrowColumn && !line.rules;
     const named = narrow
       ? whole.left
-          .slice(0, 5)
+          .slice(0, NameAt + 1)
           .map((part, at) =>
-            at === 4 ? { ...part, text: part.text.replace(/^issue #\d+ → /, '') } : part,
+            at === NameAt ? { ...part, text: part.text.replace(/^issue #\d+ → /, '') } : part,
           )
       : whole.left;
-    const right = narrow ? [] : whole.right;
+    const half = Math.floor(rect.w / 2);
+    const right = narrow
+      ? []
+      : outcomeParts(whole.summary, whole.time, {
+          half,
+          spare: rect.w - segmentsWidth(named) - width(whole.time) - 3,
+        });
     const rightW = segmentsWidth(right);
     const room = rect.w - 1 - (rightW > 0 ? rightW + 1 : 0);
-    const left = withRoom(named, room);
+    const left = withRoom(named, room, half);
     grid.put(rect.x, y, here ? '▸' : ' ', { bold: true, fg: Palette.title });
     // The name carries the detail, so it gives way in the middle and the line keeps its outcome.
-    grid.segments(rect.x + 1, y, squeeze(left, Math.max(0, room), 4), Math.max(0, room));
+    grid.segments(rect.x + 1, y, squeeze(left, Math.max(0, room), NameAt), Math.max(0, room));
     if (rightW > 0 && rightW < rect.w - 12) {
       grid.segments(rect.x + rect.w - rightW, y, right, rightW);
     }

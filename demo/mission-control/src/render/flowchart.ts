@@ -7,7 +7,7 @@ import type { ShownState, TreeNode, WorkTree } from '../tree.ts';
 
 import { isHeld, nodeAt } from '../flow.ts';
 import { lookup } from '../lookup.ts';
-import { flowKindOf, PathAhead, stagesOf } from '../stages.ts';
+import { flowKindOf, pathAhead, stagesOf } from '../stages.ts';
 import { shownState } from '../tree.ts';
 import { plural } from '../words.ts';
 
@@ -863,7 +863,7 @@ export const drawFlowchart = (
   drawOthers(grid, ctx, { ...rect, h: 3 }, hub, focus.developer);
   const area: Rect = { ...rect, h: rect.h - 4, y: rect.y + 4 };
   if (hub === undefined) {
-    drawStages(grid, ctx, area, ancestry(tree, focus), PathAhead);
+    drawStages(grid, ctx, area, ancestry(tree, focus), pathAhead(ctx.isRealTime === true));
     return;
   }
   const chain = ancestry(tree, hub);

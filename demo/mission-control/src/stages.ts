@@ -345,38 +345,42 @@ export const stagesOf = (
 };
 
 /**
- * Defines the path every change takes, drawn while a developer has nothing running yet, so the
- * chart says what is about to happen rather than sitting empty.
+ * Returns the path every change takes, drawn while a developer has nothing running yet, so the
+ * chart says what is about to happen rather than sitting empty. Real agents are told to review with
+ * one reader, where a simulated run sends six.
  */
-export const PathAhead: readonly WorkStage[] = [
-  {
-    id: 'write',
-    purpose: 'an agent picks up an issue and writes the code and its tests',
-    title: 'write the code',
-  },
-  {
-    id: 'check',
-    purpose: 'its rules, lint, spelling and types, before the pull request opens',
-    title: 'check the work',
-  },
-  {
-    id: 'review',
-    purpose: 'six reviewers read it at once, and each serious finding is challenged',
-    title: 'review it',
-  },
-  {
-    id: 'answer',
-    purpose: 'an agent fixes each comment or says why not',
-    title: 'answer the review',
-  },
-  {
-    id: 'ci',
-    purpose: 'an agent fixes a run that fails and resolves a conflict with main',
-    title: 'pass the tests',
-  },
-  {
-    id: 'merge',
-    purpose: 'once it is approved, green and free of conflicts',
-    title: 'merge',
-  },
-].map(stage => ({ ...stage, lines: [], state: 'queued' }));
+export const pathAhead = (isLive: boolean): WorkStage[] =>
+  [
+    {
+      id: 'write',
+      purpose: 'an agent picks up an issue and writes the code and its tests',
+      title: 'write the code',
+    },
+    {
+      id: 'check',
+      purpose: 'its rules, lint, spelling and types, before the pull request opens',
+      title: 'check the work',
+    },
+    {
+      id: 'review',
+      purpose: isLive
+        ? 'a reviewer reads the change and comments on the lines to fix'
+        : 'six reviewers read it at once, and each serious finding is challenged',
+      title: 'review it',
+    },
+    {
+      id: 'answer',
+      purpose: 'an agent fixes each comment or says why not',
+      title: 'answer the review',
+    },
+    {
+      id: 'ci',
+      purpose: 'an agent fixes a run that fails and resolves a conflict with main',
+      title: 'pass the tests',
+    },
+    {
+      id: 'merge',
+      purpose: 'once it is approved, green and free of conflicts',
+      title: 'merge',
+    },
+  ].map(stage => ({ ...stage, lines: [], state: 'queued' as const }));
