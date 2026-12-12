@@ -31,6 +31,8 @@ const Milk: PantryItem = {
   threshold: quantity(2, 'l'),
 };
 
+const Today = '2026-12-10';
+
 describe('Pantry', () => {
   it('starts empty', () => {
     expect(new Pantry().list()).toStrictEqual([]);
@@ -56,6 +58,30 @@ describe('Pantry', () => {
       expect(() => {
         pantry.add({ ...Milk, id: 'flour' });
       }).toThrow(InvalidItemError);
+    });
+  });
+
+  describe('expiringWithin', () => {
+    it('lists the items expiring inside the window, sorted by name', () => {
+      const pantry = new Pantry([
+        { ...Milk, expiresOn: '2026-12-12' },
+        { ...Flour, expiresOn: '2026-12-10' },
+        { ...Apples, expiresOn: '2026-12-11' },
+      ]);
+      expect(pantry.expiringWithin(Today, 7).map(item => item.id)).toStrictEqual([
+        'apples',
+        'flour',
+        'milk',
+      ]);
+    });
+
+    it('leaves out an item with no date, an expired item and one past the window', () => {
+      const pantry = new Pantry([
+        Flour,
+        { ...Milk, expiresOn: '2026-12-09' },
+        { ...Apples, expiresOn: '2026-12-30' },
+      ]);
+      expect(pantry.expiringWithin(Today, 7)).toStrictEqual([]);
     });
   });
 

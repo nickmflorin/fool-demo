@@ -1,6 +1,7 @@
 import type { PantryItem } from './item.mts';
 
 import { InvalidItemError, ItemNotFoundError } from './errors.mts';
+import { expiresWithin } from './expiry.mts';
 import { needsReorder } from './reorder.mts';
 
 export class Pantry {
@@ -17,6 +18,10 @@ export class Pantry {
       throw new InvalidItemError(`the id ${item.id} is already in the pantry`);
     }
     this.items.set(item.id, item);
+  }
+
+  expiringWithin(today: string, days: number): readonly PantryItem[] {
+    return this.list().filter(item => expiresWithin(item, today, days));
   }
 
   get(id: string): PantryItem {
