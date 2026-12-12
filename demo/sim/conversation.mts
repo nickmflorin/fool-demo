@@ -37,6 +37,8 @@ const OtherWords = ['colleague', 'teammate'];
  */
 const PauseSeconds = 1;
 
+const PlanWaits = 'The plan still waits: tell me to start, or what to change.';
+
 const StillStands = ' My question still stands.';
 
 const WatchSeconds = 0.5;
@@ -119,6 +121,10 @@ export class Conversation {
   /**
    * The prompts each developer has sent that Claude has not started on.
    */
+  /**
+   * The pull requests a developer asked to have merged once they are ready.
+   */
+  #merges: { developer: DeveloperId; pr: number }[] = [];
   readonly #replying = new Map<DeveloperId, number>();
   readonly #sim: Sim;
   readonly #turns = new Map<DeveloperId, 'working' | 'yours'>();
@@ -164,6 +170,7 @@ export class Conversation {
     }
     switch (words === '' || prompt === undefined ? 'no' : readReply(words)) {
       case 'no':
+      case 'wait':
         this.#sim.answer(promptId, 'no');
         break;
       case 'question':
@@ -211,6 +218,7 @@ export class Conversation {
     }
     this.#sim.lapse(prompt => prompt.developer === id);
     this.#watches = this.#watches.filter(watch => watch.reviewer !== id);
+    this.#merges = this.#merges.filter(({ developer: by }) => by !== id);
     this.#sim.leave(id);
     this.#sim.emit('sessions', { developer: id, kind: 'developer.left' });
     return { ok: true };
@@ -346,10 +354,10 @@ export class Conversation {
         }
         return true;
       case 'question':
-        this.#sim.tell(
-          id,
-          "I can't answer that here. The plan still waits: tell me to start, or what to change.",
-        );
+        this.#sim.tell(id, `I can't answer that here. ${PlanWaits}`);
+        return true;
+      case 'wait':
+        this.#sim.tell(id, `Okay. ${PlanWaits}`);
         return true;
       case 'words':
         break;
@@ -375,6 +383,36 @@ export class Conversation {
       plan.answered = { change: text, verdict: 'change' };
     }
     return true;
+  }
+
+  /**
+   * Merges each pull request that was waiting for it as soon as it can be, and forgets those that
+   * are no longer open.
+   */
+  #mergeReady(): void {
+    this.#merges = this.#merges.filter(({ developer, pr }) => {
+      if (!openPrsOf(this.#sim).some(({ number }) => number === pr)) {
+        return false;
+      }
+      const action: Action = { developer, do: 'merge', pr };
+      if (refusalOf(this.#sim, action) !== null) {
+        return true;
+      }
+      this.#sim.tell(developer, `#${String(pr)} is ready: merging it now.`);
+      this.#sim.start(action, { by: 'presenter', under: null }, textOf(action));
+      return false;
+    });
+  }
+
+  #mergeWhenReady(developer: DeveloperId, pr: number, refusal: string): void {
+    if (!openPrsOf(this.#sim).some(({ author, number }) => number === pr && author === developer)) {
+      this.#sim.tell(developer, `I can't merge #${String(pr)}: ${refusal}.`);
+      return;
+    }
+    if (!this.#merges.some(waiting => waiting.pr === pr)) {
+      this.#merges.push({ developer, pr });
+    }
+    this.#sim.tell(developer, `I'll merge #${String(pr)} as soon as it can be. Now: ${refusal}.`);
   }
 
   /**
@@ -430,6 +468,10 @@ export class Conversation {
   ): void {
     const action = this.#actionOf(developer, said);
     const refusal = refusalOf(this.#sim, action);
+    if (refusal !== null && said.kind === 'merge' && said.whenReady === true) {
+      this.#mergeWhenReady(developer, said.pr, refusal);
+      return;
+    }
     if (refusal !== null) {
       this.#sim.tell(developer, `I can't ${textOf(action)}: ${refusal}.`);
       return;
@@ -503,6 +545,7 @@ export class Conversation {
             );
         }
       });
+      this.#mergeReady();
       for (const watch of this.#watches) {
         for (const pr of openPrsOf(this.#sim).filter(open => this.#watched(watch, open))) {
           const key = `${String(pr.number)}:${pr.head}:${watch.reviewer}`;

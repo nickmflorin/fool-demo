@@ -268,6 +268,78 @@ const Work: Record<string, WorkSpec> = {
   },
 };
 
+/**
+ * Defines what implementing an issue of a conversation writes, where the issue the live demo seeds
+ * asks for less than the one of the same key on the simulated board.
+ */
+const ConversationWork: Record<string, WorkSpec> = {
+  ...Work,
+  'expiry-window': {
+    ...Work['expiry-window'],
+    build: 'Listing the items that expire inside a window of days',
+  },
+  'grams-to-ounces': {
+    build: 'Adding ounces to the mass units, and accepting them on a restock',
+    files: [
+      'packages/units/src/quantity.mts',
+      'services/api/src/handlers.mts',
+      'packages/units/tests/quantity.test.mts',
+    ],
+    slug: 'grams-to-ounces',
+    title: 'feat(units): convert between grams and ounces',
+    topics: ['TypeScript', 'Testing', 'Style'],
+  },
+  'low-stock-boundary': {
+    ...Work['low-stock-boundary'],
+    build: 'Counting an item exactly at its threshold, and pinning the boundary',
+    files: [
+      'packages/pantry/src/reorder.mts',
+      'packages/pantry/tests/reorder.test.mts',
+      'packages/pantry/tests/pantry.test.mts',
+    ],
+  },
+  'money-format-parts': {
+    build: 'Splitting a formatted amount into its symbol and its number',
+    files: [
+      'packages/units/src/money.mts',
+      'packages/units/src/index.mts',
+      'packages/units/tests/money.test.mts',
+    ],
+    slug: 'money-format-parts',
+    title: 'feat(units): give the parts of formatted money',
+    topics: ['TypeScript', 'Architecture', 'Testing'],
+  },
+  'reorder-case-size': {
+    ...Work['reorder-case-size'],
+    build: 'Rounding the shortfall up to whole cases',
+  },
+  'shopping-list-endpoint': {
+    build: 'Writing GET /shopping-list from the items running low',
+    files: [
+      'services/api/src/handlers.mts',
+      'services/api/src/server.mts',
+      'services/api/tests/handlers.test.mts',
+      'services/api/tests/server.test.mts',
+    ],
+    planted: {
+      cause: 'The list is built from every item, and not only from those running low',
+      defect: 'shopping-list-every-item',
+      expected: '[]',
+      file: 'services/api/src/handlers.mts',
+      fix: 'List only the items that need reordering',
+      line: 88,
+      message: 'lists an item that needs no order',
+      name: 'shopping list > is empty where nothing needs ordering',
+      received: '[{ "name": "Rice", "quantity": 0 }]',
+      rule: 'is empty where nothing needs ordering',
+      spec: 'services/api/tests/handlers.test.mts',
+    },
+    slug: 'shopping-list',
+    title: 'feat(api): add a shopping list endpoint',
+    topics: ['TypeScript', 'Error Handling', 'Testing', 'Architecture'],
+  },
+};
+
 const TeamIssues: IssueSeed[] = [
   {
     assignee: Maya,
@@ -575,7 +647,7 @@ export const seedOf = (scenario: WorldOptions['scenario']): ScenarioSeed => {
           number: index + 1,
           short: Short[issue.key] ?? issue.title,
           title: issue.title,
-          work: Work[issue.key] ?? null,
+          work: ConversationWork[issue.key] ?? null,
         })),
         name: 'larder',
         prs: [],
@@ -610,8 +682,8 @@ export const CodeOf: Record<string, string[]> = {
   ],
   'packages/pantry/src/reorder.mts': [
     'export const needsReorder = (item: Item): boolean =>',
-    '  compare(item.stock, roundedThreshold(item)) <= 0;',
-    'const roundedThreshold = (item: Item): Quantity => roundTo(convert(item.threshold), 6);',
+    '  compare(item.stock, item.threshold) <= 0;',
+    '',
   ],
   'packages/units/src/money.mts': [
     'export const totalOf = (lines: readonly Money[]): Money =>',
@@ -621,7 +693,7 @@ export const CodeOf: Record<string, string[]> = {
   'services/api/src/handlers.mts': [
     'export const shoppingList: Handler = ({ pantry }) => {',
     '  const lines = pantry.lowStock().map(toShoppingLine);',
-    '  return ok({ lines, total: format(totalOf(lines.map(lineTotal))) });',
+    '  return { body: lines, status: 200 };',
   ],
 };
 
