@@ -11,6 +11,16 @@ import { eventsOf, named, run, runUntil } from './helpers.mts';
 
 const Minute = 60;
 
+const PresetOne = {
+  nick:
+    'pick up issue 1 and get a PR open, self reviewed, stack on top of it for issue 2, get ' +
+    'them self reviewed and ready to go, and at the same time please review my ' +
+    "colleague's PR once he opens it",
+  teammate:
+    'pick up issue 3, get a draft PR open and do a self review, and review ' +
+    "Nick's PR once it's ready",
+} as const;
+
 const conversation = (): World =>
   createWorld({ mode: 'manual', scenario: 'conversation', seed: 7 });
 
@@ -127,6 +137,39 @@ describe('the two developers', () => {
     const posted = eventsOf(run(world, 60 * Minute), 'review.posted');
     expect(posted.map(({ reviewer }) => reviewer).slice(0, 2)).toStrictEqual([Teammate, Nick]);
     expect(posted.every(({ pullRequest }) => pullRequest > 19)).toBe(true);
+  });
+});
+
+describe('preset 1', () => {
+  it('plays the whole loop: a failed CI run fixed, and all three pull requests merged', () => {
+    const world = conversation();
+    world.say(Nick, PresetOne.nick);
+    run(world, 30);
+    world.say(Teammate, PresetOne.teammate);
+    const events: SimEvent[] = [];
+    while (world.time < 100 * Minute) {
+      events.push(...world.tick(1));
+      for (const prompt of world.prompts()) {
+        world.answer(prompt.id, 'once');
+      }
+    }
+    expect(
+      world
+        .available(Nick)
+        .prs.filter(({ number }) => number > 19)
+        .map(({ author, state }) => [author, state]),
+    ).toStrictEqual([
+      [Nick, 'merged'],
+      [Teammate, 'merged'],
+      [Nick, 'merged'],
+    ]);
+    expect(eventsOf(events, 'ci.run')).toStrictEqual(
+      expect.arrayContaining(
+        [21, 22].map(
+          pullRequest => expect.objectContaining({ pullRequest, state: 'failed' }) as object,
+        ),
+      ),
+    );
   });
 });
 
@@ -254,18 +297,21 @@ describe('readPrompt', () => {
 
   it("reads the presets' longer prompts as the actions they carry", () => {
     expect([
-      readPrompt(
-        'pick up issue 1 and get a PR open, self reviewed, stack on top of it for issue 2, get ' +
-          'them self reviewed and ready to go, and at the same time please review my ' +
-          "colleague's PR once he opens it",
-        open,
-      ),
+      readPrompt(PresetOne.nick, open),
+      readPrompt(PresetOne.teammate, open),
       readPrompt('pick up issue 4 and get a draft PR open and do a self review', open),
     ]).toStrictEqual([
       {
         actions: [
           work([1, 2], { selfReview: true, stack: true }),
           { author: 'colleague', kind: 'review-when-opened' },
+        ],
+        kind: 'read',
+      },
+      {
+        actions: [
+          work([3], { draft: true, selfReview: true }),
+          { author: 'Nick', kind: 'review-when-opened' },
         ],
         kind: 'read',
       },

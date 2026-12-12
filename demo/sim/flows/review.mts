@@ -8,7 +8,7 @@ import type { DeveloperId } from '../types.mts';
 import { GenericFindings, LensNames } from '../catalogue.mts';
 import { until, wait } from '../scheduler.mts';
 
-import { agent, counted, say } from './common.mts';
+import { agent, counted, progress, say } from './common.mts';
 
 interface Worker {
   key: string;
@@ -204,6 +204,11 @@ const workerFor = (workers: readonly Worker[], comment: CommentSeed, index: numb
 };
 
 /**
+ * Defines how many steps a review is told in: read, fan out, challenge, merge, write and post.
+ */
+const ReviewSteps = 6;
+
+/**
  * Reviews pull requests: one pr-reviewer per pull request, all at once, under one skill node.
  */
 export function* reviewPrs(
@@ -280,6 +285,7 @@ function* reviewOne(
           workers.length,
         )} reviewers`,
       );
+      progress(sim, reviewer, 'reading the diff', 1, ReviewSteps);
       sim.nodeRules(reviewer, 'Workflow', 2);
       yield wait(sim.rng.around(sim.pace.reviewStage));
 
@@ -317,6 +323,7 @@ function* reviewOne(
         `fan out: ${String(workers.length)} reviewers at once`,
         'running',
       );
+      progress(sim, reviewer, 'reviewers at work', 2, ReviewSteps);
       const handles: Handle[] = workers.map((worker, index) =>
         sim.spawn(
           agent(
@@ -340,11 +347,14 @@ function* reviewOne(
               const mine = raws.filter(raw => raw.worker === index);
               const span = sim.rng.around(sim.pace.reviewWorker);
               const slice = span / (mine.length + 1);
-              for (const raw of mine) {
+              for (const [done, raw] of mine.entries()) {
+                progress(sim, id, 'reading the diff', done + 1, mine.length + 2);
                 yield wait(slice);
                 sim.nodeStep(id, 'review', `found (${raw.seed.severity}): ${raw.seed.title}`);
               }
+              progress(sim, id, 'reading the diff', mine.length + 1, mine.length + 2);
               yield wait(slice);
+              progress(sim, id, 'reported', mine.length + 2, mine.length + 2);
               return `${String(mine.length)} found`;
             },
           ),
@@ -363,6 +373,7 @@ function* reviewOne(
           `challenge: ${counted(serious.length, 'serious finding')}, one refuter each`,
           'running',
         );
+        progress(sim, reviewer, 'challenging the findings', 3, ReviewSteps);
         const verdicts: boolean[] = [];
         const refuters: Handle[] = serious.map((raw, index) =>
           sim.spawn(
@@ -382,8 +393,10 @@ function* reviewOne(
               },
               function* challenge(id) {
                 sim.nodeRules(id, 'TypeScript', 1);
+                progress(sim, id, 'looking for an input that breaks it', 1, 2);
                 yield wait(sim.rng.around(sim.pace.reviewWorker * 0.4));
                 verdicts[index] = raw.refutable;
+                progress(sim, id, 'verdict in', 2, 2);
                 sim.nodeStep(
                   id,
                   'review',
@@ -403,17 +416,20 @@ function* reviewOne(
       sim.nodeStep(
         reviewer,
         'review',
-        `merged ${counted(raws.length, 'finding')} → ${String(kept.length)} kept ` +
+        `merged ${String(raws.length)} findings → ${String(kept.length)} kept ` +
           `(${counted(duplicates, 'duplicate')}, ${String(refuted)} refuted)`,
       );
+      progress(sim, reviewer, 'merging the findings', 4, ReviewSteps);
       yield wait(sim.rng.around(sim.pace.reviewStage));
       sim.nodeStep(
         reviewer,
         'review',
         `compose: ${VerdictText[plan.verdict]}, ${counted(kept.length, 'inline comment')}`,
       );
+      progress(sim, reviewer, 'writing the review', 5, ReviewSteps);
       yield wait(sim.rng.around(sim.pace.reviewStage));
       post(sim, developer, pr, plan, 'agent');
+      progress(sim, reviewer, 'review posted', ReviewSteps, ReviewSteps);
       sim.nodeStep(
         reviewer,
         'review',
