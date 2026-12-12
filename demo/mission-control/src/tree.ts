@@ -956,8 +956,6 @@ const labelRoot = (tree: WorkTree, developer: string): WorkTree => {
   return withNode(tree, { ...root, label });
 };
 
-const baseName = (path: string): string => path.split('/').pop() ?? path;
-
 const renameWork = (
   tree: WorkTree,
   rename: (key: string, node: TreeNode) => null | string,
