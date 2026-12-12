@@ -18,9 +18,17 @@ export const Jonas: DeveloperId = 'jonas';
  * Describes a CI failure a write carries that no local check sees.
  */
 export interface Planted {
+  /**
+   * What the agent fixing CI finds the failure comes from.
+   */
+  cause: string;
   defect: string;
   expected: string;
   file: string;
+  /**
+   * The fix the agent applies, as the fix event names it.
+   */
+  fix: string;
   line: number;
   message: string;
   name: string;
@@ -126,6 +134,19 @@ const Work: Record<string, WorkSpec> = {
   'reorder-case-size': {
     build: 'Rounding the shortfall up to whole cases, a spec per table row',
     files: ['packages/pantry/src/reorder.mts', 'packages/pantry/tests/reorder.test.mts'],
+    planted: {
+      cause: 'A part case is rounded down, so the shortfall is never covered',
+      defect: 'case-size-round-down',
+      expected: '2',
+      file: 'packages/pantry/src/reorder.mts',
+      fix: 'Round a part case up to a whole one',
+      line: 22,
+      message: 'rounds a part case down',
+      name: 'reorder > rounds a part case up to a whole one',
+      received: '1',
+      rule: 'rounds a part case up',
+      spec: 'packages/pantry/tests/reorder.test.mts',
+    },
     slug: 'reorder-case-size',
     topics: ['TypeScript', 'Testing', 'Code Organization'],
   },
@@ -138,9 +159,11 @@ const Work: Record<string, WorkSpec> = {
       'services/api/tests/handlers.test.mts',
     ],
     planted: {
+      cause: 'The line totals are rounded before they are summed',
       defect: 'rounding-off-by-one',
       expected: '"$4.50"',
       file: 'packages/units/src/money.mts',
+      fix: 'Sum the lines first, round once',
       line: 14,
       message: 'rounds each line before summing',
       name: 'shopping list > totals the lines, then rounds once',
@@ -175,7 +198,7 @@ const TeamIssues: IssueSeed[] = [
     title: 'Reject a negative restock amount in the API',
     work: {
       build: 'Validating the restock body and answering 400',
-      files: ['services/api/src/validation.mts', 'services/api/tests/validation.test.mts'],
+      files: ['services/api/src/handlers.mts', 'services/api/tests/handlers.test.mts'],
       slug: 'negative-restock',
       topics: ['Error Handling', 'Architecture', 'Testing'],
     },
@@ -188,7 +211,7 @@ const TeamIssues: IssueSeed[] = [
     title: 'Add teaspoons and tablespoons to the volume units',
     work: {
       build: 'Adding tsp and tbsp beside millilitres',
-      files: ['packages/units/src/volume.mts', 'packages/units/tests/volume.test.mts'],
+      files: ['packages/units/src/quantity.mts', 'packages/units/tests/quantity.test.mts'],
       slug: 'spoon-units',
       topics: ['TypeScript', 'Testing', 'Style'],
     },
@@ -201,7 +224,7 @@ const TeamIssues: IssueSeed[] = [
     title: 'Show expiry dates in the larder list command',
     work: {
       build: 'Adding an expiry column to `larder list`',
-      files: ['clis/larder/src/list.mts', 'clis/larder/tests/list.test.mts'],
+      files: ['clis/larder/src/commands/list.mts', 'clis/larder/tests/commands/list.test.mts'],
       slug: 'list-expiry',
       topics: ['TypeScript', 'Code Organization', 'Testing'],
     },
@@ -232,7 +255,7 @@ const PrFiles: Record<string, string[]> = {
   'money-format-parts': [
     'packages/units/src/money.mts',
     'services/api/src/serialize.mts',
-    'clis/larder/src/list.mts',
+    'clis/larder/src/commands/list.mts',
   ],
   'money-minor-units': ['packages/units/src/money.mts', 'packages/units/tests/money.test.mts'],
 };
@@ -379,7 +402,8 @@ const AuthorOf: Record<'peer' | 'presenter', DeveloperId> = { peer: Teammate, pr
 
 /**
  * Builds the seed of a scenario from the real scenario content: issues 1 to 10 in the order the
- * seed creates them, then the pull requests from 11, then the team's own issues.
+ * seed creates them, then the pull requests from 11, then the team's own issues. Issue 2 is in no
+ * backlog, so a presenter in manual mode has a ready issue to hand an agent.
  */
 export const seedOf = (scenario: 'single' | 'team'): ScenarioSeed => {
   const issues: IssueSeed[] = Issues.map((issue, index) => ({
@@ -411,7 +435,7 @@ export const seedOf = (scenario: 'single' | 'team'): ScenarioSeed => {
   switch (scenario) {
     case 'single':
       return {
-        backlog: { [Nick]: [1, 2, 3, 4] },
+        backlog: { [Nick]: [1, 3, 4] },
         developers: developersOf(scenario),
         issues,
         name: 'larder',
@@ -419,7 +443,7 @@ export const seedOf = (scenario: 'single' | 'team'): ScenarioSeed => {
       };
     case 'team':
       return {
-        backlog: { [Jonas]: [17, 19], [Maya]: [16, 18, 2], [Nick]: [1, 3, 4] },
+        backlog: { [Jonas]: [17, 19], [Maya]: [16, 18], [Nick]: [1, 4, 3] },
         developers: developersOf(scenario),
         issues: [...issues, ...TeamIssues],
         name: 'larder-team',

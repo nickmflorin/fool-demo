@@ -152,6 +152,10 @@ export function* addressFeedback(
           false,
         );
         sha = yield* push(sim, id, pr, `answers ${String(fixes.length)} comments`);
+        const changed = fixes.at(0)?.file;
+        if (changed !== undefined) {
+          leaveStackBehind(sim, pr, changed);
+        }
       }
       return `${String(fixes.length)} fixed · ${String(threads.length - fixes.length)} declined`;
     },
@@ -163,6 +167,35 @@ export function* addressFeedback(
   sim.emitPr(pr);
   sim.endNode(node, 'done', `${String(threads.length)} comments answered`);
 }
+
+/**
+ * Marks each open pull request stacked on one that just took a new commit as in conflict on the
+ * file that commit changed, since the stacked branch still carries that file's old version.
+ */
+const leaveStackBehind = (sim: Sim, pr: PrState, file: string): void => {
+  for (const other of sim.prs.values()) {
+    switch (other.state) {
+      case 'closed':
+      case 'merged':
+        continue;
+      case 'open':
+        break;
+    }
+    if (other.stackedOn !== pr.number) {
+      continue;
+    }
+    other.conflict = true;
+    other.conflictFiles = [file];
+    other.conflictCount += 1;
+    sim.emitPr(other);
+    sim.caption(
+      `#${String(pr.number)} took a fix, so #${String(other.number)} stacked on it ` +
+        `now conflicts in ${baseName(file)}`,
+      'warn',
+      other.author,
+    );
+  }
+};
 
 /**
  * Fixes a failing CI run: reads the failed job, repairs it, pushes, and watches the new run.
@@ -193,13 +226,7 @@ export function* fixCi(sim: Sim, developer: DeveloperId, pr: PrState, origin: Or
     },
     function* body(id) {
       const planted = pr.planted.at(0);
-      say(
-        sim,
-        id,
-        planted === undefined
-          ? 'Reading the failing job'
-          : `The line totals are rounded before they are summed`,
-      );
+      say(sim, id, planted?.cause ?? 'Reading the failing job');
       yield wait(sim.rng.around(sim.pace.read));
       yield* readRules(sim, id, 'Testing', 1);
       const file = planted?.file ?? pr.files.at(0) ?? 'src/index.mts';
@@ -219,7 +246,7 @@ export function* fixCi(sim: Sim, developer: DeveloperId, pr: PrState, origin: Or
         agentId: id,
         kind: 'fix.applied',
         pullRequest: pr.number,
-        what: planted === undefined ? 'Fixed the failing check' : 'Sum the lines first, round once',
+        what: planted?.fix ?? 'Fixed the failing check',
       });
       pr.planted = [];
       yield* commit(sim, id, pr.number, [file], false);

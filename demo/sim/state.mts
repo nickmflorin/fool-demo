@@ -28,6 +28,7 @@ import type {
   StageStatus,
 } from '../mission-control/src/events.ts';
 
+import { LibraryCounts } from './catalogue.mts';
 import { Rng } from './rng.mts';
 import { codeAround } from './scenario.mts';
 import { Scheduler, until, wait } from './scheduler.mts';
@@ -204,6 +205,10 @@ export class Sim {
   public get now(): number {
     return this.scheduler.now;
   }
+  /**
+   * Whether a person has answered a failed CI run, after which a merge waiting on them pauses.
+   */
+  #ciAnswered = false;
   #events: SimEvent[] = [];
   #ids = new Map<string, number>();
   #nodeCount = 0;
@@ -333,6 +338,16 @@ export class Sim {
     if (prompt === undefined) {
       return;
     }
+    switch (prompt.kind) {
+      case 'ciFailed':
+        this.#ciAnswered = true;
+        break;
+      case 'conflict':
+      case 'feedback':
+      case 'mergeable':
+      case 'opened':
+        break;
+    }
     switch (choice) {
       case 'always':
         this.#resolvePrompt(prompt, true);
@@ -345,6 +360,7 @@ export class Sim {
       case 'once':
         this.#resolvePrompt(prompt, true);
     }
+    this.#reachMergePrompt();
   }
 
   public baseOf(pr: PrState): string {
@@ -454,7 +470,7 @@ export class Sim {
       behindBase: pr.conflict ? 1 : 0,
       checks: pr.checks,
       children: this.childrenOf(pr),
-      conflict: pr.conflict ? 'conflicting' : 'clean',
+      conflict: pr.conflict ? (pr.conflictFiles.at(0) ?? '') : '',
       head: pr.head,
       isDraft: false,
       isOwn: pr.author === this.seed.developers[0]?.id,
@@ -537,7 +553,9 @@ export class Sim {
     }
     const open = this.unresolvedOf(pr);
     if (open > 0) {
-      return `#${String(pr.number)} has ${String(open)} unanswered review comments`;
+      return `#${String(pr.number)} has ${String(open)} unanswered review ${
+        open === 1 ? 'comment' : 'comments'
+      }`;
     }
     return null;
   }
@@ -569,7 +587,7 @@ export class Sim {
 
   public nodeRules(id: string, topic: string, count = 1): void {
     const topics = this.#nodeTopics.get(id) ?? {};
-    topics[topic] = (topics[topic] ?? 0) + count;
+    topics[topic] = Math.min((topics[topic] ?? 0) + count, LibraryCounts[topic] ?? Infinity);
     this.#nodeTopics.set(id, topics);
     this.emit('sessions', { id, kind: 'node.rules', topics: { ...topics } });
   }
@@ -619,16 +637,7 @@ export class Sim {
       text: `${text}?`,
       would,
     });
-    switch (kind) {
-      case 'ciFailed':
-      case 'conflict':
-      case 'feedback':
-      case 'opened':
-        break;
-      case 'mergeable':
-        this.reach('mergePrompt', `#${String(pr.number)} is ready to merge`, pr.number);
-        break;
-    }
+    this.#reachMergePrompt();
   }
 
   /**
@@ -811,6 +820,18 @@ export class Sim {
 
   public unresolvedOf(pr: PrState): number {
     return pr.threads.filter(thread => !thread.resolved).length;
+  }
+
+  /**
+   * Reaches the merge pause point on the first merge that waits on a person once they have
+   * answered a failed CI run, so the pause follows the answer rather than coming before it.
+   */
+  #reachMergePrompt(): void {
+    const waiting = this.#prompts.find(prompt => prompt.kind === 'mergeable');
+    if (this.#ciAnswered && waiting !== undefined) {
+      const number = waiting.would.do === 'merge' ? waiting.would.pr : null;
+      this.reach('mergePrompt', `${waiting.text.replace(/\?$/, '')}`, number);
+    }
   }
 
   #resolvePrompt(prompt: PendingPrompt, run: boolean): void {

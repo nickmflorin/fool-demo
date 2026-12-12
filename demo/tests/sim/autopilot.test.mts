@@ -32,14 +32,14 @@ describe('recordRun', () => {
 
   it('merges every pull request of the single scenario', () => {
     const recording = recordRun({ scenario: 'single', seed: 7 });
-    expect(mergedOf(recording.events)).toStrictEqual([11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(mergedOf(recording.events)).toStrictEqual([11, 12, 13, 14, 15, 16, 17, 18]);
   });
 
   it('plays the team scenario to the end with every pull request merged', () => {
     const recording = recordRun({ scenario: 'team', seed: 4 });
     expect(recording.finished).toBe(true);
     expect(mergedOf(recording.events)).toStrictEqual([
-      11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25, 26, 27,
+      11, 12, 13, 14, 15, 20, 21, 22, 23, 24, 25, 26,
     ]);
   });
 

@@ -6,7 +6,7 @@ import type { Pace } from './types.mts';
  */
 export const DefaultPace: Pace = {
   check: 0.9,
-  ciStep: 1.35,
+  ciStep: 1.0,
   codeWrite: 1.5,
   gitOp: 1.0,
   handStep: 4.0,

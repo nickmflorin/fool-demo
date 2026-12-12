@@ -16,7 +16,7 @@ import { targetOf } from './target.mts';
 const WatchSeconds = 0.25;
 
 const SessionTitles = {
-  agents: { label: 'orchestrator', role: 'orchestrator' },
+  agents: { label: 'works the backlog', role: 'orchestrator' },
   hand: { label: 'works by hand', role: 'by hand' },
 } as const satisfies Record<Developer['works'], { label: string; role: string }>;
 
@@ -76,7 +76,8 @@ const evaluate = (sim: Sim, pr: PrState): void => {
       'feedback',
       open.map(thread => thread.id).join(','),
       { developer, do: 'addressFeedback', pr: pr.number },
-      `${n} has ${String(open.length)} review comments: address them`,
+      `${n} has ${String(open.length)} review ${open.length === 1 ? 'comment' : 'comments'}: ` +
+        'address them',
     );
   }
   if (pr.conflict && !pr.busy) {

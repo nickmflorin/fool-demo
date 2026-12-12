@@ -310,9 +310,9 @@ describe('the tree each action grows', () => {
     const skill = only(named(events, 'backlog-working'));
     expect(childrenOf(events, skill.id).map(node => node.name)).toStrictEqual([
       '#1 Low-stock boundary',
-      '#2 Round up to case size',
+      '#3 Shopping list',
     ]);
-    expect(stepsOf(events, skill.id)).toContain('2 issues picked: #1, #2');
+    expect(stepsOf(events, skill.id)).toContain('2 issues picked: #1, #3');
   });
 
   it('restack: rebases every pull request that needs it, under one pr-rebasing node', () => {

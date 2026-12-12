@@ -13,8 +13,7 @@ import { agent, say } from './common.mts';
 interface Worker {
   key: string;
   label: string;
-  rules: number;
-  topics: string[];
+  topics: Readonly<Record<string, number>>;
   type: 'pr-lens-reviewer' | 'pr-rule-reviewer';
 }
 
@@ -31,12 +30,19 @@ const VerdictText: Record<ReviewPlan['verdict'], string> = {
   REQUEST_CHANGES: 'changes requested',
 };
 
-const LensTopics: Record<string, string[]> = {
-  correctness: ['TypeScript'],
-  'error handling': ['Error Handling'],
-  'naming & shape': ['Style', 'Code Organization'],
-  types: ['TypeScript'],
-};
+const LensTopics = {
+  correctness: { TypeScript: 3 },
+  'error handling': { 'Error Handling': 4 },
+  naming: { 'Code Organization': 2, Style: 3 },
+} as const satisfies Record<(typeof LensNames)[number], Readonly<Record<string, number>>>;
+
+/**
+ * Defines the two slices the rule corpus splits into for a review, each the whole of its topics.
+ */
+const RuleSlices = [
+  { 'Code Organization': 12, TypeScript: 26 },
+  { Commenting: 19, 'Error Handling': 4, Style: 10 },
+] as const satisfies readonly Readonly<Record<string, number>>[];
 
 const ToneOfVerdict = {
   APPROVE: 'good',
@@ -159,41 +165,31 @@ const planOf = (sim: Sim, reviewer: DeveloperId, pr: PrState): ReviewPlan => {
   };
 };
 
-const workersOf = (sim: Sim, pr: PrState): Worker[] => {
-  const lenses = sim.rng.shuffled(LensNames).slice(0, sim.rng.int(2, 3));
-  const lensWorkers: Worker[] = lenses.map(lens => ({
-    key: lens,
-    label: `lens: ${lens}`,
-    rules: sim.rng.int(3, 6),
-    topics: LensTopics[lens] ?? ['TypeScript'],
-    type: 'pr-lens-reviewer',
-  }));
-  const slices = pr.files.length > 2 ? 2 : sim.rng.int(1, 2);
-  const sizes = [40, 38];
-  return [
-    ...lensWorkers,
-    ...Array.from(
-      { length: slices },
-      (_slot, index): Worker => ({
-        key: 'rules',
-        label: `rules ${String.fromCharCode(65 + index)} · ${String(sizes[index] ?? 36)} rules`,
-        rules: sizes[index] ?? 36,
-        topics:
-          index === 0
-            ? ['TypeScript', 'Code Organization']
-            : ['Style', 'Commenting', 'Error Handling'],
-        type: 'pr-rule-reviewer',
-      }),
-    ),
-    {
-      key: 'tests',
-      label: 'tests',
-      rules: 4,
-      topics: ['Testing'],
+const sumOf = (topics: Readonly<Record<string, number>>): number =>
+  Object.values(topics).reduce((sum, count) => sum + count, 0);
+
+/**
+ * Returns a review's fan-out: the three lenses, the two rule slices and the test reviewer.
+ */
+const workersOf = (): Worker[] => [
+  ...LensNames.map(
+    (lens): Worker => ({
+      key: lens,
+      label: `lens: ${lens}`,
+      topics: LensTopics[lens],
+      type: 'pr-lens-reviewer',
+    }),
+  ),
+  ...RuleSlices.map(
+    (topics, index): Worker => ({
+      key: 'rules',
+      label: `rules ${String.fromCharCode(65 + index)} · ${String(sumOf(topics))} rules`,
+      topics,
       type: 'pr-rule-reviewer',
-    },
-  ];
-};
+    }),
+  ),
+  { key: 'tests', label: 'tests', topics: { Testing: 7 }, type: 'pr-rule-reviewer' },
+];
 
 const workerFor = (workers: readonly Worker[], comment: CommentSeed, index: number): number => {
   const text = comment.body.toLowerCase();
@@ -247,6 +243,7 @@ function* reviewOne(
   yield wait(delay);
   pr.reviewing.add(developer);
   const self = developer === pr.author;
+  const refuting = refute || self;
   sim.prStage(
     pr,
     'review',
@@ -269,8 +266,8 @@ function* reviewOne(
       type: 'pr-reviewer',
     },
     function* body(reviewer) {
-      const workers = workersOf(sim, pr);
-      const ruleCount = workers.reduce((sum, worker) => sum + worker.rules, 0);
+      const workers = workersOf();
+      const ruleCount = workers.reduce((sum, worker) => sum + sumOf(worker.topics), 0);
       say(
         sim,
         reviewer,
@@ -298,7 +295,7 @@ function* reviewOne(
         ...kept
           .slice(0, duplicates)
           .map(original => ({ ...original, worker: (original.worker + 1) % workers.length })),
-        ...(refute
+        ...(refuting
           ? [
               {
                 comment: null,
@@ -337,12 +334,8 @@ function* reviewOne(
               type: worker.type,
             },
             function* work(id) {
-              for (const topic of worker.topics) {
-                sim.nodeRules(
-                  id,
-                  topic,
-                  Math.max(1, Math.round(worker.rules / worker.topics.length)),
-                );
+              for (const [topic, count] of Object.entries(worker.topics)) {
+                sim.nodeRules(id, topic, count);
               }
               const mine = raws.filter(raw => raw.worker === index);
               const span = sim.rng.around(sim.pace.reviewWorker);
@@ -360,7 +353,7 @@ function* reviewOne(
       yield until(() => handles.every(handle => handle.done));
 
       let refuted = 0;
-      if (refute) {
+      if (refuting) {
         const serious = raws
           .filter((raw, index) => raws.findIndex(other => other.seed === raw.seed) === index)
           .filter(raw => raw.seed.severity !== 'low');
@@ -389,7 +382,7 @@ function* reviewOne(
               },
               function* challenge(id) {
                 sim.nodeRules(id, 'TypeScript', 1);
-                yield wait(sim.rng.around(sim.pace.reviewWorker * 0.6));
+                yield wait(sim.rng.around(sim.pace.reviewWorker * 0.4));
                 verdicts[index] = raw.refutable;
                 sim.nodeStep(
                   id,

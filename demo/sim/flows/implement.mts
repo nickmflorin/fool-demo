@@ -11,11 +11,30 @@ import {
   finding,
   progress,
   push,
+  pushChecks,
   readRules,
   say,
   stopChecks,
   writeFile,
 } from './common.mts';
+
+/**
+ * Defines the topics a source file's rules come under, error handling first: the write gate holds
+ * a source file on one of these and a spec on testing, as each path selects its rules.
+ */
+const SourceTopics = ['Error Handling', 'TypeScript', 'Code Organization', 'Architecture'];
+
+/**
+ * Returns the topic the write gate holds a file on: testing for a spec, and for a source file the
+ * issue's source topics in turn, by how many source files came before it.
+ */
+const gateTopicOf = (file: string, topics: readonly string[], sourceIndex: number): string => {
+  if (file.includes('/tests/')) {
+    return 'Testing';
+  }
+  const source = SourceTopics.filter(topic => topics.includes(topic));
+  return source.at(sourceIndex % Math.max(1, source.length)) ?? 'TypeScript';
+};
 
 const issueList = (numbers: readonly number[]): string =>
   numbers.map(number => `#${String(number)}`).join(', ');
@@ -125,7 +144,6 @@ function* issueSession(
       progress(sim, id, 'reading the issue', 1, steps);
       yield wait(sim.rng.around(sim.pace.read));
       const first = work.topics.at(0);
-      const rest = work.topics.slice(1);
       if (first !== undefined) {
         yield* readRules(sim, id, first, sim.rng.int(2, 3));
       }
@@ -133,10 +151,13 @@ function* issueSession(
       let fixed = 0;
       for (const [index, file] of work.files.entries()) {
         progress(sim, id, `writing ${file.split('/').pop() ?? file}`, index + 2, steps);
-        const topic = rest.at(index % Math.max(1, rest.length)) ?? null;
-        const gate = topic !== null && sim.rng.chance(0.6) ? topic : null;
+        const sourceIndex = work.files
+          .slice(0, index)
+          .filter(earlier => !earlier.includes('/tests/')).length;
+        const topic = gateTopicOf(file, work.topics, sourceIndex);
+        const held = sim.rng.chance(0.6) || (topic === 'Error Handling' && sourceIndex === 0);
         yield* writeFile(sim, id, null, file, {
-          gate,
+          gate: held ? topic : null,
           tool: file.includes('/tests/') ? 'Write' : 'Edit',
         });
         if (sim.rng.chance(0.3)) {
@@ -148,8 +169,11 @@ function* issueSession(
         }
       }
       progress(sim, id, 'running the checks', steps - 1, steps);
-      fixed += yield* stopChecks(sim, id, null, work.files, sim.rng.int(1, 3));
+      fixed += yield* stopChecks(sim, id, null, work.files, sim.rng.int(1, 3), {
+        plant: developer === sim.seed.developers.at(0)?.id && sim.once('planted-stop'),
+      });
       fixed += yield* commit(sim, id, null, work.files, sim.rng.chance(0.3));
+      fixed += yield* pushChecks(sim, id, null, work.files, sim.rng.chance(0.3));
       const pr = openPr(sim, developer, issue, options, session);
       opened.pr = pr;
       say(sim, id, `Opened #${String(pr.number)}: ${pr.title}`);

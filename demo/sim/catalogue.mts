@@ -23,6 +23,20 @@ const rule = (id: string, title: string): Rule => {
 };
 
 /**
+ * Defines how many rules the library holds under each topic, the most a node can read under it.
+ */
+export const LibraryCounts: Readonly<Record<string, number>> = {
+  Architecture: 7,
+  'Code Organization': 12,
+  Commenting: 19,
+  'Error Handling': 4,
+  Style: 10,
+  Testing: 7,
+  TypeScript: 26,
+  Workflow: 36,
+};
+
+/**
  * Defines real rules of the library, by the topic (folder) an agent loads them under.
  */
 export const RuleBook: Record<string, readonly Rule[]> = {
@@ -78,9 +92,19 @@ export interface FindingShape {
   defect?: string;
   message: string;
   rule: string;
-  stage: 'after-write' | 'commit' | 'stop';
+  stage: 'after-write' | 'commit' | 'push' | 'stop';
   tool: FindingTool;
 }
+
+/**
+ * Defines the ESLint defects a run plants at the end of a turn, where it plants one for sure.
+ */
+export const PlantedLintDefects: readonly string[] = [
+  'explicit-any',
+  'let-const',
+  'loose-equality',
+  'unused-variable',
+];
 
 /**
  * Defines the write-time problems, keyed by the trouble injector's catalogue id.
@@ -132,7 +156,7 @@ export const WriteFindings: readonly FindingShape[] = [
     defect: 'type-error',
     message: "Argument of type 'Quantity | undefined' is not assignable to 'Quantity'",
     rule: 'TS2345',
-    stage: 'stop',
+    stage: 'push',
     tool: 'typescript',
   },
   {
@@ -161,7 +185,7 @@ export interface FindingSeed {
   title: string;
 }
 
-export const LensNames = ['correctness', 'error handling', 'naming & shape', 'types'] as const;
+export const LensNames = ['correctness', 'error handling', 'naming'] as const;
 
 /**
  * Defines the generic findings a reviewer raises on any change, by the worker that raises them.
@@ -188,7 +212,7 @@ export const GenericFindings: Record<string, readonly FindingSeed[]> = {
       title: 'bare Error on a lookup miss',
     },
   ],
-  'naming & shape': [
+  naming: [
     {
       body: '`amt` reads as a typo; the rest of the module says `amount`.',
       severity: 'low',

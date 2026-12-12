@@ -63,12 +63,18 @@ describe('the world Mission Control drives', () => {
 });
 
 describe('switching an autonomous run to manual', () => {
-  it('turns off the standing orders the autopilot set', () => {
-    expect(switchedRun().world.standingOrders(Nick)).toStrictEqual([]);
+  it('takes fixing CI and merging back for the presenter, and keeps the rest', () => {
+    expect(switchedRun().world.standingOrders(Nick).toSorted()).toStrictEqual([
+      'addressFeedback',
+      'keepRebased',
+      'selfReview',
+    ]);
   });
 
-  it('stops the autopilot deciding', () => {
-    expect(eventsOf(switchedRun().later, 'decision')).toStrictEqual([]);
+  it('stops the autopilot deciding for the presenter, and plays the others on', () => {
+    expect(
+      eventsOf(switchedRun().later, 'decision').map(event => event.question.includes('Nick')),
+    ).not.toContain(true);
   });
 
   it('asks the presenter instead of acting', () => {

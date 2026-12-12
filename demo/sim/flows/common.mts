@@ -5,7 +5,7 @@ import type { Process } from '../scheduler.mts';
 import type { PrState, Sim } from '../state.mts';
 import type { DeveloperId } from '../types.mts';
 
-import { RuleBook, WriteFindings } from '../catalogue.mts';
+import { PlantedLintDefects, RuleBook, WriteFindings } from '../catalogue.mts';
 import { wait } from '../scheduler.mts';
 
 import { startCi } from './ci.mts';
@@ -159,9 +159,10 @@ export function* finding(
   pr: null | number,
   file: string,
   shape: (typeof WriteFindings)[number],
+  plant = false,
 ): Generator<ReturnType<typeof wait>, void, void> {
   const id = sim.nextId('f');
-  const injected = shape.defect !== undefined && sim.rng.chance(0.35);
+  const injected = shape.defect !== undefined && (plant || sim.rng.chance(0.35));
   const marks = injected && shape.defect !== undefined ? { defect: shape.defect, injected } : {};
   const check = ToolCheck[shape.tool];
   sim.emit('hook', {
@@ -293,8 +294,9 @@ export function* writeFile(
 }
 
 /**
- * Runs the checks of the end of a turn over the files written: ESLint, CSpell and TypeScript,
- * with the problems each finds fixed at that stage.
+ * Runs the checks of the end of a turn over the files written, ESLint and CSpell, with the
+ * problems each finds fixed at that stage. Where `plant` is set, the first is a planted ESLint
+ * finding.
  */
 export function* stopChecks(
   sim: Sim,
@@ -302,8 +304,14 @@ export function* stopChecks(
   pr: null | number,
   files: readonly string[],
   problems: number,
+  options: { plant?: boolean } = {},
 ): Generator<ReturnType<typeof wait>, number, void> {
-  const shapes = sim.rng.shuffled(WriteFindings.filter(shape => shape.stage !== 'commit'));
+  const shuffled = sim.rng.shuffled(WriteFindings.filter(shape => shape.stage === 'stop'));
+  const planted = shuffled.find(shape => PlantedLintDefects.includes(shape.defect ?? ''));
+  const shapes =
+    options.plant === true && planted !== undefined
+      ? [planted, ...shuffled.filter(shape => shape !== planted)]
+      : shuffled;
   let fixed = 0;
   for (let index = 0; index < problems; index += 1) {
     const shape = shapes.at(index % shapes.length);
@@ -311,10 +319,10 @@ export function* stopChecks(
     if (shape === undefined || file === undefined) {
       continue;
     }
-    yield* finding(sim, agentId, pr, file, shape);
+    yield* finding(sim, agentId, pr, file, shape, index === 0 && options.plant === true);
     fixed += 1;
   }
-  for (const check of ['lint', 'spelling', 'types'] as const) {
+  for (const check of ['lint', 'spelling'] as const) {
     sim.emit('hook', {
       agentId,
       check,
@@ -334,6 +342,43 @@ export function* stopChecks(
     });
   }
   return fixed;
+}
+
+/**
+ * Runs the typecheck a push waits on, which finds the type error a turn's checks never run.
+ */
+export function* pushChecks(
+  sim: Sim,
+  agentId: string,
+  pr: null | number,
+  files: readonly string[],
+  problem: boolean,
+): Generator<ReturnType<typeof wait>, 0 | 1, void> {
+  const shape = WriteFindings.find(entry => entry.stage === 'push');
+  const file = files.find(entry => !entry.includes('/tests/')) ?? files.at(0);
+  if (problem && shape !== undefined && file !== undefined) {
+    sim.nodeStep(agentId, 'check', 'push held: the typecheck failed', 'failed');
+    yield* finding(sim, agentId, pr, file, shape);
+    return 1;
+  }
+  sim.emit('hook', {
+    agentId,
+    check: 'types',
+    kind: 'check.run',
+    pullRequest: pr,
+    stage: 'push',
+    state: 'started',
+  });
+  yield wait(sim.rng.around(sim.pace.check));
+  sim.emit('hook', {
+    agentId,
+    check: 'types',
+    kind: 'check.run',
+    pullRequest: pr,
+    stage: 'push',
+    state: 'passed',
+  });
+  return 0;
 }
 
 /**

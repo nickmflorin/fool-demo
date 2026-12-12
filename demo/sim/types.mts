@@ -159,7 +159,8 @@ export interface Pace {
 
 /**
  * Defines the moments a run can pause on, so the video cuts to GitHub: the first self-review
- * posted, the planted CI failure, and the first merge that waits for the presenter.
+ * posted, the planted CI failure, and the first merge that waits for the presenter once they have
+ * answered a failed CI run.
  */
 export type PauseTrigger = 'mergePrompt' | 'plantedCiFailure' | 'selfReviewPosted';
 

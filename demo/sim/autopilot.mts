@@ -1,11 +1,18 @@
 import type { Process } from './scheduler.mts';
 import type { PrState, Sim } from './state.mts';
-import type { Action, DeveloperId } from './types.mts';
+import type { Action, DeveloperId, Option, StandingOrder } from './types.mts';
 
 import { openPrsOf, textOf } from './actions.mts';
 import { Teammate } from './scenario.mts';
-import { until, wait } from './scheduler.mts';
+import { wait } from './scheduler.mts';
 import { StandingOrders } from './types.mts';
+
+/**
+ * Defines the standing orders the presenter takes back in manual mode, so a failed CI run and a
+ * merge wait on them; the rest keep reacting for them.
+ */
+const PresenterDecides = ['fixCi', 'mergeWhenReady'] as const satisfies readonly (Option &
+  StandingOrder)[];
 
 /**
  * Picks the reviewer the autopilot asks for a pull request: the one who reviewed it already, else
@@ -66,11 +73,17 @@ const needsReviewFrom = (sim: Sim, pr: PrState, reviewer: DeveloperId): boolean 
 
 /**
  * Plays every developer with every option and standing order on, so a run needs no presenter.
- * While the world is manual it submits nothing, and the standing orders it set are off.
+ * While the world is manual the presenter plays their own developer: the autopilot submits
+ * nothing for them, and a failed CI run or a pull request ready to merge waits on the presenter.
+ * Every other developer plays on.
  */
 export class Autopilot {
   public done = false;
   #asked = new Set<string>();
+  /**
+   * The follow-ups taken back from the presenter's open pull requests, by number, to give back.
+   */
+  #handedBack = new Map<number, Option[]>();
   readonly #sim: Sim;
 
   private constructor(sim: Sim) {
@@ -92,7 +105,6 @@ export class Autopilot {
   public *run(): Process {
     const sim = this.#sim;
     yield wait(0.5);
-    yield until(() => this.#autonomous());
     this.#setOrders(true);
     for (const state of sim.developers.values()) {
       const item = sim.enqueue(state.developer.id, 'every standing order on', 'autopilot');
@@ -110,7 +122,6 @@ export class Autopilot {
       'info',
     );
     yield wait(0.5);
-    yield until(() => this.#autonomous());
     for (const state of sim.developers.values()) {
       const backlog = sim.seed.backlog[state.developer.id] ?? [];
       switch (state.developer.works) {
@@ -129,7 +140,6 @@ export class Autopilot {
       }
     }
     yield wait(1.2);
-    yield until(() => this.#autonomous());
     const teammatePrs = openPrsOf(sim).filter(pr => pr.author === Teammate);
     const groups = new Map<DeveloperId, number[]>();
     for (const pr of teammatePrs) {
@@ -142,11 +152,10 @@ export class Autopilot {
     }
     for (;;) {
       yield wait(0.5);
-      yield until(() => this.#autonomous());
       for (const pr of sim.prs.values()) {
         const reviewer = reviewerOf(sim, pr);
         const key = `${String(pr.number)}:${pr.head}:${reviewer}`;
-        if (this.#asked.has(key) || !needsReviewFrom(sim, pr, reviewer)) {
+        if (!this.#plays(reviewer) || this.#asked.has(key) || !needsReviewFrom(sim, pr, reviewer)) {
           continue;
         }
         const state = sim.developer(reviewer);
@@ -174,25 +183,70 @@ export class Autopilot {
     }
   }
 
-  #autonomous(): boolean {
+  /**
+   * Takes the follow-ups the presenter decides off their open pull requests, which the autopilot
+   * chose when it started the work, or gives back the ones it took.
+   */
+  #handBack(presenter: DeveloperId | undefined, on: boolean): void {
+    for (const pr of this.#sim.prs.values()) {
+      if (on) {
+        for (const option of this.#handedBack.get(pr.number) ?? []) {
+          pr.follow.add(option);
+        }
+        continue;
+      }
+      switch (pr.state) {
+        case 'closed':
+        case 'merged':
+          continue;
+        case 'open':
+          break;
+      }
+      if (pr.author === presenter) {
+        this.#handedBack.set(
+          pr.number,
+          PresenterDecides.filter(option => pr.follow.delete(option)),
+        );
+      }
+    }
+    if (on) {
+      this.#handedBack.clear();
+    }
+  }
+
+  /**
+   * True where the autopilot decides for a developer: every one while the world is autonomous,
+   * and every one but the presenter while it is manual.
+   */
+  #plays(developer: DeveloperId): boolean {
     switch (this.#sim.mode) {
       case 'autonomous':
         return true;
       case 'manual':
-        return false;
+        return developer !== this.#sim.seed.developers.at(0)?.id;
     }
   }
 
   #setOrders(on: boolean): void {
+    const presenter = this.#sim.seed.developers.at(0)?.id;
+    this.#handBack(presenter, on);
     for (const state of this.#sim.developers.values()) {
       for (const order of StandingOrders) {
-        this.#sim.setOrder(state.developer.id, order, on);
+        if (
+          on ||
+          (state.developer.id === presenter && PresenterDecides.some(decided => decided === order))
+        ) {
+          this.#sim.setOrder(state.developer.id, order, on);
+        }
       }
     }
   }
 
   #submit(action: Action): void {
     const sim = this.#sim;
+    if (!this.#plays(action.developer)) {
+      return;
+    }
     sim.emit('sessions', {
       by: 'autopilot',
       chosen: textOf(action),
