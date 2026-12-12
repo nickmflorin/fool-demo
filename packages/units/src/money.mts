@@ -10,6 +10,12 @@ export interface PricedLine {
   readonly unitPrice: Money;
 }
 
+export interface FormattedMoney {
+  readonly amount: string;
+  readonly symbol: string;
+  readonly text: string;
+}
+
 const CurrencySymbols = {
   EUR: '€',
   GBP: '£',
@@ -23,9 +29,11 @@ export const money = (minor: number, currency: Currency): Money => {
   return { currency, minor };
 };
 
-export const format = (value: Money): string => {
+export const format = (value: Money): FormattedMoney => {
   const sign = value.minor < 0 ? '-' : '';
-  return `${sign}${CurrencySymbols[value.currency]}${(Math.abs(value.minor) / 100).toFixed(2)}`;
+  const symbol = CurrencySymbols[value.currency];
+  const amount = (Math.abs(value.minor) / 100).toFixed(2);
+  return { amount, symbol, text: `${sign}${symbol}${amount}` };
 };
 
 export const lineTotal = (line: PricedLine): Money =>

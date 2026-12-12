@@ -26,7 +26,7 @@ export const listAction = (
         item.name,
         formatQuantity(item.stock),
         formatQuantity(item.threshold),
-        formatMoney(item.unitPrice),
+        formatMoney(item.unitPrice).text,
       ]),
     ]),
   );
