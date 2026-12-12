@@ -150,8 +150,12 @@ export const skillVisits = (
           return [];
         case 'skill': {
           const skill = skillIdOf(node.name);
-          // The implementer a skill launched is the visit, so the skill is not counted beside it.
-          if (skill === undefined || launchedImplementer(state.tree, node, display)) {
+          /* An implementer is a visit to issues-implementing by itself, so the skill that launched
+             it is not counted beside it. */
+          if (
+            skill === undefined ||
+            (node.name === 'issues-implementing' && launchedImplementer(state.tree, node, display))
+          ) {
             return [];
           }
           const label = node.label ?? '';
