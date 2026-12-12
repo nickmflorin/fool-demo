@@ -144,8 +144,6 @@ export const clip = (text: string, size: number): string => {
 export type HitAction =
   | { id: string; kind: 'agent' }
   | { index: number; kind: 'menu' }
-  | { index: number; kind: 'profile' }
-  | { index: number; kind: 'scenario' }
   | { index: number; kind: 'tab'; panel: string }
   | { kind: 'back' }
   | { kind: 'developer'; login: string }
@@ -204,6 +202,18 @@ export class Grid {
 
   charAt(x: number, y: number): string {
     return this.cells[y]?.[x]?.ch ?? ' ';
+  }
+
+  /**
+   * Empties a part of the frame, its styles included, so nothing drawn there before shows through.
+   */
+  clear({ h, w, x, y }: { h: number; w: number; x: number; y: number }, bg: string): void {
+    for (const row of this.cells.slice(Math.max(0, y), Math.max(0, y + h))) {
+      for (const cell of row.slice(Math.max(0, x), Math.max(0, x + w))) {
+        cell.ch = ' ';
+        cell.style = { bg };
+      }
+    }
   }
 
   /**

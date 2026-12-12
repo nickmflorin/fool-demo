@@ -1,10 +1,11 @@
+import type { Tile } from './host.ts';
 import type { Preset } from './presets.ts';
 import type { ConversationSession } from './session.ts';
 
 import { NoKey } from '../keys.ts';
 import { runningAgents } from '../tree.ts';
 
-import { entryKey, focusDeveloper, nextTurn } from './host.ts';
+import { entryKey, focusDeveloper, nextTurn, questionFor } from './host.ts';
 import { promptSeconds } from './typing.ts';
 
 /**
@@ -12,6 +13,17 @@ import { promptSeconds } from './typing.ts';
  * screen opens the first one does, where the preset gives no delay of its own.
  */
 const DelaySeconds = 1;
+
+/**
+ * Defines the keys that say yes to a question, with the seconds each is pressed after the first, so
+ * the answer stands in the input long enough to be read before it is sent.
+ */
+const YesKeys: readonly { after: number; input: string }[] = [
+  { after: 0, input: 'y' },
+  { after: 0.12, input: 'e' },
+  { after: 0.26, input: 's' },
+  { after: 1.1, input: '\r' },
+];
 
 /**
  * Defines one thing a presenter did: started the named developer's prompt, or said yes to a
@@ -45,8 +57,8 @@ export const typingTimes = (
 
 /**
  * Builds the presenter a film or a snapshot plays a preset with: each call starts the prompts due
- * by then, replies once Claude has waited long enough, says yes to each question that has, and
- * returns what it did.
+ * by then, replies once Claude has waited long enough, types yes to each question that has, one
+ * at a time, and returns what it did.
  */
 export const createPresenter = (
   { entry, world }: ConversationSession,
@@ -58,6 +70,37 @@ export const createPresenter = (
       : typingTimes(entry.preset, typeAt).map(({ at, name }) => [name, at]),
   );
   const waiting = new Map<string, number>();
+  let answering: null | { id: string; left: typeof YesKeys; since: number; tile: Tile } = null;
+
+  const press = (login: string, input: string, key: typeof NoKey, at: number): void => {
+    focusDeveloper(entry, login);
+    entryKey(entry, world, input, key, at, 1);
+  };
+
+  /* Types on at the answer under way, and returns the question once it is answered. One that closed
+     on its own takes what was typed with it. */
+  const typeAnswer = (at: number): PresenterMove[] => {
+    if (answering === null) {
+      return [];
+    }
+    const question = questionFor(entry, answering.tile);
+    if (question?.id !== answering.id) {
+      press(answering.tile.login, '', { ...NoKey, escape: true }, at);
+      answering = null;
+      return [];
+    }
+    const elapsed = at - answering.since;
+    while (answering.left.length > 0 && elapsed >= answering.left[0].after) {
+      const [{ input }] = answering.left;
+      press(answering.tile.login, input, { ...NoKey, return: input === '\r' }, at);
+      answering.left = answering.left.slice(1);
+    }
+    if (answering.left.length > 0) {
+      return [];
+    }
+    answering = null;
+    return [{ at, detail: `yes: ${question.prompt}`, kind: 'answer' }];
+  };
 
   /* Returns whether something has been waiting on the presenter for `delay`, from the first call
      that saw it. */
@@ -68,7 +111,7 @@ export const createPresenter = (
   return at => {
     const due = entry.tiles.filter(tile => {
       const turn = nextTurn(entry, tile);
-      if (turn === undefined || tile.typing !== null) {
+      if (turn === undefined || tile.typing !== null || tile === answering?.tile) {
         waiting.delete(tile.login);
         return false;
       }
@@ -77,16 +120,24 @@ export const createPresenter = (
     });
     for (const { login, name } of due) {
       times.delete(name);
-      focusDeveloper(entry, login);
-      entryKey(entry, world, 'p', NoKey, at, 1);
+      press(login, 'p', NoKey, at);
     }
-    const ripe = world.prompts().filter(({ id }) => waited(id, at, answerAfter));
-    for (const { id } of ripe) {
-      world.answer(id, 'once');
+    const ripe = entry.tiles.flatMap(tile => {
+      const question = questionFor(entry, tile);
+      return question !== undefined &&
+        waited(question.id, at, answerAfter) &&
+        tile.typing === null &&
+        tile.input === ''
+        ? [{ id: question.id, tile }]
+        : [];
+    });
+    const next = ripe.at(0);
+    if (answering === null && next !== undefined) {
+      answering = { ...next, left: YesKeys, since: at };
     }
     return [
       ...due.map(({ name }): PresenterMove => ({ at, detail: name, kind: 'type' })),
-      ...ripe.map(({ text }): PresenterMove => ({ at, detail: `yes: ${text}`, kind: 'answer' })),
+      ...typeAnswer(at),
     ];
   };
 };

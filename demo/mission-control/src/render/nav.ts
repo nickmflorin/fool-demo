@@ -143,7 +143,7 @@ export const deskKeys = (ctx: NavContext, conversation = false): KeyHint[] => {
       return [
         ['↑↓', 'panel'],
         ['→', 'open'],
-        ...(conversation ? [['tab ←', 'conversations'] as const] : [['←', 'home'] as const]),
+        ...(conversation ? [['tab ←', 'conversations'] as const] : []),
         ['?', 'keys'],
       ];
     case 'panel':
@@ -185,10 +185,9 @@ export const PlaybackKeys: readonly KeyHint[] = [
   [', .  or  [ ]', 'seek back or forward 5 seconds'],
   ['+ -', 'speed'],
   ['r', 'replay from the start'],
-  ['n', 'the next demo'],
   ['f', 'the work tree follows the most active node again'],
-  ['m', 'mouse on or off (hold ⌥ to select text)'],
-  ['q', 'home'],
+  ['m', 'the menu: the mouse, and quit'],
+  ['q', 'quit'],
 ];
 
 /**
@@ -201,8 +200,8 @@ export const EngineKeys: readonly KeyHint[] = [
   ['a  x', 'open or close the ACTION panel and its QUEUE'],
   ['y a n', 'answer the ⏸ prompt: once, always, not now'],
   ['f', 'the work tree follows the most active node again'],
-  ['m', 'mouse on or off (hold ⌥ to select text)'],
-  ['q', 'home'],
+  ['m', 'the menu: the mouse, and quit'],
+  ['q', 'quit'],
 ];
 
 /**
@@ -212,7 +211,7 @@ const ConversationKeys: readonly KeyHint[] = [
   ['space', 'pause and play'],
   ['+ -', 'speed: ×1, ×6, ×20, ×60'],
   ['f', 'the work tree follows the most active node again'],
-  ['m', 'mouse on or off (hold ⌥ to select text)'],
+  ['m', 'the menu: start over, seed, reset, mode, mouse and quit'],
   ['q', 'back to the conversations'],
 ];
 
@@ -260,7 +259,7 @@ export const deskHelp = (
           [conversation ? '↑↓' : '↑↓  ⇥ ⇧⇥', 'move between panels, in reading order'],
           ['PgUp PgDn  Home End', 'first or last panel'],
           ['→  ⏎', 'open the panel'],
-          conversation ? ['tab ←  esc', 'back to the conversations'] : ['←  esc', 'back to Home'],
+          ...(conversation ? [['tab ←  esc', 'back to the conversations'] as const] : []),
           ...playback,
         ],
         title: 'The run',
@@ -387,10 +386,6 @@ export const deskKey = (
   const ctx: NavContext = { cols, desk, display, rows, selected: view.selected, state };
   const back = key.leftArrow || key.escape;
   const enter = key.rightArrow || key.return;
-  if (input.toLowerCase() === 'm') {
-    desk.mouse = desk.mouse === false;
-    return 'handled';
-  }
   if (input === 'f') {
     desk.tree = { ...desk.tree, follow: true };
     return 'handled';

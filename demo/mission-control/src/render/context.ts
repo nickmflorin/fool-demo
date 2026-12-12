@@ -83,7 +83,6 @@ export interface Desk {
    */
   item: number;
   level: DeskLevel;
-  mouse?: boolean;
   /**
    * The last seek, shown for a moment as ⏪/⏩ beside the clock.
    */
@@ -132,7 +131,6 @@ export const initialDesk = (): Desk => ({
   hover: null,
   item: 0,
   level: 'grid',
-  mouse: true,
   seek: null,
   tabs: {},
   tree: initialTreeView(),

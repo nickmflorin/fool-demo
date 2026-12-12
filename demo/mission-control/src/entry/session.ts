@@ -35,8 +35,30 @@ const WheelLines = 3;
 export interface ConversationSession {
   engine: EngineHost;
   entry: EntryHost;
+  /**
+   * The profile the run was started under.
+   */
+  profile: string;
   world: World;
 }
+
+/**
+ * Starts an engine run on a desk of its own, as the screen first shows it.
+ */
+export const startEngine = (
+  profile: Pick<RunProfile, 'engine' | 'name'>,
+  options: Parameters<typeof startProfileRun>[1],
+): EngineHost => ({
+  desk: initialDesk(),
+  focused: false,
+  form: initialForm(),
+  formOpen: false,
+  halt: null,
+  paused: false,
+  run: startProfileRun(profile, options),
+  seenPause: -1,
+  selected: null,
+});
 
 /**
  * Opens a run with both developers present and nothing asked of them yet, or returns null where the
@@ -50,38 +72,30 @@ export const startConversation = (
     case 'live':
       return null;
     case 'scripted': {
-      const run = startProfileRun(profile, {
+      const engine = startEngine(profile, {
         mode: 'manual',
         scenario: 'conversation',
         seed: preset?.seed,
         speed: ConversationSpeed,
       });
+      const { world } = engine.run;
       return {
-        engine: {
-          desk: initialDesk(),
-          focused: false,
-          form: initialForm(),
-          formOpen: false,
-          halt: null,
-          paused: false,
-          run,
-          seenPause: -1,
-          selected: null,
-        },
+        engine,
         entry: createEntry(
-          run.world,
+          world,
           preset === null
             ? null
             : numberPrompts(
                 preset,
-                run.world.developers.flatMap(({ id }) =>
-                  run.world
+                world.developers.flatMap(({ id }) =>
+                  world
                     .available(id)
                     .issues.flatMap(({ key, number }) => (key === null ? [] : [{ key, number }])),
                 ),
               ),
         ),
-        world: run.world,
+        profile: profile.name,
+        world,
       };
     }
   }
@@ -212,8 +226,10 @@ export const EntryHelp: { keys: KeyHint[]; title: string } = {
     ['← →', 'the other developer, while the input is empty'],
     ['↑ ↓', 'scroll the conversation; PgUp and PgDn by the page'],
     ['+ -', 'run faster or slower'],
-    ['esc', 'clear the input'],
+    ['esc', 'clear the input; while a prompt types itself, drop the script for your own words'],
+    ['space', 'carry on, while the run is paused'],
     ['tab', 'the panels: what the conversations set off'],
+    ['m', 'the menu: start over, seed, reset, mode, mouse and quit'],
     ['ctrl+c', 'quit'],
   ],
   title: 'developers',

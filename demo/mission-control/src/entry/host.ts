@@ -233,7 +233,7 @@ const SpeedKeys: ReadonlySet<string> = new Set(['+', '-', '=', '_']);
 /**
  * Defines what a key asked for that the entry view leaves to the screen around it.
  */
-export type EntryMove = 'handled' | 'help' | 'speed';
+export type EntryMove = 'handled' | 'help' | 'menu' | 'speed';
 
 const printable = (input: string, key: Key): string =>
   key.ctrl || key.meta || key.escape || key.return || key.tab
@@ -244,8 +244,8 @@ const printable = (input: string, key: Key): string =>
 
 /**
  * Handles one key in the entry view. With words in the input every key edits them; with none, the
- * arrows, + - and ? act on the screen, and any other key starts the tile's next rehearsed prompt or
- * the presenter's own.
+ * arrows, + - m and ? act on the screen, and any other key starts the tile's next rehearsed prompt
+ * or the presenter's own.
  *
  * @param {number} page The lines of conversation a tile shows, which Page Up and Page Down move by.
  */
@@ -287,7 +287,10 @@ export const entryKey = (
     if (key.return) {
       finishTyping(world, tile);
     } else if (key.escape) {
+      /* The presenter has words of their own, and a rehearsed reply would answer the prompt they
+         replaced, so the rest of the script goes too. */
       tile.typing = null;
+      tile.turns = [];
       clear(tile);
     }
     // Any other key is the presenter's hands on the keyboard while the prompt types itself.
@@ -305,6 +308,9 @@ export const entryKey = (
   }
   if (input === '?') {
     return 'help';
+  }
+  if (input === 'm') {
+    return 'menu';
   }
   if (SpeedKeys.has(input)) {
     return 'speed';

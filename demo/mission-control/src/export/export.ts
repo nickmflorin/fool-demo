@@ -193,6 +193,7 @@ const pressKey = (
   switch (move) {
     case 'handled':
     case 'help':
+    case 'menu':
       return;
     case null:
     case 'speed':
@@ -200,7 +201,7 @@ const pressKey = (
         case 'handled':
         case 'unhandled':
           return;
-        case 'home':
+        case 'out':
           if (session !== null) {
             flipView(session);
           }

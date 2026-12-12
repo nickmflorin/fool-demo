@@ -1,8 +1,8 @@
 # Mission Control
 
-A full-screen terminal control room for the demo: it seeds and resets the demo repository, and plays
-a run of the agent fleet, scripted or live, as a dense grid of panels a non-technical audience can
-follow without a narrator.
+A full-screen terminal view of two developers working with Claude: a conversation for each, where a
+run starts from what they type, and a dense grid of panels that shows what those conversations set
+off, for a non-technical audience to follow without a narrator.
 
 It is Ink 6 and React 19, run from source by `tsx`, and it lives in the `@larder/demo` workspace,
 which declares its dependencies and its scripts.
@@ -10,41 +10,64 @@ which declares its dependencies and its scripts.
 ## Start
 
 ```bash
-yarn workspace @larder/demo start            # the control room; the presenter needs no other command
+yarn workspace @larder/demo start            # the conversations; the presenter needs no other command
 yarn workspace @larder/demo start --fake     # Seed, Reset and status through the built-in stand-in
+yarn workspace @larder/demo start --preset 1 # with each developer's prompts rehearsed
 ```
 
-Seed, Reset and the status panel run `yarn workspace @larder/demo scenario <command> --json` from
-the repository root. Those commands are the only network access Mission Control makes. With
-`--fake`, a stand-in prints the same lines on a timer and touches nothing.
+Seed, Reset and the menu's repository line run
+`yarn workspace @larder/demo scenario <command> --json` from the repository root. Those commands are
+the only network access Mission Control makes. With `--fake`, a stand-in prints the same lines on a
+timer and touches nothing.
 
 The grid is laid out for a full-screen terminal on a 16" MacBook Pro, about 220 columns by 64 rows,
 and reads down to 200 by 58. It still draws at 118 by 34; below that it reports the size it needs.
 
 ## Keys
 
-| Where   | Key                 | Does                                                              |
-| ------- | ------------------- | ----------------------------------------------------------------- |
-| Home    | `↑↓` `⏎`            | Move and choose                                                   |
-| Home    | `s` `r` `d` `l` `p` | Seed, Reset, Run the demo, Watch a live run, Run profile          |
-| Home    | `q`                 | Quit                                                              |
-| Profile | `↑↓` `⏎` `n` `esc`  | Move, make active, write a new profile, back                      |
-| Editor  | `↑↓` `←→` type `⏎`  | Pick a field, change it, type the name, save and make active      |
-| Run     | `space`             | Pause and play                                                    |
-| Run     | `[` `,` / `]` `.`   | Seek back / forward five seconds (⏪ / ⏩ shows beside the clock) |
-| Run     | `+` `-`             | Speed: 0.5, 1, 2, 3, 5, 8 times                                   |
-| Run     | `r`                 | Restart                                                           |
-| Run     | `↑↓` `→` `←`        | Move between panels, open one, go back a level                    |
-| Tree    | `↑↓` PgUp PgDn      | Move through the work tree; scrolling stops it following          |
-| Tree    | `→` `⏎`             | Open a folded subtree, or the node's detail                       |
-| Tree    | `⇥` `⇧⇥` `1`–`9`    | The next developer, or All                                        |
-| Run     | `f` or End          | The work tree follows the most active node again                  |
-| Run     | `m`                 | Mouse on or off; with it on, hold Option (⌥) to select text       |
-| Run     | `q`                 | Back to Home                                                      |
+| Where         | Key               | Does                                                              |
+| ------------- | ----------------- | ----------------------------------------------------------------- |
+| Conversations | type `⏎`          | Ask Claude for something, as the developer in focus               |
+| Conversations | `y` `a` `n`       | Answer a ⏸ question: yes, always or no; any other words reply     |
+| Conversations | `←` `→`           | The other developer, while the input is empty                     |
+| Conversations | `↑↓` PgUp PgDn    | Scroll the conversation                                           |
+| Conversations | `space`           | Carry on, while the run is paused                                 |
+| Both          | `tab`             | Flip between the conversations and the panels                     |
+| Both          | `m`               | The menu                                                          |
+| Both          | `+` `-`           | Speed: ×1, ×6, ×20, ×60                                           |
+| Both          | `?`               | Every key that works here                                         |
+| Panels        | `space`           | Pause and play                                                    |
+| Panels        | `↑↓` `→` `←`      | Move between panels, open one, go back a level                    |
+| Panels        | `1`–`9`           | A tab of the open panel                                           |
+| Panels        | `f`               | The work tree follows the most active node again                  |
+| Panels        | `q`               | Back to the conversations                                         |
+| Replay        | `[` `,` / `]` `.` | Seek back / forward five seconds (⏪ / ⏩ shows beside the clock) |
+| Replay        | `r`               | Restart                                                           |
+| Replay, live  | `q`               | Quit; asks first while the agents it started are running          |
 
-With the mouse on, a click focuses a panel, opens a tab, opens a pull request's row, runs a Home
-item or a profile, and seeks from the footer's progress bar. The wheel moves through the work tree,
-and steps tabs elsewhere. Hovering names what a click does at the footer's left.
+The menu holds the run while it is open:
+
+| Key | Does                                                                   |
+| --- | ---------------------------------------------------------------------- |
+| `n` | New conversations, with nothing asked yet (DEV)                        |
+| `a` | Start the agents, which work on real GitHub (LIVE)                     |
+| `s` | Seed the demo, then open new conversations                             |
+| `r` | Reset the demo: lists what goes and asks, then opens new conversations |
+| `d` | Switch between DEV and LIVE; the conversations are kept as they were   |
+| `m` | Mouse on or off; with it on, hold Option (⌥) to select text            |
+| `q` | Quit                                                                   |
+
+A word that starts with m can still be typed into an empty input: the menu closes at its second
+letter, which goes into the input with the m.
+
+A preset is a file in `demo/presets/` that holds what each developer says. With one open, any key in
+an empty input types that developer's next prompt at a person's pace and sends it. While it types,
+`⏎` sends it at once and `esc` drops that developer's script, so the presenter's own words go in
+instead.
+
+With the mouse on, a click picks a developer, focuses a panel, opens a tab, opens a pull request's
+row, picks a line of the menu, and seeks from the footer's progress bar. The wheel moves through the
+work tree, and steps tabs elsewhere. Hovering names what a click does at the footer's left.
 
 ## The Grid
 
@@ -68,12 +91,13 @@ Toasts appear at the foot of the story.
 
 ```bash
 yarn workspace @larder/demo mission-control replay mission-control/recordings/scenario-v2.jsonl
+yarn workspace @larder/demo mission-control engine <autonomous|manual>   # the run with no conversations
 yarn workspace @larder/demo mission-control live [<log.jsonl>]
 yarn workspace @larder/demo mission-control snapshot <screen> [<log.jsonl>] [--at 30] [--columns 150] [--rows 42]
 yarn workspace @larder/demo mission-control:simulate [<source.jsonl>] [<target.jsonl>]
 yarn workspace @larder/demo mission-control:scenario   # writes both scripted logs
 yarn workspace @larder/demo mission-control:check      # a sample of every screen at ten sizes, in each log and engine run
-yarn workspace @larder/demo mission-control:export --profile dev --out <dir> [--speeds 0:20s@x20,...] [--keys 0:41s:x,...]
+yarn workspace @larder/demo mission-control:export --profile dev [--preset 1] --out <dir> [--speeds 0:20s@x20,...] [--keys 0:41s:x,...]
 yarn workspace @larder/demo mission-control:export --title-card --subtitle '<text>' --out <dir>
 ```
 
@@ -86,12 +110,12 @@ scenario, seed and mirroring, the same in the app's engine runs and the exporter
 any missing option.
 
 `snapshot` prints one frame as text; `mission-control snapshot --help` lists the screens, among them
-`home`, `profiles`, `flow` (the grid), `max-<panel>`, `seed-confirm-real` and `live`.
+`entry`, `entry-panels`, `menu`, `flow` (the grid), `max-<panel>`, `seed-confirm-real` and `live`.
 
 ## Run Profiles
 
-The profile picker reads and writes the JSON files in `demo/profiles/` and its `active` pointer, in
-the shape the demo's `profile` command uses. The built-in profiles are `dev`, where everything is
+The menu's mode reads the JSON files in `demo/profiles/` and writes its `active` pointer, in the
+shape the demo's `profile` command uses. The built-in profiles are `dev`, where everything is
 simulated, and `live`, where real agents work on real GitHub. Every screen's header names the active
 profile with SIMULATED GITHUB or REAL GITHUB; under a real profile, Seed asks before it starts and
 the Reset confirmation says it closes real issues and pull requests.

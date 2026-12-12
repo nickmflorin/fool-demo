@@ -77,10 +77,8 @@ for (const [cols, rows] of Sizes) {
     check(renderScreen(name, { ...base, ...options }), cols, rows, what);
 
   for (const seeded of [false, true]) {
-    for (let at = 0; at <= 4; at += 0.5) {
-      still('home', { at, seeded }, `home at ${at}`);
-    }
-    still('scenarios', { seeded }, 'scenarios');
+    still('menu', { seeded }, 'menu');
+    still('menu-live', { seeded }, 'menu-live');
     const seedEnd = Math.max(...fakeLines('seed', seeded, true).map(line => line.at)) + 2;
     for (let at = 0; at <= seedEnd; at += 0.2) {
       still('seed', { at, seeded }, `seed at ${at.toFixed(1)}`);
@@ -89,11 +87,8 @@ for (const [cols, rows] of Sizes) {
   for (let at = 0; at <= 2; at += 0.2) {
     still('reset-confirm', { at }, `reset-confirm at ${at.toFixed(1)}`);
   }
-  // Every built-in profile in the header, and the screens that pick, write and warn about one.
+  // Every built-in profile in the header, and the screen that warns about one.
   for (const profile of BuiltInProfiles) {
-    still('home', { profile }, `home under ${profile.name}`);
-    still('profiles', { profile }, `profiles under ${profile.name}`);
-    still('profile-new', { profile }, `profile-new from ${profile.name}`);
     still('reset-confirm', { at: 1, profile }, `reset-confirm under ${profile.name}`);
   }
   for (let at = 0; at <= 2; at += 0.5) {

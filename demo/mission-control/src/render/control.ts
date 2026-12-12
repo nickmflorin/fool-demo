@@ -9,7 +9,6 @@ import { plural } from '../words.ts';
 import { centered, drawTooSmall, panel, profileSegments, segmentsWidth } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
 import { fit, Grid, width } from './grid.ts';
-import { standInBadge } from './home.ts';
 import { mix, Palette, SpinnerFrames } from './theme.ts';
 
 export type ControlPhase = 'confirm' | 'done' | 'failed' | 'planning' | 'running';
@@ -43,6 +42,18 @@ export interface ControlModel {
    */
   time: number;
 }
+
+const standInBadge = (control: { name: string; standIn: boolean }): Segment[] =>
+  control.standIn
+    ? [
+        {
+          bg: Palette.amber,
+          bold: true,
+          fg: Palette.ink,
+          text: ' STAND-IN · no repository is touched ',
+        },
+      ]
+    : [{ bg: Palette.green, bold: true, fg: Palette.ink, text: ` LIVE · ${control.name} ` }];
 
 const Titles = {
   reset: { blurb: 'Taking away everything the demo made', title: 'RESET THE DEMO' },
@@ -412,12 +423,12 @@ const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
     below + 2,
     [
       { bold: true, fg: Palette.title, text: '⏎ ← or esc' },
-      { fg: Palette.muted, text: ' back to the control room' },
+      { fg: Palette.muted, text: ' back' },
     ],
     rect.x,
     rect.w,
   );
-  grid.hit(rect.x + 1, below + 2, rect.w - 2, 1, { kind: 'back' }, 'back to the control room');
+  grid.hit(rect.x + 1, below + 2, rect.w - 2, 1, { kind: 'back' }, 'back');
 };
 
 /**
@@ -488,7 +499,7 @@ export const renderControl = (model: ControlModel): Grid => {
             ]
           : [
               { bold: true, fg: Palette.title, text: ' ⏎ ← or esc' },
-              { fg: Palette.muted, text: ' back to the control room' },
+              { fg: Palette.muted, text: ' back' },
             ];
   const said = grid.segments(0, rows - 1, keys, cols);
   if (model.idleKey !== undefined && model.idleKey !== null) {

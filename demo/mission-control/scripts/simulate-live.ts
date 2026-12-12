@@ -2,13 +2,15 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { buildTimeline, loadLog } from '../src/player.ts';
-import { availableScenarios, defaultLiveFile } from '../src/scenarios.ts';
+import { defaultLiveFile, defaultRecording } from '../src/scenarios.ts';
 
-const usage = `Usage: yarn workspace @larder/demo mission-control:simulate [source.jsonl] [target.jsonl] [--duration 55] [--speed <x>]
+const usage = `Usage: yarn workspace @larder/demo mission-control:simulate
+         [source.jsonl] [target.jsonl] [--duration 55] [--speed <x>]
 
-Writes the source log into the target one event at a time, at the pace the show plays it (55 seconds by default),
-stamping each event with the moment it is written, so \`live\` sees exactly what a real run would write.
-The target is emptied first. Defaults: recordings/scenario.jsonl into ${defaultLiveFile}.`;
+Writes the source log into the target one event at a time, at the pace the show plays it
+(55 seconds by default), stamping each event with the moment it is written, so \`live\` sees exactly
+what a real run would write.
+The target is emptied first. Defaults: recordings/scenario-v2.jsonl into ${defaultLiveFile}.`;
 
 const args = process.argv.slice(2);
 if (args.includes('--help')) {
@@ -30,7 +32,7 @@ const flag = (name: string): null | number => {
 };
 const speed = flag('speed');
 const duration = flag('duration');
-const [source = availableScenarios()[0]!.file, target = defaultLiveFile] = args;
+const [source = defaultRecording, target = defaultLiveFile] = args;
 
 const timeline = buildTimeline(loadLog(source), {
   duration: speed !== null && duration === null ? null : (duration ?? 55),
@@ -40,7 +42,8 @@ const timeline = buildTimeline(loadLog(source), {
 
 writeFileSync(target, '');
 process.stderr.write(
-  `Writing ${timeline.entries.length} events from ${source} into ${target} over ${Math.round(timeline.displayDuration)}s\n`,
+  `Writing ${timeline.entries.length} events from ${source} into ${target} ` +
+    `over ${Math.round(timeline.displayDuration)}s\n`,
 );
 const start = performance.now();
 let written = 0;

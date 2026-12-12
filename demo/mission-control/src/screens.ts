@@ -11,21 +11,20 @@ import { fakeExpectedSteps, fakeLines, fakeStatus } from './control/fake.ts';
 import { applyLine, startRun } from './control/state.ts';
 import { entryFrameAt } from './entry/frames.ts';
 import { drawLive, liveFrameAt, startLive } from './live.ts';
+import { menuItems } from './menu.ts';
 import { buildTimeline, loadLog } from './player.ts';
 import { BuiltInProfiles } from './profiles.ts';
 import { initialDesk } from './render/context.ts';
 import { renderControl } from './render/control.ts';
 import { panelTabs } from './render/desk.ts';
-import { renderHome } from './render/home.ts';
-import { availableScenarios, defaultLiveFile, defaultRecording } from './scenarios.ts';
+import { drawMenu } from './render/menu.ts';
+import { defaultLiveFile, defaultRecording } from './scenarios.ts';
 import { buildShow, showTimeOf } from './segments.ts';
 import { drawShow, stateAt } from './show.ts';
 
 export const ScreenNames = [
-  'home',
-  'scenarios',
-  'profiles',
-  'profile-new',
+  'menu',
+  'menu-live',
   'seed',
   'seed-confirm-real',
   'reset-confirm',
@@ -203,6 +202,37 @@ const entryScreen = (
   );
 
 /**
+ * Draws the menu over the screen a mode opens on, with the other mode to switch to.
+ */
+const menuScreen = (
+  behind: ScreenName,
+  agents: RunProfile['agents'],
+  other: RunProfile['agents'],
+  options: ScreenOptions,
+): Grid => {
+  const profileWith = (wanted: RunProfile['agents']): RunProfile =>
+    BuiltInProfiles.find(candidate => candidate.agents === wanted) ?? profileOf(options);
+
+  const profile = profileWith(agents);
+  const grid = renderScreen(behind, { ...options, profile });
+  drawMenu(grid, {
+    github: profile.github,
+    index: 0,
+    isStandIn: false,
+    items: menuItems({
+      isAlone: false,
+      mouse: true,
+      next: profileWith(other),
+      profile,
+      startsAgents: true,
+    }),
+    note: '',
+    repository: fakeStatus(options.seeded),
+  });
+  return grid;
+};
+
+/**
  * Draws any screen of the app at a given moment. The snapshot command and the frame check both
  * draw through it.
  */
@@ -226,37 +256,6 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
       return entryScreen('1', options, 'panels');
     case 'entry-plan':
       return entryScreen('2', options);
-    case 'home':
-    case 'profile-new':
-    case 'profiles':
-    case 'scenarios':
-      return renderHome({
-        checking: false,
-        choosing: name === 'scenarios' ? 0 : null,
-        cols,
-        control: StandIn,
-        editing:
-          name === 'profile-new'
-            ? {
-                field: 1,
-                profile: {
-                  ...profileOf(options),
-                  description: '',
-                  github: 'real',
-                  name: 'rehearsal',
-                },
-              }
-            : null,
-        notice: '',
-        picking: name === 'profiles' ? 2 : null,
-        profile: profileOf(options),
-        profiles: [...BuiltInProfiles],
-        rows,
-        scenarios: availableScenarios(),
-        selected: name === 'scenarios' ? 2 : 0,
-        status: fakeStatus(options.seeded),
-        time: options.at ?? 3,
-      });
     case 'live':
     case 'live-board': {
       const file = options.file ?? defaultRecording;
@@ -281,6 +280,10 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
         rows,
         selected: null,
       });
+    case 'menu':
+      return menuScreen('entry', 'scripted', 'live', options);
+    case 'menu-live':
+      return menuScreen('live-waiting', 'live', 'scripted', options);
     case 'reset': {
       const at = options.at ?? 2.2;
       return renderControl({
