@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest';
+import type { Result } from '@tooling/lib/errors';
 
 import type { Line, PeerAccess, PlanLine, StatusLine, StepLine } from '../scenario/types.mts';
 
 import { CiStateFile, ciStatePathOf } from '../ci/state.mts';
 import { RecordingMarkerPath } from '../recorder/config/run-recording.mts';
+import { ScenarioError } from '../scenario/errors.mts';
 import { LockFilePath, ScenarioLock } from '../scenario/lock.mts';
 import { Scenario } from '../scenario/scenario.mts';
 
@@ -29,9 +31,14 @@ describe('Scenario', () => {
   let git: FakeGit;
   let lines: Line[];
 
-  const scenario = (peer: PeerAccess = MissingToken, presenter = Presenter): Scenario =>
+  const scenario = (
+    peer: PeerAccess = MissingToken,
+    presenter = Presenter,
+    failAt = '',
+  ): Scenario =>
     Scenario.of({
       checkoutRoot: join(root, 'own-worktree'),
+      failAt,
       git,
       github: repository.clientFor(presenter),
       mainCheckoutRoot: root,
@@ -348,7 +355,7 @@ describe('Scenario', () => {
 
       expect(lines.find(line => line.kind === 'status')).toMatchObject({ seeded: false });
       expect(again.error?.message).toBe(
-        'An earlier seed did not finish. Reset the scenario, then seed again.',
+        'An earlier seed or reset did not finish. Reset the scenario, then seed again.',
       );
     });
 
@@ -556,13 +563,17 @@ describe('Scenario', () => {
 
     it('deletes a branch a run pushed for a seeded issue without opening a pull request', () => {
       seeded();
-      repository.branches.set('feat/3-round-up', 'sha');
+      repository.branches.set('feat/3-round-the-reorder-quantity-up', 'sha');
       repository.branches.set('feat/1-someone-elses-issue', 'sha');
 
       scenario().reset(false);
 
       expect(lines.at(0)).toMatchObject({
-        deletesBranches: ['feat/3-round-up', 'feat/api-stock-level', 'feat/extract-stock-level'],
+        deletesBranches: [
+          'feat/3-round-the-reorder-quantity-up',
+          'feat/api-stock-level',
+          'feat/extract-stock-level',
+        ],
       });
     });
 
@@ -593,7 +604,7 @@ describe('Scenario', () => {
 
     it('closes only scenario issues and deletes only pull request heads without a lock', () => {
       seeded();
-      repository.branches.set('feat/3-round-up', 'sha');
+      repository.branches.set('feat/3-round-the-reorder-quantity-up', 'sha');
       rmSync(join(root, LockFilePath));
 
       scenario().reset(false);
@@ -602,9 +613,57 @@ describe('Scenario', () => {
         closes: { issues: [2, 3, 4, 5, 6, 7], pullRequests: [8, 9] },
         deletesBranches: ['feat/api-stock-level', 'feat/extract-stock-level'],
         leavesAlone: {
-          branches: ['feat/3-round-up', 'feat/no-pull-request', 'feat/someone-else'],
+          branches: [
+            'feat/3-round-the-reorder-quantity-up',
+            'feat/no-pull-request',
+            'feat/someone-else',
+          ],
         },
       });
+    });
+
+    it('takes no branch for a run because a number in its name matches a seeded issue', () => {
+      seeded();
+      repository.branches.set('ui/2-column-grid', 'sha');
+      repository.branches.set('feat/2-column-grid', 'sha');
+      repository.addPullRequest({ body: 'Closes #1', branch: 'fix/7-day-window' });
+
+      scenario().reset(false);
+
+      expect(lines.at(0)).toMatchObject({
+        closes: { pullRequests: [8, 9] },
+        deletesBranches: ['feat/api-stock-level', 'feat/extract-stock-level'],
+      });
+    });
+
+    it('reads as not seeded once it has stopped partway, and finishes when run again', () => {
+      seeded();
+      git.worktrees.set('feat/api-stock-level', join(root, '.claude/worktrees/api'));
+      git.worktrees.set('feat/extract-stock-level', join(root, '.claude/worktrees/stock'));
+
+      const stopped = scenario(MissingToken, Presenter, 'close-issue:3').reset(true);
+      scenario().status();
+      const status = lines.find(line => line.kind === 'status');
+      const finished = scenario().reset(true);
+
+      expect(stopped.error?.message).toBe('Failed at close-issue:3, as --fail-at asked.');
+      expect(status).toMatchObject({ seeded: false });
+      expect(git.removedWorktrees).toStrictEqual([
+        join(root, '.claude/worktrees/api'),
+        join(root, '.claude/worktrees/stock'),
+      ]);
+      expect(finished.error).toBeUndefined();
+    });
+
+    it('plans while a run is being recorded, and refuses to carry the plan out', () => {
+      seeded();
+      const marker = join(root, RecordingMarkerPath);
+      mkdirSync(join(marker, '..'), { recursive: true });
+      writeFileSync(marker, '{}');
+
+      expect(scenario().reset(false).error).toBeUndefined();
+      expect(scenario().reset(true).error?.message).toBe('A run is being recorded.');
+      expect(repository.issues.every(({ state }) => state === 'open')).toBe(true);
     });
 
     it('keeps the recorded runs', () => {
@@ -674,6 +733,48 @@ describe('Scenario', () => {
         expect(repository.issues.every(({ state }) => state === 'open')).toBe(true);
       },
     );
+
+    describe('where main holds a run merge and other work', () => {
+      const landed = { sha: 'landed00', subject: 'feat(demo): landed' };
+      const reverting = {
+        sha: 'revert00',
+        subject: 'Revert "fix(pantry): flag an item at its threshold (#11)"',
+      };
+
+      const fixOf = (result: Result<string, Error>): null | string | undefined =>
+        result.error instanceof ScenarioError ? result.error.fix : null;
+
+      beforeEach(() => {
+        afterRun('fix(pantry): flag an item at its threshold (#11)');
+      });
+
+      it('says to revert the run merge before marking the base', () => {
+        repository.commitsAhead.push(landed);
+
+        expect(fixOf(scenario(peerAccess()).restart(true))).toContain(
+          'first revert what the run merged (merged0) on main',
+        );
+
+        repository.commitsAhead.push(reverting);
+
+        expect(fixOf(scenario(peerAccess()).restart(true))).toBe(
+          'To keep them, run `yarn workspace @larder/demo scenario mark-base`, and run this again.',
+        );
+      });
+
+      it('refuses to mark the base until the run merge is reverted', () => {
+        const alone = scenario(peerAccess()).markBase();
+        repository.commitsAhead.push(landed);
+        const both = scenario(peerAccess()).markBase();
+        const before = repository.tags.get('seed-base');
+        repository.commitsAhead.push(reverting);
+
+        expect(fixOf(alone)).toBe('Reset the scenario to drop it.');
+        expect(fixOf(both)).toContain('Revert those commits on main');
+        expect(before).toBe(BaseSha);
+        expect(scenario(peerAccess()).markBase().error).toBeUndefined();
+      });
+    });
 
     it('changes nothing where either account could not file its issues', () => {
       afterRun('fix(pantry): flag an item at its threshold (#11)');
