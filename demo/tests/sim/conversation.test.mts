@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { SimEvent } from '../../sim/events.mts';
 import type { SayAction, World } from '../../sim/types.mts';
 
+import { Issues } from '../../scenario/content.mts';
 import { readPrompt } from '../../sim/phrases.mts';
 import { Nick, Teammate } from '../../sim/scenario.mts';
 import { createWorld } from '../../sim/world.mts';
@@ -17,7 +18,7 @@ const PresetOne = {
     'them self reviewed and ready to go, and at the same time please review my ' +
     "colleague's PR once he opens it",
   teammate:
-    'pick up issue 3, get a draft PR open and do a self review, and review ' +
+    'pick up issue 7, get a draft PR open and do a self review, and review ' +
     "Nick's PR once it's ready",
 } as const;
 
@@ -36,6 +37,12 @@ const messagesOf = (events: readonly SimEvent[], developer: string): string[] =>
 
 const questionOf = (world: World, words: string) =>
   world.prompts().find(prompt => prompt.text.includes(words));
+
+/**
+ * Returns the number of a developer's pull request, or null where they have none.
+ */
+const prOf = (world: World, developer: string): null | number =>
+  world.available(developer).prs.find(({ author }) => author === developer)?.number ?? null;
 
 const asked = (world: World, words: string): { events: SimEvent[]; id: string } => {
   const events = runUntil(world, () => questionOf(world, words) !== undefined, 60 * Minute);
@@ -119,24 +126,26 @@ describe('a plan to approve', () => {
 describe('the two developers', () => {
   it("asks the teammate about Nick's review of a pull request of theirs", () => {
     const world = conversation();
-    world.say(Nick, 'review PR 12');
-    const { events } = asked(world, '#12 has 3 review comments');
-    expect(eventsOf(events, 'chat.question').at(-1)?.developer).toBe(Teammate);
+    world.say(Teammate, 'pick up issue 4');
+    const opened = runUntil(world, () => prOf(world, Teammate) !== null, 60 * Minute);
+    world.answer(questionOf(world, 'Self-review')?.id ?? '', 'no');
+    world.say(Nick, `review PR ${String(prOf(world, Teammate) ?? 0)}`);
+    const events = [...opened, ...run(world, 30 * Minute)];
     expect(messagesOf(events, Teammate)).toContainEqual(
-      expect.stringMatching(
-        /^Nick requested changes on #12 with 3 comments\.\n {2}medium: .*\(.*:\d+\)/,
-      ),
+      expect.stringMatching(/^Nick (?:approved|requested changes on) #11/),
+    );
+    expect(eventsOf(events, 'chat.question').every(({ developer }) => developer === Teammate)).toBe(
+      true,
     );
   });
 
-  it('reviews only what the teammate opens, not what was open at the start', () => {
+  it('reviews what the teammate opens once they have reviewed it themselves', () => {
     const world = conversation();
     world.say(Nick, "review my teammate's PR once it is open");
     expect(eventsOf(run(world, 10 * Minute), 'review.posted')).toStrictEqual([]);
     world.say(Teammate, 'pick up issue 4 with a self review, and address the feedback');
     const posted = eventsOf(run(world, 60 * Minute), 'review.posted');
     expect(posted.map(({ reviewer }) => reviewer).slice(0, 2)).toStrictEqual([Teammate, Nick]);
-    expect(posted.every(({ pullRequest }) => pullRequest > 19)).toBe(true);
   });
 });
 
@@ -153,19 +162,14 @@ describe('preset 1', () => {
         world.answer(prompt.id, 'once');
       }
     }
-    expect(
-      world
-        .available(Nick)
-        .prs.filter(({ number }) => number > 19)
-        .map(({ author, state }) => [author, state]),
-    ).toStrictEqual([
+    expect(world.available(Nick).prs.map(({ author, state }) => [author, state])).toStrictEqual([
       [Nick, 'merged'],
       [Teammate, 'merged'],
       [Nick, 'merged'],
     ]);
     expect(eventsOf(events, 'ci.run')).toStrictEqual(
       expect.arrayContaining(
-        [21, 22].map(
+        [12, 13].map(
           pullRequest => expect.objectContaining({ pullRequest, state: 'failed' }) as object,
         ),
       ),
@@ -211,10 +215,51 @@ describe('what a developer asks for', () => {
     world.say(Nick, 'order me a pizza');
     const events = run(world, Minute);
     expect(messagesOf(events, Nick)).toStrictEqual([
-      expect.stringContaining('#5 is not a ready issue'),
+      expect.stringContaining('#5 needs a design'),
       expect.stringContaining("I can't simulate that"),
     ]);
     expect(eventsOf(events, 'agent.launched')).toStrictEqual([]);
+  });
+});
+
+describe('the board', () => {
+  it('is the issues the live demo seeds, with no pull request open', () => {
+    const { issues, prs } = conversation().available(Nick);
+    expect(prs).toStrictEqual([]);
+    expect(issues.map(({ key, number }) => [number, key])).toStrictEqual(
+      Issues.map(({ key }, index) => [index + 1, key]),
+    );
+  });
+
+  it('can pick up every seeded issue that is ready', () => {
+    const world = conversation();
+    const ready = world.available(Nick).issues.filter(issue => issue.ready);
+    world.say(Nick, 'all', [work(ready.map(({ number }) => number))]);
+    run(world, 60 * Minute);
+    expect(world.available(Nick).prs).toHaveLength(ready.length);
+  });
+
+  it('says why each issue cannot be picked up', () => {
+    const world = conversation();
+    world.say(Teammate, 'go', [work([4])]);
+    run(world, 10);
+    for (const issue of [4, 5, 99]) {
+      world.say(Nick, 'go', [work([issue])]);
+    }
+    expect(messagesOf(run(world, 10), Nick)).toStrictEqual([
+      expect.stringContaining('Teammate is already working on #4'),
+      expect.stringContaining('#5 needs a design'),
+      expect.stringContaining('there is no issue #99'),
+    ]);
+  });
+
+  it('gives a draft no CI until its author marks it ready', () => {
+    const world = conversation();
+    world.say(Nick, 'go', [work([4], { addressFeedback: true, draft: true, selfReview: true })]);
+    const draft = asked(world, 'mark it ready');
+    expect(eventsOf(draft.events, 'ci.run')).toStrictEqual([]);
+    world.answer(draft.id, 'once');
+    expect(eventsOf(run(world, 5 * Minute), 'ci.run')).not.toStrictEqual([]);
   });
 });
 
@@ -246,7 +291,7 @@ describe("Claude's side of a conversation", () => {
       expect.arrayContaining(['Commit hook', 'Edit', 'Read', 'Review', 'Stop hook', 'Write']),
     );
     expect(messagesOf(events, Nick)).toContainEqual(
-      expect.stringMatching(/^CI failed on #20:\n.*expected "\$4\.50", received "\$4\.51"/),
+      expect.stringMatching(/^CI failed on #11:\n.*expected "\$4\.50", received "\$4\.51"/),
     );
   });
 
@@ -292,6 +337,7 @@ describe('readPrompt', () => {
     expect(readPrompt('pick up issue 3 and create a plan for me to approve', open)).toStrictEqual({
       actions: [work([3], { planFirst: true })],
       kind: 'read',
+      missed: [],
     });
   });
 
@@ -307,15 +353,17 @@ describe('readPrompt', () => {
           { author: 'colleague', kind: 'review-when-opened' },
         ],
         kind: 'read',
+        missed: [],
       },
       {
         actions: [
-          work([3], { draft: true, selfReview: true }),
+          work([7], { draft: true, selfReview: true }),
           { author: 'Nick', kind: 'review-when-opened' },
         ],
         kind: 'read',
+        missed: [],
       },
-      { actions: [work([4], { draft: true, selfReview: true })], kind: 'read' },
+      { actions: [work([4], { draft: true, selfReview: true })], kind: 'read', missed: [] },
     ]);
   });
 
@@ -325,8 +373,43 @@ describe('readPrompt', () => {
     ['review pull request 12', { kind: 'review-pr', pr: 12 }],
     ['address the review comments', { kind: 'address-feedback', pr: 22 }],
     ['merge it', { kind: 'merge', pr: 22 }],
+    ['mark it ready for review', { kind: 'mark-ready', pr: 22 }],
+    ['work on #3', work([3])],
+    ['pick up issue three', work([3])],
+    ['pick up issues 1-3', work([1, 2, 3])],
+    ["pick up issue 1 but don't self review it", work([1])],
+    ['pick up issue 4, no plan needed', work([4])],
+    ['stack issue 2 on PR 16', { ...work([2]), on: 16 }],
+    [
+      'review my teammate PR when it is open',
+      { author: 'teammate', kind: 'review-when-opened' as const },
+    ],
   ])('reads "%s"', (text, action) => {
-    expect(readPrompt(text, open)).toStrictEqual({ actions: [action], kind: 'read' });
+    expect(readPrompt(text, open)).toStrictEqual({
+      actions: [action],
+      kind: 'read',
+      missed: [],
+    });
+  });
+
+  it('names the parts of a prompt it read nothing from', () => {
+    expect([
+      readPrompt('pick up issue 1, then order pizza and write the release notes', open),
+      readPrompt("review Nick's pull request when he opens it and merge it", { ...open, own: [] }),
+    ]).toMatchObject([
+      { missed: ['then order pizza', 'write the release notes'] },
+      { actions: [{ author: 'Nick' }], missed: ['merge it'] },
+    ]);
+  });
+
+  it('reads a review asked for before the pull request is mentioned', () => {
+    expect(
+      readPrompt('pick up issue 1, and once my colleague opens his PR, review it', open),
+    ).toStrictEqual({
+      actions: [work([1]), { author: 'colleague', kind: 'review-when-opened' }],
+      kind: 'read',
+      missed: [],
+    });
   });
 
   it('lists the candidates where a pull request is not named', () => {

@@ -1,6 +1,8 @@
 import type { Developer, DeveloperId, WorldOptions } from './types.mts';
 import type { Severity } from '../mission-control/src/events.ts';
 
+import { Issues } from '../scenario/content.mts';
+
 import { BoardIssues, BoardPullRequests } from './board.mts';
 
 export const Nick: DeveloperId = 'nickmflorin';
@@ -38,6 +40,9 @@ export interface Planted {
  * Describes what implementing an issue writes.
  */
 export interface WorkSpec {
+  /**
+   * What the agent says it is doing as it starts writing.
+   */
   build: string;
   files: string[];
   planted?: Planted;
@@ -47,11 +52,17 @@ export interface WorkSpec {
    */
   rebaseDefect?: Planted;
   slug: string;
+  /**
+   * The pull request's title, which says what changed.
+   */
+  title: string;
   topics: string[];
 }
 
 export interface IssueSeed {
+  assignee: DeveloperId | null;
   author: DeveloperId;
+  key: null | string;
   labels: string[];
   number: number;
   short: string;
@@ -114,10 +125,57 @@ export interface ScenarioSeed {
 }
 
 const Work: Record<string, WorkSpec> = {
+  'api-stock-level': {
+    build: 'Serializing the stock status beside the stock',
+    files: [
+      'services/api/src/serialize.mts',
+      'services/api/tests/serialize.test.mts',
+      'services/api/tests/handlers.test.mts',
+    ],
+    slug: 'api-stock-level',
+    title: 'feat(api): report the stock status',
+    topics: ['Architecture', 'TypeScript', 'Testing'],
+  },
+  'expiry-window': {
+    build: 'Checking an expiry date against a window of days',
+    files: [
+      'packages/pantry/src/expiry.mts',
+      'packages/pantry/src/pantry.mts',
+      'packages/pantry/tests/expiry.test.mts',
+    ],
+    planted: {
+      cause: 'The window stops before its last day, which the issue says counts',
+      defect: 'expiry-window-last-day',
+      expected: 'true',
+      file: 'packages/pantry/src/expiry.mts',
+      fix: 'Include the last day of the window',
+      line: 14,
+      message: 'leaves out the last day of the window',
+      name: 'expiresWithin > includes the last day of the window',
+      received: 'false',
+      rule: 'includes the last day of the window',
+      spec: 'packages/pantry/tests/expiry.test.mts',
+    },
+    slug: 'expiry-window',
+    title: 'feat(pantry): add an expiry window',
+    topics: ['TypeScript', 'Error Handling', 'Testing'],
+  },
+  'extract-stock-level': {
+    build: 'Naming an item out, low or fine in one function',
+    files: [
+      'packages/pantry/src/stock-level.mts',
+      'packages/pantry/src/index.mts',
+      'packages/pantry/tests/stock-level.test.mts',
+    ],
+    slug: 'extract-stock-level',
+    title: 'feat(pantry): extract stock level',
+    topics: ['Code Organization', 'TypeScript', 'Testing'],
+  },
   'grams-to-ounces': {
     build: 'Adding ounces to the mass dimension, with specs to six places',
     files: ['packages/units/src/quantity.mts', 'packages/units/tests/quantity.test.mts'],
     slug: 'grams-to-ounces',
+    title: 'feat(units): convert between grams and ounces',
     topics: ['TypeScript', 'Testing', 'Style'],
   },
   'low-stock-boundary': {
@@ -128,7 +186,27 @@ const Work: Record<string, WorkSpec> = {
       'services/api/tests/server.test.mts',
     ],
     slug: 'low-stock-boundary',
+    title: 'fix(pantry): flag an item exactly at its threshold for reorder',
     topics: ['TypeScript', 'Testing', 'Error Handling'],
+  },
+  'money-format-parts': {
+    build: 'Returning the text, the symbol and the number from one formatter',
+    files: [
+      'packages/units/src/money.mts',
+      'services/api/src/serialize.mts',
+      'clis/larder/src/commands/list.mts',
+      'packages/units/tests/money.test.mts',
+    ],
+    slug: 'money-format-parts',
+    title: 'feat(units): return formatted money as parts',
+    topics: ['TypeScript', 'Architecture', 'Testing'],
+  },
+  'money-minor-units': {
+    build: 'Formatting an amount under one major unit in the minor unit',
+    files: ['packages/units/src/money.mts', 'packages/units/tests/money.test.mts'],
+    slug: 'money-minor-units',
+    title: 'feat(units): format small amounts in minor units',
+    topics: ['TypeScript', 'Testing', 'Style'],
   },
   'reorder-case-size': {
     build: 'Rounding the shortfall up to whole cases, a spec per table row',
@@ -147,6 +225,7 @@ const Work: Record<string, WorkSpec> = {
       spec: 'packages/pantry/tests/reorder.test.mts',
     },
     slug: 'reorder-case-size',
+    title: 'feat(pantry): round the reorder quantity up to whole cases',
     topics: ['TypeScript', 'Testing', 'Code Organization'],
   },
   'shopping-list-endpoint': {
@@ -184,13 +263,16 @@ const Work: Record<string, WorkSpec> = {
       spec: 'packages/units/tests/money.test.mts',
     },
     slug: 'shopping-list',
+    title: 'feat(api): add a shopping list endpoint',
     topics: ['TypeScript', 'Error Handling', 'Testing', 'Architecture'],
   },
 };
 
 const TeamIssues: IssueSeed[] = [
   {
+    assignee: Maya,
     author: Maya,
+    key: null,
     labels: ['feature', 'ready'],
     number: 16,
     short: 'Sort low stock by shortfall',
@@ -199,11 +281,14 @@ const TeamIssues: IssueSeed[] = [
       build: 'Sorting by the shortfall, ties broken by name',
       files: ['packages/pantry/src/pantry.mts', 'packages/pantry/tests/pantry.test.mts'],
       slug: 'low-stock-order',
+      title: 'feat(pantry): sort the low-stock list by shortfall',
       topics: ['TypeScript', 'Testing'],
     },
   },
   {
+    assignee: Jonas,
     author: Jonas,
+    key: null,
     labels: ['bug', 'ready'],
     number: 17,
     short: 'Reject a negative restock',
@@ -212,11 +297,14 @@ const TeamIssues: IssueSeed[] = [
       build: 'Validating the restock body and answering 400',
       files: ['services/api/src/handlers.mts', 'services/api/tests/handlers.test.mts'],
       slug: 'negative-restock',
+      title: 'fix(api): reject a negative restock amount',
       topics: ['Error Handling', 'Architecture', 'Testing'],
     },
   },
   {
+    assignee: Maya,
     author: Maya,
+    key: null,
     labels: ['feature', 'ready'],
     number: 18,
     short: 'Teaspoons and tablespoons',
@@ -225,11 +313,14 @@ const TeamIssues: IssueSeed[] = [
       build: 'Adding tsp and tbsp beside millilitres',
       files: ['packages/units/src/quantity.mts', 'packages/units/tests/quantity.test.mts'],
       slug: 'spoon-units',
+      title: 'feat(units): add teaspoons and tablespoons',
       topics: ['TypeScript', 'Testing', 'Style'],
     },
   },
   {
+    assignee: Jonas,
     author: Jonas,
+    key: null,
     labels: ['feature', 'ready'],
     number: 19,
     short: 'Expiry in the list command',
@@ -238,6 +329,7 @@ const TeamIssues: IssueSeed[] = [
       build: 'Adding an expiry column to `larder list`',
       files: ['clis/larder/src/commands/list.mts', 'clis/larder/tests/commands/list.test.mts'],
       slug: 'list-expiry',
+      title: 'feat(cli): show expiry dates in the list command',
       topics: ['TypeScript', 'Code Organization', 'Testing'],
     },
   },
@@ -437,12 +529,14 @@ const AuthorOf: Record<'peer' | 'presenter', DeveloperId> = { peer: Teammate, pr
 /**
  * Builds the seed of a scenario from the simulated board: issues 1 to 10, then the pull requests
  * from 11, then the team's own issues. Issue 2 is in no backlog, so a presenter in manual mode has
- * a ready issue to hand an agent. In a conversation both developers work through agents, and every
- * pull request open at the start is the teammate's.
+ * a ready issue to hand an agent. A conversation takes the issues the live demo seeds, in that
+ * order, with both developers working through agents and no pull request open.
  */
 export const seedOf = (scenario: WorldOptions['scenario']): ScenarioSeed => {
   const issues: IssueSeed[] = BoardIssues.map((issue, index) => ({
+    assignee: null,
     author: AuthorOf[issue.author],
+    key: issue.key,
     labels: [...issue.labels],
     number: index + 1,
     short: Short[issue.key] ?? issue.title,
@@ -473,15 +567,18 @@ export const seedOf = (scenario: WorldOptions['scenario']): ScenarioSeed => {
       return {
         backlog: {},
         developers: developersOf(scenario),
-        issues: [
-          ...issues,
-          ...TeamIssues.map(issue => ({
-            ...issue,
-            author: issue.author === Maya ? Nick : Teammate,
-          })),
-        ],
+        issues: Issues.map((issue, index) => ({
+          assignee: issue.assignee === null ? null : AuthorOf[issue.assignee],
+          author: AuthorOf[issue.author],
+          key: issue.key,
+          labels: [...issue.labels],
+          number: index + 1,
+          short: Short[issue.key] ?? issue.title,
+          title: issue.title,
+          work: Work[issue.key] ?? null,
+        })),
         name: 'larder',
-        prs: prs.map(pr => ({ ...pr, author: Teammate, seededReview: null })),
+        prs: [],
       };
     case 'single':
       return {
