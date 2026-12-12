@@ -73,28 +73,28 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): void => {
           { fg: Palette.amber, text: '  LIVE · waiting for a run to start' },
         ]
       : ctx.live === undefined
-      ? [
-          { bold: true, text: ' MOTLEY FOOL DEMO ' },
-          ...profileSegments(ctx.profile),
-          { fg: Palette.muted, text: ` ${product}  ` },
-          ...labelSegments(ctx),
-          { fg: Palette.muted, text: '  TIME-LAPSE ' },
-          { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
-          { fg: Palette.muted, text: '  run clock ' },
-          { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
-        ]
-      : [
-          { bold: true, text: ' MOTLEY FOOL DEMO ' },
-          ...profileSegments(ctx.profile),
-          { fg: Palette.muted, text: ` ${product}  ` },
-          ctx.live.finished
-            ? { bg: Palette.muted, bold: true, fg: Palette.ink, text: ' LIVE · RUN ENDED ' }
-            : { bold: true, fg: Palette.red, text: ' ● LIVE ' },
-          { fg: Palette.muted, text: '  following ' },
-          { fg: Palette.text, text: baseName(ctx.live.path) },
-          { fg: Palette.muted, text: '  run clock ' },
-          { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
-        ];
+        ? [
+            { bold: true, text: ' MOTLEY FOOL DEMO ' },
+            ...profileSegments(ctx.profile),
+            { fg: Palette.muted, text: ` ${product}  ` },
+            ...labelSegments(ctx),
+            { fg: Palette.muted, text: '  TIME-LAPSE ' },
+            { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
+            { fg: Palette.muted, text: '  run clock ' },
+            { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
+          ]
+        : [
+            { bold: true, text: ' MOTLEY FOOL DEMO ' },
+            ...profileSegments(ctx.profile),
+            { fg: Palette.muted, text: ` ${product}  ` },
+            ctx.live.finished
+              ? { bg: Palette.muted, bold: true, fg: Palette.ink, text: ' LIVE · RUN ENDED ' }
+              : { bold: true, fg: Palette.red, text: ' ● LIVE ' },
+            { fg: Palette.muted, text: '  following ' },
+            { fg: Palette.text, text: baseName(ctx.live.path) },
+            { fg: Palette.muted, text: '  run clock ' },
+            { bold: true, fg: Palette.title, text: clock(ctx.runClock) },
+          ];
   const long = tabBar(ctx, false);
   const short = tabBar(ctx, true);
   // The tab bar always shows; the header gives up its product name and time-lapse words first.
@@ -331,7 +331,14 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
       ['?', 'keys'],
     ]);
     grid.segments(0, y, parts, ctx.cols);
-    grid.hit(0, y, segmentsWidth(navSegments(['Home', 'Run', 'Finished'], null, [])), 1, { kind: 'back' }, 'back to Home');
+    grid.hit(
+      0,
+      y,
+      segmentsWidth(navSegments(['Home', 'Run', 'Finished'], null, [])),
+      1,
+      { kind: 'back' },
+      'back to Home',
+    );
   } else {
     deskFooter(grid, ctx, 'Run', [['space', ctx.paused ? 'play' : 'pause']]);
   }
@@ -490,19 +497,35 @@ export const drawTooSmall = (
 /**
  * Renders the list of keys over the screen: every key at the desk's level, then the ones that work everywhere.
  */
-export const drawHelp = (grid: Grid, help: { keys: KeyHint[]; title: string }): void => {
+export const drawHelp = (
+  grid: Grid,
+  help: { keys: KeyHint[]; title: string },
+  note: null | string = null,
+): void => {
   const keyW = Math.max(...help.keys.map(([name]) => width(name))) + 3;
-  const w = Math.min(grid.cols - 4, Math.max(...help.keys.map(([, does]) => width(does))) + keyW + 6);
-  const h = help.keys.length + 4;
+  const w = Math.min(
+    grid.cols - 4,
+    Math.max(
+      width(note ?? '') + 6,
+      Math.max(...help.keys.map(([, does]) => width(does))) + keyW + 6,
+    ),
+  );
+  const top = note === null ? 0 : 2;
+  const h = help.keys.length + 4 + top;
   const x = Math.floor((grid.cols - w) / 2);
   const y = Math.max(1, Math.floor((grid.rows - h) / 2));
   for (let row = y; row < y + h; row += 1) {
     grid.put(x, row, ' '.repeat(w), { bg: Palette.background });
   }
-  panel(grid, { h, w, x, y }, [{ bold: true, fg: Palette.amber, text: `KEYS · ${help.title.toUpperCase()}` }]);
+  panel(grid, { h, w, x, y }, [
+    { bold: true, fg: Palette.amber, text: `KEYS · ${help.title.toUpperCase()}` },
+  ]);
+  if (note !== null) {
+    grid.put(x + 3, y + 2, note.slice(0, w - 6), { fg: Palette.amber });
+  }
   help.keys.forEach(([name, does], index) => {
-    grid.put(x + 3, y + 2 + index, name, { bold: true, fg: Palette.amber });
-    grid.put(x + 3 + keyW, y + 2 + index, does.slice(0, w - keyW - 6), { fg: Palette.text });
+    grid.put(x + 3, y + 2 + top + index, name, { bold: true, fg: Palette.amber });
+    grid.put(x + 3 + keyW, y + 2 + top + index, does.slice(0, w - keyW - 6), { fg: Palette.text });
   });
   grid.put(x + w - 22, y + h - 1, ' ? ← or esc closes ', { fg: Palette.muted });
 };

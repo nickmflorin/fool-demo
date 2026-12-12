@@ -193,6 +193,14 @@ interface Model {
    */
   help: boolean;
   /**
+   * The key last pressed on the seed or reset screen that does nothing there.
+   */
+  idleKey: null | string;
+  /**
+   * The line over the list of keys when a key that does nothing opened it.
+   */
+  helpNote: null | string;
+  /**
    * The scripted run on the run screen, so n can play the one after it.
    */
   playing: null | Scenario;
@@ -315,6 +323,8 @@ export const App = ({
     recording: null,
     statusError: '',
     help: false,
+    helpNote: null,
+    idleKey: null,
     playing: direct,
     stopping: false,
     stoppingRun: false,
@@ -429,6 +439,7 @@ export const App = ({
     model.endedAt = null;
     open('control');
     model.stopping = false;
+    model.idleKey = null;
     model.handle = control.run(command as Command, { yes }, line => {
       // A reset without --yes prints its plan and ends; the confirmation still waits for the presenter.
       if (!yes && model.phase === 'confirm' && line.kind === 'done') {
@@ -537,7 +548,9 @@ export const App = ({
       if (errors.some(line => line.includes('already in progress'))) {
         findRun();
       } else if (model.watcher?.run.entries.length === 0) {
-        goHome(`The run could not start: ${crashMessage(errors) ?? `the recorder exited with ${code}`}`);
+        goHome(
+          `The run could not start: ${crashMessage(errors) ?? `the recorder exited with ${code}`}`,
+        );
       }
     });
   };
@@ -708,7 +721,9 @@ export const App = ({
           desk.on.selected = list[(index + event.button + list.length) % list.length]!;
         }
       } else {
-        const count = panelTabs(id, { state: desk.state } as Parameters<typeof panelTabs>[1]).length;
+        const count = panelTabs(id, { state: desk.state } as Parameters<
+          typeof panelTabs
+        >[1]).length;
         if (count > 0) {
           const current = desk.on.desk.tabs[id] ?? (id === 'reviews' ? count - 1 : 0);
           desk.on.desk.tabs[id] = (current + event.button + count) % count;
@@ -890,6 +905,8 @@ export const App = ({
         if (index >= 0) {
           model.menu = index;
           choose(MenuItems[index]!.id);
+        } else if (keyName(input, key) !== '') {
+          model.notice = `${keyName(input, key)} does nothing here. Press a letter from the list, or ↑↓ and ⏎.`;
         }
       }
       return;
@@ -937,6 +954,9 @@ export const App = ({
       }
       if (letter === 'q' || key.escape || key.leftArrow) {
         model.stopping = true;
+        model.idleKey = null;
+      } else {
+        model.idleKey = keyName(input, key) || null;
       }
       return;
     }
@@ -944,6 +964,7 @@ export const App = ({
     if (view() !== null && (model.help || input === '?')) {
       if (!model.help || input === '?' || key.escape || key.leftArrow) {
         model.help = !model.help;
+        model.helpNote = null;
       }
       return;
     }
@@ -969,7 +990,15 @@ export const App = ({
       const move =
         letter === 'q'
           ? 'out'
-          : deskKey(watcher, input, key, watcher.run.state, liveNow(watcher.run, Date.now()), cols, rows);
+          : deskKey(
+              watcher,
+              input,
+              key,
+              watcher.run.state,
+              liveNow(watcher.run, Date.now()),
+              cols,
+              rows,
+            );
       if (move === 'out') {
         // Leaving a run this screen started asks first.
         if (model.recording !== null) {
@@ -980,7 +1009,7 @@ export const App = ({
           goHome();
         }
       } else if (move === 'unhandled') {
-        model.notice = '';
+        noSuchKey(input, key);
       }
       return;
     }
@@ -1018,15 +1047,51 @@ export const App = ({
         ),
       );
       player.speed = Speeds[next]!;
-    } else if (deskKey(player, input, key, player.fold.state, syncFold(player), cols, rows) === 'out') {
-      // ← out of the grid goes Home, as q does.
-      if (direct === null) {
-        goHome();
-      } else {
-        exit();
+    } else {
+      const move = deskKey(player, input, key, player.fold.state, syncFold(player), cols, rows);
+      if (move === 'out') {
+        // ← out of the grid goes Home, as q does.
+        if (direct === null) {
+          goHome();
+        } else {
+          exit();
+        }
+      } else if (move === 'unhandled') {
+        noSuchKey(input, key);
       }
     }
   };
+  /**
+   * A key as the screen names it, or nothing for a modifier on its own or a control chord.
+   */
+  function keyName(input: string, key: Key): string {
+    if (key.ctrl || key.meta) {
+      return '';
+    }
+    return key.upArrow
+      ? '↑'
+      : key.downArrow
+        ? '↓'
+        : key.rightArrow
+          ? '→'
+          : key.return
+            ? '⏎'
+            : key.tab
+              ? 'Tab'
+              : input.trim();
+  }
+
+  /**
+   * Opens the list of keys for a key that does nothing where the viewer is, naming it, so no key is silently ignored.
+   */
+  function noSuchKey(input: string, key: Key): void {
+    const name = keyName(input, key);
+    if (name === '') {
+      return;
+    }
+    model.help = true;
+    model.helpNote = `${name} does nothing here. These keys do:`;
+  }
   useInput(onKey);
 
   let grid: Grid;
@@ -1054,7 +1119,11 @@ export const App = ({
       paused: watcher.paused,
       profile: badge(),
       rows,
-      run: { idle: model.liveIdle, recording: model.recording !== null, stopping: model.stoppingRun },
+      run: {
+        idle: model.liveIdle,
+        recording: model.recording !== null,
+        stopping: model.stoppingRun,
+      },
       selected: watcher.selected,
     });
   } else if (model.screen === 'control') {
@@ -1067,6 +1136,7 @@ export const App = ({
       profile: badge(),
       rows,
       run: model.run,
+      idleKey: model.idleKey,
       stopping: model.stopping,
       time: seconds(),
     });
@@ -1101,7 +1171,7 @@ export const App = ({
   }
   const shown = view();
   if (model.help && shown !== null) {
-    drawHelp(grid, deskHelp(shown.on.desk, model.screen === 'live'));
+    drawHelp(grid, deskHelp(shown.on.desk, model.screen === 'live'), model.helpNote);
   }
   model.grid = grid;
   useEffect(() => {

@@ -15,6 +15,10 @@ export type ControlPhase = 'confirm' | 'done' | 'failed' | 'planning' | 'running
 
 export interface ControlModel {
   cols: number;
+  /**
+   * The key just pressed that does nothing here, named beside the keys that do.
+   */
+  idleKey?: null | string;
   command: 'reset' | 'seed';
   control: { name: string; standIn: boolean };
   /**
@@ -351,7 +355,11 @@ const wrapWords = (text: string, room: number): string[] =>
 const endLines = (model: ControlModel, cardW: number): string[] => {
   const text = model.run.failed ?? model.run.done ?? '';
   const lines = wrapWords(text, Math.max(10, cardW - 10));
-  return lines.length <= 4 ? (lines.length === 0 ? [''] : lines) : [...lines.slice(0, 3), `${lines[3]}…`];
+  return lines.length <= 4
+    ? lines.length === 0
+      ? ['']
+      : lines
+    : [...lines.slice(0, 3), `${lines[3]}…`];
 };
 
 const drawEnd = (grid: Grid, model: ControlModel, rect: Rect): void => {
@@ -434,7 +442,8 @@ export const renderControl = (model: ControlModel): Grid => {
   const planning = model.phase === 'planning' || model.phase === 'confirm';
   const stepsH = model.run.steps.length + 6;
   const planH = model.command === 'reset' ? (planning ? Math.min(22, rows - 6) : 0) : 0;
-  const endH = model.phase === 'done' || model.phase === 'failed' ? 4 + endLines(model, w).length : 0;
+  const endH =
+    model.phase === 'done' || model.phase === 'failed' ? 4 + endLines(model, w).length : 0;
   const total = (planning ? planH : stepsH) + (endH > 0 ? endH + 1 : 0);
   const top = Math.max(2, Math.floor((rows - 1 - total) / 2));
   if (model.command === 'seed' && model.phase === 'confirm') {
@@ -464,15 +473,23 @@ export const renderControl = (model: ControlModel): Grid => {
             { fg: Palette.muted, text: ' keep going' },
           ]
         : model.phase === 'running' || model.phase === 'planning'
-        ? [
-            { bold: true, fg: Palette.title, text: ' ← esc or q' },
-            { fg: Palette.muted, text: model.phase === 'planning' ? ' back' : ' stop partway' },
-          ]
-        : [
-            { bold: true, fg: Palette.title, text: ' ⏎ ← or esc' },
-            { fg: Palette.muted, text: ' back to the control room' },
-          ];
-  grid.segments(0, rows - 1, keys, cols);
+          ? [
+              { bold: true, fg: Palette.title, text: ' ← esc or q' },
+              { fg: Palette.muted, text: model.phase === 'planning' ? ' back' : ' stop partway' },
+            ]
+          : [
+              { bold: true, fg: Palette.title, text: ' ⏎ ← or esc' },
+              { fg: Palette.muted, text: ' back to the control room' },
+            ];
+  const said = grid.segments(0, rows - 1, keys, cols);
+  if (model.idleKey !== undefined && model.idleKey !== null) {
+    grid.segments(
+      said + 2,
+      rows - 1,
+      [{ fg: Palette.amber, text: `${model.idleKey} does nothing here` }],
+      cols - said - 2,
+    );
+  }
   // A click on the footer's back key does what the key does.
   grid.hit(0, rows - 1, segmentsWidth(keys), 1, { kind: 'back' }, 'back');
   if (model.stopping === true) {
