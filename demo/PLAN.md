@@ -21,7 +21,7 @@ recorded real run, or a live run.
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Length            | About 60 seconds, played live in a terminal; a recorded video only if a live run cannot be made short enough                                       |
 | GitHub            | Real GitHub to start with, on this private repository; a full simulator stays an option                                                            |
-| Teammate          | A second GitHub account authors the teammate's pull requests, through a token kept outside the repository                                          |
+| Teammate          | A second GitHub account files the teammate's issues and is assigned them, through a token kept outside the repository                              |
 | Demo isolation    | Demo-only code lives in `demo/`; nothing outside `demo/` imports it; demo footprints elsewhere carry `<--- DEMO ONLY --->`                         |
 | General additions | Pieces useful without the demo (starting from an issue, the autopilot for unattended runs, the Implement stage) stay in the main tooling, marked   |
 | CI                | Simulated: `demo/ci` reports the real check names as commit statuses, from real checks run on each head, every description marked "(simulated CI)" |
@@ -40,7 +40,7 @@ left alone, and merges landing in stack order.
 ### Repository
 
 - [x] Extract the workflow system into this repository with the product replaced by Larder
-- [x] Seed and reset scripts (`scenario status`, `seed`, `reset`, `mark-base`, `peer-respond`)
+- [x] Seed and reset scripts (`scenario status`, `seed`, `reset`, `mark-base`)
 - [x] Issue-to-pull-request agent and skills, the Implement stage, the autopilot, the run recorder
 - [x] Relocate demo-only code into `demo/` and mark demo footprints elsewhere
 - [x] Root README that presents the repository as a demo, with the commands to run it

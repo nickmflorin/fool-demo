@@ -21,26 +21,26 @@ yarn workspace @larder/demo start
 `start` opens Mission Control, the terminal control room. Use a dark terminal of at least 150
 columns by 43 rows (it draws down to 118 by 35).
 
-| Screen      | Key           | Does                                                            |
-| ----------- | ------------- | --------------------------------------------------------------- |
-| Home        | `s`           | Seed the demo on GitHub, as a checklist that fills in           |
-| Home        | `r`           | Reset the demo: shows what it removes, then waits for `y`       |
-| Home        | `d`           | Run the demo                                                    |
-| Home        | `q`           | Quit                                                            |
-| During a run | `space`      | Pause and resume                                                |
-| During a run | `←` `→`      | Seek five seconds back or forward                               |
-| During a run | `1` to `9`   | Set the speed (`1` is the 55-second show)                       |
-| During a run | `tab`        | Switch between the flow map and the table view                  |
-| During a run | `↑` `↓` `⏎`  | Pick one agent and zoom in on it; `esc` closes the zoom         |
-| During a run | `q`          | Back to Home                                                    |
+| Screen       | Key         | Does                                                      |
+| ------------ | ----------- | --------------------------------------------------------- |
+| Home         | `s`         | Seed the demo on GitHub, as a checklist that fills in     |
+| Home         | `r`         | Reset the demo: shows what it removes, then waits for `y` |
+| Home         | `d`         | Run the demo                                              |
+| Home         | `q`         | Quit                                                      |
+| During a run | `space`     | Pause and resume                                          |
+| During a run | `←` `→`     | Seek five seconds back or forward                         |
+| During a run | `1` to `9`  | Set the speed (`1` is the 55-second show)                 |
+| During a run | `tab`       | Switch between the flow map and the table view            |
+| During a run | `↑` `↓` `⏎` | Pick one agent and zoom in on it; `esc` closes the zoom   |
+| During a run | `q`         | Back to Home                                              |
 
 ### What touches GitHub and what does not
 
-| Action                 | Touches GitHub | What it is                                                                                  |
-| ---------------------- | -------------- | ------------------------------------------------------------------------------------------- |
-| `d`, run the demo      | No             | A replay of an event log as a 55-second time-lapse. Nothing reaches the network             |
-| `s`, seed              | Yes            | Creates the fake issues, branches, pull requests and review comments                        |
-| `r`, reset             | Yes            | Closes and deletes what seed created and moves `main` back                                  |
+| Action            | Touches GitHub | What it is                                                                      |
+| ----------------- | -------------- | ------------------------------------------------------------------------------- |
+| `d`, run the demo | No             | A replay of an event log as a 55-second time-lapse. Nothing reaches the network |
+| `s`, seed         | Yes            | Creates the demo's issues, with their labels and milestone                      |
+| `r`, reset        | Yes            | Closes and deletes what seed and a run created and moves `main` back            |
 
 The header of every run says what is playing: `SIMULATED RUN` for a scripted scenario, or
 `TIME-LAPSE OF A RECORDED RUN` for a log recorded from a real run on this repository.
@@ -55,26 +55,22 @@ yarn workspace @larder/demo scenario seed          # create the scenario; refuse
 yarn workspace @larder/demo scenario reset         # print what reset would remove, and stop
 yarn workspace @larder/demo scenario reset --yes   # do it
 yarn workspace @larder/demo scenario mark-base     # move the seed-base tag to the current main
-yarn workspace @larder/demo scenario peer-respond  # push the teammate's prepared fix after review
 ```
 
-- **`seed`** creates the labels, issues, branches, pull requests and review comments of the
-  scenario, and records the numbers GitHub assigned in `scenario.lock.json` (gitignored). The
-  scenario includes issues marked ready and one marked `needs-design`, pull requests from a teammate,
-  your own pull requests with one failing CI and one stacked on another, and review comments waiting
-  to be answered.
+- **`seed`** creates the labels and issues of the scenario, and records the numbers GitHub assigned
+  in `scenario.lock.json` (gitignored). The scenario includes issues marked ready, one marked
+  `needs-design`, three assigned to a teammate, and one that depends on another. It creates no
+  branch and no pull request: agents write every change during the run, from an issue's text.
 - **`reset --yes`** closes every open pull request and issue, deletes every branch but `main`, moves
   `main` back to the `seed-base` tag, and clears local run state. No command deletes the repository.
 - **`mark-base`** is for maintenance after build work merges, never during a demo.
-- **`peer-respond`** waits for a review requesting changes on the teammate's "expiry window" pull
-  request, then pushes the prepared fix as the teammate and replies on the threads.
 
 ### Requirements
 
 - Node 24.15 or later
 - Yarn 4 (the repository pins its version in `package.json`)
 - The `gh` CLI, signed in to an account with write access to this repository
-- For the teammate's pull requests: a second GitHub account's personal access token in
+- For the teammate's issues: a second GitHub account's personal access token in
   `~/.config/fool-demo/peer-token` (mode 600). It lives outside the repository and is never
   committed. Without it, seed creates everything else and reports the teammate's items as skipped.
 
@@ -101,33 +97,34 @@ summary.
 
 ### The everyday trouble built in
 
-The scenario plants the problems a real team meets every week, so each one happens on every run:
+The simulated run includes the problems a real team meets every week, so each one happens every
+time. A live run simulates only a CI failure:
 
-| Trouble                                         | What happens on screen                                        |
-| ----------------------------------------------- | ------------------------------------------------------------- |
-| Two of your pull requests edit the same function | A conflict, a rebase, a resolver agent, then the merge       |
-| A pull request falls behind `main`              | An automatic rebase and a safe force push                     |
-| A pull request stacked on another               | The child moves onto its parent the moment the parent changes |
-| Failing CI                                      | A red check, a fix commit, green                              |
-| A teammate's pull request with real bugs        | A review with findings and "changes requested"               |
-| The teammate pushes a fix                       | A re-review that flips to approve                             |
-| Review comments waiting on your pull request    | Each answered "fixed in" a commit and resolved                |
-| A review comment that is wrong                  | A reasoned decline                                            |
-| A design disagreement                           | Changes requested, and the pull request left open on purpose  |
-| An agent tries something unsafe                 | A guardrail refuses it, and the counter goes up               |
-| Work that is not ready                          | The issue marked `needs-design` is left alone                 |
+| Trouble                                          | What happens on screen                                        |
+| ------------------------------------------------ | ------------------------------------------------------------- |
+| Two of your pull requests edit the same function | A conflict, a rebase, a resolver agent, then the merge        |
+| A pull request falls behind `main`               | An automatic rebase and a safe force push                     |
+| A pull request stacked on another                | The child moves onto its parent the moment the parent changes |
+| Failing CI                                       | A red check, a fix commit, green                              |
+| A teammate's pull request with real bugs         | A review with findings and "changes requested"                |
+| The teammate pushes a fix                        | A re-review that flips to approve                             |
+| Review comments waiting on your pull request     | Each answered "fixed in" a commit and resolved                |
+| A review comment that is wrong                   | A reasoned decline                                            |
+| A design disagreement                            | Changes requested, and the pull request left open on purpose  |
+| An agent tries something unsafe                  | A guardrail refuses it, and the counter goes up               |
+| Work that is not ready                           | The issue marked `needs-design` is left alone                 |
 
 ## How It Works
 
 ### The parts
 
-| Part             | Where                                                    | What it does                                                                                     |
-| ---------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Rule library     | `.rule-library/` (329 files), mirrored in `.github/instructions/` for Copilot | The written conventions: how code, tests, docs, commits and reviews are done                     |
-| Hooks            | Registered in `.claude/settings.json` (43 registrations), code in `tooling/agents/src` | Guardrails that run on every agent action and can refuse it, hold it or add advice               |
-| Agents           | `.claude/agents/` (28)                                   | Specialists with one job each: writing code, writing tests, reviewing, resolving conflicts       |
-| Skills           | `.claude/skills/` (61)                                   | Whole workflows an agent follows step by step, such as reviewing or landing a pull request       |
-| Tooling          | `tooling/`                                               | The code behind the rules, hooks and checks: the rule builder, validators, git and GitHub runners |
+| Part         | Where                                                                                  | What it does                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Rule library | `.rule-library/` (329 files), mirrored in `.github/instructions/` for Copilot          | The written conventions: how code, tests, docs, commits and reviews are done                      |
+| Hooks        | Registered in `.claude/settings.json` (43 registrations), code in `tooling/agents/src` | Guardrails that run on every agent action and can refuse it, hold it or add advice                |
+| Agents       | `.claude/agents/` (28)                                                                 | Specialists with one job each: writing code, writing tests, reviewing, resolving conflicts        |
+| Skills       | `.claude/skills/` (61)                                                                 | Whole workflows an agent follows step by step, such as reviewing or landing a pull request        |
+| Tooling      | `tooling/`                                                                             | The code behind the rules, hooks and checks: the rule builder, validators, git and GitHub runners |
 
 Two mechanisms do most of the safety work:
 
@@ -139,36 +136,36 @@ Two mechanisms do most of the safety work:
 
 ### A pull request's life
 
-| Step           | What happens                                                             | Skill or agent                               |
-| -------------- | ------------------------------------------------------------------------ | -------------------------------------------- |
-| Issue          | The backlog is read and ready issues are picked up                       | `backlog-working`, `issues-implementing`     |
-| Implement      | The change is written on its own branch                                  | `issue-implementer`, `planned-code-writer`, `test-writer` |
-| Draft          | A draft pull request is opened and linked to its issue                   | `issues-implementing`                        |
-| Self-review    | The author's own change is reviewed and the findings fixed               | `pr-self-reviewing`, `pr-reviewer`           |
-| Peer review    | A teammate's pull request is reviewed and findings posted                | `pr-reviewing`, `pr-peer-reviewing`          |
-| Fix            | Review feedback is answered: fixed, or declined with a reason            | `pr-addressing`, `code-fixer`                |
-| CI             | Failing checks are read and fixed until green                            | `pr-watching-ci`, `pr-fixing-ci`             |
-| Rebase         | The branch is brought up to date, conflicts resolved                     | `pr-rebasing`, `conflict-resolver`           |
-| Merge          | The pull request merges once every check and review is clear             | `pr-landing`, `pr-merging`                   |
+| Step        | What happens                                                  | Skill or agent                                            |
+| ----------- | ------------------------------------------------------------- | --------------------------------------------------------- |
+| Issue       | The backlog is read and ready issues are picked up            | `backlog-working`, `issues-implementing`                  |
+| Implement   | The change is written on its own branch                       | `issue-implementer`, `planned-code-writer`, `test-writer` |
+| Draft       | A draft pull request is opened and linked to its issue        | `issues-implementing`                                     |
+| Self-review | The author's own change is reviewed and the findings fixed    | `pr-self-reviewing`, `pr-reviewer`                        |
+| Peer review | A teammate's pull request is reviewed and findings posted     | `pr-reviewing`, `pr-peer-reviewing`                       |
+| Fix         | Review feedback is answered: fixed, or declined with a reason | `pr-addressing`, `code-fixer`                             |
+| CI          | Failing checks are read and fixed until green                 | `pr-watching-ci`, `pr-fixing-ci`                          |
+| Rebase      | The branch is brought up to date, conflicts resolved          | `pr-rebasing`, `conflict-resolver`                        |
+| Merge       | The pull request merges once every check and review is clear  | `pr-landing`, `pr-merging`                                |
 
 `pr-managing` runs this across many pull requests at once, handing each one's work to a `pr-writer`
 agent in its own isolated checkout.
 
 ## Repository Layout
 
-| Folder              | What it holds                                                                                              |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `packages/units`    | `@larder/units`: quantities and money                                                                      |
-| `packages/pantry`   | `@larder/pantry`: pantry items, stock changes, reorder and expiry logic                                    |
-| `packages/node-library` | `@larder/node-lib`: the Node library the command-line tool and the tooling share                       |
-| `services/api`      | `api`: a small HTTP service for the pantry                                                                 |
-| `clis/larder`       | `larder`: a command-line tool for a JSON pantry file                                                       |
-| `demo/`             | `@larder/demo`: the scenario scripts, the run recorder, fixtures, fake clients and Mission Control |
-| `tooling/`          | The `@tooling/*` workspaces behind the rules, hooks and checks                                             |
-| `.rule-library/`    | The rule library                                                                                           |
-| `.claude/`          | The agents, skills, hook registrations and rule links                                                      |
-| `.github/`          | CI workflows and the Copilot mirror of the rules                                                           |
-| `docs/`             | The wiki and dated design records                                                                          |
+| Folder                  | What it holds                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------- |
+| `packages/units`        | `@larder/units`: quantities and money                                                              |
+| `packages/pantry`       | `@larder/pantry`: pantry items, stock changes, reorder and expiry logic                            |
+| `packages/node-library` | `@larder/node-lib`: the Node library the command-line tool and the tooling share                   |
+| `services/api`          | `api`: a small HTTP service for the pantry                                                         |
+| `clis/larder`           | `larder`: a command-line tool for a JSON pantry file                                               |
+| `demo/`                 | `@larder/demo`: the scenario scripts, the run recorder, fixtures, fake clients and Mission Control |
+| `tooling/`              | The `@tooling/*` workspaces behind the rules, hooks and checks                                     |
+| `.rule-library/`        | The rule library                                                                                   |
+| `.claude/`              | The agents, skills, hook registrations and rule links                                              |
+| `.github/`              | CI workflows and the Copilot mirror of the rules                                                   |
+| `docs/`                 | The wiki and dated design records                                                                  |
 
 Two defects are planted in the Larder code on purpose, for the agents to find and fix: a low-stock
 check in `packages/pantry` that misses the exact threshold, and an order total in `packages/units`
@@ -197,8 +194,8 @@ claude
 /pr-landing <number>     take one pull request through to merged
 ```
 
-Every hook and rule applies, so the agents work under the same guardrails the demo shows. Agents
-act as whichever account the `gh` CLI is signed in to.
+Every hook and rule applies, so the agents work under the same guardrails the demo shows. Agents act
+as whichever account the `gh` CLI is signed in to.
 
 ## The Product's Own Tests
 

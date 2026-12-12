@@ -37,34 +37,11 @@ export interface NewMilestoneOptions extends RepositoryCoordinates {
 }
 
 export interface NewIssueOptions extends RepositoryCoordinates {
+  readonly assignees: readonly string[];
   readonly body: string;
   readonly labels: readonly string[];
   readonly milestone: number;
   readonly title: string;
-}
-
-export interface NewPullRequestOptions extends RepositoryCoordinates {
-  readonly base: string;
-  readonly body: string;
-  readonly head: string;
-  readonly title: string;
-}
-
-export interface LineComment {
-  readonly body: string;
-  readonly line: number;
-  readonly path: string;
-}
-
-export interface NewCommentReviewOptions extends RepositoryNumberOptions {
-  readonly body: string;
-  readonly comments: readonly LineComment[];
-  readonly commitId: string;
-}
-
-export interface ReviewReplyOptions extends RepositoryNumberOptions {
-  readonly body: string;
-  readonly commentId: number;
 }
 
 const LabelNamesSchema = z
@@ -189,50 +166,6 @@ export const WorkflowRunsSchema = z
 
 export type RepositoryWorkflowRun = z.infer<typeof WorkflowRunsSchema>[number];
 
-export const ReviewSchema = z
-  .object({
-    id: z.number(),
-    state: z.string(),
-    submitted_at: z.string().nullable().optional(),
-    user: z.object({ login: z.string() }),
-  })
-  .transform(({ id, state, ...review }) => ({
-    author: review.user.login,
-    id,
-    state,
-    submittedAt: review.submitted_at ?? null,
-  }));
-
-export type RepositoryReview = z.infer<typeof ReviewSchema>;
-
-export const ReviewCommentSchema = z
-  .object({
-    body: z.string(),
-    id: z.number(),
-    in_reply_to_id: z.number().optional(),
-    path: z.string(),
-    pull_request_review_id: z.number().nullable(),
-    user: z.object({ login: z.string() }),
-  })
-  .transform(({ body, id, path, ...comment }) => ({
-    author: comment.user.login,
-    body,
-    id,
-    inReplyTo: comment.in_reply_to_id ?? null,
-    path,
-    reviewId: comment.pull_request_review_id,
-  }));
-
-export type RepositoryReviewComment = z.infer<typeof ReviewCommentSchema>;
-
 export const CreatedNumberSchema = z.object({ number: z.number() });
-
-export const CreatedPullRequestSchema = z
-  .object({ head: z.object({ sha: z.string() }), number: z.number() })
-  .transform(({ head, number }) => ({ headSha: head.sha, number }));
-
-export type CreatedPullRequest = z.infer<typeof CreatedPullRequestSchema>;
-
-export const CreatedIdSchema = z.object({ id: z.number() });
 
 export const AnyResponseSchema = z.unknown();

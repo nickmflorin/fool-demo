@@ -4,12 +4,9 @@ import type { Result } from '@tooling/lib/errors';
 
 import type {
   Account,
-  CreatedPullRequest,
-  NewCommentReviewOptions,
   NewIssueOptions,
   NewLabelOptions,
   NewMilestoneOptions,
-  NewPullRequestOptions,
   RepositoryBranch,
   RepositoryComparison,
   RepositoryComparisonOptions,
@@ -21,11 +18,8 @@ import type {
   RepositoryRef,
   RepositoryRefOptions,
   RepositoryRefWriteOptions,
-  RepositoryReview,
-  RepositoryReviewComment,
   RepositoryWorkflow,
   RepositoryWorkflowRun,
-  ReviewReplyOptions,
 } from './repository-content.mts';
 import type { RunGitHubSnapshot } from '../recorder/model/index.mts';
 import type { IScenarioGitHub } from '../scenario/types.mts';
@@ -40,16 +34,12 @@ import {
   BranchSchema,
   CollaboratorSchema,
   ComparisonSchema,
-  CreatedIdSchema,
   CreatedNumberSchema,
-  CreatedPullRequestSchema,
   IssueSchema,
   LabelSchema,
   MilestoneSchema,
   PullRequestSchema,
   RefSchema,
-  ReviewCommentSchema,
-  ReviewSchema,
   WorkflowRunsSchema,
   WorkflowsSchema,
 } from './repository-content.mts';
@@ -114,29 +104,8 @@ export class DemoGitHubClient implements IScenarioGitHub {
     });
   }
 
-  public createCommentReview({
-    body,
-    comments,
-    commitId,
-    number,
-    owner,
-    repo,
-  }: NewCommentReviewOptions): Result<number, Error> {
-    const created = this.#send({
-      method: 'POST',
-      path: `repos/${owner}/${repo}/pulls/${number}/reviews`,
-      payload: {
-        body,
-        comments: comments.map(comment => ({ ...comment, side: 'RIGHT' })),
-        commit_id: commitId,
-        event: 'COMMENT',
-      },
-      schema: CreatedIdSchema,
-    });
-    return created.error === undefined ? { data: created.data.id } : created;
-  }
-
   public createIssue({
+    assignees,
     body,
     labels,
     milestone,
@@ -147,7 +116,7 @@ export class DemoGitHubClient implements IScenarioGitHub {
     const created = this.#send({
       method: 'POST',
       path: `repos/${owner}/${repo}/issues`,
-      payload: { body, labels, milestone, title },
+      payload: { assignees, body, labels, milestone, title },
       schema: CreatedNumberSchema,
     });
     return created.error === undefined ? { data: created.data.number } : created;
@@ -181,41 +150,11 @@ export class DemoGitHubClient implements IScenarioGitHub {
     });
   }
 
-  public createPullRequest({
-    base,
-    body,
-    head,
-    owner,
-    repo,
-    title,
-  }: NewPullRequestOptions): Result<CreatedPullRequest, Error> {
-    return this.#send({
-      method: 'POST',
-      path: `repos/${owner}/${repo}/pulls`,
-      payload: { base, body, draft: false, head, title },
-      schema: CreatedPullRequestSchema,
-    });
-  }
-
   public createRef({ owner, ref, repo, sha }: RepositoryRefWriteOptions): Result<null, Error> {
     return this.#sendDiscarding({
       method: 'POST',
       path: `repos/${owner}/${repo}/git/refs`,
       payload: { ref: `refs/${ref}`, sha },
-    });
-  }
-
-  public createReviewReply({
-    body,
-    commentId,
-    number,
-    owner,
-    repo,
-  }: ReviewReplyOptions): Result<null, Error> {
-    return this.#sendDiscarding({
-      method: 'POST',
-      path: `repos/${owner}/${repo}/pulls/${number}/comments/${commentId}/replies`,
-      payload: { body },
     });
   }
 
@@ -296,28 +235,6 @@ export class DemoGitHubClient implements IScenarioGitHub {
     repo,
   }: RepositoryCoordinates): Result<readonly RepositoryPullRequest[], Error> {
     return this.#readList(`repos/${owner}/${repo}/pulls?state=all&per_page=100`, PullRequestSchema);
-  }
-
-  public readReviewComments({
-    number,
-    owner,
-    repo,
-  }: RepositoryNumberOptions): Result<readonly RepositoryReviewComment[], Error> {
-    return this.#readList(
-      `repos/${owner}/${repo}/pulls/${number}/comments?per_page=100`,
-      ReviewCommentSchema,
-    );
-  }
-
-  public readReviews({
-    number,
-    owner,
-    repo,
-  }: RepositoryNumberOptions): Result<readonly RepositoryReview[], Error> {
-    return this.#readList(
-      `repos/${owner}/${repo}/pulls/${number}/reviews?per_page=100`,
-      ReviewSchema,
-    );
   }
 
   /**

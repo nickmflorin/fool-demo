@@ -2,7 +2,7 @@
   "name": "@larder/demo",
   "private": true,
   "type": "module",
-  "description": "The demo workspace: the scenario command that seeds, inspects and resets the demo's GitHub content, the run recorder that feeds Mission Control, the demo-only GitHub and git clients, and the fixtures they read",
+  "description": "The demo workspace: the scenario command that seeds, inspects and resets the demo's GitHub content, the run recorder that feeds Mission Control, and the demo-only GitHub client",
   "workspace": {
     "docs": "docs/wiki/reference/workspaces/demo",
     "subtype": "demo",
