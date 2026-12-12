@@ -400,7 +400,15 @@ export type RunEventBody =
       tone: CaptionTone;
     }
   | { id: string; kind: 'node.ended'; state: 'done' | 'failed'; summary?: string }
-  | { id: string; kind: 'node.rules'; topics: Record<string, number> }
+  | {
+      id: string;
+      kind: 'node.rules';
+      /**
+       * The ids of the rules read, by topic, so a rule read twice counts once.
+       */
+      rules?: Record<string, string[]>;
+      topics: Record<string, number>;
+    }
   | {
       id: string;
       kind: 'node.step';

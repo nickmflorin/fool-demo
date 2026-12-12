@@ -27,6 +27,13 @@ export interface TreeNode {
   state: NodeState;
   step: NodeStepKind | null;
   summary: null | string;
+  /**
+   * The ids of the distinct rules the node has read, by topic, where the log names them.
+   */
+  ruleIds: Record<string, readonly string[]>;
+  /**
+   * How many distinct rules the node has read, by topic.
+   */
   topics: Record<string, number>;
   /**
    * When anything last happened on the node, for follow mode.
@@ -51,6 +58,13 @@ export interface WorkTree {
    */
   reading: Record<string, Record<string, number>>;
   roots: Record<string, string>;
+  /**
+   * The ids of the distinct rules read across the run, by topic, where the log names them.
+   */
+  ruleIds: Record<string, readonly string[]>;
+  /**
+   * How many distinct rules were read across the run, by topic.
+   */
   topics: Record<string, number>;
 }
 
@@ -91,6 +105,7 @@ export const initialTree = (): WorkTree => ({
   nodes: {},
   reading: {},
   roots: {},
+  ruleIds: {},
   topics: {},
 });
 
@@ -156,6 +171,7 @@ const start = (tree: WorkTree, spec: Start, log: number, display: number): WorkT
     startedLog: log,
     state: spec.state ?? 'running',
     step: spec.step ?? null,
+    ruleIds: {},
     summary: null,
     topics: {},
     touched: display,
@@ -283,10 +299,20 @@ const step = (
     : next;
 };
 
+/**
+ * The distinct ids of two lists, in the order first read.
+ */
+const union = (a: readonly string[] = [], b: readonly string[]): readonly string[] => [...new Set([...a, ...b])];
+
+/**
+ * Records rules a node read. A rule read twice is still one rule loaded, so a topic counts distinct rules: the distinct
+ * ids where the log names them, and otherwise the most it has reported at once, never a sum of reports.
+ */
 const addRules = (
   tree: WorkTree,
   id: string,
   topics: Record<string, number>,
+  ids: Record<string, readonly string[]> | undefined,
   display: number,
 ): WorkTree => {
   const node = tree.nodes[id];
@@ -295,13 +321,28 @@ const addRules = (
   }
   const mine = { ...node.topics };
   const all = { ...tree.topics };
+  const mineIds = { ...node.ruleIds };
+  const allIds = { ...tree.ruleIds };
   const reading = { ...tree.reading };
   for (const [topic, count] of Object.entries(topics)) {
-    mine[topic] = (mine[topic] ?? 0) + count;
-    all[topic] = (all[topic] ?? 0) + count;
+    const read = ids?.[topic];
+    if (read === undefined) {
+      mine[topic] = Math.max(mine[topic] ?? 0, count);
+      all[topic] = Math.max(all[topic] ?? 0, count);
+    } else {
+      mineIds[topic] = union(mineIds[topic], read);
+      allIds[topic] = union(allIds[topic], read);
+      mine[topic] = Math.max(mine[topic] ?? 0, mineIds[topic].length);
+      all[topic] = Math.max(all[topic] ?? 0, allIds[topic].length);
+    }
     reading[topic] = { ...reading[topic], [id]: display };
   }
-  return { ...withNode(tree, { ...node, topics: mine, touched: display }), reading, topics: all };
+  return {
+    ...withNode(tree, { ...node, ruleIds: mineIds, topics: mine, touched: display }),
+    reading,
+    ruleIds: allIds,
+    topics: all,
+  };
 };
 
 /**
@@ -317,7 +358,7 @@ export const reduceTree = (
     case 'node.ended':
       return end(tree, event.id, event.state, event.summary ?? null, log, display);
     case 'node.rules':
-      return addRules(tree, event.id, event.topics, display);
+      return addRules(tree, event.id, event.topics, event.rules, display);
     case 'node.started': {
       const base = tree.native
         ? tree
@@ -748,7 +789,7 @@ const derive = (tree: WorkTree, event: RunEvent, log: number, display: number): 
         : step(session.tree, session.id, 'review', text, 'done', log, display);
     }
     case 'rule.read':
-      return addRules(tree, event.agentId, { [topicOf(event.rule)]: 1 }, display);
+      return addRules(tree, event.agentId, { [topicOf(event.rule)]: 1 }, { [topicOf(event.rule)]: [event.rule] }, display);
     default:
       return tree;
   }
