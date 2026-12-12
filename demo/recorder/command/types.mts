@@ -11,6 +11,10 @@ export interface RecordArguments {
   readonly action: RecordAction;
   readonly agentCap: number;
   /**
+   * Whether `status` prints its one `record.status` line as JSON.
+   */
+  readonly json: boolean;
+  /**
    * The file the run's events are written to, or null for one named for the run under the store.
    */
   readonly out: null | string;

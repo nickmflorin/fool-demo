@@ -40,7 +40,8 @@ yarn workspace @larder/demo scenario reset --json          # prints the plan and
 yarn workspace @larder/demo scenario reset --yes --json
 yarn workspace @larder/demo scenario mark-base
 yarn workspace @larder/demo scenario peer-respond
-yarn workspace @larder/demo record run --scenario <name> --session <id>
+yarn workspace @larder/demo record run --scenario <name> --session <id> [--out <log>]
+yarn workspace @larder/demo record status [--json]   # {"kind":"record.status","recording","log","startedAt"}
 yarn workspace @larder/demo record stop
 yarn workspace @larder/demo ci watch --pace 20 --json
 yarn workspace @larder/demo profile list|show [<name>]|use <name> [--json]
@@ -56,19 +57,19 @@ A **run profile** says what a demo run touches: real GitHub or a local fake one,
 GitHub Actions, live or scripted agents, the teammate, the pace and the trouble. The four shipped
 profiles are JSON files in `profiles/`:
 
-| Profile       | GitHub    | CI        | Agents   | What it is for                                         |
-| ------------- | --------- | --------- | -------- | ------------------------------------------------------ |
-| `scripted`    | simulated | simulated | scripted | Plays the scripted log; no network                     |
-| `offline`     | simulated | simulated | live     | Live agents on the fake; nothing touches github.com    |
-| `real-github` | real      | simulated | live     | Live agents on real GitHub with the simulated CI       |
-| `full-real`   | real      | actions   | live     | Real GitHub and GitHub Actions                         |
+| Profile       | GitHub    | CI        | Agents   | What it is for                                      |
+| ------------- | --------- | --------- | -------- | --------------------------------------------------- |
+| `scripted`    | simulated | simulated | scripted | Plays the scripted log; no network                  |
+| `offline`     | simulated | simulated | live     | Live agents on the fake; nothing touches github.com |
+| `real-github` | real      | simulated | live     | Live agents on real GitHub with the simulated CI    |
+| `full-real`   | real      | actions   | live     | Real GitHub and GitHub Actions                      |
 
 `profile use <name>` writes the main checkout's `profiles/active` (gitignored). Every demo command
 (`scenario`, `ci`, `record`) reads it when given no flag, takes `--profile <name>` for one run, and
-takes `--github simulated|real` (`fake` is an alias) to override the profile's GitHub. With no active
-profile the default is `real-github`, so a checkout that never picked one behaves as before. The
-simulated CI takes a pace from a profile only when `--profile` names it; otherwise its stored pace
-(`ci pace`) applies.
+takes `--github simulated|real` (`fake` is an alias) to override the profile's GitHub. With no
+active profile the default is `real-github`, so a checkout that never picked one behaves as before.
+The simulated CI takes a pace from a profile only when `--profile` names it; otherwise its stored
+pace (`ci pace`) applies.
 
 ### The fake GitHub
 
@@ -88,10 +89,10 @@ Everything lives in `$FAKE_GITHUB_ROOT`, by default `~/.local/share/fool-demo/fa
 - `remote/fool-demo.git`: the bare remote, seeded with `origin/main` and the `seed-base` tag. It
   keeps `refs/pull/<n>/head` like GitHub.
 - `sandbox/fool-demo`: a clone whose origin is still `git@github.com:nickmflorin/fool-demo.git`, so
-  every origin parser reads the same repository. Its git config sends ssh to `bin/ssh`, which
-  serves only the bare remote, and its `.claude/settings.local.json` puts `bin/gh` first on PATH,
-  clears every GitHub token and turns the GitHub MCP server off. A Claude Code session started there
-  runs the skills unchanged.
+  every origin parser reads the same repository. Its git config sends ssh to `bin/ssh`, which serves
+  only the bare remote, and its `.claude/settings.local.json` puts `bin/gh` first on PATH, clears
+  every GitHub token and turns the GitHub MCP server off. A Claude Code session started there runs
+  the skills unchanged.
 - `store/state.json`: issues, labels, milestones, pull requests, reviews, threads, comments,
   statuses, users and an event log. `merge`, `close`, `reopen`, thread resolution, review requests,
   `mergeStateStatus`, `reviewDecision` and `statusCheckRollup` follow GitHub's rules for the cases

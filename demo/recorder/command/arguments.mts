@@ -46,7 +46,8 @@ const RecordCommand = Command.named('record')
   .option('--out <path>', 'the file the events are written to, else one under the store')
   .option('--agent-cap <count>', 'the cap on running agents the run was started with', agentCapOf)
   .option('--teammate <login>', 'the GitHub login of the second developer of the run')
-  .option('--product <name>', 'the name of the product the run works on');
+  .option('--product <name>', 'the name of the product the run works on')
+  .option('--json', 'status prints one record.status JSON line');
 
 /**
  * Parses the command line of the record command.
@@ -60,6 +61,7 @@ export const parseRecordArguments = (
         data: {
           action: data.positionals[0],
           agentCap: data.options.agentCap ?? DefaultRunAgentCap,
+          json: data.options.json === true,
           out: data.options.out ?? null,
           product: data.options.product ?? DefaultRunProduct,
           scenario: data.options.scenario ?? DefaultRunScenario,

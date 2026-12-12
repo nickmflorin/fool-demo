@@ -18,6 +18,8 @@ import type {
   RepositoryPullRequest,
 } from '../clients/repository-content.mts';
 
+import { CiStateFile, ciStatePathOf } from '../ci/state.mts';
+
 import {
   BaseTag,
   FallbackReply,
@@ -390,7 +392,11 @@ export class Scenario {
 
   public seed(): Result<string, Error> {
     if (this.#lock.exists) {
-      return failure('The scenario is already seeded. Run reset --yes before seeding again.');
+      return failure(
+        this.#lock.isComplete
+          ? 'The scenario is already seeded. Reset it before seeding again.'
+          : 'An earlier seed did not finish. Reset the scenario, then seed again.',
+      );
     }
     const base = this.#baseSha();
     if (base.error !== undefined) {
@@ -422,6 +428,7 @@ export class Scenario {
     const open = existing.data.filter(({ state }) => state === 'open');
     const lock: LockData = {
       base: base.data,
+      incomplete: true,
       items: {},
       preserved: {
         branches: branches.data.map(({ name }) => name).filter(name => name !== MainBranch),
@@ -570,6 +577,8 @@ export class Scenario {
       return reviewed;
     }
 
+    const { incomplete: _seeding, ...finished } = lock;
+    this.#lock.write(finished);
     const created = Object.values(lock.items).map(({ kind }) => kind);
     const made = [
       `Seeded ${plural(created.filter(kind => kind === 'issue').length, 'issue')}`,
@@ -627,9 +636,11 @@ export class Scenario {
       base: base.data ?? '',
       branches: branches.data.filter(({ name }) => name !== MainBranch).length,
       ci: {
+        // GitHub Actions' last run, else the simulated CI's, which posts statuses and no runs.
         lastConclusion:
           runs.data.find(({ conclusion, path }) => path === CiWorkflowPath && conclusion !== null)
-            ?.conclusion ?? null,
+            ?.conclusion ??
+          CiStateFile.at(ciStatePathOf(this.#options.mainCheckoutRoot)).lastConclusion(),
         workflowRegistered: workflows.data.some(({ path }) => path === CiWorkflowPath),
       },
       issues: {
@@ -650,7 +661,7 @@ export class Scenario {
         merged,
         open: pullRequestsByState.open.length,
       },
-      seeded: this.#lock.exists,
+      seeded: this.#lock.isComplete,
     };
     this.#options.report(status);
     return { data: status.seeded ? 'The scenario is seeded.' : 'The scenario is not seeded.' };
