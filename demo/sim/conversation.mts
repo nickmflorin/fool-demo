@@ -145,6 +145,8 @@ export class Conversation {
         return { developer, do: 'addressFeedback', pr: said.pr };
       case 'fix-ci':
         return { developer, do: 'fixCi', pr: said.pr };
+      case 'mark-ready':
+        return { developer, do: 'markReady', pr: said.pr };
       case 'merge':
         return { developer, do: 'merge', pr: said.pr };
       case 'rebase':
@@ -171,6 +173,7 @@ export class Conversation {
           developer,
           do: 'workOnIssues',
           issues: [...said.issues],
+          ...(said.on === undefined ? {} : { on: said.on }),
           options: wanted.filter(option => options[option] === true),
         };
       }
@@ -181,6 +184,7 @@ export class Conversation {
     switch (said.kind) {
       case 'address-feedback':
       case 'fix-ci':
+      case 'mark-ready':
       case 'merge':
       case 'rebase':
       case 'review-pr':
@@ -213,7 +217,8 @@ export class Conversation {
    */
   #readyFor(pr: PrState, reviewer: DeveloperId): boolean {
     const { orders } = this.#sim.developer(pr.author);
-    const selfReviews = pr.follow.has('selfReview') || orders.has('selfReview');
+    const selfReviews =
+      !pr.declinedSelfReview && (pr.follow.has('selfReview') || orders.has('selfReview'));
     return needsReviewFrom(this.#sim, pr, reviewer, pr.selfReviewed || !selfReviews);
   }
 
@@ -233,6 +238,13 @@ export class Conversation {
       case 'read':
         for (const said of reading.actions) {
           this.#carryOut(id, said);
+        }
+        if (reading.missed.length > 0) {
+          this.#sim.tell(
+            id,
+            `I didn't act on ${reading.missed.map(part => `"${part}"`).join(' or ')}: ` +
+              "I can't simulate that part.",
+          );
         }
         break;
       case 'unread':
@@ -262,6 +274,7 @@ export class Conversation {
     switch (said.kind) {
       case 'address-feedback':
       case 'fix-ci':
+      case 'mark-ready':
       case 'merge':
       case 'rebase':
         this.#sim.tell(developer, `On it: ${textOf(action)}.`);
@@ -291,6 +304,7 @@ export class Conversation {
           case 'conflict':
           case 'feedback':
           case 'mergeable':
+          case 'ready':
             return refusalOf(this.#sim, would) !== null;
           case 'opened':
             return (
