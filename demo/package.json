@@ -47,7 +47,8 @@
     "mission-control": "tsx mission-control/src/cli.tsx",
     "mission-control:check": "tsx mission-control/scripts/check-frames.ts",
     "mission-control:scenario": "tsx mission-control/scripts/build-scenario.ts",
-    "mission-control:simulate": "tsx mission-control/scripts/simulate-live.ts"
+    "mission-control:simulate": "tsx mission-control/scripts/simulate-live.ts",
+    "sim": "node sim/command/exec.mts"
   },
   "dependencies": {
     "@larder/node-lib": "workspace:*",
