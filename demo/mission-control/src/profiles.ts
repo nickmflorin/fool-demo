@@ -3,13 +3,18 @@ import { join } from 'node:path';
 
 import type { RunProfile } from '../../profiles/profile.mts';
 
-import { ActiveFileName, DefaultProfileName, ProfilesDirectory, RunProfileSchema } from '../../profiles/profile.mts';
+import {
+  ActiveFileName,
+  DefaultProfileName,
+  ProfilesDirectory,
+  RunProfileSchema,
+} from '../../profiles/profile.mts';
 
 export type { RunProfile };
 
 /**
- * Reads every valid profile file in a folder; a file the loader would reject is left out rather than stopping the
- * screen that lists it.
+ * Reads every valid profile file in a folder; a file the loader would reject is left out rather
+ * than stopping the screen that lists it.
  */
 const readProfiles = (dir: string): RunProfile[] =>
   existsSync(dir)
@@ -18,7 +23,9 @@ const readProfiles = (dir: string): RunProfile[] =>
         .sort()
         .flatMap(file => {
           try {
-            const parsed = RunProfileSchema.safeParse(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+            const parsed = RunProfileSchema.safeParse(
+              JSON.parse(readFileSync(join(dir, file), 'utf8')),
+            );
             return parsed.success && `${parsed.data.name}.json` === file ? [parsed.data] : [];
           } catch {
             return [];
@@ -46,32 +53,41 @@ export interface ProfileStore {
 }
 
 /**
- * A store over the profile files in `dir`, the checkout whose demo commands Mission Control runs, and in `activeDir`,
- * the main checkout's demo/profiles/, which holds the `active` pointer every worktree and demo command shares.
+ * Opens a store over the profile files in `dir`, the checkout whose demo commands Mission Control
+ * runs, and in `activeDir`, the main checkout's demo/profiles/, which holds the `active` pointer
+ * every worktree and demo command shares.
  *
- * A saved profile is written to both, so the pointer never names a profile the commands reading it cannot find.
+ * A saved profile is written to both, so the pointer never names a profile the commands reading it
+ * cannot find.
  */
-export const fileProfiles = (dir: string = ProfilesDirectory, activeDir: string = dir): ProfileStore => {
+export const fileProfiles = (
+  dir: string = ProfilesDirectory,
+  activeDir: string = dir,
+): ProfileStore => {
   const list = (): RunProfile[] => {
     const own = readProfiles(dir);
-    return [...own, ...readProfiles(activeDir).filter(profile => !own.some(mine => mine.name === profile.name))];
+    return [
+      ...own,
+      ...readProfiles(activeDir).filter(profile => !own.some(mine => mine.name === profile.name)),
+    ];
   };
   return {
     active: () => {
       const all = list();
       const pointer = join(activeDir, ActiveFileName);
       const name = existsSync(pointer) ? readFileSync(pointer, 'utf8').trim() : '';
-      // A pointer naming a profile this checkout cannot read falls back rather than stopping Mission Control.
+      /* A pointer naming a profile this checkout cannot read falls back rather than stopping
+         Mission Control. */
       return (
         all.find(profile => profile.name === (name || DefaultProfileName)) ??
         all.find(profile => profile.name === DefaultProfileName) ??
-        all[0] ??
+        all.at(0) ??
         RunProfileSchema.parse({
           agents: 'scripted',
           ci: 'simulated',
           description: 'no profile files were found',
           github: 'simulated',
-          name: 'scripted',
+          name: DefaultProfileName,
           pace: 'instant',
           teammate: true,
           trouble: { enabled: false, rate: 0 },
@@ -80,11 +96,15 @@ export const fileProfiles = (dir: string = ProfilesDirectory, activeDir: string 
     },
     list,
     save: profile => {
-      // The loader rejects a partial file, so a saved profile is checked whole before it is written.
+      /* The loader rejects a partial file, so a saved profile is checked whole before it is
+         written. */
       const checked = RunProfileSchema.parse(profile);
       for (const folder of new Set([dir, activeDir])) {
         mkdirSync(folder, { recursive: true });
-        writeFileSync(join(folder, `${checked.name}.json`), `${JSON.stringify(checked, null, 2)}\n`);
+        writeFileSync(
+          join(folder, `${checked.name}.json`),
+          `${JSON.stringify(checked, null, 2)}\n`,
+        );
       }
     },
     use: name => {
@@ -139,7 +159,7 @@ const TroubleRates = [0, 0.1, 0.3, 0.5];
 const Paces: RunProfile['pace'][] = ['instant', 5, 10, 20, 40];
 
 const stepIn = <T>(list: readonly T[], value: T, step: number): T =>
-  list[(Math.max(0, list.indexOf(value)) + step + list.length) % list.length]!;
+  list.at((Math.max(0, list.indexOf(value)) + step) % list.length) ?? value;
 
 /**
  * The profile with one field moved to its next (step 1) or previous (step -1) value.

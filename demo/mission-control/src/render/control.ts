@@ -318,7 +318,7 @@ const drawSeedConfirm = (grid: Grid, model: ControlModel, rect: Rect): void => {
     [
       {
         fg: Palette.text,
-        text: 'It opens real issues and pull requests, as the presenter and the teammate.',
+        text: 'It opens real issues, as the presenter and the teammate.',
       },
     ],
     rect.x,

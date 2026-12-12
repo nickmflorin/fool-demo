@@ -18,7 +18,7 @@ import { developerColor, easeInOut, mix, Palette } from './theme.ts';
  */
 const StageLabel: Record<CodeStage, { name: string; what: string }> = {
   'after-write': { name: 'after write', what: 'Prettier' },
-  ci: { name: 'CI', what: 'Actions' },
+  ci: { name: 'CI', what: 'every test' },
   commit: { name: 'commit hook', what: 'all again' },
   push: { name: 'push', what: 'to the PR' },
   stop: { name: 'at stop', what: 'ESLint CSpell JSDoc' },
@@ -63,7 +63,7 @@ const firstFit = (room: number, ...texts: string[]): string =>
  */
 const ShortLabel: Record<CodeStage, { name: string; what: string }> = {
   'after-write': { name: 'format', what: 'Prettier' },
-  ci: { name: 'CI', what: 'Actions' },
+  ci: { name: 'CI', what: 'every test' },
   commit: { name: 'commit', what: 'hook' },
   push: { name: 'push', what: 'PR' },
   stop: { name: 'stop', what: 'ESLint' },

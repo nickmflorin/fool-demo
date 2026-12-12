@@ -21,42 +21,22 @@ const recordings = join(dirname(fileURLToPath(import.meta.url)), '..', 'recordin
 
 const Known: Scenario[] = [
   {
-    blurb: 'One sentence typed, 31 agents, 8 changes shipped',
-    file: join(recordings, 'scenario.jsonl'),
-    id: 'single',
-    name: 'One developer and a teammate',
-  },
-  {
-    blurb: 'Four sentences typed, 49 agents, 11 changes shipped',
-    file: join(recordings, 'scenario-team.jsonl'),
-    id: 'team',
-    name: 'A team of four',
-  },
-  {
-    blurb: 'The engine\'s recording: one developer and a teammate, with the work tree',
+    blurb: "The engine's recording: Nick and the Teammate, with the work tree",
     file: join(recordings, 'scenario-v2.jsonl'),
     id: 'single-v2',
-    name: 'One developer (v2)',
-  },
-  {
-    blurb: 'The engine\'s recording: four developers, with the work tree',
-    file: join(recordings, 'scenario-team-v2.jsonl'),
-    id: 'team-v2',
-    name: 'A team of four (v2)',
+    name: 'Nick and the Teammate',
   },
 ];
 
 /**
- * The log "Watch a live run" follows unless `live <file>` names another; `scripts/simulate-live.ts` writes it by default.
+ * Defines the log "Watch a live run" follows unless `live <file>` names another;
+ * `scripts/simulate-live.ts` writes it by default.
  */
 export const defaultLiveFile = join(recordings, 'live.jsonl');
 
 /**
- * The scripted runs the control room can play: every known log that is on disk.
- */
-/**
- * The scenario a scripted profile's `recording` names, by id or file; `scripted` is the first log. Undefined when the
- * profile names none, and Run the demo offers the chooser.
+ * Finds the scenario a scripted profile's `recording` names, by id or file; `scripted` is the first
+ * log. Undefined when the profile names none, and Run the demo offers the chooser.
  */
 export const recordedScenario = (
   recording: string | undefined,
@@ -68,13 +48,12 @@ export const recordedScenario = (
       (recording === 'scripted' ? scenarios[0] : undefined));
 
 const EngineRuns: { blurb: string; name: string; scenario: EngineScenario }[] = [
-  { blurb: 'one developer and a teammate', name: 'One developer', scenario: 'single' },
-  { blurb: 'four developers on one backlog', name: 'A team of four', scenario: 'team' },
+  { blurb: 'Nick and the Teammate', name: 'Nick and the Teammate', scenario: 'single' },
 ];
 
 /**
- * The runs the control room can play: every known log on disk, then each engine scenario autonomous and manual, once
- * the engine can play it.
+ * Lists the runs the control room can play: every known log on disk, then each engine scenario
+ * autonomous and manual, once the engine can play it.
  */
 export const availableScenarios = (): Scenario[] => [
   ...Known.filter(scenario => existsSync(scenario.file)),
