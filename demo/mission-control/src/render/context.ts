@@ -15,14 +15,14 @@ export type PanelId =
   | 'tree';
 
 export const PanelIds: readonly PanelId[] = [
+  'flow',
   'tree',
   'chart',
   'story',
   'pulls',
+  'reviews',
   'rules',
   'code',
-  'reviews',
-  'flow',
   'ci',
 ];
 
