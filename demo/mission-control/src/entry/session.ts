@@ -15,7 +15,7 @@ import { initialDesk } from '../render/context.ts';
 import { renderEntry } from '../render/entry.ts';
 import { treeDeveloper, treeTab } from '../render/tree.ts';
 
-import { createEntry, entryKey, focusDeveloper, tickEntry } from './host.ts';
+import { createEntry, entryKey, focusDeveloper, isWriting, tickEntry } from './host.ts';
 import { numberPrompts } from './presets.ts';
 
 /**
@@ -167,9 +167,7 @@ export const conversationKey = (
   if (session.entry.isPanelView) {
     return null;
   }
-  const tile = session.entry.tiles.at(session.entry.focus);
-  const isWriting = tile?.typing === null && tile.input !== '';
-  if (session.engine.paused && input === ' ' && !isWriting) {
+  if (session.engine.paused && input === ' ' && !isWriting(session.entry)) {
     carryOn(session.engine);
     return 'handled';
   }
@@ -218,6 +216,14 @@ export const tickConversation = (
 };
 
 /**
+ * Returns why a run is paused and the key that resumes it: space edits the words of a presenter who
+ * is writing, and sending them resumes the run instead.
+ */
+const stopWords = ({ halt }: EngineHost, isBusy: boolean): string =>
+  `paused${halt === null ? '' : `: ${halt.reason}`} · ` +
+  (isBusy ? '⏎ sends and resumes' : 'space resumes');
+
+/**
  * Draws the tiles of a run, whose panels are drawn as any engine run's are.
  */
 export const drawConversation = (
@@ -232,9 +238,7 @@ export const drawConversation = (
     runClock: engine.run.world.time,
     speed: engine.run.speed,
     state: engine.run.state,
-    stopped: engine.paused
-      ? `paused${engine.halt === null ? '' : `: ${engine.halt.reason}`} · space resumes`
-      : null,
+    stopped: engine.paused ? stopWords(engine, isWriting(entry)) : null,
   });
 
 /**

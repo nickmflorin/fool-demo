@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ConversationSession } from '../../mission-control/src/entry/session.ts';
 
 import { stepEngine, withSpeed } from '../../mission-control/src/engine.ts';
+import { isWriting } from '../../mission-control/src/entry/host.ts';
 import { createEnding, createPresenter } from '../../mission-control/src/entry/presenter.ts';
 import { loadPreset } from '../../mission-control/src/entry/presets.ts';
 import {
@@ -201,6 +202,7 @@ describe('a paused run', () => {
     press(session, ' ');
     press(session, 'ci');
     expect(session.entry.tiles.at(0)?.input).toBe('fix ci');
+    expect(isWriting(session.entry)).toBe(true);
     resumeOnWords(session);
     expect(session.engine.paused).toBe(true);
     press(session, '', { return: true });

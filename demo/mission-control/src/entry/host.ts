@@ -78,6 +78,14 @@ const ReplySeconds = 2;
 
 export const focusedTile = (host: EntryHost): Tile | undefined => host.tiles[host.focus];
 
+/**
+ * Tells whether the presenter has words of their own in the tile in focus, so every key edits them.
+ */
+export const isWriting = (host: EntryHost): boolean => {
+  const tile = focusedTile(host);
+  return tile?.typing === null && tile.input !== '';
+};
+
 const conversationOf = (host: EntryHost, tile: Tile): Conversation | undefined =>
   host.chat.conversations.find(conversation => conversation.login === tile.login);
 

@@ -7,6 +7,7 @@ import type { Rect } from './effects.ts';
 import type { Segment, Style } from './grid.ts';
 
 import { openQuestions } from '../entry/conversation.ts';
+import { isWriting } from '../entry/host.ts';
 import { runningAgents } from '../tree.ts';
 
 import { drawTooSmall, profileSegments, segmentsWidth, speedSegments } from './chrome.ts';
@@ -547,9 +548,10 @@ const FooterKeys: readonly FooterKey[] = [
   { does: 'keys', name: '?' },
 ];
 
-const drawFooter = (grid: Grid, y: number, stopped: null | string): void => {
-  const keys: readonly FooterKey[] =
-    stopped === null ? FooterKeys : [{ does: 'resume', name: 'space' }, ...FooterKeys];
+const drawFooter = (grid: Grid, y: number, resumes: boolean): void => {
+  const keys: readonly FooterKey[] = resumes
+    ? [{ does: 'resume', name: 'space' }, ...FooterKeys]
+    : FooterKeys;
   let x = 1;
   for (const { does, flips, name } of keys) {
     const end = grid.put(
@@ -581,6 +583,6 @@ export const renderEntry = (frame: EntryFrame): Grid => {
     const rect = { h: frame.rows - 2, w: Math.floor((index + 1) * size) - x, x, y: 1 };
     drawTile(grid, frame, tile, rect, index === frame.host.focus);
   });
-  drawFooter(grid, frame.rows - 1, frame.stopped);
+  drawFooter(grid, frame.rows - 1, frame.stopped !== null && !isWriting(frame.host));
   return grid;
 };
