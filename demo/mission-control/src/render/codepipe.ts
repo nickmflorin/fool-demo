@@ -113,7 +113,10 @@ const stagesBeside = (
   }
   const number = pullRequestOf(agent, ctx.state.pullRequests);
   const row = number === null ? undefined : lookup(ctx.state.pullRequests, number);
-  return row === undefined ? {} : { ci: CiWord[row.checks], push: 'clean' };
+  // A draft starts no CI run, so nothing is said of one until it is ready.
+  return row === undefined
+    ? {}
+    : { ...(row.isDraft ? {} : { ci: CiWord[row.checks] }), push: 'clean' };
 };
 
 /**

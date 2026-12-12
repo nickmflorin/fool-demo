@@ -584,6 +584,26 @@ const lineSegments = (
 };
 
 /**
+ * Defines what a tree line says beside the name that can go before the name is cut, the least
+ * needed first.
+ */
+const Asides = [
+  /^ · \d+ rules?$/,
+  /^ · background session$/,
+  /^ · (?:haiku|opus|sonnet)$/,
+] as const;
+
+/**
+ * Returns a line's words without the asides it has no room for.
+ */
+const withRoom = (parts: Segment[], room: number): Segment[] =>
+  Asides.reduce(
+    (kept, aside) =>
+      segmentsWidth(kept) > room ? kept.filter(({ text }) => !aside.test(text)) : kept,
+    parts,
+  );
+
+/**
  * Draws a list of tree lines into a rect, from line `top`, with the cursor's line marked.
  */
 const drawLines = (
@@ -606,7 +626,7 @@ const drawLines = (
     /* A narrow column (the All tab's) keeps the name and drops the label and the time, so every
        line says what it is. */
     const narrow = rect.w < NarrowColumn && !line.rules;
-    const left = narrow
+    const named = narrow
       ? whole.left
           .slice(0, 5)
           .map((part, at) =>
@@ -616,6 +636,7 @@ const drawLines = (
     const right = narrow ? [] : whole.right;
     const rightW = segmentsWidth(right);
     const room = rect.w - 1 - (rightW > 0 ? rightW + 1 : 0);
+    const left = withRoom(named, room);
     grid.put(rect.x, y, here ? '▸' : ' ', { bold: true, fg: Palette.title });
     // The name carries the detail, so it gives way in the middle and the line keeps its outcome.
     grid.segments(rect.x + 1, y, squeeze(left, Math.max(0, room), 4), Math.max(0, room));

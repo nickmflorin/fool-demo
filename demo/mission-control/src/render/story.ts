@@ -3,6 +3,7 @@ import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
 import type { StoryFlow, StoryKey, StoryLane, StoryMark, StoryStep } from '../story.ts';
 
+import { nodeAt } from '../flow.ts';
 import { aheadOf, isUnderWay } from '../story.ts';
 import { plainTitle, plural } from '../words.ts';
 
@@ -77,9 +78,22 @@ const isOver = (mark: StoryMark): boolean => {
 };
 
 /**
+ * Returns what the agent on a change is waiting for a person to say, or null while it works.
+ */
+const waitsFor = (ctx: FrameContext, flow: StoryFlow): null | string => {
+  const agent = ctx.state.agents.find(
+    ({ finished, issue, pullRequest }) =>
+      finished === null &&
+      (flow.pullRequest === null ? issue === flow.issue : pullRequest === flow.pullRequest),
+  );
+  const told = agent === undefined ? null : (nodeAt(ctx.state.tree, agent.id)?.detail ?? null);
+  return told?.startsWith('waits for') === true ? told : null;
+};
+
+/**
  * Returns the mark a step opens on, whose color its words take where it is not done.
  */
-const stepMark = (step: StoryStep, display: number): Segment => {
+const stepMark = (step: StoryStep, display: number, isHeld: boolean): Segment => {
   switch (step.mark) {
     case 'done':
       return { bold: true, fg: Palette.green, text: '✓ ' };
@@ -90,7 +104,7 @@ const stepMark = (step: StoryStep, display: number): Segment => {
         bold: true,
         fg: Palette.amber,
         // Waiting to merge is nobody's work, so nothing turns.
-        text: isWork(step.key) ? `▶ ${spinner(display)} ` : '▶ ',
+        text: isWork(step.key) ? (isHeld ? '⏸ ' : `▶ ${spinner(display)} `) : '▶ ',
       };
   }
 };
@@ -105,7 +119,7 @@ const isMoving = (flow: StoryFlow): boolean =>
 /**
  * The one line a finished or waiting change folds to. Its stage gives way before its name is cut.
  */
-const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
+const foldedLine = (ctx: FrameContext, flow: StoryFlow, w: number): Line => {
   const name = nameOf(flow);
   const now = currentStep(flow);
   const [mark, color, stage, priority] = flow.merged
@@ -113,7 +127,11 @@ const foldedLine = (flow: StoryFlow, display: number, w: number): Line => {
     : flow.leftOpen
       ? ['⏸ ', Palette.amber, ' · waits for a person', 2]
       : [
-          isMoving(flow) ? `${spinner(display)} ` : '· ',
+          waitsFor(ctx, flow) === null
+            ? isMoving(flow)
+              ? `${spinner(ctx.display)} `
+              : '· '
+            : '⏸ ',
           Palette.amber,
           now === undefined ? '' : ` · ${now.text.toLowerCase()}`,
           2,
@@ -170,7 +188,8 @@ const wrapOnce = (text: string, w: number): string[] => {
  * line, so a short lane still tells the whole story. Priority decides what gives way after that: 0
  * never, 3 first.
  */
-const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean): Line[] => {
+const openLines = (ctx: FrameContext, flow: StoryFlow, w: number, compact: boolean): Line[] => {
+  const waits = waitsFor(ctx, flow);
   const lines = titleLines(flow, w);
   const foldUpTo = compact ? flow.steps.length - 2 : 0;
   const early = flow.steps.slice(0, Math.max(0, foldUpTo)).filter(step => isOver(step.mark));
@@ -189,8 +208,9 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
     if (early.length > 1 && early.includes(step)) {
       return;
     }
-    const mark = stepMark(step, display);
+    const mark = stepMark(step, ctx.display, waits !== null);
     const isDone = isOver(step.mark);
+    const detail = isDone ? step.detail : (waits ?? step.detail);
     const style = { bold: !isDone, fg: isDone ? Palette.text : mark.fg };
     const [first = '', ...rest] = wrapOnce(step.text, w - 1 - width(mark.text));
     lines.push({
@@ -207,15 +227,18 @@ const openLines = (flow: StoryFlow, display: number, w: number, compact: boolean
         priority: index === last ? 1 : 2,
       }),
     );
-    // A detail too long for the lane is left out rather than cut.
-    if (step.detail !== null && width(step.detail) <= w - 3) {
-      lines.push({
-        detail: true,
-        indent: 3,
-        parts: [{ fg: Palette.muted, text: step.detail }],
-        priority: index === last ? 1 : 3,
-      });
-    }
+    // A detail too long for the lane is left out rather than cut, unless a person has to act on it.
+    const told = detail === null ? [] : detail === waits ? wrapOnce(detail, w - 3) : [detail];
+    told
+      .filter(text => width(text) <= w - 3)
+      .forEach(text =>
+        lines.push({
+          detail: true,
+          indent: 3,
+          parts: [{ fg: Palette.muted, text }],
+          priority: index === last ? 1 : 3,
+        }),
+      );
   });
   aheadOf(flow).forEach(step =>
     lines.push({ indent: 1, parts: [{ fg: Palette.muted, text: `· ${step.text}` }], priority: 2 }),
@@ -299,17 +322,17 @@ const laneLines = (
   /* The newest change under way is told step by step, compact where the lane is short; the others
      are told too, newest first, while the lane has room, and fold to a line each once it has
      not. */
-  const folded = [...finished].reverse().map(flow => foldedLine(flow, ctx.display, w));
+  const folded = [...finished].reverse().map(flow => foldedLine(ctx, flow, w));
   const lines: Line[] = [];
   open.forEach((flow, index) => {
     const after = open.length - index - 1 + folded.length;
-    const full = openLines(flow, ctx.display, w, false);
+    const full = openLines(ctx, flow, w, false);
     if (index === 0) {
-      lines.push(...(full.length + after <= room ? full : openLines(flow, ctx.display, w, true)));
+      lines.push(...(full.length + after <= room ? full : openLines(ctx, flow, w, true)));
     } else if (lines.length + 1 + full.length + after <= room) {
       lines.push({ indent: 0, parts: [], priority: 0 }, ...full);
     } else {
-      lines.push(foldedLine(flow, ctx.display, w));
+      lines.push(foldedLine(ctx, flow, w));
     }
   });
   if (open.length === 0) {

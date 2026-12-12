@@ -8,6 +8,7 @@ import { currentCaption } from '../state.ts';
 import { runningAgents } from '../tree.ts';
 import { baseName } from '../words.ts';
 
+import { isOpen } from './context.ts';
 import { shownPanels } from './desk.ts';
 import { Grid, width } from './grid.ts';
 import { deskKeys, deskTrail, navSegments } from './nav.ts';
@@ -567,6 +568,13 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
       { fg: Palette.faint, text: ' · ' },
       { bold: true, fg: Palette.title, text: 'space' },
       { fg: Palette.muted, text: ' resume' },
+      ...(isOpen(ctx.desk)
+        ? [
+            { fg: Palette.faint, text: ' · ' },
+            { bold: true, fg: Palette.title, text: '←' },
+            { fg: Palette.muted, text: ' back' },
+          ]
+        : []),
     ];
     grid.segments(
       0,
