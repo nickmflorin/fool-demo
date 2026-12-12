@@ -62,6 +62,17 @@ export interface PlanLine {
   readonly deletesBranches: readonly string[];
   readonly discardsCommits: readonly { readonly sha: string; readonly subject: string }[];
   readonly kind: 'plan';
+  /**
+   * What stays because no run made it, or because it carries the keep label.
+   */
+  readonly leavesAlone: {
+    readonly branches: readonly string[];
+    readonly pullRequests: readonly number[];
+  };
+  /**
+   * Where `main` moves from and to, or null where it is at the base already.
+   */
+  readonly movesMain: null | { readonly from: string; readonly to: string };
 }
 
 export interface DoneLine {
@@ -71,6 +82,7 @@ export interface DoneLine {
 
 export interface FailedLine {
   readonly error: string;
+  readonly fix?: string;
   readonly kind: 'failed';
 }
 
@@ -127,8 +139,16 @@ export interface ScenarioOptions {
    * The absolute path of the checkout the command runs in, whose worktree a reset never removes.
    */
   readonly checkoutRoot: string;
+  /**
+   * The id of a step to fail in place of running it, for a rehearsal on the simulated GitHub.
+   */
+  readonly failAt?: string;
   readonly git: IScenarioGit;
   readonly github: IScenarioGitHub;
+  /**
+   * Whether the caller asked the command to stop, read before each step.
+   */
+  readonly isStopped?: () => boolean;
   /**
    * The absolute path of the main checkout, which holds the lock file and the local run state.
    */

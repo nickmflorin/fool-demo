@@ -8,15 +8,16 @@ import type { IScenarioGitHub, PlanLine, ScenarioOptions, StatusLine } from './t
 import type {
   RepositoryBranch,
   RepositoryCoordinates,
+  RepositoryIssue,
   RepositoryPullRequest,
 } from '../clients/repository-content.mts';
 
 import { CiStateFile, ciStatePathOf } from '../ci/state.mts';
+import { ActivityLog } from '../recorder/model/index.mts';
 
 import {
   BaseTag,
   Issues,
-  KeepLabel,
   Labels,
   MainBranch,
   Milestone,
@@ -26,6 +27,7 @@ import {
 import { ScenarioError } from './errors.mts';
 import { clearRunState } from './local-state.mts';
 import { issueLockKey, ScenarioLock } from './lock.mts';
+import { RunContent } from './run-content.mts';
 import { seededIssuesOf } from './seeded-issues.mts';
 
 const CiWorkflowPath = '.github/workflows/ci.yml';
@@ -34,6 +36,10 @@ const ShortShaLength = 7;
 
 interface ResetTargets {
   readonly baseSha: string;
+  /**
+   * The commits on `main` past the base that no run merged.
+   */
+  readonly commitsFromElsewhere: PlanLine['discardsCommits'];
   readonly issues: readonly { readonly number: number; readonly title: string }[];
   readonly mainSha: string;
   readonly plan: PlanLine;
@@ -42,8 +48,8 @@ interface ResetTargets {
 
 type ResolvedPeer = { readonly github: IScenarioGitHub } | { readonly skipReason: string };
 
-const failure = (detail: string, cause?: unknown): { readonly error: ScenarioError } => ({
-  error: new ScenarioError({ cause, detail }),
+const failure = (detail: string, fix?: string): { readonly error: ScenarioError } => ({
+  error: new ScenarioError({ detail, ...(fix === undefined ? {} : { fix }) }),
 });
 
 const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
@@ -73,24 +79,19 @@ const byState = <Item extends { readonly state: 'closed' | 'open' }>(
   ...Object.groupBy(items, ({ state }) => state),
 });
 
-const openOf = <Item extends { readonly state: 'closed' | 'open' }>(
-  items: readonly Item[],
-): readonly Item[] => Object.groupBy(items, ({ state }) => state).open ?? [];
-
-const branchNamesOf = (
-  branches: readonly RepositoryBranch[],
-  kept: ReadonlySet<string>,
-): readonly string[] =>
-  branches
-    .map(({ name }) => name)
-    .filter(name => name !== MainBranch && !kept.has(name))
-    .toSorted((left, right) => left.localeCompare(right));
-
 /**
  * Owns the demo's GitHub content in one repository: what it holds now, the issues a seed creates,
  * and the reset that removes them with everything a run made from them.
  */
 export class Scenario {
+  /**
+   * What this command closed, deleted and filed, which GitHub's lists can lag behind by seconds.
+   */
+  readonly #changed = {
+    closed: new Set<number>(),
+    deletedBranches: new Set<string>(),
+    filed: new Map<number, RepositoryIssue>(),
+  };
   readonly #lock: ScenarioLock;
   readonly #options: ScenarioOptions;
   readonly #repository: RepositoryCoordinates;
@@ -149,84 +150,48 @@ export class Scenario {
       return targets;
     }
     this.#options.report(targets.data.plan);
-    if (!yes) {
-      return { data: 'Nothing was changed. Run reset --yes to carry out this plan.' };
-    }
+    return yes
+      ? this.#carryOut(targets.data)
+      : { data: 'Nothing was changed. Run reset --yes to carry out this plan.' };
+  }
 
-    for (const { number, title } of targets.data.pullRequests) {
-      const closed = this.#step(
-        `close-pull-request:${number}`,
-        `Closing pull request #${number}: ${title}`,
-        () => this.#discarding(this.#options.github.closeIssue({ ...this.#repository, number })),
+  /**
+   * Resets the scenario and seeds it again, on terms that hold with nobody reading the plan: it
+   * changes nothing while a run is recorded, or where moving `main` back would discard a commit no
+   * run merged.
+   */
+  public restart(yes: boolean): Result<string, Error> {
+    if (ActivityLog.at({ primaryCheckoutRoot: this.#options.mainCheckoutRoot }).isRecording) {
+      return failure(
+        'A run is being recorded.',
+        'Stop it with `yarn workspace @larder/demo record stop`, then run this again.',
       );
-      if (closed.error !== undefined) {
-        return closed;
-      }
     }
-    for (const { number, title } of targets.data.issues) {
-      const closed = this.#step(`close-issue:${number}`, `Closing issue #${number}: ${title}`, () =>
-        this.#discarding(this.#options.github.closeIssue({ ...this.#repository, number })),
+    const ready = this.#checkAccounts();
+    if (ready.error !== undefined) {
+      return ready;
+    }
+    const targets = this.#resetTargets();
+    if (targets.error !== undefined) {
+      return targets;
+    }
+    this.#options.report(targets.data.plan);
+    if (targets.data.commitsFromElsewhere.length > 0) {
+      const shas = targets.data.commitsFromElsewhere.map(({ sha }) => sha.slice(0, ShortShaLength));
+      return failure(
+        `main holds ${plural(shas.length, 'commit')} that no demo run merged (${shas.join(', ')}).`,
+        'Run `yarn workspace @larder/demo scenario mark-base` to keep them, then run this again.',
       );
-      if (closed.error !== undefined) {
-        return closed;
-      }
     }
-    for (const branch of targets.data.plan.deletesBranches) {
-      const deleted = this.#step(`delete-branch:${branch}`, `Deleting the branch: ${branch}`, () =>
-        this.#discarding(
-          this.#options.github.deleteRef({ ...this.#repository, ref: `heads/${branch}` }),
-        ),
-      );
-      if (deleted.error !== undefined) {
-        return deleted;
-      }
+    if (!yes) {
+      return { data: 'Nothing was changed. Run restart --yes to carry out this plan and seed.' };
     }
-    const moved = this.#step('move-main', 'Moving main back to the base', () => {
-      if (targets.data.mainSha === targets.data.baseSha) {
-        return { data: 'main is already at the base' };
-      }
-      const forced = this.#options.github.forceRef({
-        ...this.#repository,
-        ref: `heads/${MainBranch}`,
-        sha: targets.data.baseSha,
-      });
-      return forced.error === undefined
-        ? { data: `main is at ${targets.data.baseSha.slice(0, ShortShaLength)}` }
-        : forced;
-    });
-    if (moved.error !== undefined) {
-      return moved;
+    const reset = this.#carryOut(targets.data);
+    if (reset.error !== undefined) {
+      return reset;
     }
-    const cleared = this.#step('local-state', 'Clearing the local run state', () => {
-      const deleted = new Set(targets.data.plan.deletesBranches);
-      const own = resolve(this.#options.checkoutRoot);
-      const removed = [...this.#options.git.getWorktreesByBranch()].filter(
-        ([branch, path]) =>
-          deleted.has(branch) &&
-          resolve(path) !== own &&
-          resolve(path) !== resolve(this.#options.mainCheckoutRoot),
-      );
-      for (const [, path] of removed) {
-        const gone = this.#options.git.removeWorktreeForcibly(path);
-        if (gone.error !== undefined) {
-          return gone;
-        }
-      }
-      clearRunState(this.#options.mainCheckoutRoot);
-      this.#lock.remove();
-      return { data: `removed ${plural(removed.length, 'worktree')}` };
-    });
-    if (cleared.error !== undefined) {
-      return cleared;
-    }
-    return {
-      data: [
-        `Reset: closed ${plural(targets.data.pullRequests.length, 'pull request')}`,
-        `and ${plural(targets.data.issues.length, 'issue')},`,
-        `deleted ${plural(targets.data.plan.deletesBranches.length, 'branch')},`,
-        'and main is at the base.',
-      ].join(' '),
-    };
+    const seeded = this.seed();
+    return seeded.error === undefined ? { data: `${reset.data} ${seeded.data}` } : seeded;
   }
 
   public seed(): Result<string, Error> {
@@ -244,11 +209,11 @@ export class Scenario {
     if (base.data === null) {
       return failure(`The ${BaseTag} tag does not exist. Run mark-base first.`);
     }
-    const branches = this.#options.github.readBranches(this.#repository);
+    const branches = this.#readBranches();
     if (branches.error !== undefined) {
       return branches;
     }
-    const existing = this.#options.github.readIssuesAndPullRequests(this.#repository);
+    const existing = this.#readIssuesAndPullRequests();
     if (existing.error !== undefined) {
       return existing;
     }
@@ -333,6 +298,13 @@ export class Scenario {
         return filed;
       }
       lock.items[id] = { number: filed.data };
+      this.#changed.filed.set(filed.data, {
+        isPullRequest: false,
+        labels: [...issue.labels],
+        number: filed.data,
+        state: 'open',
+        title: issue.title,
+      });
       this.#lock.write(lock);
     }
 
@@ -355,15 +327,15 @@ export class Scenario {
     if (base.error !== undefined) {
       return base;
     }
-    const issues = this.#options.github.readIssuesAndPullRequests(this.#repository);
+    const issues = this.#readIssuesAndPullRequests();
     if (issues.error !== undefined) {
       return issues;
     }
-    const pullRequests = this.#options.github.readPullRequests(this.#repository);
+    const pullRequests = this.#readPullRequests();
     if (pullRequests.error !== undefined) {
       return pullRequests;
     }
-    const branches = this.#options.github.readBranches(this.#repository);
+    const branches = this.#readBranches();
     if (branches.error !== undefined) {
       return branches;
     }
@@ -447,8 +419,130 @@ export class Scenario {
     return { data: refs.data.find(({ ref }) => ref === `refs/tags/${BaseTag}`)?.sha ?? null };
   }
 
-  #discarding(result: Result<unknown, Error>): Result<undefined, Error> {
-    return result.error === undefined ? { data: undefined } : result;
+  #carryOut(targets: ResetTargets): Result<string, Error> {
+    for (const { number, title } of targets.pullRequests) {
+      const closed = this.#step(
+        `close-pull-request:${number}`,
+        `Closing pull request #${number}: ${title}`,
+        () => this.#close(number),
+      );
+      if (closed.error !== undefined) {
+        return closed;
+      }
+    }
+    for (const branch of targets.plan.deletesBranches) {
+      const deleted = this.#step(`delete-branch:${branch}`, `Deleting the branch: ${branch}`, () =>
+        this.#deleteBranch(branch),
+      );
+      if (deleted.error !== undefined) {
+        return deleted;
+      }
+    }
+    for (const { number, title } of targets.issues) {
+      const closed = this.#step(`close-issue:${number}`, `Closing issue #${number}: ${title}`, () =>
+        this.#close(number),
+      );
+      if (closed.error !== undefined) {
+        return closed;
+      }
+    }
+    const moved = this.#step('move-main', 'Moving main back to the base', () => {
+      if (targets.mainSha === targets.baseSha) {
+        return { data: 'main is already at the base' };
+      }
+      const forced = this.#options.github.forceRef({
+        ...this.#repository,
+        ref: `heads/${MainBranch}`,
+        sha: targets.baseSha,
+      });
+      return forced.error === undefined
+        ? { data: `main is at ${targets.baseSha.slice(0, ShortShaLength)}` }
+        : forced;
+    });
+    if (moved.error !== undefined) {
+      return moved;
+    }
+    const cleared = this.#step('local-state', 'Clearing the local run state', () => {
+      const deleted = new Set(targets.plan.deletesBranches);
+      const own = resolve(this.#options.checkoutRoot);
+      const removed = [...this.#options.git.getWorktreesByBranch()].filter(
+        ([branch, path]) =>
+          deleted.has(branch) &&
+          resolve(path) !== own &&
+          resolve(path) !== resolve(this.#options.mainCheckoutRoot),
+      );
+      for (const [, path] of removed) {
+        const gone = this.#options.git.removeWorktreeForcibly(path);
+        if (gone.error !== undefined) {
+          return gone;
+        }
+      }
+      clearRunState(this.#options.mainCheckoutRoot);
+      this.#lock.remove();
+      return { data: `removed ${plural(removed.length, 'worktree')}` };
+    });
+    if (cleared.error !== undefined) {
+      return cleared;
+    }
+    return {
+      data: [
+        `Reset: closed ${plural(targets.pullRequests.length, 'pull request')}`,
+        `and ${plural(targets.issues.length, 'issue')},`,
+        `deleted ${plural(targets.plan.deletesBranches.length, 'branch')},`,
+        'and main is at the base.',
+      ].join(' '),
+    };
+  }
+
+  /**
+   * Checks that both accounts can file their issues, so a restart never empties a board it can only
+   * half fill.
+   */
+  #checkAccounts(): Result<null, Error> {
+    const presenter = this.#options.github.readViewer();
+    if (presenter.error !== undefined) {
+      return failure(
+        'GitHub did not answer for the account signed in to gh.',
+        'Check the network and `gh auth status`, then run this again.',
+      );
+    }
+    if (presenter.data.login.toLowerCase() === PeerLogin.toLowerCase()) {
+      return failure(
+        `gh is signed in as the teammate, ${PeerLogin}.`,
+        "Switch to the presenter's account with `gh auth switch`, then run this again.",
+      );
+    }
+    const peer = this.#resolvePeer();
+    if (peer.error !== undefined) {
+      return peer;
+    }
+    return 'skipReason' in peer.data
+      ? failure(
+          `The teammate's issues cannot be filed: ${peer.data.skipReason}.`,
+          "Put the teammate's token in ~/.config/fool-demo/peer-token, then run this again.",
+        )
+      : { data: null };
+  }
+
+  #close(number: number): Result<undefined, Error> {
+    const closed = this.#options.github.closeIssue({ ...this.#repository, number });
+    if (closed.error !== undefined) {
+      return closed;
+    }
+    this.#changed.closed.add(number);
+    return { data: undefined };
+  }
+
+  #deleteBranch(branch: string): Result<undefined, Error> {
+    const deleted = this.#options.github.deleteRef({
+      ...this.#repository,
+      ref: `heads/${branch}`,
+    });
+    if (deleted.error !== undefined) {
+      return deleted;
+    }
+    this.#changed.deletedBranches.add(branch);
+    return { data: undefined };
   }
 
   #ensureLabels(): Result<null, Error> {
@@ -502,7 +596,7 @@ export class Scenario {
   }
 
   #mainSha(): Result<string, Error> {
-    const branches = this.#options.github.readBranches(this.#repository);
+    const branches = this.#readBranches();
     if (branches.error !== undefined) {
       return branches;
     }
@@ -510,6 +604,34 @@ export class Scenario {
     return main === undefined
       ? failure(`The repository has no ${MainBranch} branch.`)
       : { data: main.sha };
+  }
+
+  #readBranches(): Result<readonly RepositoryBranch[], Error> {
+    const listed = this.#options.github.readBranches(this.#repository);
+    return listed.error === undefined
+      ? { data: listed.data.filter(({ name }) => !this.#changed.deletedBranches.has(name)) }
+      : listed;
+  }
+
+  #readIssuesAndPullRequests(): Result<readonly RepositoryIssue[], Error> {
+    const listed = this.#options.github.readIssuesAndPullRequests(this.#repository);
+    if (listed.error !== undefined) {
+      return listed;
+    }
+    const numbers = new Set(listed.data.map(({ number }) => number));
+    return {
+      data: [
+        ...listed.data.map(issue => this.#settled(issue)),
+        ...[...this.#changed.filed.values()].filter(({ number }) => !numbers.has(number)),
+      ],
+    };
+  }
+
+  #readPullRequests(): Result<readonly RepositoryPullRequest[], Error> {
+    const listed = this.#options.github.readPullRequests(this.#repository);
+    return listed.error === undefined
+      ? { data: listed.data.map(pullRequest => this.#settled(pullRequest)) }
+      : listed;
   }
 
   #resetTargets(): Result<ResetTargets, Error> {
@@ -520,15 +642,15 @@ export class Scenario {
     if (base.data === null) {
       return failure(`The ${BaseTag} tag does not exist. Run mark-base first.`);
     }
-    const issues = this.#options.github.readIssuesAndPullRequests(this.#repository);
+    const issues = this.#readIssuesAndPullRequests();
     if (issues.error !== undefined) {
       return issues;
     }
-    const pullRequests = this.#options.github.readPullRequests(this.#repository);
+    const pullRequests = this.#readPullRequests();
     if (pullRequests.error !== undefined) {
       return pullRequests;
     }
-    const branches = this.#options.github.readBranches(this.#repository);
+    const branches = this.#readBranches();
     if (branches.error !== undefined) {
       return branches;
     }
@@ -540,43 +662,30 @@ export class Scenario {
     if (main === undefined) {
       return failure(`The repository has no ${MainBranch} branch.`);
     }
-    const preserved = this.#lock.read()?.preserved ?? {
-      branches: [],
-      issues: [],
-      pullRequests: [],
-    };
-    const isKept = (labels: readonly string[]): boolean => labels.includes(KeepLabel);
-    const openPullRequests = openOf(pullRequests.data);
-    const closing = openPullRequests
-      .filter(({ labels, number }) => !isKept(labels) && !preserved.pullRequests.includes(number))
-      .toSorted((left, right) => left.number - right.number);
-    const keptBranches = new Set([
-      ...preserved.branches,
-      ...openPullRequests
-        .filter(pullRequest => !closing.includes(pullRequest))
-        .map(kept => kept.headBranch),
-    ]);
-    const closingIssues = openOf(issues.data)
-      .filter(
-        ({ isPullRequest, labels, number }) =>
-          !isPullRequest && !isKept(labels) && !preserved.issues.includes(number),
-      )
-      .toSorted((left, right) => left.number - right.number);
+    const run = RunContent.of({
+      branches: branches.data,
+      issues: issues.data,
+      lock: this.#lock.read(),
+      pullRequests: pullRequests.data,
+    });
     return {
       data: {
         baseSha: base.data,
-        issues: closingIssues,
+        commitsFromElsewhere: run.commitsFromElsewhere(ahead.data),
+        issues: run.closingIssues,
         mainSha: main.sha,
         plan: {
           closes: {
-            issues: closingIssues.map(({ number }) => number),
-            pullRequests: closing.map(({ number }) => number),
+            issues: run.closingIssues.map(({ number }) => number),
+            pullRequests: run.closingPullRequests.map(({ number }) => number),
           },
-          deletesBranches: branchNamesOf(branches.data, keptBranches),
+          deletesBranches: run.deletingBranches,
           discardsCommits: ahead.data,
           kind: 'plan',
+          leavesAlone: run.leavesAlone,
+          movesMain: main.sha === base.data ? null : { from: main.sha, to: base.data },
         },
-        pullRequests: closing,
+        pullRequests: run.closingPullRequests,
       },
     };
   }
@@ -618,6 +727,12 @@ export class Scenario {
     return { data: { github: this.#options.peer.github } };
   }
 
+  #settled<Item extends { readonly number: number; readonly state: 'closed' | 'open' }>(
+    item: Item,
+  ): Item {
+    return this.#changed.closed.has(item.number) ? { ...item, state: 'closed' } : item;
+  }
+
   #step<Data>(
     id: string,
     label: string,
@@ -625,8 +740,12 @@ export class Scenario {
     detailOf: (data: Data) => string | undefined = data =>
       typeof data === 'string' ? data : undefined,
   ): Result<Data, Error> {
+    if (this.#options.isStopped?.() === true) {
+      return failure('Stopped before it finished.');
+    }
     this.#options.report({ id, kind: 'step', label, state: 'started' });
-    const result = action();
+    const result =
+      id === this.#options.failAt ? failure(`Failed at ${id}, as --fail-at asked.`) : action();
     if (result.error !== undefined) {
       return this.#failed(id, label, result.error);
     }

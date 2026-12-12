@@ -366,6 +366,28 @@ const drawList = (grid: Grid, ctx: FrameContext, rect: Rect, focus: null | numbe
 };
 
 /**
+ * Counts the runs that passed on a pull request with a failed run before them, oldest run first.
+ */
+const repairsIn = (runs: readonly CiRunRow[]): number => {
+  const broken = new Set<number>();
+  let repairs = 0;
+  for (const run of runs) {
+    switch (run.state) {
+      case 'cancelled':
+      case 'started':
+        break;
+      case 'failed':
+        broken.add(run.pullRequest);
+        break;
+      case 'passed':
+        repairs += broken.has(run.pullRequest) ? 1 : 0;
+        break;
+    }
+  }
+  return repairs;
+};
+
+/**
  * The health strip: how many changes are green, red and waiting, and how CI has gone so far.
  */
 const drawHealth = (grid: Grid, ctx: FrameContext, y: number): void => {
@@ -377,16 +399,7 @@ const drawHealth = (grid: Grid, ctx: FrameContext, y: number): void => {
   const running = rows.filter(row => latest.get(row.number)?.state === 'started').length;
   const waiting = rows.length - green - red - running;
   const failedRuns = runs.filter(run => run.state === 'failed').length;
-  const repaired =
-    rows.length === 0
-      ? 0
-      : runs.filter(
-          (run, index) =>
-            run.state === 'passed' &&
-            runs
-              .slice(0, index)
-              .some(other => other.pullRequest === run.pullRequest && other.state === 'failed'),
-        ).length;
+  const repaired = repairsIn(runs);
   const part = (glyph: string, count: number, word: string, color: string): Segment[] => [
     { bold: true, fg: count > 0 ? color : Palette.faint, text: `${glyph} ` },
     { bold: true, fg: count > 0 ? Palette.white : Palette.faint, text: String(count) },
@@ -567,7 +580,7 @@ export const drawCiRun = (
       chips.reduce((sum, chip) => sum + width(chip.text), 0),
     ) -
     1;
-  const long = `${status} · on ${pr.head} → ${pr.base} `;
+  const long = `${status} · on ${run.sha.slice(0, 7)} → ${pr.base} `;
   const label = width(long) <= room ? long : width(status) + 1 <= room ? `${status} ` : '';
   if (label !== '') {
     grid.put(rect.x + rect.w - 2 - width(label), y, label, {
