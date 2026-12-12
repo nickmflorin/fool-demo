@@ -4,7 +4,7 @@ import type { SimEvent } from '../../sim/events.mts';
 import type { SayAction, World } from '../../sim/types.mts';
 
 import { Issues } from '../../scenario/content.mts';
-import { readPrompt } from '../../sim/phrases.mts';
+import { readPrompt, readReply } from '../../sim/phrases.mts';
 import { Nick, Teammate } from '../../sim/scenario.mts';
 import { createWorld } from '../../sim/world.mts';
 
@@ -327,6 +327,66 @@ describe("Claude's side of a conversation", () => {
     expect(eventsOf(run(world, Minute), 'chat.answered')).toMatchObject([
       { answer: 'no longer needed', id: question.id },
     ]);
+  });
+});
+
+describe('a typed answer to a question', () => {
+  /**
+   * Plays Nick's issue 4 until the self-review question, and types an answer to it.
+   */
+  const answered = (text: string): { events: SimEvent[]; world: World } => {
+    const world = conversation();
+    world.say(Nick, 'go', [work([4])]);
+    world.answer(asked(world, 'Self-review').id, 'no', text);
+    return { events: run(world, 30), world };
+  };
+
+  it('takes a plain yes or no as one', () => {
+    expect(named(answered('yes please, go ahead').events, 'pr-self-reviewing')).toHaveLength(1);
+    const { events, world } = answered('no thanks');
+    expect(named(events, 'pr-self-reviewing')).toStrictEqual([]);
+    expect(questionOf(world, 'Self-review')).toBeUndefined();
+  });
+
+  it('acts on words that ask for something else', () => {
+    expect(
+      named(answered('do a self review of it first').events, 'pr-self-reviewing'),
+    ).toHaveLength(1);
+  });
+
+  it('says it did not act on words it cannot read, and asks again', () => {
+    const { events, world } = answered('please fix only the first one');
+    expect(messagesOf(events, Nick)).toContainEqual(
+      expect.stringContaining('I didn\'t act on "please fix only the first one"'),
+    );
+    expect(eventsOf(events, 'chat.answered')).toMatchObject([
+      { answer: 'please fix only the first one' },
+    ]);
+    expect(questionOf(world, 'Self-review')).toBeDefined();
+  });
+
+  it('approves a plan typed as a yes, and takes other words as a change to it', () => {
+    const world = conversation();
+    world.say(Nick, 'plan it', [work([3], { planFirst: true })]);
+    world.answer(asked(world, 'Approve the plan').id, 'no', 'use whole cents');
+    world.answer(asked(world, 'Approve the plan').id, 'no', 'looks good, go ahead');
+    expect(messagesOf(run(world, 5), Nick)).toContain('Thanks. Writing it now.');
+  });
+});
+
+describe('readReply', () => {
+  it.each([
+    ['yes', 'yes'],
+    ['sure, go ahead', 'yes'],
+    ['lgtm', 'yes'],
+    ['not yet', 'no'],
+    ["don't", 'no'],
+    ['leave it for now, thanks', 'no'],
+    ['yes but only the first one', 'words'],
+    ['no, rebase it first', 'words'],
+    ['please fix only the first one', 'words'],
+  ])('reads "%s" as %s', (text, reply) => {
+    expect(readReply(text)).toBe(reply);
   });
 });
 

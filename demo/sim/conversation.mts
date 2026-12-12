@@ -13,7 +13,7 @@ import type {
 import { openPrsOf, refusalOf, textOf } from './actions.mts';
 import { needsReviewFrom } from './autopilot.mts';
 import { Narrator } from './narrator.mts';
-import { readPrompt } from './phrases.mts';
+import { readPrompt, readReply } from './phrases.mts';
 import { Nick } from './scenario.mts';
 import { wait } from './scheduler.mts';
 
@@ -31,6 +31,8 @@ export const TalkLabel = 'talks to Claude';
  * Defines the words a developer calls the other one by, whatever their name.
  */
 const OtherWords = ['colleague', 'teammate'];
+
+const StillStands = ' My question still stands.';
 
 const WatchSeconds = 0.5;
 
@@ -56,6 +58,27 @@ const idOf = (name: string): DeveloperId => {
 
 const isNamed = (developer: Developer, name: string): boolean =>
   [developer.id, developer.name.toLowerCase()].includes(name.trim().toLowerCase());
+
+/**
+ * Returns the pull request an action is on, or null where it is on none or several.
+ */
+const prPromptOf = (would: Action): null | number => {
+  switch (would.do) {
+    case 'addressFeedback':
+    case 'fixCi':
+    case 'markReady':
+    case 'merge':
+    case 'rebase':
+      return would.pr;
+    case 'restack':
+    case 'standingOrder':
+    case 'workBacklog':
+    case 'workOnIssues':
+      return null;
+    case 'reviewPrs':
+      return would.prs.length === 1 ? (would.prs.at(0) ?? null) : null;
+  }
+};
 
 /**
  * Returns whose a pull request is, as Claude says it: the teammate has a role for a name.
@@ -89,6 +112,37 @@ export class Conversation {
     const conversation = new Conversation(sim);
     sim.spawn(conversation.#watch());
     return conversation;
+  }
+
+  /**
+   * Answers a question. Typed words that are neither yes nor no are acted on as a request about
+   * the pull request the question is on, and the question comes back while it still stands.
+   */
+  public answer(promptId: string, choice: 'always' | 'no' | 'once', text = ''): void {
+    const prompt = this.#sim.prompts().find(({ id }) => id === promptId);
+    const words = text.trim();
+    switch (choice) {
+      case 'always':
+      case 'once':
+        this.#sim.answer(promptId, choice);
+        return;
+      case 'no':
+        break;
+    }
+    switch (words === '' || prompt === undefined ? 'no' : readReply(words)) {
+      case 'no':
+        this.#sim.answer(promptId, 'no', words);
+        break;
+      case 'words':
+        if (prompt !== undefined && this.#sim.setAside(promptId, words)) {
+          this.#act(prompt.developer, words, prPromptOf(prompt.would));
+        } else {
+          this.#sim.answer(promptId, 'no', words);
+        }
+        break;
+      case 'yes':
+        this.#sim.answer(promptId, 'once');
+    }
   }
 
   public join(name: string): Developer {
@@ -134,6 +188,38 @@ export class Conversation {
     }
     this.#sim.emit('sessions', { developer: id, kind: 'chat.prompt', text });
     this.#sim.spawn(this.#reply(id, text, actions));
+  }
+
+  /**
+   * Does what a developer typed, and says which parts of it could not be done. `about` is the pull
+   * request the words are on where they answer a question.
+   */
+  #act(id: DeveloperId, text: string, about: null | number): void {
+    const reading = readPrompt(text, {
+      openOf: name => this.#openOf(this.#nameMeant(id, name)),
+      own: about === null ? this.#openOf(this.#sim.nameOf(id)) : [about],
+    });
+    switch (reading.kind) {
+      case 'read':
+        for (const said of reading.actions) {
+          this.#carryOut(id, said);
+        }
+        if (reading.missed.length > 0) {
+          this.#sim.tell(
+            id,
+            `I didn't act on ${reading.missed.map(part => `"${part}"`).join(' or ')}: ` +
+              `I can't simulate that part.${about === null ? '' : StillStands}`,
+          );
+        }
+        break;
+      case 'unread':
+        this.#sim.tell(
+          id,
+          about === null
+            ? reading.why
+            : `I didn't act on "${text}": I can't simulate that.${StillStands}`,
+        );
+    }
   }
 
   #actionOf(
@@ -230,26 +316,7 @@ export class Conversation {
       }
       return;
     }
-    const reading = readPrompt(text, {
-      openOf: name => this.#openOf(this.#nameMeant(id, name)),
-      own: this.#openOf(this.#sim.nameOf(id)),
-    });
-    switch (reading.kind) {
-      case 'read':
-        for (const said of reading.actions) {
-          this.#carryOut(id, said);
-        }
-        if (reading.missed.length > 0) {
-          this.#sim.tell(
-            id,
-            `I didn't act on ${reading.missed.map(part => `"${part}"`).join(' or ')}: ` +
-              "I can't simulate that part.",
-          );
-        }
-        break;
-      case 'unread':
-        this.#sim.tell(id, reading.why);
-    }
+    this.#act(id, text, null);
   }
 
   #reviewWhenOpened(reviewer: DeveloperId, name: string): void {
