@@ -267,16 +267,16 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
 };
 
 /**
- * Returns the slow counts the header carries: open work sessions, agents running, pull requests
- * open and merged.
+ * Returns the slow counts the header carries: open sessions, the developers' own among them, agents
+ * running, pull requests open and merged.
  */
 const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
   const { tree } = ctx.state;
   const sessions = Object.values(tree.nodes).filter(
     node =>
       node.kind === 'session' &&
-      node.parent !== null &&
       node.ended === null &&
+      tree.finished === null &&
       node.started <= ctx.display,
   ).length;
   const running = runningAgents(tree, null);
@@ -397,10 +397,15 @@ const modeKeys = (mode: 'autonomous' | 'manual'): KeyHint[] => {
 };
 
 /**
- * Lists the keys that steer an engine run, or none on a log that only plays back.
+ * Lists the keys that steer an engine run: none on a log that only plays back, nor on a run real
+ * agents play, which has no speed but theirs.
  */
 const runKeys = (ctx: FrameContext): KeyHint[] =>
-  ctx.mode === undefined ? [] : ctx.conversation === true ? [['+ -', 'speed']] : modeKeys(ctx.mode);
+  ctx.mode === undefined || ctx.isRealTime === true
+    ? []
+    : ctx.conversation === true
+      ? [['+ -', 'speed']]
+      : modeKeys(ctx.mode);
 
 /**
  * Returns the screens a run is opened from, outermost first.
