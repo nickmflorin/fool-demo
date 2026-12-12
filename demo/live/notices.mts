@@ -135,8 +135,9 @@ export class Notices {
           login: author,
           note: `${by} reviewed #${number}`,
           text:
-            `${by} reviewed your pull request #${number} and asked for changes. ` +
-            stateCheck(change.pullRequest),
+            `${by} reviewed your pull request #${number} and left something to answer. ` +
+            'Ask the developer with AskUserQuestion whether to answer it now, and on their yes ' +
+            'do it with pr-addressing.',
         },
       ];
     });

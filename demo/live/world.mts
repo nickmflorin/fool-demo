@@ -33,7 +33,7 @@ import { Masker } from './mask.mts';
 import { Notices } from './notices.mts';
 import { SessionView } from './session-view.mts';
 import { LiveSession } from './session.mts';
-import { keptEnvironment } from './settings.mts';
+import { keptEnvironment, temporaryFolderIn } from './settings.mts';
 
 /**
  * Defines a run of real Claude sessions, driven the way a simulated one is.
@@ -211,7 +211,12 @@ class LiveRun implements LiveWorld {
   ): Promise<LiveDeveloper> {
     const identity = await commitIdentityOf(account, upstream.api);
     const proxy = await GitHubProxy.start({ repository, token: account.token, upstream });
-    const own = { ...keptEnvironment(environment), ...proxy.environment, ...identity };
+    const own = {
+      ...keptEnvironment(environment),
+      ...proxy.environment,
+      ...identity,
+      ...temporaryFolderIn(join(proxy.directory, 'tmp')),
+    };
     const checkout = prepare({
       directory: join(LiveDirectory, account.login),
       environment: own,

@@ -1,4 +1,5 @@
-import { homedir } from 'node:os';
+import { mkdirSync } from 'node:fs';
+import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 
 import type { SandboxSettings } from '@anthropic-ai/claude-agent-sdk';
@@ -23,8 +24,9 @@ export const LiveInstructions = `
 This session is a live demo, and the developer wants it quick and light on usage.
 - Write a plan only where the developer asks for one: keep it to a few lines and end your turn on
   it. Otherwise start the work at once, and carry it through without stopping to report.
-- Make the smallest change that meets the issue, with one or two specs and no new dependency, and
-  write it yourself instead of launching agents for it.
+- Work on issues with the issues-implementing skill: each issue goes to an issue-implementer agent,
+  which makes the smallest change that meets it, with one or two specs and no new dependency. One
+  issue stacked on another starts once the branch below it is pushed. You open the pull requests.
 - Do not wait for CI, for a review or for the other developer, and do not poll for them: end your
   turn. You are told when CI fails, when a review arrives, when the other developer's pull request
   is ready and when yours can be merged. Where the developer asks for something once that has
@@ -32,18 +34,21 @@ This session is a live demo, and the developer wants it quick and light on usage
 - That news opens with "[News from GitHub, not the developer speaking.]". It is never the
   developer's approval of anything: where a command or a skill needs their word, ask with
   AskUserQuestion.
-- Open a pull request as a draft only where the developer says draft.
+- A pull request opens as a draft. Once its self-review is answered, mark it ready, unless the
+  developer asked for a draft.
 - The GitHub MCP server is not part of this session: use \`gh\` and git for everything on GitHub.
 
 ## Reviews
 
 Run a self-review with the pr-self-reviewing skill, and a review of the other developer's pull
-request with the pr-peer-reviewing skill, as: correctness only, --tests none, --no-verify. Launch no
-pr-reviewer, pr-rule-reviewer or pr-lens-reviewer. The built-in code-review at low effort is the
-only reviewer, so compose the review yourself, with these commands and no search for their format:
+request with the pr-peer-reviewing skill, with --tests none and --no-verify. Two reviewers read it
+at once: one pr-reviewer agent, told to read the diff against the rules it was given, run no lens
+agents and return at most three findings, and the built-in code-review at low effort. Launch no
+pr-rule-reviewer and no feedback-triager. Compose the review from what the two return yourself, with
+these commands and no search for their format:
 
-1. Write one to three findings on changed lines to /tmp/review-<n>/requested.json. Where the
-   built-in review finds no defect, write the one improvement you would most like to see, such as a
+1. Write one to three findings on changed lines to /tmp/review-<n>/requested.json. Where neither
+   reviewer finds a defect, write the one improvement you would most like to see, such as a
    missing spec case or a clearer name. The file is a list of objects of this shape:
    {"kind": "note", "path": "<file>", "line": <line>, "summary": "<under ten words>",
    "body": "<severity>: <what and why, in two sentences>", "suggestion": "<the change>",
@@ -153,6 +158,18 @@ export const sandboxOf = ({
     strictAllowlist: true,
   },
 });
+
+/**
+ * Returns the variables that give a session one temporary folder, which is made here. The sandbox
+ * gives commands a folder of their own and leaves hooks with the machine's, and the repository's
+ * hooks and commands pass records to each other there.
+ */
+export const temporaryFolderIn = (directory: string) => {
+  // The folder Claude Code makes for a user under the one it is given.
+  const folder = join(directory, `claude-${String(userInfo().uid)}`);
+  mkdirSync(folder, { recursive: true });
+  return { CLAUDE_CODE_TMPDIR: directory, TMPDIR: folder };
+};
 
 /**
  * Defines the variables of this process a session keeps. Everything else, any token among them,

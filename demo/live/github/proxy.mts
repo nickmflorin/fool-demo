@@ -117,6 +117,11 @@ const bodyOf = async (request: IncomingMessage): Promise<Buffer | null> => {
  */
 export class GitHubProxy {
   /**
+   * A folder of the session's own, which goes when the proxy closes.
+   */
+  public readonly directory: string;
+
+  /**
    * The environment that points a session's `gh` and git here, and away from what this machine is
    * signed in with.
    */
@@ -128,20 +133,20 @@ export class GitHubProxy {
       ),
       [`http.${GitHost}.proxy`, `http://session:${this.#key}@127.0.0.1:${String(port)}`],
       [`http.${GitHost}.proxyAuthMethod`, 'basic'],
-      [`http.${GitHost}.sslCAInfo`, join(this.#directory, Certificate)],
+      [`http.${GitHost}.sslCAInfo`, join(this.directory, Certificate)],
       ['credential.helper', ''],
       ['lfs.locksverify', 'false'],
       [`lfs.${GitHost}/${this.#options.repository}.git/info/lfs.locksverify`, 'false'],
       ['core.sshCommand', '/usr/bin/false'],
     ] as const;
     return {
-      GH_CONFIG_DIR: join(this.#directory, 'gh'),
+      GH_CONFIG_DIR: join(this.directory, 'gh'),
       GH_PROMPT_DISABLED: '1',
       GH_TOKEN: Placeholder,
       GIT_CONFIG_COUNT: String(config.length),
       GIT_TERMINAL_PROMPT: '0',
       // `gh` keeps some answers on disk, and each account's are its own.
-      XDG_CACHE_HOME: join(this.#directory, 'cache'),
+      XDG_CACHE_HOME: join(this.directory, 'cache'),
       ...Object.fromEntries(
         config.flatMap(([key, value], index) => [
           [`GIT_CONFIG_KEY_${String(index)}`, key],
@@ -152,10 +157,9 @@ export class GitHubProxy {
   }
 
   public get socket(): string {
-    return join(this.#directory, 'api.sock');
+    return join(this.directory, 'api.sock');
   }
   readonly #api: Server;
-  readonly #directory: string;
   readonly #git: Server;
   /**
    * What git signs in to the proxy with, so no other program on this machine can use it.
@@ -169,7 +173,7 @@ export class GitHubProxy {
 
   private constructor(options: GitHubProxyOptions) {
     this.#options = options;
-    this.#directory = mkdtempSync('/tmp/fool-demo-github-');
+    this.directory = mkdtempSync('/tmp/fool-demo-github-');
     this.#api = createServer((request, response) => {
       void this.#answer(request, response, 'api');
     });
@@ -183,12 +187,12 @@ export class GitHubProxy {
 
   public static async start(options: GitHubProxyOptions): Promise<GitHubProxy> {
     const proxy = new GitHubProxy(options);
-    const config = join(proxy.#directory, 'gh');
+    const config = join(proxy.directory, 'gh');
     await run('openssl', [
       ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2'],
       ...['-subj', '/CN=github.com', '-addext', 'subjectAltName=DNS:github.com'],
-      ...['-keyout', join(proxy.#directory, CertificateKey)],
-      ...['-out', join(proxy.#directory, Certificate)],
+      ...['-keyout', join(proxy.directory, CertificateKey)],
+      ...['-out', join(proxy.directory, Certificate)],
     ]);
     mkdirSync(config);
     writeFileSync(
@@ -207,7 +211,7 @@ export class GitHubProxy {
       server.close();
     }
     await Promise.all([once(this.#api, 'close'), once(this.#git, 'close')]);
-    rmSync(this.#directory, { force: true, recursive: true });
+    rmSync(this.directory, { force: true, recursive: true });
   }
 
   async #answer(request: IncomingMessage, response: ServerResponse, side: Side): Promise<void> {
@@ -247,9 +251,9 @@ export class GitHubProxy {
     }
     socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     const secure = new TLSSocket(socket, {
-      cert: readFileSync(join(this.#directory, Certificate)),
+      cert: readFileSync(join(this.directory, Certificate)),
       isServer: true,
-      key: readFileSync(join(this.#directory, CertificateKey)),
+      key: readFileSync(join(this.directory, CertificateKey)),
     });
     secure.on('error', () => {
       secure.destroy();
