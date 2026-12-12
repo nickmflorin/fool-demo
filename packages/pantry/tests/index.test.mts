@@ -14,6 +14,7 @@ describe('index', () => {
       'pantryItem',
       'reorderQuantityOf',
       'restock',
+      'stockLevelOf',
     ]);
   });
 });
