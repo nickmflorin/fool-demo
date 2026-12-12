@@ -1,16 +1,35 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import type { RunProfile } from '../../profiles/profile.mts';
 
-import { ProfilesDirectory, RunProfiles, RunProfileSchema } from '../../profiles/profile.mts';
+import { ActiveFileName, DefaultProfileName, ProfilesDirectory, RunProfileSchema } from '../../profiles/profile.mts';
 
 export type { RunProfile };
 
 /**
+ * Reads every valid profile file in a folder; a file the loader would reject is left out rather than stopping the
+ * screen that lists it.
+ */
+const readProfiles = (dir: string): RunProfile[] =>
+  existsSync(dir)
+    ? readdirSync(dir)
+        .filter(file => file.endsWith('.json'))
+        .sort()
+        .flatMap(file => {
+          try {
+            const parsed = RunProfileSchema.safeParse(JSON.parse(readFileSync(join(dir, file), 'utf8')));
+            return parsed.success && `${parsed.data.name}.json` === file ? [parsed.data] : [];
+          } catch {
+            return [];
+          }
+        })
+    : [];
+
+/**
  * Defines the profiles the repository ships in demo/profiles/, which the editor never overwrites.
  */
-export const BuiltInProfiles: readonly RunProfile[] = RunProfiles.at().list();
+export const BuiltInProfiles: readonly RunProfile[] = readProfiles(ProfilesDirectory);
 
 /**
  * Reads and switches the run profiles.
@@ -27,24 +46,53 @@ export interface ProfileStore {
 }
 
 /**
- * A store over the demo's own profile loader: the profiles in `dir`, and the `active` pointer in `activeDir`, the
- * main checkout's demo/profiles/, which every worktree and every demo command shares.
+ * A store over the profile files in `dir`, the checkout whose demo commands Mission Control runs, and in `activeDir`,
+ * the main checkout's demo/profiles/, which holds the `active` pointer every worktree and demo command shares.
+ *
+ * A saved profile is written to both, so the pointer never names a profile the commands reading it cannot find.
  */
-export const fileProfiles = (
-  dir: string = ProfilesDirectory,
-  activeDir: string = dir,
-): ProfileStore => {
-  const profiles = RunProfiles.at(dir, activeDir);
+export const fileProfiles = (dir: string = ProfilesDirectory, activeDir: string = dir): ProfileStore => {
+  const list = (): RunProfile[] => {
+    const own = readProfiles(dir);
+    return [...own, ...readProfiles(activeDir).filter(profile => !own.some(mine => mine.name === profile.name))];
+  };
   return {
-    active: () => profiles.active(),
-    list: () => [...profiles.list()],
+    active: () => {
+      const all = list();
+      const pointer = join(activeDir, ActiveFileName);
+      const name = existsSync(pointer) ? readFileSync(pointer, 'utf8').trim() : '';
+      // A pointer naming a profile this checkout cannot read falls back rather than stopping Mission Control.
+      return (
+        all.find(profile => profile.name === (name || DefaultProfileName)) ??
+        all.find(profile => profile.name === DefaultProfileName) ??
+        all[0] ??
+        RunProfileSchema.parse({
+          agents: 'scripted',
+          ci: 'simulated',
+          description: 'no profile files were found',
+          github: 'simulated',
+          name: 'scripted',
+          pace: 'instant',
+          teammate: true,
+          trouble: { enabled: false, rate: 0 },
+        })
+      );
+    },
+    list,
     save: profile => {
       // The loader rejects a partial file, so a saved profile is checked whole before it is written.
       const checked = RunProfileSchema.parse(profile);
-      writeFileSync(join(dir, `${checked.name}.json`), `${JSON.stringify(checked, null, 2)}\n`);
+      for (const folder of new Set([dir, activeDir])) {
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, `${checked.name}.json`), `${JSON.stringify(checked, null, 2)}\n`);
+      }
     },
     use: name => {
-      profiles.use(name);
+      if (!list().some(profile => profile.name === name)) {
+        throw new Error(`No run profile named "${name}".`);
+      }
+      mkdirSync(activeDir, { recursive: true });
+      writeFileSync(join(activeDir, ActiveFileName), `${name}\n`);
     },
     where: dir,
   };

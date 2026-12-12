@@ -36,7 +36,7 @@ const fail = (message: string): never => {
   process.exit(2);
 };
 
-const Switches = new Set(['ansi', 'seeded', 'help']);
+const Switches = new Set(['ansi', 'fake', 'help', 'seeded']);
 
 const parse = (argv: string[]) => {
   const positional: string[] = [];
@@ -96,10 +96,13 @@ const args = parse(process.argv.slice(2));
  */
 const repoRoot = workTreeRootOf(fileURLToPath(new URL('.', import.meta.url)));
 const mainRoot = mainCheckoutOf(repoRoot) ?? repoRoot;
-const profiles = fileProfiles(
-  args.flags.get('profiles') ?? undefined,
-  join(mainRoot, 'demo', 'profiles'),
-);
+/**
+ * `--profiles <dir>` keeps the profiles and the pointer in one folder of its own, so a rehearsal or a test never
+ * writes the shared pointer.
+ */
+const profileDir = args.flags.get('profiles');
+const profiles =
+  profileDir === undefined ? fileProfiles(undefined, join(mainRoot, 'demo', 'profiles')) : fileProfiles(profileDir, profileDir);
 /**
  * The real scenario command, run under the active profile; the built-in stand-in under `--fake`.
  */
