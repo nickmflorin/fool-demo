@@ -10,3 +10,4 @@ export const reorderQuantityOf = (item: PantryItem): number => {
   }
   return 2 * convert(item.threshold, item.stock.unit).amount - item.stock.amount;
 };
+export const plannedCount: number = 'none';
