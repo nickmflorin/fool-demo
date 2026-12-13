@@ -24,7 +24,7 @@ import { fillChart } from '../agents-view/fill.ts';
 import { isQuiet, itemOf, startedBy } from '../agents-view/items.ts';
 import { FoldedId, layoutChart } from '../agents-view/layout.ts';
 import { crossingsIn, isPeerReview, numberOf } from '../agents-view/links.ts';
-import { cellsOn, routeBetween } from '../agents-view/route.ts';
+import { cellsAlong, cellsOn, isAlongside, labelSpot, routeBetween } from '../agents-view/route.ts';
 import { boxToward } from '../agents-view/select.ts';
 import { nodeAt, rootAt } from '../flow.ts';
 import { lookup } from '../lookup.ts';
@@ -334,7 +334,8 @@ const drawCrossings = (
   const taken = new Set(
     halves.flatMap(({ chart }) => chart.wires.flatMap(({ points }) => cellsOn(points))),
   );
-  for (const crossing of crossingsIn(ctx.state, ctx.display)) {
+  // The newest is drawn first, so where two would share a stretch the review going on now is told.
+  for (const crossing of crossingsIn(ctx.state, ctx.display).toReversed()) {
     const from = boxFor(ctx, halves, crossing.node);
     const written = writerOf(ctx, crossing);
     const session = nodeAt(ctx.state.tree, rootAt(ctx.state.tree, crossing.author) ?? '');
@@ -359,12 +360,13 @@ const drawCrossings = (
 
     const start = edge(from, isDown, 0.8);
     const route = ends
-      .map(to => edge(to, !isDown, 0.8))
+      .flatMap(to => [0.8, 0.5, 0.2].map(dx => edge(to, !isDown, dx)))
       // An arrow that landed on another connector would be lost in it.
       .filter(({ x, y }) => !taken.has(`${x},${y}`))
       .map(to => routeBetween(start, to, area, boxes, taken))
-      .find(found => found !== null);
-    if (route === undefined) {
+      // Two lines along one stretch would read as one.
+      .find(found => found !== null && !isAlongside(found, taken));
+    if (route === undefined || route === null) {
       continue;
     }
     // The line starts on the box's own edge, which is drawn over it.
@@ -374,55 +376,20 @@ const drawCrossings = (
     const style: Style = { bold: true, fg: developerColor(ctx.state, crossing.reviewer) };
     wires.path(path, style, isDown ? '▼' : '▲');
     wires.draw(grid);
-    labelPath(grid, path, ` reviews #${crossing.pullRequest} `, style, taken);
+    const others = new Set(taken);
     cellsOn(path).forEach(cell => taken.add(cell));
+    const words = ` reviews #${crossing.pullRequest} `;
+    const spot = labelSpot(path, words.length, {
+      boxes,
+      isBlank: ({ x, y }) => x < grid.cols && grid.charAt(x, y) === ' ',
+      taken: others,
+    });
+    if (spot !== undefined) {
+      grid.put(spot.x, spot.y, words, style);
+      cellsAlong(spot, words.length).forEach(cell => taken.add(cell));
+    }
   }
   return starts;
-};
-
-/**
- * Writes a line's words on its longest level stretch that no other line crosses, or beside an
- * upright one where no level one is long enough.
- */
-const labelPath = (
-  grid: Grid,
-  path: readonly Point[],
-  text: string,
-  style: Style,
-  taken: ReadonlySet<string>,
-): void => {
-  const stretches = path.slice(1).map((to, index) => ({ from: path.at(index) ?? to, to }));
-  const onLevel = stretches
-    .filter(({ from, to }) => from.y === to.y)
-    .sort((a, b) => Math.abs(b.from.x - b.to.x) - Math.abs(a.from.x - a.to.x))
-    .flatMap(({ from, to }) => {
-      const x = Math.min(from.x, to.x) + 1;
-      const spare = Math.abs(from.x - to.x) - text.length - 1;
-      return Array.from({ length: Math.max(0, spare) }, (_start, index) => ({
-        x: x + index,
-        y: from.y,
-      })).sort((a, b) => Math.abs(a.x - x - spare / 2) - Math.abs(b.x - x - spare / 2));
-    })
-    .find(({ x, y }) =>
-      Array.from(text).every((_letter, index) => !taken.has(`${x + index},${y}`)),
-    );
-  const besideUpright = stretches
-    .filter(({ from, to }) => from.x === to.x)
-    .flatMap(({ from, to }) =>
-      Array.from({ length: Math.abs(from.y - to.y) }, (_row, index) => ({
-        x: from.x + 1,
-        y: Math.min(from.y, to.y) + index,
-      })),
-    )
-    .find(
-      ({ x, y }) =>
-        x + text.length <= grid.cols &&
-        Array.from(text).every((_letter, index) => grid.charAt(x + index, y) === ' '),
-    );
-  const spot = onLevel ?? besideUpright;
-  if (spot !== undefined) {
-    grid.put(spot.x, spot.y, text, style);
-  }
 };
 
 /**

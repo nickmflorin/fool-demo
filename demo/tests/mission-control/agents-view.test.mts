@@ -7,7 +7,12 @@ import { fillChart } from '../../mission-control/src/agents-view/fill.ts';
 import { isQuiet, itemOf, stagesUnder } from '../../mission-control/src/agents-view/items.ts';
 import { FoldedId, layoutChart } from '../../mission-control/src/agents-view/layout.ts';
 import { crossingsIn, numberOf } from '../../mission-control/src/agents-view/links.ts';
-import { cellsOn, routeBetween } from '../../mission-control/src/agents-view/route.ts';
+import {
+  cellsOn,
+  isAlongside,
+  labelSpot,
+  routeBetween,
+} from '../../mission-control/src/agents-view/route.ts';
 import { boxToward } from '../../mission-control/src/agents-view/select.ts';
 import { initialState, reduce } from '../../mission-control/src/state.ts';
 import { initialTree } from '../../mission-control/src/tree.ts';
@@ -492,6 +497,10 @@ describe('plainResult', () => {
     expect(plainResult('2 findings fixed', 'Fix PR 12')).toBe('2 findings fixed');
   });
 
+  it('drops the commit an agent names before what it found', () => {
+    expect(plainResult('Head: 1fe7a77. Two findings', null)).toBe('Two findings');
+  });
+
   it('shows no code quotes', () => {
     expect(plainResult('I changed `reorder.mts`', null)).toBe('I changed reorder.mts');
   });
@@ -539,10 +548,11 @@ describe('the calls a node made', () => {
         call(`reader:${index}`, { detail: `review-107/rules-${index}.md`, tool: 'Read' }),
       ),
       call('reader:again', { detail: 'review-107/rules-3.md', tool: 'Read' }),
+      call('reader:focus', { detail: 'review-107/focus-1.md', tool: 'Read' }),
     ].reduce((state, event) => reduce(state, event, 0, 0), initialState());
     expect(dossiers['reader'].calls.map(({ text }) => text)).toStrictEqual([
       'git diff a...b',
-      'reads 14 rule files',
+      'reads 15 rule files',
     ]);
   });
 });
@@ -574,6 +584,62 @@ describe('routeBetween', () => {
         new Set(),
       ),
     ).toBeNull();
+  });
+});
+
+describe('isAlongside', () => {
+  const taken = new Set(
+    cellsOn([
+      { x: 0, y: 4 },
+      { x: 9, y: 4 },
+    ]),
+  );
+
+  it('tells a path that shares a stretch of another line', () => {
+    expect(
+      isAlongside(
+        [
+          { x: 3, y: 0 },
+          { x: 3, y: 4 },
+          { x: 6, y: 4 },
+        ],
+        taken,
+      ),
+    ).toBe(true);
+  });
+
+  it('passes one that only crosses it', () => {
+    expect(
+      isAlongside(
+        [
+          { x: 3, y: 0 },
+          { x: 3, y: 8 },
+        ],
+        taken,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('labelSpot', () => {
+  const upright = [
+    { x: 4, y: 0 },
+    { x: 4, y: 9 },
+  ];
+
+  it('puts words beside an upright line below a box that will cover what is above', () => {
+    const boxes = [{ h: 6, w: 20, x: 8, y: 0 }];
+    expect(labelSpot(upright, 10, { boxes, isBlank: () => true, taken: new Set() })).toStrictEqual({
+      x: 5,
+      y: 6,
+    });
+  });
+
+  it('puts none where a box takes every row', () => {
+    const boxes = [{ h: 12, w: 20, x: 8, y: 0 }];
+    expect(
+      labelSpot(upright, 10, { boxes, isBlank: () => true, taken: new Set() }),
+    ).toBeUndefined();
   });
 });
 
