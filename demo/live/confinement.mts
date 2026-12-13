@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,8 @@ import { promisify } from 'node:util';
 import { z } from 'zod';
 
 import type { Server, Socket } from 'node:net';
+
+import { realPathOf } from './guard.mts';
 
 const run = promisify(execFile);
 
@@ -61,15 +63,29 @@ const Services = [
   'com.apple.trustd.agent',
 ] as const satisfies readonly string[];
 
-const LargestQuestion = 4 * 1024 * 1024;
+const LargestQuestion = 1024 * 1024;
+
+/**
+ * Defines how many questions one session's hooks may put to the judge, several times what a long
+ * run asks.
+ */
+const MostQuestions = 300;
 
 const QuestionSchema = z.object({ args: z.array(z.string()), input: z.string() });
 
 export interface ConfinementOptions {
   /**
+   * The folders of other sessions, which hold how they sign in to their proxies. None may be read.
+   */
+  apart: readonly string[];
+  /**
    * The folders a session's commands write to.
    */
   folders: readonly string[];
+  /**
+   * The folder its own is made in.
+   */
+  home: string;
   /**
    * The program that answers the judge.
    *
@@ -98,17 +114,6 @@ export interface ConfinementOptions {
 
 const quoted = (text: string): string => JSON.stringify(text);
 
-/**
- * Returns a path with the links in it followed, as the system names it to a profile.
- */
-const realOf = (path: string): string => {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-};
-
 const profileOf = ({
   folders,
   locked,
@@ -118,7 +123,7 @@ const profileOf = ({
   secrets: readonly string[];
 }): string => {
   const among = (paths: readonly string[]): string =>
-    paths.map(path => `(subpath ${quoted(realOf(path))})`).join(' ');
+    paths.map(path => `(subpath ${quoted(realPathOf(path))})`).join(' ');
   return [
     '(version 1)',
     '(allow default)',
@@ -215,12 +220,12 @@ export class Confinement {
 
   readonly #judge: Server;
   readonly #options: ConfinementOptions;
+  #questions = 0;
 
   private constructor(options: ConfinementOptions) {
     this.#options = options;
-    const home = join(homedir(), '.local', 'share', 'fool-demo');
-    mkdirSync(home, { recursive: true });
-    this.directory = mkdtempSync(join(home, 'run-'));
+    mkdirSync(options.home, { recursive: true });
+    this.directory = mkdtempSync(join(options.home, 'run-'));
     this.#judge = createServer({ allowHalfOpen: true }, socket => {
       this.#answer(socket);
     });
@@ -243,7 +248,10 @@ export class Confinement {
         profileOf({
           folders: options.folders,
           locked: closed,
-          secrets: options.secrets ?? Credentials.map(path => join(homedir(), path)),
+          secrets: [
+            ...(options.secrets ?? Credentials.map(path => join(homedir(), path))),
+            ...options.apart,
+          ],
           sockets: [...options.sockets, socket],
         }),
       );
@@ -312,6 +320,11 @@ export class Confinement {
       question = QuestionSchema.parse(JSON.parse(said));
     } catch {
       answer(1, '', 'The question could not be read.');
+      return;
+    }
+    this.#questions += 1;
+    if (this.#questions > MostQuestions) {
+      answer(1, '', 'The rule judge has been asked all it may be in one run.');
       return;
     }
     if (question.args.join('\0') !== JudgeArguments.join('\0')) {

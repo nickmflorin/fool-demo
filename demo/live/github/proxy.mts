@@ -29,9 +29,18 @@ export const Placeholder = 'held-by-the-demo';
  */
 const PackageHosts = ['registry.npmjs.org', 'registry.yarnpkg.com', 'repo.yarnpkg.com'] as const;
 
+/**
+ * Defines the file that tells git where the proxy is and how to sign in to it.
+ */
+const GitConfig = 'git-config';
+
 type Side = 'api' | 'git';
 
 export interface GitHubProxyOptions {
+  /**
+   * The folder its own is made in, which no other session may read.
+   */
+  home: string;
   /**
    * Told of each request that is not forwarded, with why.
    */
@@ -171,12 +180,12 @@ export class GitHubProxy {
    */
   public get environment(): Readonly<Record<string, string>> {
     const { port } = this.#git.address() as AddressInfo;
-    const address = `http://session:${this.#key}@127.0.0.1:${String(port)}`;
     const config = [
       ...['git@github.com:', 'ssh://git@github.com/'].map(
         remote => [`url.${GitHost}/.insteadOf`, remote] as const,
       ),
-      [`http.${GitHost}.proxy`, address],
+      // The key is in this file alone: what is in the environment, any program of this user reads.
+      ['include.path', join(this.directory, GitConfig)],
       [`http.${GitHost}.proxyAuthMethod`, 'basic'],
       [`http.${GitHost}.sslCAInfo`, join(this.directory, Certificate)],
       ['credential.helper', ''],
@@ -192,7 +201,7 @@ export class GitHubProxy {
       GIT_TERMINAL_PROMPT: '0',
       // `gh` keeps some answers on disk, and each account's are its own.
       XDG_CACHE_HOME: join(this.directory, 'cache'),
-      YARN_HTTPS_PROXY: address,
+      YARN_HTTPS_PROXY: `http://packages:${this.#packagesKey}@127.0.0.1:${String(port)}`,
       ...Object.fromEntries(
         config.flatMap(([key, value], index) => [
           [`GIT_CONFIG_KEY_${String(index)}`, key],
@@ -220,10 +229,15 @@ export class GitHubProxy {
    */
   readonly #knownIds = new Set<string>();
   readonly #options: GitHubProxyOptions;
+  /**
+   * What yarn signs in with, which reaches packages and nothing else.
+   */
+  readonly #packagesKey = randomBytes(16).toString('hex');
 
   private constructor(options: GitHubProxyOptions) {
     this.#options = options;
-    this.directory = mkdtempSync('/tmp/fool-demo-github-');
+    mkdirSync(options.home, { recursive: true });
+    this.directory = mkdtempSync(join(options.home, 'proxy-'));
     this.#api = createServer((request, response) => {
       void this.#answer(request, response, 'api');
     });
@@ -252,6 +266,12 @@ export class GitHubProxy {
     proxy.#api.listen(proxy.socket);
     proxy.#git.listen(0, '127.0.0.1');
     await Promise.all([once(proxy.#api, 'listening'), once(proxy.#git, 'listening')]);
+    const { port } = proxy.#git.address() as AddressInfo;
+    writeFileSync(
+      join(proxy.directory, GitConfig),
+      `[http "${GitHost}"]\n\tproxy = http://session:${proxy.#key}@127.0.0.1:${String(port)}\n`,
+      { mode: 0o600 },
+    );
     return proxy;
   }
 
@@ -297,7 +317,8 @@ export class GitHubProxy {
     if (
       port !== '443' ||
       (host !== 'github.com' && !isPackages) ||
-      request.headers['proxy-authorization'] !== basicOf(`session:${this.#key}`)
+      request.headers['proxy-authorization'] !==
+        basicOf(isPackages ? `packages:${this.#packagesKey}` : `session:${this.#key}`)
     ) {
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
       return;

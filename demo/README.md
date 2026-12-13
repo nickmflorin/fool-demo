@@ -122,6 +122,32 @@ never on one the Teammate opened:
   line.
 - **Plant it by hand**: `yarn workspace @larder/demo ci plant <pull request>`, if none appeared.
 
+### What no real session has confirmed
+
+No LIVE run starts until the video is being made, so each of these is checked by specs, or by a
+check that runs no session, and by nothing more. Walk through the list on the day, with the first
+short run:
+
+- **The whole way in one go**: no run has gone from the first prompt to all three pull requests
+  merged. The furthest, on the simulated GitHub, merged two of them and approved the third.
+- **Planning first**: the sessions' instructions name `issue-planning`, `docs-writing-plan` and
+  `docs-revising-plan`, and the agents that carry a plan out. Watch that a session ends its turn on
+  the plan, and that both writers start at once.
+- **The last merge of a stack**: the author of a stacked pull request is told once the one below it
+  has merged, and is to make main its base and rebase it.
+- **The confinement through a whole run**: nine minutes of one ran in it, before the network, the
+  sign-in to the proxy and the folders were closed further. Look for `Operation not permitted` in
+  the stream.
+- **`yarn install` in a worktree**, which now runs in the confinement alone.
+- **The settings of a worktree**: a session is refused every call once a worktree holds settings
+  that differ from the checkout's. A branch that changes them would stop its session.
+- **The rule judge inside a session's hooks**: it answers one question put to it directly, and no
+  session has used it.
+- **A second look at a pull request** that raises nothing new.
+- **The checks at the end of a turn, on screen.**
+- **Real GitHub**: which repository an id belongs to, whether the Teammate can review, and how long
+  its CI takes.
+
 ### Choosing a profile
 
 `profile use <name>` writes the main checkout's `profiles/active` (gitignored). Every demo command

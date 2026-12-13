@@ -222,7 +222,7 @@ const RunsOutside =
  * Returns a path as it is on disk, with every link in it followed. What does not exist yet is
  * named from the nearest folder that does.
  */
-const realPathOf = (path: string): string => {
+export const realPathOf = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {
