@@ -50,6 +50,47 @@ export const speedAt = (spans: readonly SpeedSpan[], at: number, fallback: numbe
 };
 
 /**
+ * Describes a stretch of the video in which the picked panel alone is at full brightness.
+ */
+export interface SpotlightSpan {
+  from: number;
+  to: number;
+}
+
+/**
+ * Reads the spotlights written `<from>-<to>`, as `0:41s-0:52s,1:10s-1:20s`.
+ */
+export const parseSpotlights = (text: string): SpotlightSpan[] =>
+  text
+    .split(',')
+    .filter(part => part.trim() !== '')
+    .map(part => {
+      const times = part.split('-').map(parseTime);
+      const from = times.at(0) ?? 0;
+      const to = times.at(1) ?? 0;
+      if (times.length !== 2 || to <= from) {
+        throw new Error(`a spotlight is written <from>-<to>, as 0:41s-0:52s: ${part}`);
+      }
+      return { from, to };
+    });
+
+/**
+ * Defines how long a spotlight takes to come up, and to go, in video seconds.
+ */
+const SpotlightFade = 0.3;
+
+/**
+ * Returns how far the spotlight is up at a video time, from 0 to 1.
+ */
+export const spotlightAt = (spans: readonly SpotlightSpan[], at: number): number =>
+  Math.max(
+    0,
+    ...spans.map(({ from, to }) =>
+      Math.min(1, (at - from) / SpotlightFade, (to - at) / SpotlightFade),
+    ),
+  );
+
+/**
  * A key pressed at a video time.
  */
 export interface KeyCue {

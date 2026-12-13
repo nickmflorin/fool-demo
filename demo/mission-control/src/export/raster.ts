@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import type { Rect } from '../render/effects.ts';
 import type { Grid } from '../render/grid.ts';
 
 import { Terminal } from '../render/theme.ts';
@@ -183,6 +184,26 @@ export class Rasterizer {
     [...wanted.keys()].forEach((key, index) => {
       this.#masks.set(key, out.subarray(index * size, (index + 1) * size));
     });
+  }
+
+  /**
+   * Darkens a frame outside `lit`, a part of the grid: by half where `strength` is 1.
+   */
+  spotlight(pixels: Buffer, lit: Rect, strength: number): void {
+    const left = this.#x + lit.x * this.cellW;
+    const right = left + lit.w * this.cellW;
+    const top = this.#y + lit.y * this.cellH;
+    const bottom = top + lit.h * this.cellH;
+    for (let y = 0; y < this.height; y += 1) {
+      for (let x = 0; x < this.width; x += 1) {
+        if (y < top || y >= bottom || x < left || x >= right) {
+          const at = (y * this.width + x) * 3;
+          for (let channel = at; channel < at + 3; channel += 1) {
+            pixels[channel] = Math.round((pixels[channel] ?? 0) * (1 - strength / 2));
+          }
+        }
+      }
+    }
   }
 
   /**

@@ -9,7 +9,8 @@ import { lookup } from '../lookup.ts';
 import { baseName, plainRule, plural } from '../words.ts';
 
 import { fit, width } from './grid.ts';
-import { developerColor, developerName, KindGlyph, ModelColor, Palette, span } from './theme.ts';
+import { KindMarks } from './marks.ts';
+import { developerColor, developerName, ModelColor, Palette, span } from './theme.ts';
 
 const dossierOf = (ctx: FrameContext, id: string): Dossier | undefined =>
   ctx.state.activity.dossiers[id];
@@ -39,7 +40,8 @@ export const pullRequestOf = (
 };
 
 /**
- * Returns a short name for an agent: its shape, then the pull request or issue it works on.
+ * Returns a short name for an agent: the mark of its kind, then the pull request or issue it is
+ * on.
  */
 export const agentLabel = (
   agent: AgentRow,
@@ -48,7 +50,7 @@ export const agentLabel = (
   const pull = pullRequestOf(agent, pulls);
   const target =
     pull === null ? (agent.issue === null ? agent.id : `issue #${agent.issue}`) : `#${pull}`;
-  return `${KindGlyph[agent.kind]} ${target}`;
+  return `${KindMarks.agent.icon} ${target}`;
 };
 
 const row = (
@@ -103,7 +105,7 @@ export const drawInspector = (
     x,
     y,
     [
-      { bold: true, fg: color, text: `${KindGlyph[agent.kind]} ` },
+      { bold: true, fg: color, text: `${KindMarks.agent.icon} ` },
       { bold: true, fg: Palette.title, text: agent.type },
       { text: '  ' },
       { bg: ModelColor(agent.model), bold: true, fg: Palette.ink, text: ` ${agent.model} ` },

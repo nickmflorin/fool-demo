@@ -4,7 +4,7 @@ import type { Segment, Style } from './grid.ts';
 import type { KeyHint } from './nav.ts';
 
 import { liveToasts, ToastSeconds } from '../activity.ts';
-import { runningAgents } from '../tree.ts';
+import { heldAgents, runningAgents } from '../tree.ts';
 import { baseName } from '../words.ts';
 
 import { isOpen } from './context.ts';
@@ -311,6 +311,8 @@ const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
   return [
     ...count(sessions, 'session'),
     ...count(running, short ? 'running' : 'agent running', short ? 'running' : 'agents running'),
+    // A held agent is not running, yet it is still at work on the run.
+    ...(heldAgents(tree) === 0 ? [] : count(heldAgents(tree), 'held', 'held')),
     ...count(prs.length - merged, short ? 'open' : 'PR open', short ? 'open' : 'PRs open'),
     ...count(merged, 'merged', 'merged'),
   ];

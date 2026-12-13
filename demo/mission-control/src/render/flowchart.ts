@@ -12,6 +12,7 @@ import { shownState } from '../tree.ts';
 import { plural } from '../words.ts';
 
 import { fit, squeeze, width, wrap } from './grid.ts';
+import { GuardMarks } from './marks.ts';
 import { developerColor, Palette, SeverityColor, span } from './theme.ts';
 import { ancestry, glyphOf, markOf, rulesLoaded, shownName } from './tree.ts';
 import { Wires } from './wires.ts';
@@ -299,7 +300,10 @@ const workerBox = (ctx: FrameContext, node: TreeNode): BoxSpec => {
       [...(box.lines.at(0) ?? []), { fg: Palette.faint, text: ' · ' }, ...(box.lines.at(1) ?? [])],
       // What it found, where the box is high enough to say so.
       ...problemsFound(ctx, node).map(({ severity, title }): Segment[] => [
-        { fg: lookup(SeverityColor, severity) ?? Palette.muted, text: '● ' },
+        {
+          fg: lookup(SeverityColor, severity) ?? Palette.muted,
+          text: `${GuardMarks.finding.icon} `,
+        },
         { fg: Palette.text, text: title },
       ]),
     ],
@@ -537,7 +541,10 @@ const drawReview = (
     const color = lookup(SeverityColor, severity) ?? Palette.muted;
     return wrap(count > 1 ? `${title} ×${count}` : title, endW - 6).map(
       (text, index): Segment[] => [
-        { fg: refuted ? Palette.faint : color, text: index === 0 ? '● ' : '  ' },
+        {
+          fg: refuted ? Palette.faint : color,
+          text: index === 0 ? `${GuardMarks.finding.icon} ` : '  ',
+        },
         { fg: refuted ? Palette.faint : Palette.text, strike: refuted, text },
       ],
     );

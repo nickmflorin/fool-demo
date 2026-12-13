@@ -14,6 +14,7 @@ import { baseName, plainRule, plural } from '../words.ts';
 
 import { fit, squeeze, width } from './grid.ts';
 import { agentLabel, pullRequestOf } from './inspector.ts';
+import { GuardMarks } from './marks.ts';
 import { developerColor, easeInOut, mix, Palette } from './theme.ts';
 import { writersOf } from './writers.ts';
 
@@ -92,9 +93,9 @@ const CiWord = {
 const WordLook = {
   clean: { color: Palette.green, mark: '✓' },
   failing: { color: Palette.red, mark: '✗' },
-  held: { color: Palette.amber, mark: '●' },
-  running: { color: Palette.amber, mark: '●' },
-  starting: { color: Palette.amber, mark: '●' },
+  held: { color: Palette.amber, mark: GuardMarks.held.icon },
+  running: { color: Palette.amber, mark: '▶' },
+  starting: { color: Palette.amber, mark: '▶' },
 } as const satisfies Record<
   'held' | (typeof CiWord)[keyof typeof CiWord],
   { color: string; mark: string }
@@ -200,7 +201,7 @@ const drawStageList = (
         first + index,
         [
           open > 0
-            ? { bold: true, fg: Palette.amber, text: '● ' }
+            ? { ...GuardMarks.finding.style, text: `${GuardMarks.finding.icon} ` }
             : { fg: Palette.green, text: '✓ ' },
           {
             bold: true,
@@ -442,7 +443,7 @@ export const drawCodePipeline = (
       cx,
       nameY + (stagger ? index % 2 : 0),
       [
-        { bg, bold: true, fg: tone, text: lit ? '●' : '○' },
+        { bg, bold: true, fg: tone, text: lit ? '✓' : GuardMarks.later.icon },
         { bg, bold: lit, fg: lit ? Palette.title : Palette.faint, text: ` ${labels[stage].name}` },
       ],
       stagger ? 2 * cw - 1 : cw - 1,
@@ -534,7 +535,11 @@ export const drawCodePipeline = (
         text: `${baseName(finding.file)}:${finding.line}  `,
       },
       fixed === null
-        ? { bold: true, fg: Palette.amber, text: ctx.state.finished ? '● left open' : '● open' }
+        ? {
+            bold: true,
+            fg: Palette.amber,
+            text: `${GuardMarks.finding.icon} ${ctx.state.finished ? 'left open' : 'open'}`,
+          }
         : {
             bg: fresh ? mix(Palette.background, Palette.green, 0.3) : undefined,
             bold: fresh,

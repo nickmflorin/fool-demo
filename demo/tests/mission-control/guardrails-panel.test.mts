@@ -164,6 +164,12 @@ describe('the guardrails panel', () => {
     expect(frame).toContain('reorder.mts: doc block left to the prose writer');
   });
 
+  it('counts a held agent beside those running', () => {
+    const frame = frameAfter(Held, { id: agentId, kind: 'node.state', state: 'held' });
+    expect(rowWith(frame, 'MOTLEY')).toMatch(/1 agent running +1 held/);
+    expect(rowWith(frameAfter(), 'agents running')).not.toContain('held');
+  });
+
   it('keeps the legend of the marks on screen', () => {
     expect(rowWith(frameAfter(), 'SKILL FLOW')).toContain('◉ session  ● agent  ◆ skill  § rule');
   });
