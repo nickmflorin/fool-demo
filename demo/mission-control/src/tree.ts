@@ -1,7 +1,7 @@
 import type { NodeKind, NodeState, NodeStepKind, RunEvent, Stage } from './events.ts';
 
 import { lookup } from './lookup.ts';
-import { baseName, plural } from './words.ts';
+import { baseName, plainResult, plural } from './words.ts';
 
 /**
  * Defines what a line of the work tree is: a session, an agent, a skill, or a step inside one of
@@ -415,7 +415,14 @@ export const reduceTree = (
             developers: [...tree.developers, { login: event.developer, name: event.name }],
           };
     case 'node.ended':
-      return end(tree, event.id, event.state, event.summary ?? null, log, display);
+      return end(
+        tree,
+        event.id,
+        event.state,
+        plainResult(event.summary ?? '', lookup(tree.nodes, event.id)?.label ?? null),
+        log,
+        display,
+      );
     case 'node.rules':
       return addRules(tree, event.id, event.topics, event.rules, display);
     case 'node.started': {

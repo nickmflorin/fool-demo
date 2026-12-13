@@ -15,10 +15,34 @@ export interface Crossing {
 }
 
 /**
- * Returns the first number a node's label or name gives after a `#`.
+ * Defines the skills that review a colleague's pull request.
+ */
+const PeerReviews: ReadonlySet<string> = new Set(['pr-peer-reviewing', 'pr-reviewing']);
+
+/**
+ * Tells whether a node reviews a colleague's pull request.
+ */
+export const isPeerReview = ({ name }: Pick<TreeNode, 'name'>): boolean => PeerReviews.has(name);
+
+/**
+ * Defines the ways a label names an issue or a pull request, the surest first. A live session hands
+ * a skill the bare number, with or without flags around it.
+ */
+const Numbers = [
+  /#(\d+)/,
+  /\/(?:pull|issues)\/(\d+)/,
+  /\b(?:PR|pull request|issue)\s+(\d+)/i,
+  /^(?:--\S+\s+)*(\d+)(?:\s|$)/,
+] as const;
+
+/**
+ * Returns the number of the issue or the pull request a node's label or name gives.
  */
 export const numberOf = (node: Pick<TreeNode, 'label' | 'name'>): null | number => {
-  const found = /#(\d+)/.exec(`${node.label ?? ''} ${node.name}`)?.[1];
+  const text = `${node.label ?? ''} ${node.name}`.trim();
+  const found = Numbers.map(pattern => pattern.exec(text)?.at(1)).find(
+    number => number !== undefined,
+  );
   return found === undefined ? null : Number(found);
 };
 
@@ -35,7 +59,7 @@ export const crossingsIn = (
   display: number,
 ): Crossing[] =>
   Object.values(tree.nodes)
-    .filter(node => node.name === 'pr-reviewing' && node.started <= display)
+    .filter(node => isPeerReview(node) && node.started <= display)
     .sort((a, b) => a.started - b.started)
     .flatMap(node => {
       const pullRequest = numberOf(node);

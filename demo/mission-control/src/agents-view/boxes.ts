@@ -1,6 +1,7 @@
 import type { Trail } from './fill.ts';
 import type { Measure } from './items.ts';
 import type { Item, PlacedBox } from './layout.ts';
+import type { CallRow } from '../activity.ts';
 import type { HeldRule } from '../guardrails.ts';
 import type { FrameContext } from '../render/context.ts';
 import type { Rect } from '../render/effects.ts';
@@ -49,11 +50,35 @@ export const titleOf = (node: TreeNode): string => {
 };
 
 /**
+ * Returns a label in plain words. A skill's can be the arguments it was typed with, of which only
+ * the number says anything to a viewer.
+ */
+const labelOf = (node: TreeNode, label: string): string => {
+  switch (node.kind) {
+    case 'agent':
+    case 'session':
+    case 'step':
+      return plainStep(label);
+    case 'skill': {
+      const number = label.includes('#') ? null : numberOf({ label, name: '' });
+      return number === null
+        ? /[0-9a-f]{7,}\.{2,3}[0-9a-f]{7,}/.test(label)
+          ? ''
+          : plainStep(label)
+        : `#${number}`;
+    }
+  }
+};
+
+/**
  * Returns what a node works on, in plain words, or nothing where the log does not say.
  */
 export const targetOf = (tree: WorkTree, node: TreeNode): string => {
   if (node.label !== null && !node.name.endsWith(node.label)) {
-    return plainStep(node.label);
+    const label = labelOf(node, node.label);
+    if (label !== '') {
+      return label;
+    }
   }
   switch (node.kind) {
     case 'agent':
@@ -244,6 +269,59 @@ const codeOf = (ctx: ChartContext, node: TreeNode): string[] =>
     .at(0)
     ?.excerpt.slice(0, MostCode) ?? [];
 
+const callMark = (ctx: ChartContext, node: TreeNode, state: CallRow['state']): Segment => {
+  switch (state) {
+    case 'done':
+      return { fg: Palette.muted, text: '✓' };
+    case 'failed':
+      return { bold: true, fg: Palette.red, text: '✗' };
+    case 'running':
+      return {
+        bold: true,
+        fg: developerColor(ctx.state, node.developer),
+        text: spinner(ctx.display),
+      };
+  }
+};
+
+/**
+ * Describes one thing a node did: the mark of how it stands, and the words for it.
+ */
+export interface Deed {
+  /**
+   * The display instant it began.
+   */
+  at: number;
+  mark: Segment;
+  text: string;
+}
+
+/**
+ * Lists what a node did itself, newest first: its steps, and the calls it made that no step tells.
+ */
+export const workOf = (ctx: ChartContext, node: TreeNode): Deed[] => {
+  const { steps } = startedBy(ctx.state.tree, node, ctx.display);
+  // A developer's own session is not named by the calls it makes.
+  const { calls } = lookup(
+    ctx.state.activity.dossiers,
+    node.parent === null ? node.developer : node.id,
+  ) ?? { calls: [] };
+  return [
+    ...steps.map(step => ({
+      at: step.started,
+      mark: stateMark(ctx, step),
+      text: plainStep(step.name),
+    })),
+    ...calls
+      .filter(({ file }) => file === null || !steps.some(({ name }) => name.includes(file)))
+      .map(({ display, state, text }) => ({
+        at: display,
+        mark: callMark(ctx, node, state),
+        text,
+      })),
+  ].sort((a, b) => b.at - a.at);
+};
+
 /**
  * Lists what a node's box says in `w` columns, the most needed first.
  */
@@ -265,7 +343,12 @@ export const linesOf = (
       isClosed
         ? number === null
           ? [node.summary, node.summary !== null && /#\d/.test(titleOf(node)) ? '' : target]
-          : [node.summary?.includes(`#${number}`) ? '' : `#${number}`, node.summary ?? node.detail]
+          : (node.summary ?? node.detail) === null
+            ? [target]
+            : [
+                node.summary?.includes(`#${number}`) ? '' : `#${number}`,
+                node.summary ?? node.detail,
+              ]
         : [target, node.summary ?? node.detail]
     )
       .filter(Boolean)
@@ -295,12 +378,11 @@ export const linesOf = (
           .join(' · '),
       },
     ],
-    ...startedBy(ctx.state.tree, node, ctx.display)
-      .steps.reverse()
+    ...workOf(ctx, node)
       .slice(0, MostTold.steps[node.kind])
-      .map((step, index): Segment[] => [
-        stateMark(ctx, step),
-        { fg: index === 0 ? Palette.text : Palette.muted, text: ` ${plainStep(step.name)}` },
+      .map(({ mark: done, text }, index): Segment[] => [
+        done,
+        { fg: index === 0 ? Palette.text : Palette.muted, text: ` ${text}` },
       ]),
     ...codeOf(ctx, node).map((line): Segment[] => [
       { fg: DiffColor[line.slice(0, 1)] ?? Palette.muted, text: line },
