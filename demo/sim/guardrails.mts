@@ -53,6 +53,8 @@ const StopTriggers = {
   turn: 'at-stop',
 } as const satisfies Record<'agent' | 'turn', string>;
 
+const WorksByAgents = { agents: true, hand: false } as const;
+
 interface JudgeRun {
   readonly agentId: string;
   readonly file: string;
@@ -315,7 +317,7 @@ export class Guardrails {
     });
     this.#sim.nodeState(skill, 'running');
     const isMissing =
-      this.#sim.developerOf(session) !== this.#sim.presenter && this.#sim.once('missed-doc-block');
+      this.#mayMiss(this.#sim.developerOf(session)) && this.#sim.once('missed-doc-block');
     yield* this.#prose(skill, session, files, isMissing);
     this.#sim.endNode(skill, 'done', 'doc debt swept');
   }
@@ -483,6 +485,17 @@ export class Guardrails {
    */
   #judgedOf(agentId: string): JudgeRun[] {
     return this.#workOf(agentId).judged.filter(run => run.agentId === agentId);
+  }
+
+  /**
+   * Checks whether a doc block may be missed in a developer's work: a colleague's, or the
+   * presenter's own where nobody else works through agents.
+   */
+  #mayMiss(developer: DeveloperId): boolean {
+    const colleagues = [...this.#sim.developers.values()].filter(
+      state => state.developer.id !== this.#sim.presenter && WorksByAgents[state.developer.works],
+    );
+    return developer !== this.#sim.presenter || colleagues.length === 0;
   }
 
   #nextId(of: string): string {

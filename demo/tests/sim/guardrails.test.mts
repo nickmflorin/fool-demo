@@ -80,6 +80,13 @@ describe('the guardrails around a simulated run', () => {
     ).toStrictEqual([]);
   });
 
+  it('refuses a commit for a doc block where the presenter alone works through agents', () => {
+    const { events: single } = recordRun({ scenario: 'single', seed: 7 });
+    expect(
+      eventsOf(single, 'commit.run').filter(({ text = '' }) => text.startsWith('DOC DEBT')),
+    ).toHaveLength(1);
+  });
+
   it('refuses the commit of every problem found at one, in any run', () => {
     const { events: team } = recordRun({ scenario: 'team', seed: 7 });
     const refused = eventsOf(team, 'commit.run').filter(({ state }) => state === 'refused');
