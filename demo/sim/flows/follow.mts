@@ -3,6 +3,7 @@ import type { Process } from '../scheduler.mts';
 import type { Origin, PrState, Sim, Thread } from '../state.mts';
 import type { DeveloperId } from '../types.mts';
 
+import { CommentExcerpts, DefectExcerpts } from '../excerpts.mts';
 import { until, wait } from '../scheduler.mts';
 
 import { startCi } from './ci.mts';
@@ -190,7 +191,11 @@ export function* addressFeedback(
           yield* readRules(sim, id, thread.file.includes('/tests/') ? 'Testing' : 'TypeScript', 1);
         }
         say(sim, id, `Fixing ${baseName(thread.file)}:${String(thread.line)}`);
-        yield* writeFile(sim, id, pr.number, thread.file, { gate: null, tool: 'Edit' });
+        yield* writeFile(sim, id, pr.number, thread.file, {
+          change: CommentExcerpts[thread.title],
+          gate: null,
+          tool: 'Edit',
+        });
       }
       if (fixes.length === 0) {
         yield wait(sim.pace.read);
@@ -284,7 +289,11 @@ export function* fixCi(sim: Sim, developer: DeveloperId, pr: PrState, origin: Or
       const file = planted?.file ?? pr.files.at(0) ?? 'src/index.mts';
       progress(sim, id, `fixing ${baseName(file)}`, 2, 4);
       sim.nodeStep(id, 'note', `writing the fix in ${baseName(file)}`);
-      yield* writeFile(sim, id, pr.number, file, { gate: null, tool: 'Edit' });
+      yield* writeFile(sim, id, pr.number, file, {
+        change: DefectExcerpts[planted?.defect ?? ''],
+        gate: null,
+        tool: 'Edit',
+      });
       if (planted !== undefined) {
         sim.emit('hook', {
           agentId: id,
@@ -369,7 +378,12 @@ export function* rebase(
         for (const [index, file] of pr.conflictFiles.entries()) {
           progress(sim, id, `resolving ${baseName(file)}`, index + 1, steps);
           say(sim, id, `Both sides changed ${baseName(file)}: keeping both`);
-          yield* writeFile(sim, id, pr.number, file, { gate: null, pace: 'fix', tool: 'Edit' });
+          yield* writeFile(sim, id, pr.number, file, {
+            change: ['-<<<<<<< HEAD', `->>>>>>> ${pr.branch}`],
+            gate: null,
+            pace: 'fix',
+            tool: 'Edit',
+          });
         }
         sim.guards.stopping(id, 0);
         sim.guards.stopped(id);

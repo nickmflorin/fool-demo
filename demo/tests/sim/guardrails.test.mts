@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { SimEvent } from '../../sim/events.mts';
 
+import { recordRun } from '../../sim/record.mts';
 import { Nick, Teammate } from '../../sim/scenario.mts';
 
 import { eventsOf, named, writesOf } from './helpers.mts';
@@ -71,6 +72,30 @@ describe('the guardrails around a simulated run', () => {
     const raised = eventsOf(events, 'finding.raised').filter(({ stage }) => stage === 'commit');
     const fixed = eventsOf(events, 'finding.fixed').filter(({ stage }) => stage === 'commit');
     expect(fixed.map(finding => finding.id)).toStrictEqual(raised.map(finding => finding.id));
+  });
+
+  it('lists each file of a commit once', () => {
+    expect(
+      eventsOf(events, 'commit.run').filter(({ files }) => new Set(files).size !== files.length),
+    ).toStrictEqual([]);
+  });
+
+  it('refuses the commit of every problem found at one, in any run', () => {
+    const { events: team } = recordRun({ scenario: 'team', seed: 7 });
+    const refused = eventsOf(team, 'commit.run').filter(({ state }) => state === 'refused');
+    const raised = eventsOf(team, 'finding.raised').filter(({ stage }) => stage === 'commit');
+    expect(raised.length).toBeGreaterThan(0);
+    expect(refused.map(({ agentId }) => agentId)).toStrictEqual(
+      raised.map(({ agentId }) => agentId),
+    );
+  });
+
+  it('shows a change of its own for each write to a file', () => {
+    const shown = writesOf(events)
+      .filter(({ file }) => file === 'packages/pantry/src/reorder.mts')
+      .map(({ excerpt = [] }) => excerpt.join('\n'));
+    expect(shown.length).toBeGreaterThan(2);
+    expect(new Set(shown).size).toBe(shown.length);
   });
 
   it('pushes the commit it made', () => {
