@@ -5,6 +5,7 @@ import type { Segment, Style } from './grid.ts';
 import type { Line } from './lines.ts';
 
 import { plansInReview } from '../entry/conversation.ts';
+import { stepsWithin } from '../entry/work.ts';
 import { ruleCard } from '../rule-cards.ts';
 import { baseName, plural, singularCounts } from '../words.ts';
 
@@ -83,17 +84,18 @@ export const callText = ({ detail, tool }: StepOf<'call'>): string =>
   `${tool}(${/^\S*\/\S+$/.test(detail) ? baseName(detail) : detail})`;
 
 /**
- * Defines what each moment's checks say where a finding is left for the agent, in the hooks' words.
- * Only the formatter runs after a write, and it rewrites what it finds.
+ * Defines what each moment's checks say where a finding is left for the agent, in the hooks' words,
+ * or nothing where the hook says it in a notice of its own. Only the formatter runs after a write,
+ * and it rewrites what it finds.
  */
 const HoldWords = {
   'after-write': 'check-runner rewrote',
   ci: 'CI fails on',
-  commit: 'check-runner (at-commit) refuses the commit on',
-  push: 'check-runner (at-push) refuses the push on',
-  stop: 'check-runner (at-stop) holds the turn on',
+  commit: null,
+  push: null,
+  stop: null,
   'write-gate': 'WRITE GATE: this write is held on',
-} as const satisfies Record<CodeStage, string>;
+} as const satisfies Record<CodeStage, null | string>;
 
 /**
  * Defines what each moment's checks say where they fixed the files themselves.
@@ -116,7 +118,8 @@ const FixedWords = {
 } as const satisfies Record<FixedBy, string>;
 
 /**
- * Returns the words a hook opens its notice on a finding with, up to the count.
+ * Returns the words a hook opens its notice on a finding with, up to the count, or null where only
+ * the hook's own notice may say them.
  */
 const noticeOf = ({ fixedBy, stage }: StepOf<'finding'>): Notice => {
   switch (fixedBy) {
@@ -177,18 +180,22 @@ const noticeLines = (
 ): Line[] => {
   const { size: files } = new Set(findings.map(({ file }) => file));
   return [
-    ...(notice.includes(' rewrote')
-      ? wrapLine(
-          withMark('fixed', lead),
-          [{ ...Passed, text: `${notice} ${files} file(s):` }],
-          size,
-        )
-      : wrapLine(
-          withMark('held', lead),
-          [{ ...Held, text: `${notice} ${findings.length} finding(s).` }],
-          size,
-        )),
-    ...findings.flatMap(finding => findingLines(finding, under(lead), size)),
+    ...(notice === null
+      ? []
+      : notice.includes(' rewrote')
+        ? wrapLine(
+            withMark('fixed', lead),
+            [{ ...Passed, text: `${notice} ${files} file(s):` }],
+            size,
+          )
+        : wrapLine(
+            withMark('held', lead),
+            [{ ...Held, text: `${notice} ${findings.length} finding(s).` }],
+            size,
+          )),
+    ...findings.flatMap(finding =>
+      findingLines(finding, notice === null ? lead : under(lead), size),
+    ),
   ];
 };
 
@@ -843,7 +850,7 @@ const skillLines = (
         failed: { ...Failed, text: ' ✗' },
         running: { fg: Palette.amber, text: ` ${spinner}` },
       }[state],
-      { ...Faint, text: detail === null ? '' : ` ${detail}` },
+      { ...Faint, text: detail === null ? '' : ` ${detail.replace(/^\d+$/, '#$&')}` },
       { ...Plain, text: summary === null ? '' : ` · ${singularCounts(summary)}` },
       { ...Faint, text: endedAt === null ? '' : ` (${span(endedAt - startedAt)})` },
     ].filter(({ text }) => text !== ''),
@@ -893,7 +900,7 @@ const entryLines = (
       return skillLines(entry, frame);
     case 'work':
       return workLines(
-        conversation.steps.slice(entry.from, entry.to),
+        stepsWithin(conversation.steps, entry),
         isLast && !conversation.isYourMove,
         depth,
         conversation,

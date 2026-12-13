@@ -127,6 +127,47 @@ describe('a write a live session has held', () => {
   });
 });
 
+describe('a stop that finds more while its first finding is fixed', () => {
+  const found = (id: string, line: number): Body => ({
+    agentId: 'nick/orchestrator',
+    file: File,
+    id,
+    kind: 'finding.raised',
+    line,
+    message: 'Unexpected any',
+    rule: 'no-explicit-any',
+    severity: 'error',
+    stage: 'stop',
+    tool: 'eslint',
+  });
+
+  const lines = linesOf([
+    Session,
+    {
+      agentId: 'nick/orchestrator',
+      findings: 2,
+      id: 'stop',
+      kind: 'stop.run',
+      scope: 'turn',
+      state: 'held',
+      text: 'check-runner (at-stop) holds the turn on 2 finding(s).',
+    },
+    found('f1', 3),
+    started('n3'),
+    { agentId: 'nick/orchestrator', by: 'agent', id: 'f1', kind: 'finding.fixed', stage: 'stop' },
+    found('f2', 9),
+  ]);
+
+  it("is told once, in its hook's own words, with both findings under it", () => {
+    const notice = lines.findIndex(line => line.includes('holds the turn on 2 finding(s).'));
+    expect(lines.filter(line => line.includes('holds the turn'))).toHaveLength(1);
+    expect(lines.slice(notice + 1, notice + 3)).toStrictEqual([
+      expect.stringContaining('reorder.mts:3'),
+      expect.stringContaining('reorder.mts:9'),
+    ]);
+  });
+});
+
 describe('the agents running now', () => {
   const agents = [Session, started('n3'), call('n3:c1')];
 

@@ -181,6 +181,21 @@ export const openNotice = (steps: readonly WorkStep[], stage: CodeStage): null |
 };
 
 /**
+ * Returns the steps between two points of a conversation, with each finding beside the notice that
+ * hands it back, however much later it was found.
+ */
+export const stepsWithin = (
+  steps: readonly WorkStep[],
+  { from, to }: { from: number; to: number },
+): readonly WorkStep[] => {
+  const places = new Map(steps.map(({ id }, index) => [id, index]));
+  return steps.filter((step, index) => {
+    const place = (step.kind === 'finding' ? places.get(step.notice ?? '') : undefined) ?? index;
+    return place >= from && place < to;
+  });
+};
+
+/**
  * Tells what the check runner said as an agent stopped. A stop that held nothing says nothing.
  */
 export const runStop = (

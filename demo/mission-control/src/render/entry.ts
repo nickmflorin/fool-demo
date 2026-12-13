@@ -13,7 +13,7 @@ import { isWriting } from '../entry/host.ts';
 import { drawTooSmall, profileSegments, segmentsWidth, speedSegments } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
 import { chars, clip, fit, Grid, width } from './grid.ts';
-import { Faint, inline, Plain, wrapLine } from './lines.ts';
+import { Faint, inline, isContinued, Plain, wrapLine } from './lines.ts';
 import { GuardMarks, kindLegend } from './marks.ts';
 import { runningLines } from './running.ts';
 import { clock, DeveloperColors, Palette, span, SpinnerFrames } from './theme.ts';
@@ -255,6 +255,11 @@ const inputLines = (
 };
 
 /**
+ * Defines the rows that what was asked takes at the top of a tile, with the blank one under it.
+ */
+const PinnedRows = 2;
+
+/**
  * Ends a line that goes on below it in a mark that says so, at a word.
  */
 const cutShort = (line: Line, size: number): Line => {
@@ -383,9 +388,13 @@ const drawTile = (
   const prompt = promptAt === null ? undefined : lines[promptAt];
   if (prompt !== undefined && promptAt !== null && promptAt < start && tile.scroll === 0) {
     /* What was asked stays in sight while its answer grows past the top, apart from the line cut
-       short under it, and in place of what is left of itself there. */
+       short under it, and in place of what is left there of itself or of a line nearly past. */
     const after = lines.findIndex((line, index) => index > promptAt && line.length === 0);
-    const covered = Math.min(room, Math.max(2, after - start));
+    const left = lines.slice(start + PinnedRows).findIndex(line => !isContinued(line));
+    const covered = Math.min(
+      room,
+      Math.max(after - start, PinnedRows + (left > 0 && left <= PinnedRows ? left : 0)),
+    );
     for (let row = 1; row <= covered; row += 1) {
       grid.put(x, from + row, ' '.repeat(size), Plain);
     }
