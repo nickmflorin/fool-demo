@@ -170,7 +170,9 @@ describe('the tree each action grows', () => {
     const events = issuesRun();
     const skill = only(named(events, 'issues-implementing'));
     for (const session of childrenOf(events, skill.id)) {
-      const implementer = only(childrenOf(events, session.id));
+      const implementer = only(
+        childrenOf(events, session.id).filter(({ name }) => name !== 'prose-writer'),
+      );
       expect(implementer).toMatchObject({
         depth: 3,
         model: 'opus',

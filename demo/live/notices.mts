@@ -44,6 +44,10 @@ interface Standing {
   isOpen: boolean;
   isReviewable: boolean;
   isStacked: boolean;
+  /**
+   * Whether it still has the branch of a merged pull request as its base.
+   */
+  isStranded: boolean;
   mergeable: boolean;
 }
 
@@ -54,6 +58,7 @@ const Nowhere: Standing = {
   isOpen: false,
   isReviewable: false,
   isStacked: false,
+  isStranded: false,
   mergeable: false,
 };
 
@@ -98,9 +103,16 @@ export class Notices {
   ): Notice[] {
     const notices = [...this.#onReviews(pullRequests, changes)];
     const standings = new Map<number, Standing>();
+    const merged = new Set(
+      pullRequests.filter(({ state }) => state === 'MERGED').map(({ headRefName }) => headRefName),
+    );
     for (const pr of pullRequests) {
       const before = this.#standings.get(pr.number) ?? Nowhere;
-      const now = standingOf(pr, verdicts.get(pr.number), answered.has(pr.number));
+      const now = standingOf(pr, {
+        isAnswered: answered.has(pr.number),
+        isStranded: merged.has(pr.baseRefName),
+        verdict: verdicts.get(pr.number),
+      });
       standings.set(pr.number, now);
       notices.push(...this.#toAuthor(pr, before, now), ...this.#toReviewer(pr, before, now));
     }
@@ -171,6 +183,15 @@ export class Notices {
         text: `Your pull request #${String(number)} conflicts with its base. ${stateCheck(number)}`,
       });
     }
+    if (now.isStranded && !before.isStranded) {
+      notices.push({
+        login,
+        note: `#${String(number)} is based on merged work`,
+        text:
+          `The pull request #${String(number)} was stacked on has merged. Make main the base of ` +
+          `#${String(number)} and rebase it on main with the pr-rebasing skill.`,
+      });
+    }
     if (before.isStacked && !now.isStacked && now.isOpen) {
       notices.push({
         login,
@@ -224,8 +245,11 @@ export class Notices {
 
 const standingOf = (
   pr: PullRequest,
-  verdict: ReviewVerdict | undefined,
-  isAnswered: boolean,
+  {
+    isAnswered,
+    isStranded,
+    verdict,
+  }: Pick<Standing, 'isAnswered' | 'isStranded'> & { verdict: ReviewVerdict | undefined },
 ): Standing => {
   switch (pr.state) {
     case 'CLOSED':
@@ -239,6 +263,7 @@ const standingOf = (
         isOpen: true,
         isReviewable: !pr.isDraft,
         isStacked: pr.baseRefName !== 'main',
+        isStranded,
         mergeable:
           approves(verdict) && pr.checks === 'SUCCESS' && !pr.isDraft && pr.baseRefName === 'main',
       };

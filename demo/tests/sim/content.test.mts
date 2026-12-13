@@ -117,13 +117,12 @@ describe('the team run the video narrates', () => {
   });
 
   it("first holds the presenter's work on a source file, on two error-handling rules", () => {
-    expect(eventsOf(teamRun(), 'gate.held').at(0)).toMatchObject({
-      file: 'packages/pantry/src/reorder.mts',
-      rules: [
-        { id: 'code-quality/error-handling/custom-errors' },
-        { id: 'code-quality/error-handling/result-pattern' },
-      ],
-    });
+    const first = eventsOf(teamRun(), 'gate.held').at(0);
+    expect(first?.file).toBe('packages/pantry/src/reorder.mts');
+    expect(first?.rules.slice(0, 2).map(({ id }) => id)).toStrictEqual([
+      'code-quality/error-handling/custom-errors',
+      'code-quality/error-handling/result-pattern',
+    ]);
   });
 
   it('plants an ESLint finding at stop on the presenter, marked on its raise and its fix', () => {

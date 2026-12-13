@@ -120,6 +120,7 @@ export class Narrator {
       case 'chat.tool':
       case 'chat.turn':
       case 'ci.job':
+      case 'ci.run':
       case 'ci.step':
       case 'decision':
       case 'developer.joined':
@@ -149,9 +150,6 @@ export class Narrator {
       case 'check.run':
         this.#checked(body);
         break;
-      case 'ci.run':
-        this.#ciRun(body);
-        break;
       case 'code.written':
         this.#written(body);
         break;
@@ -164,7 +162,7 @@ export class Narrator {
       case 'gate.held':
         this.#waits(
           body,
-          `write gate: read ${body.rules.map(({ title }) => title).join(' and ')} first`,
+          `write gate: held on ${counted(body.rules.length, 'rule')}, reading them now`,
         );
         break;
       case 'gate.released':
@@ -206,31 +204,6 @@ export class Narrator {
         break;
       case 'passed':
         this.#show(agentId, { detail: check, result: 'passed', tool: hook });
-    }
-  }
-
-  #ciRun({ pullRequest, state }: BodyOf<'ci.run'>): void {
-    const { author, planted } = this.#sim.pr(pullRequest);
-    switch (state) {
-      case 'cancelled':
-        break;
-      case 'failed':
-        this.#sim.tell(
-          author,
-          [
-            `CI failed on #${String(pullRequest)}:`,
-            ...planted.map(
-              ({ expected, name, received }) =>
-                `  ${name}: expected ${expected}, received ${received}`,
-            ),
-          ].join('\n'),
-        );
-        break;
-      case 'started':
-        this.#sim.tell(author, `CI started on #${String(pullRequest)}.`);
-        break;
-      case 'passed':
-        this.#sim.tell(author, `CI passed on #${String(pullRequest)}.`);
     }
   }
 

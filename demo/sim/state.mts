@@ -29,6 +29,7 @@ import type {
 } from '../mission-control/src/events.ts';
 
 import { LibraryCounts } from './catalogue.mts';
+import { Guardrails } from './guardrails.mts';
 import { Rng } from './rng.mts';
 import { codeAround } from './scenario.mts';
 import { Scheduler, until, wait } from './scheduler.mts';
@@ -245,6 +246,7 @@ const OriginOfMode = {
  */
 export class Sim {
   public readonly developers = new Map<DeveloperId, DeveloperState>();
+  public readonly guards: Guardrails;
   public readonly issues = new Map<number, IssueState>();
   /**
    * Who asked for the merge of a pull request that is still to be opened, by its issue.
@@ -293,6 +295,7 @@ export class Sim {
   #nodeCount = 0;
   #nodeDepth = new Map<string, number>();
   #nodeDeveloper = new Map<string, DeveloperId>();
+  #nodeParent = new Map<string, null | string>();
   #nodeTopics = new Map<string, Record<string, number>>();
   #occurrences = new Set<string>();
   #pausePlan: readonly PauseTrigger[];
@@ -317,6 +320,7 @@ export class Sim {
     this.#pausePlan = options.pausePlan;
     this.pace = options.pace;
     this.rng = Rng.of(options.seedNumber);
+    this.guards = Guardrails.of(this, options.seedNumber);
     this.seed = options.seed;
     this.#runner = options.runner;
     for (const developer of options.seed.developers) {
@@ -510,13 +514,24 @@ export class Sim {
     return state;
   }
 
+  /**
+   * Returns whose node of the work tree one is.
+   */
+  public developerOf(node: string): DeveloperId {
+    const developer = this.#nodeDeveloper.get(node);
+    if (developer === undefined) {
+      throw new Error(`No node ${node} has been started.`);
+    }
+    return developer;
+  }
+
+  // The work tree.
+
   public drain(): SimEvent[] {
     const events = this.#events;
     this.#events = [];
     return events;
   }
-
-  // The work tree.
 
   public emit(source: Source, body: SimEventBody): void {
     this.#seq += 1;
@@ -800,6 +815,10 @@ export class Sim {
     return true;
   }
 
+  public parentOf(node: string): null | string {
+    return this.#nodeParent.get(node) ?? null;
+  }
+
   public *pause(seconds: number): Process {
     yield wait(seconds);
   }
@@ -974,6 +993,7 @@ export class Sim {
     const depth = options.parent === null ? 0 : (this.#nodeDepth.get(options.parent) ?? 0) + 1;
     this.#nodeDepth.set(id, depth);
     this.#nodeDeveloper.set(id, options.developer);
+    this.#nodeParent.set(id, options.parent);
     switch (options.kind) {
       case 'agent':
         this.#agents.set(id, options.developer);

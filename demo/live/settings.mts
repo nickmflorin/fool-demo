@@ -4,6 +4,8 @@ import { join } from 'node:path';
 
 import type { SandboxSettings } from '@anthropic-ai/claude-agent-sdk';
 
+import { Credentials } from './confinement.mts';
+
 /**
  * Describes how much a live session spends on its work.
  */
@@ -112,31 +114,20 @@ export const levelEnvironment = ({ effort, model }: SessionLevel) => ({
 });
 
 /**
- * Defines the files under the home directory that hold credentials, which no command of a session
- * may read. The keychain is among them: a program that cannot read its files finds it empty.
- */
-const Credentials = [
-  '.aws',
-  '.claude.json',
-  '.claude/.credentials.json',
-  '.config/fool-demo',
-  '.config/gh',
-  '.docker',
-  '.git-credentials',
-  '.gnupg',
-  '.netrc',
-  '.npmrc',
-  '.ssh',
-  'Library/Keychains',
-] as const satisfies readonly string[];
-
-/**
- * Defines the commands that run outside the sandbox, since git's own files are closed inside it and
- * the repository's commit hook makes a worktree. They hold no token either, the guard still judges
- * them, and Claude Code keeps a call inside that has anything else in it: another command, a
+ * Defines the commands that run outside Claude Code's sandbox and inside the confinement alone.
+ * Git's own files are closed in the sandbox, the repository's commit hook makes a worktree, and an
+ * install writes beside the tooling. They reach no credential either, the guard still judges them,
+ * and Claude Code keeps a call inside that has anything else in it: another command, a
  * substitution, a redirection.
  */
-const OutsideSandbox = ['git add *', 'git commit *', 'git push *', 'git worktree *'];
+const OutsideSandbox = [
+  'git add *',
+  'git commit *',
+  'git push *',
+  'git worktree *',
+  'yarn install',
+  'yarn install *',
+];
 
 /**
  * Defines what of a checkout runs outside the sandbox, on a commit, a push or a hook of Claude
@@ -153,6 +144,15 @@ const RunOutside = [
   '*.config.mts',
   'tooling',
 ] as const satisfies readonly string[];
+
+/**
+ * Returns the files Claude Code itself reads from a checkout, which would change what a session may
+ * do.
+ */
+export const lockedIn = (checkout: string): string[] =>
+  ['.claude/settings.json', '.claude/settings.local.json', '.mcp.json'].map(path =>
+    join(checkout, path),
+  );
 
 /**
  * Returns the sandbox every command of a session runs in: it writes to the session's own folders,
@@ -175,7 +175,7 @@ export const sandboxOf = ({
   excludedCommands: OutsideSandbox,
   failIfUnavailable: true,
   filesystem: {
-    allowWrite: [...folders, join(homedir(), '.yarn')],
+    allowWrite: [...folders],
     denyRead: Credentials.map(path => join(homedir(), path)),
     denyWrite: folders
       .slice(0, 1)

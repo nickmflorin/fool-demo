@@ -164,6 +164,15 @@ const PaceOfFixer = {
 } as const satisfies Record<(typeof WriteFindings)[number]['by'], 'check' | 'fix'>;
 
 /**
+ * Defines whether a problem holds the turn: one a tool repairs by itself does not.
+ */
+const HoldsTurn = {
+  agent: true,
+  autofix: false,
+  formatter: false,
+} as const satisfies Record<(typeof WriteFindings)[number]['by'], boolean>;
+
+/**
  * Raises one problem a check found, and its repair, at the stage the check runs.
  */
 export function* finding(
@@ -256,12 +265,8 @@ export function* writeFile(
       stage: 'held',
       tool: options.tool,
     });
-    sim.emit('hook', {
-      agentId,
-      file,
-      kind: 'gate.held',
-      rules: preview.map(({ id, title }) => ({ id, title })),
-    });
+    const { cards, ...hold } = sim.guards.hold(file, preview);
+    sim.emit('hook', { agentId, file, kind: 'gate.held', ...hold });
     sim.emit('hook', {
       agentId,
       check: 'rules',
@@ -280,7 +285,14 @@ export function* writeFile(
       'held',
     );
     yield* readRules(sim, agentId, options.gate, preview.length);
-    sim.emit('hook', { agentId, file, kind: 'gate.released' });
+    sim.emit('hook', {
+      agentId,
+      cards,
+      file,
+      id: hold.id,
+      kind: 'gate.released',
+      reads: preview.length,
+    });
     sim.emit('hook', {
       agentId,
       check: 'rules',
@@ -292,6 +304,7 @@ export function* writeFile(
     });
     sim.nodeStep(agentId, 'gate', `released: ${baseName(file)}`, 'done');
     sim.nodeState(agentId, 'running');
+    sim.guards.defersProse(agentId, file);
   }
   sim.emit('hook', { agentId, kind: 'agent.activity', target: file, tool: options.tool });
   yield wait(sim.rng.around(sim.pace[options.pace ?? 'codeWrite']));
@@ -302,6 +315,7 @@ export function* writeFile(
     lines,
     stage: 'written',
     tool: options.tool,
+    ...sim.guards.written(agentId, pr, file, { lines, tool: options.tool }),
   });
   return lines;
 }
@@ -325,10 +339,16 @@ export function* stopChecks(
     options.plant === true && planted !== undefined
       ? [planted, ...shuffled.filter(shape => shape !== planted)]
       : shuffled;
+  const held = Array.from({ length: problems }, (_, index) => ({
+    file: files.at(index % files.length),
+    shape: shapes.at(index % shapes.length),
+  }));
+  sim.guards.stopping(
+    agentId,
+    held.filter(({ shape }) => shape !== undefined && HoldsTurn[shape.by]).length,
+  );
   let fixed = 0;
-  for (let index = 0; index < problems; index += 1) {
-    const shape = shapes.at(index % shapes.length);
-    const file = files.at(index % files.length);
+  for (const [index, { file, shape }] of held.entries()) {
     if (shape === undefined || file === undefined) {
       continue;
     }
@@ -354,6 +374,7 @@ export function* stopChecks(
       state: 'passed',
     });
   }
+  sim.guards.stopped(agentId);
   return fixed;
 }
 
@@ -414,16 +435,8 @@ export function* commit(
       fixed += 1;
     }
   }
-  sim.emit('hook', {
-    agentId,
-    check: 'format',
-    kind: 'check.run',
-    pullRequest: pr,
-    stage: 'commit',
-    state: 'passed',
-  });
+  yield* sim.guards.commit(agentId, pr, files, sim.rng.around(sim.pace.gitOp));
   sim.nodeStep(agentId, 'check', 'committed: format, lint, spelling and JSDoc pass', 'done');
-  yield wait(sim.rng.around(sim.pace.gitOp));
   return fixed;
 }
 
@@ -439,7 +452,8 @@ export function* push(
   options: { force?: boolean; session?: string } = {},
 ): Generator<ReturnType<typeof wait>, string, void> {
   yield wait(sim.rng.around(sim.pace.gitOp));
-  pr.head = sim.rng.sha();
+  const sha = sim.rng.sha();
+  pr.head = sim.guards.takeCommit(nodeId) ?? sha;
   sim.nodeStep(
     nodeId,
     'push',
