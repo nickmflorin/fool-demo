@@ -3,6 +3,8 @@ import type { Desk, DeskLevel, FrameContext, PanelId } from './context.ts';
 import type { Segment } from './grid.ts';
 import type { Key } from 'ink';
 
+import { nodeAt } from '../flow.ts';
+
 import { nextPanel, PanelIds, PanelNames } from './context.ts';
 import { panelTabs, tabIndex, treeBodyHeight } from './desk.ts';
 import { Palette } from './theme.ts';
@@ -129,6 +131,17 @@ export const deskTrail = (
   root: string,
 ): { crumbs: string[]; cursor: null | string } => {
   const { desk } = ctx;
+  switch (desk.view) {
+    case 'agents':
+      return {
+        crumbs: ['Agents'],
+        cursor: desk.tree.follow
+          ? null
+          : (nodeAt(ctx.state.tree, desk.tree.cursor ?? '')?.name ?? null),
+      };
+    case 'panels':
+      break;
+  }
   if (desk.level === 'grid') {
     return { crumbs: [root], cursor: PanelNames[desk.focus].name };
   }
@@ -160,6 +173,17 @@ export type KeyHint = readonly [key: string, does: string];
  * The few keys that work where the desk is open, short, for the footer.
  */
 export const deskKeys = (ctx: NavContext, conversation = false): KeyHint[] => {
+  switch (ctx.desk.view) {
+    case 'agents':
+      return [
+        ['←↑↓→', 'select'],
+        ctx.desk.tree.follow ? ['▼', 'following'] : ['f', 'follow'],
+        ['tab esc', 'conversations'],
+        ['?', 'keys'],
+      ];
+    case 'panels':
+      break;
+  }
   const offered = stepsOf(ctx);
   switch (ctx.desk.level) {
     case 'detail':
@@ -172,7 +196,7 @@ export const deskKeys = (ctx: NavContext, conversation = false): KeyHint[] => {
       return [
         ['↑↓', 'panel'],
         ['→', 'open'],
-        ...(conversation ? [['tab ←', 'conversations'] as const] : []),
+        ...(conversation ? [['tab', 'agents'] as const, ['←', 'conversations'] as const] : []),
         ['?', 'keys'],
       ];
     case 'panel':
@@ -275,6 +299,20 @@ export const deskHelp = (
             : ConversationKeys
           : EngineKeys
         : PlaybackKeys;
+  switch (ctx.desk.view) {
+    case 'agents':
+      return {
+        keys: [
+          ['← ↑ ↓ →', 'the box in that direction'],
+          ['f', 'follow the run again'],
+          ['tab  esc', 'back to the conversations'],
+          ...playback,
+        ],
+        title: 'Agents',
+      };
+    case 'panels':
+      break;
+  }
   switch (ctx.desk.level) {
     case 'detail':
       return {
@@ -299,10 +337,15 @@ export const deskHelp = (
           [conversation ? '↑↓' : '↑↓  ⇥ ⇧⇥', 'move between panels, in reading order'],
           ['PgUp PgDn  Home End', 'first or last panel'],
           ['→  ⏎', 'open the panel'],
-          ...(conversation ? [['tab ←  esc', 'back to the conversations'] as const] : []),
+          ...(conversation
+            ? [
+                ['tab', 'the agents, as a flowchart'] as const,
+                ['←  esc', 'back to the conversations'] as const,
+              ]
+            : []),
           ...playback,
         ],
-        title: 'The run',
+        title: conversation ? 'Diagnostics' : 'The run',
       };
     case 'panel':
       switch (ctx.desk.focus) {
@@ -528,6 +571,7 @@ const treeKey = (desk: Desk, input: string, key: Key, ctx: NavContext, h: number
     0,
     stops.findIndex(({ index }) => index === cursor),
   );
+
   const moveTo = (stop: number): void => {
     const target = itemAt(stops, Math.max(0, Math.min(stops.length - 1, stop)));
     if (target === undefined) {
@@ -536,6 +580,7 @@ const treeKey = (desk: Desk, input: string, key: Key, ctx: NavContext, h: number
     const view = { ...desk.tree, cursor: target.line.node.id, follow: false, top };
     desk.tree = { ...view, top: treeViewport(lines, view, h).top };
   };
+
   if (key.leftArrow || key.escape) {
     desk.level = desk.level === 'detail' ? 'panel' : 'grid';
     return 'handled';
@@ -581,11 +626,13 @@ const treeKey = (desk: Desk, input: string, key: Key, ctx: NavContext, h: number
     return 'handled';
   }
   const count = ctx.state.tree.developers.length + 1;
+
   const switchTo = (tab: number): void => {
     desk.tabs.tree = tab;
     desk.tree = { ...desk.tree, cursor: null, follow: true, top: 0 };
     desk.level = 'panel';
   };
+
   if (key.tab) {
     switchTo((treeTab(ctx) + (key.shift ? -1 : 1) + count) % count);
     return 'handled';

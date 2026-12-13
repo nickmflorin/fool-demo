@@ -1076,6 +1076,30 @@ export const agentCount = (tree: WorkTree, id: string): number => {
 };
 
 /**
+ * Returns how many agents a guardrail holds now, at the write gate or at a stop.
+ */
+export const heldAgents = ({ nodes }: WorkTree): number =>
+  Object.values(nodes).filter(({ ended, kind, state }) => {
+    switch (kind) {
+      case 'agent':
+        switch (state) {
+          case 'done':
+          case 'failed':
+          case 'queued':
+          case 'retrying':
+          case 'running':
+            return false;
+          case 'held':
+            return ended === null;
+        }
+      case 'session':
+      case 'skill':
+      case 'step':
+        return false;
+    }
+  }).length;
+
+/**
  * How many agents a developer has running now.
  */
 export const runningAgents = (tree: WorkTree, developer: null | string): number =>

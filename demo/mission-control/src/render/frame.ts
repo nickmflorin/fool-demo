@@ -1,6 +1,7 @@
 import type { FrameContext } from './context.ts';
 import type { Segment } from './grid.ts';
 
+import { drawAgentsView } from './agents-view.ts';
 import { centered, drawFooter, drawHeader, drawToasts, drawTooSmall, panel } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
 import { drawDesk } from './desk.ts';
@@ -63,6 +64,18 @@ export const tooSmall = (cols: number, rows: number): boolean =>
   cols < MinColumns || rows < MinRows;
 
 /**
+ * Draws the view the desk is on, and returns the header's blank span.
+ */
+const drawView = (grid: Grid, ctx: FrameContext): { w: number; x: number } => {
+  switch (ctx.desk.view) {
+    case 'agents':
+      return drawAgentsView(grid, ctx);
+    case 'panels':
+      return drawDesk(grid, ctx).gap;
+  }
+};
+
+/**
  * One frame of the demo: the desk, or the live screen waiting for its first event.
  */
 export const renderShow = (ctx: FrameContext): Grid => {
@@ -76,11 +89,11 @@ export const renderShow = (ctx: FrameContext): Grid => {
     /* A toast is one line in the header's blank span, where it covers nothing. Where that span is
        too short, it covers the header's counters for as long as it shows, and never the footer's
        keys. */
-    const map = drawDesk(grid, ctx);
+    const gap = drawView(grid, ctx);
     const area =
-      map.gap.w >= 30
-        ? { h: 1, w: map.gap.w, x: map.gap.x, y: 0 }
-        : { h: 1, w: Math.max(0, ctx.cols - map.gap.x - 1), x: map.gap.x, y: 0 };
+      gap.w >= 30
+        ? { h: 1, w: gap.w, x: gap.x, y: 0 }
+        : { h: 1, w: Math.max(0, ctx.cols - gap.x - 1), x: gap.x, y: 0 };
     drawToasts(grid, ctx, area);
   }
   return grid;

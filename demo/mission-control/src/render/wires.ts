@@ -78,6 +78,24 @@ export class Wires {
     }
   }
 
+  /**
+   * Runs a wire through corners in order, ending in the arrowhead given, if any.
+   */
+  path(
+    points: readonly { x: number; y: number }[],
+    style: Style,
+    head: '▲' | '▶' | '▼' | null = null,
+  ): void {
+    points.slice(1).forEach((to, index) => {
+      const from = points.at(index) ?? to;
+      this.#run(from.x, from.y, to.x, to.y, style);
+    });
+    const end = points.at(-1);
+    if (head !== null && end !== undefined) {
+      this.#heads.push({ style, text: head, ...end });
+    }
+  }
+
   #arm(x: number, y: number, arms: number, style: Style): void {
     const key = `${x},${y}`;
     this.#arms.set(key, { arms: (this.#arms.get(key)?.arms ?? 0) | arms, style, x, y });

@@ -1,0 +1,240 @@
+import type { RunEvent } from '../events.ts';
+import type { BoardState } from '../state.ts';
+
+import { lookup } from '../lookup.ts';
+import { developerName } from '../render/theme.ts';
+import { isBuilder } from '../skills.ts';
+import { baseName, plural } from '../words.ts';
+
+/**
+ * Describes one moment of the work that a narrator can speak to.
+ */
+export interface Beat {
+  detail: string;
+  kind:
+    | 'agents-start'
+    | 'ci-failed'
+    | 'ci-passed'
+    | 'commit-passed'
+    | 'commit-refused'
+    | 'merge'
+    | 'plan-revised'
+    | 'plan-waiting'
+    | 'rebase'
+    | 'review-posted'
+    | 'review-started'
+    | 'stop-held';
+}
+
+type EventOf<Kind extends RunEvent['kind']> = Extract<RunEvent, { kind: Kind }>;
+
+/**
+ * Defines the words of a session that holds a plan for its developer, as the engine gives them.
+ */
+const PlanWaits = 'the plan waits for its developer';
+
+const PlanBeats = { first: 'plan-waiting', revised: 'plan-revised' } as const;
+
+const Verdicts = {
+  APPROVE: 'approves',
+  COMMENT: 'comments',
+  REQUEST_CHANGES: 'asks for changes',
+} as const satisfies Record<EventOf<'review.posted'>['verdict'], string>;
+
+/**
+ * Defines the beat of each skill whose start is one.
+ */
+const SkillBeats = new Map<string, { kind: Beat['kind']; text: string }>([
+  ['pr-rebasing', { kind: 'rebase', text: 'rebases' }],
+  ['pr-reviewing', { kind: 'review-started', text: 'reviews' }],
+  ['pr-self-reviewing', { kind: 'review-started', text: 'self-reviews' }],
+]);
+
+/**
+ * Returns the reader of a run's beats. It takes the events since it was last called, with the board
+ * as they left it, and tells each moment once.
+ */
+export const createBeats = (): ((events: readonly RunEvent[], state: BoardState) => Beat[]) => {
+  const planned = new Set<string>();
+  const awaiting = new Set<string>();
+  const refused = new Set<string>();
+  const merged = new Set<number>();
+
+  const planBeat = (id: string, developer: string, who: string, about: string): Beat => {
+    const kind = PlanBeats[planned.has(id) ? 'revised' : 'first'];
+    planned.add(id);
+    awaiting.add(developer);
+    return { detail: `${who}: ${about}`, kind };
+  };
+
+  const commitBeats = (
+    { files, id, state, text }: EventOf<'commit.run'>,
+    who: string,
+    { findings }: BoardState['activity'],
+  ): Beat[] => {
+    switch (state) {
+      case 'committed':
+        return refused.delete(id)
+          ? [{ detail: `${who}: the refused commit passes`, kind: 'commit-passed' }]
+          : [];
+      case 'refused': {
+        refused.add(id);
+        // The hook only counts its findings; the board says what each one still open is.
+        const reasons = Object.values(findings)
+          .filter(({ file, fixed }) => fixed === null && files.includes(file))
+          .map(({ file, line, message }) => `${baseName(file)}:${line} ${message}`);
+        return [
+          {
+            detail: `${who}: ${reasons.length === 0 ? (text ?? 'refused') : reasons.join('; ')}`,
+            kind: 'commit-refused',
+          },
+        ];
+      }
+      case 'restaged':
+      case 'started':
+        return [];
+    }
+  };
+  return (events, state) => {
+    const whose = (id: string): string => {
+      const node = lookup(state.tree.nodes, id);
+      return node === undefined
+        ? id
+        : `${developerName(state, node.developer)} ${node.name} ${node.label ?? ''}`.trimEnd();
+    };
+    return events.flatMap((event): Beat[] => {
+      switch (event.kind) {
+        case 'chat.plan':
+          return [
+            planBeat(
+              event.id,
+              event.developer,
+              developerName(state, event.developer),
+              `the plan for #${event.issue}, in the conversation`,
+            ),
+          ];
+        case 'ci.run':
+          switch (event.state) {
+            case 'cancelled':
+            case 'started':
+              return [];
+            case 'failed':
+              return [{ detail: `#${event.pullRequest}`, kind: 'ci-failed' }];
+            case 'passed':
+              return [{ detail: `#${event.pullRequest}`, kind: 'ci-passed' }];
+          }
+        case 'commit.run':
+          return commitBeats(event, whose(event.agentId), state.activity);
+        case 'node.started': {
+          const who = developerName(state, event.developer);
+          const skill = SkillBeats.get(event.name);
+          if (skill !== undefined) {
+            return [
+              { detail: `${who} ${skill.text} ${event.label ?? ''}`.trimEnd(), kind: skill.kind },
+            ];
+          }
+          return isBuilder(event.name) && awaiting.delete(event.developer)
+            ? [{ detail: `${who}: ${event.name} on ${event.label ?? ''}`, kind: 'agents-start' }]
+            : [];
+        }
+        case 'node.state': {
+          const node = lookup(state.tree.nodes, event.id);
+          // A planning skill's plan is told by the conversation it is shown in.
+          switch (node?.kind) {
+            case 'agent':
+            case 'skill':
+            case 'step':
+            case undefined:
+              return [];
+            case 'session':
+              return event.detail === PlanWaits
+                ? [
+                    planBeat(
+                      event.id,
+                      node.developer,
+                      developerName(state, node.developer),
+                      `the plan on the draft pull request, ${node.name}`,
+                    ),
+                  ]
+                : [];
+          }
+        }
+        case 'pr.state':
+          if (!event.merged || merged.has(event.pullRequest)) {
+            return [];
+          }
+          merged.add(event.pullRequest);
+          return [{ detail: `#${event.pullRequest} ${event.title}`, kind: 'merge' }];
+        case 'review.posted':
+          return [
+            {
+              detail: [
+                developerName(state, event.reviewer),
+                Verdicts[event.verdict],
+                `on #${event.pullRequest}`,
+              ].join(' '),
+              kind: 'review-posted',
+            },
+          ];
+        case 'stop.run':
+          switch (event.state) {
+            case 'held':
+              return [
+                {
+                  detail: `${whose(event.agentId)}: ${plural(event.findings, 'finding')} to settle`,
+                  kind: 'stop-held',
+                },
+              ];
+            case 'passed':
+            case 'started':
+              return [];
+          }
+        case 'agent.activity':
+        case 'agent.finished':
+        case 'agent.launched':
+        case 'agent.moved':
+        case 'agent.progress':
+        case 'agent.said':
+        case 'caption':
+        case 'chat.answered':
+        case 'chat.message':
+        case 'chat.prompt':
+        case 'chat.question':
+        case 'chat.tool':
+        case 'chat.turn':
+        case 'check.run':
+        case 'ci.job':
+        case 'ci.step':
+        case 'code.written':
+        case 'decision':
+        case 'developer.joined':
+        case 'developer.left':
+        case 'finding.fixed':
+        case 'finding.raised':
+        case 'fix.applied':
+        case 'gate.held':
+        case 'gate.released':
+        case 'guard':
+        case 'human.input':
+        case 'issue.state':
+        case 'judge.run':
+        case 'ledger':
+        case 'metrics':
+        case 'node.ended':
+        case 'node.rules':
+        case 'node.step':
+        case 'owed.changed':
+        case 'pr.stage':
+        case 'prose.deferred':
+        case 'rule.read':
+        case 'run.finished':
+        case 'run.paused':
+        case 'run.started':
+        case 'session.state':
+        case 'thread.replied':
+        case 'unattended':
+          return [];
+      }
+    });
+  };
+};

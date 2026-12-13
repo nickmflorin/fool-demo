@@ -4,7 +4,7 @@ import type { Segment, Style } from './grid.ts';
 import type { KeyHint } from './nav.ts';
 
 import { liveToasts, ToastSeconds } from '../activity.ts';
-import { runningAgents } from '../tree.ts';
+import { heldAgents, runningAgents } from '../tree.ts';
 import { baseName } from '../words.ts';
 
 import { isOpen } from './context.ts';
@@ -268,9 +268,11 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
         ];
   const long = tabBar(ctx, false);
   const short = tabBar(ctx, true);
+
   // The tab bar always shows; the header gives up its product name and time-lapse words first.
   const fits = (parts: Segment[], bar: Segment[]): boolean =>
     segmentsWidth(parts) + segmentsWidth(bar) + 1 <= ctx.cols;
+
   const lean = left.filter(
     segment =>
       !/TIME-LAPSE|^x\d|following|^ · /.test(segment.text) && segment.text !== ` repo ${product}  `,
@@ -304,6 +306,7 @@ const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
   const running = runningAgents(tree, null);
   const prs = Object.values(ctx.state.pullRequests);
   const merged = prs.filter(row => row.merged).length;
+
   const count = (value: number, word: string, plural = `${word}s`): Segment[] => [
     { bold: true, fg: Palette.text, text: String(value) },
     { fg: Palette.muted, text: ` ${value === 1 ? word : plural}   ` },
@@ -311,6 +314,8 @@ const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
   return [
     ...count(sessions, 'session'),
     ...count(running, short ? 'running' : 'agent running', short ? 'running' : 'agents running'),
+    // A held agent is not running, yet it is still at work on the run.
+    ...(heldAgents(tree) === 0 ? [] : count(heldAgents(tree), 'held', 'held')),
     ...count(prs.length - merged, short ? 'open' : 'PR open', short ? 'open' : 'PRs open'),
     ...count(merged, 'merged', 'merged'),
   ];
@@ -436,6 +441,25 @@ const trailBefore = (ctx: FrameContext): readonly 'Conversations'[] =>
   ctx.conversation === true ? ['Conversations'] : [];
 
 /**
+ * Returns the name of the view with the panels: the second of three where the developers'
+ * conversations drive the run, and all there is elsewhere.
+ */
+const panelsName = (ctx: FrameContext): 'Diagnostics' | 'Run' =>
+  ctx.conversation === true ? 'Diagnostics' : 'Run';
+
+/**
+ * Tells whether the panels are showing with none of them open.
+ */
+const isOverview = ({ desk }: FrameContext): boolean => {
+  switch (desk.view) {
+    case 'agents':
+      return false;
+    case 'panels':
+      return !isOpen(desk);
+  }
+};
+
+/**
  * Draws the footer's left part on the run and live screens: where the desk is, and
  * the keys that work there. A click on the trail goes back one level.
  */
@@ -449,7 +473,7 @@ const deskFooter = (
   const trailed = deskTrail(ctx, root);
   const { crumbs } = trailed;
   const cursor =
-    ctx.desk.level === 'grid' && !shownPanels(ctx.cols, ctx.rows).includes(ctx.desk.focus)
+    isOverview(ctx) && !shownPanels(ctx.cols, ctx.rows).includes(ctx.desk.focus)
       ? `${trailed.cursor} (no room in the grid at this width; → opens it)`
       : trailed.cursor;
   const trail = [...trailBefore(ctx), ...crumbs];
@@ -538,12 +562,14 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
       : [{ fg: Palette.text, text: `${shortClock(show.at)} ` }]),
   ];
   // A run with no known end (duration 0, as an engine run under way) never reads as finished.
-  if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
+  if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && isOverview(ctx)) {
     /* The run has played out and stays on its last frame; the footer says what can happen next.
        An engine run plays once: it has no replay to offer. */
-    const trail = [...trailBefore(ctx), 'Run', 'Finished'];
+    const trail = [...trailBefore(ctx), panelsName(ctx), 'Finished'];
     const parts = navSegments(trail, null, [
-      ...(ctx.conversation === true ? [['tab ←', 'conversations'] as const] : []),
+      ...(ctx.conversation === true
+        ? [['tab', 'agents'] as const, ['←', 'conversations'] as const]
+        : []),
       ...(ctx.mode === undefined ? [['r', 'replay'] as const] : []),
       ['→', 'look closer'],
       ['m', 'menu'],
@@ -564,7 +590,7 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
     deskFooter(
       grid,
       ctx,
-      'Run',
+      panelsName(ctx),
       [['space', ctx.paused ? 'play' : 'pause'], ...runKeys(ctx)],
       ctx.cols - segmentsWidth(right) - 1,
     );

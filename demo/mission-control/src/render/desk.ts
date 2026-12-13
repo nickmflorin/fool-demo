@@ -90,7 +90,8 @@ const isFullSize = ({ cols, rows }: Pick<FrameContext, 'cols' | 'rows'>): boolea
 /**
  * Lays the desk out for a full-screen terminal: the skill flow across the top, the guardrails at
  * work under it, the rules in play below them, and the story, the pull requests and the reviews
- * beside the rules. A panel with nothing in it yet keeps one line and leaves its room to the story.
+ * beside the rules. With no pull request yet their panel keeps one line, and with no review yet the
+ * reviews have no panel: the story takes the room.
  * A smaller terminal keeps the tree, the story and the pull requests over the reviews, the rules
  * and the code checks. CI, the tree and the flowchart open full screen.
  */
@@ -111,7 +112,7 @@ export const deskLayout = (
   const rulesW = Math.round(cols * 0.65);
   const side = { w: cols - rulesW, x: rulesW };
   const pullsH = holds.pulls ? Math.round(h * 0.3) : 3;
-  const reviewsH = holds.reviews ? Math.round(h * 0.26) : 3;
+  const reviewsH = holds.reviews ? Math.round(h * 0.26) : 0;
   // A finished run's story counts up what everyone did, so the reviews move under the summary.
   const storyH = h - pullsH - (holds.isOver ? 0 : reviewsH);
   return {
@@ -123,10 +124,12 @@ export const deskLayout = (
       ...(holds.isOver
         ? {
             chart: { h: h - reviewsH, w: rulesW, x: 0, y },
-            reviews: { h: reviewsH, w: rulesW, x: 0, y: y + h - reviewsH },
+            ...(holds.reviews
+              ? { reviews: { h: reviewsH, w: rulesW, x: 0, y: y + h - reviewsH } }
+              : {}),
           }
         : {
-            reviews: { ...side, h: reviewsH, y: y + h - reviewsH },
+            ...(holds.reviews ? { reviews: { ...side, h: reviewsH, y: y + h - reviewsH } } : {}),
             rules: { h, w: rulesW, x: 0, y },
           }),
       pulls: { ...side, h: pullsH, y: y + storyH },
@@ -410,7 +413,7 @@ const drawFrame = (
           {
             bold: true,
             fg: news.bad ? Palette.red : Palette.amber,
-            text: ' ●',
+            text: ' !',
           },
         ]),
     { text: ' ' },
@@ -617,7 +620,7 @@ const CiRunLook = {
   cancelled: { color: Palette.faint, mark: '–', text: 'cancelled' },
   failed: { color: Palette.red, mark: '✗', text: 'failed' },
   passed: { color: Palette.green, mark: '✓', text: 'passed' },
-  started: { color: Palette.amber, mark: '●', text: 'running' },
+  started: { color: Palette.amber, mark: '▶', text: 'running' },
 } as const satisfies Record<CiRunState, { color: string; mark: string; text: string }>;
 
 /**
@@ -1284,6 +1287,7 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
     const rect = { h: layout.bottom - layout.top, w: cols, x: 0, y: layout.top };
     map.panels.push({ id: focus, rect, tabs: drawPanel(grid, ctx, focus, rect) });
   } else {
+    grid.picked = layout.rects[focus] ?? null;
     for (const id of PanelIds) {
       const rect = layout.rects[id];
       if (rect !== undefined) {

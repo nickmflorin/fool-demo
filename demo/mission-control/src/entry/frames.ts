@@ -23,7 +23,7 @@ export const entryFrameAt = (
   preset: string,
   at: number,
   size: { cols: number; profile: ProfileBadge; rows: number },
-  view: 'panels' | 'tiles' = 'tiles',
+  view: 'agents' | 'panels' | 'tiles' = 'tiles',
 ): Grid => {
   const session = startConversation({ agents: 'scripted', name: 'dev' }, loadPreset(preset));
   if (session === null) {
@@ -37,8 +37,10 @@ export const entryFrameAt = (
   }
   session.entry.focus = 0;
   switch (view) {
+    case 'agents':
     case 'panels':
       flipView(session);
+      session.engine.desk.view = view;
       return drawEngine(session.engine.run, {
         ...size,
         desk: session.engine.desk,

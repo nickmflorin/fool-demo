@@ -1,3 +1,5 @@
+import type { Rect } from './effects.ts';
+
 import { terminalColors } from './theme.ts';
 
 export interface Style {
@@ -172,6 +174,10 @@ export class Grid {
    * drawn.
    */
   footerRight: null | number = null;
+  /**
+   * The panel picked among those on screen, or null where one fills the screen.
+   */
+  picked: null | Rect = null;
   /**
    * The pull request `o` opens on GitHub from this frame: the one a pause point is about, else the
    * one in focus.

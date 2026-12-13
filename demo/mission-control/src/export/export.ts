@@ -6,7 +6,8 @@ import type { World, WorldOptions } from '../../../sim/types.mts';
 import type { ConversationSession } from '../entry/session.ts';
 import type { EngineHost } from '../host.ts';
 import type { RunProfile } from '../profiles.ts';
-import type { KeyCue, SpeedSpan } from './timeline.ts';
+import type { Beat } from './beats.ts';
+import type { KeyCue, SpeedSpan, SpotlightSpan } from './timeline.ts';
 import type { Preset } from '../entry/presets.ts';
 import type { ProfileBadge } from '../render/context.ts';
 
@@ -22,7 +23,7 @@ import { createEnding, createPresenter } from '../entry/presenter.ts';
 import {
   conversationKey,
   drawConversation,
-  flipView,
+  showTiles,
   startConversation,
   tickConversation,
 } from '../entry/session.ts';
@@ -31,9 +32,10 @@ import { NoKey } from '../keys.ts';
 import { initialForm } from '../render/action.ts';
 import { initialDesk } from '../render/context.ts';
 
+import { createBeats } from './beats.ts';
 import { frameKey, openFilm } from './film.ts';
 import { rasterize, Rasterizer } from './raster.ts';
-import { NamedKeys, speedAt } from './timeline.ts';
+import { NamedKeys, speedAt, spotlightAt } from './timeline.ts';
 
 export interface ExportOptions {
   /**
@@ -78,6 +80,10 @@ export interface ExportOptions {
   seed?: number;
   speeds: readonly SpeedSpan[];
   /**
+   * The stretches in which the screen darkens around the picked panel.
+   */
+  spotlights: readonly SpotlightSpan[];
+  /**
    * The instant each developer of the preset starts typing, in the preset's order; the rest
    * follow on.
    */
@@ -97,7 +103,7 @@ const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(r
 interface Cue {
   at: number;
   detail: string;
-  kind: 'answer' | 'end' | 'key' | 'pause' | 'speed' | 'type' | 'write-held';
+  kind: 'answer' | 'end' | 'key' | 'pause' | 'speed' | 'type' | 'write-held' | Beat['kind'];
 }
 
 const clock = (seconds: number): string =>
@@ -127,7 +133,7 @@ const pressKey = (
           return;
         case 'out':
           if (session !== null) {
-            flipView(session);
+            showTiles(session);
           }
       }
   }
@@ -180,6 +186,8 @@ export const exportRun = async (
   let keyIndex = 0;
   let holdUntil: null | number = null;
   let wroteHeld = false;
+  const beats = createBeats();
+  let told = 0;
   let speed = host.run.speed;
   let endedAt: null | number = null;
   for (;;) {
@@ -256,6 +264,9 @@ export const exportRun = async (
         );
       }
     }
+    const fresh = host.run.entries.slice(told).map(({ event }) => event);
+    told = host.run.entries.length;
+    cues.push(...beats(fresh, host.run.state).map(beat => ({ ...beat, at })));
     if (!wroteHeld) {
       const held = Object.values(host.run.state.tree.nodes).find(node =>
         node.name.startsWith('write held'),
@@ -284,7 +295,12 @@ export const exportRun = async (
             rows: options.rows,
             selected: host.selected,
           });
-    await sink.write(raster.frame(grid), frameKey(grid));
+    const pixels = raster.frame(grid);
+    const strength = grid.picked === null ? 0 : spotlightAt(options.spotlights, at);
+    if (grid.picked !== null && strength > 0) {
+      raster.spotlight(pixels, grid.picked, strength);
+    }
+    await sink.write(pixels, `${frameKey(grid)}:${strength}:${JSON.stringify(grid.picked)}`);
     frame += 1;
     // Let the engine's own work, such as a GitHub write, run between frames.
     await new Promise(resolve => setImmediate(resolve));
@@ -298,7 +314,7 @@ export const exportRun = async (
   }
   const output = await sink.close();
   const sheet = cues
-    .map(cue => `${clock(cue.at)}  ${cue.kind.padEnd(10)}  ${cue.detail}`)
+    .map(cue => `${clock(cue.at)}  ${cue.kind.padEnd(14)}  ${cue.detail}`)
     .join('\n');
   writeFileSync(join(options.out, 'cues.txt'), `${sheet}\n`);
   writeFileSync(join(options.out, 'cues.json'), `${JSON.stringify(cues, null, 2)}\n`);
@@ -362,6 +378,7 @@ export const exportTitle = async (options: TitleOptions): Promise<string> => {
     const at = frame / options.fps;
     const fade = Math.max(0, Math.min(1, at - options.subtitleAt));
     const pixels = Buffer.alloc(width * height * 3);
+
     const blit = (mask: Buffer, top: number, gray: number): void => {
       for (const [i, level] of mask.entries()) {
         const value = Math.round((level / 255) * gray);
@@ -373,6 +390,7 @@ export const exportTitle = async (options: TitleOptions): Promise<string> => {
         }
       }
     };
+
     blit(title, titleY, 255);
     if (subtitle !== null && fade > 0) {
       blit(subtitle, subtitleY, Math.round(215 * fade));

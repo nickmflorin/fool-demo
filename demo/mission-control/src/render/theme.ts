@@ -125,13 +125,6 @@ export const developerColor = (state: BoardState, login: string): string => {
 export const developerName = (state: BoardState, login: string): string =>
   state.developers.find(developer => developer.login === login)?.name ?? login;
 
-export const KindGlyph: Record<AgentKind, string> = {
-  implementer: '●',
-  resolver: '▲',
-  reviewer: '◎',
-  writer: '■',
-};
-
 export const KindVerb: Record<AgentKind, string> = {
   implementer: 'builds',
   resolver: 'untangles',

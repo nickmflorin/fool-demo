@@ -447,7 +447,7 @@ const FooterKeys: readonly FooterKey[] = [
   { does: 'scroll', name: '↑↓' },
   { does: 'send', name: '⏎' },
   { does: 'speed', name: '+ -', simulated: true },
-  { does: 'panels', flips: true, name: 'tab' },
+  { does: 'diagnostics', flips: true, name: 'tab' },
   { does: 'menu', name: 'm' },
   { does: 'keys', name: '?' },
 ];

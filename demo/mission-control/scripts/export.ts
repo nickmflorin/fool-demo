@@ -5,7 +5,7 @@ import type { Preset } from '../src/entry/presets.ts';
 import { loadPreset } from '../src/entry/presets.ts';
 import { exportRun, exportTitle } from '../src/export/export.ts';
 import { replayWorld } from '../src/export/replay-world.ts';
-import { parseKeys, parseSpeeds, parseTime } from '../src/export/timeline.ts';
+import { parseKeys, parseSpeeds, parseSpotlights, parseTime } from '../src/export/timeline.ts';
 import { BuiltInProfiles } from '../src/profiles.ts';
 
 const Usage = `Films Mission Control to video frames, 30 a second.
@@ -21,6 +21,8 @@ const Usage = `Films Mission Control to video frames, 30 a second.
     --speeds <timeline>        video time at each speed, as 0:20s@x20,0:14s@x60 (the last holds;
                                x20, or x6 with --preset)
     --keys <cues>              keys pressed at video times, as 0:41s:tab,0:43s:x,0:44s:enter
+    --spotlight <spans>        darkens all but the picked panel, as 0:41s-0:52s,1:10s-1:20s; ↑↓
+                               picks one, and an opened panel is never darkened around
     --pause-hold <time>        how long each pause point stays on screen (4s)
     --on-pause <command>       runs at each pause, blocking, with PAUSE_PR, PAUSE_REASON and
                                PAUSE_URL set
@@ -37,7 +39,8 @@ const Usage = `Films Mission Control to video frames, 30 a second.
 
 With ffmpeg on the PATH it writes <dir>/run.mp4; otherwise <dir>/run-frames/%06d.png. A cue
 sheet (cues.txt, cues.json) gives the video time of each pause, key, speed change, prompt, answer
-and the first held write.`;
+and the first held write, and of each plan, first agent, refused commit, stop, review, CI result,
+rebase and merge.`;
 
 /**
  * Defines the terminal a film shows: its cells, 9 by 17 pixels at 1080p and 18 by 34 at 2160p, fill
@@ -144,6 +147,7 @@ if (flag('title-card')) {
     scenario: scenarioNamed(value('scenario')),
     seed: value('seed') === undefined ? undefined : Number(value('seed')),
     speeds: read(parseSpeeds, value('speeds') ?? (presetName === undefined ? '0s@x20' : '0s@x6')),
+    spotlights: read(parseSpotlights, value('spotlight') ?? ''),
     typeAt: (value('type-at') ?? '')
       .split(',')
       .filter(Boolean)

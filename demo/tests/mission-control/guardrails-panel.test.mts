@@ -164,6 +164,47 @@ describe('the guardrails panel', () => {
     expect(frame).toContain('reorder.mts: doc block left to the prose writer');
   });
 
+  it('counts a held agent beside those running', () => {
+    const frame = frameAfter(Held, { id: agentId, kind: 'node.state', state: 'held' });
+    expect(rowWith(frame, 'MOTLEY')).toMatch(/1 agent running +1 held/);
+    expect(rowWith(frameAfter(), 'agents running')).not.toContain('held');
+  });
+
+  it('names the view in the footer, with the keys to the other two', () => {
+    const footer = frameAfter().at(-1);
+    expect(footer).toContain('Conversations › Diagnostics');
+    expect(footer).toMatch(/tab agents.*← conversations/);
+  });
+
+  it('gives the rows to the change whose commit is refused, over one longer at work', () => {
+    const later = 'nick/issue-5';
+    const rows = frameAfter(
+      wrote(agentId, file),
+      {
+        depth: 1,
+        developer: 'nick',
+        id: later,
+        kind: 'node.started',
+        label: 'feat/5-units',
+        name: '#5 Grams to ounces',
+        node: 'session',
+        parent: 'nick',
+      },
+      wrote(later, 'packages/units/src/quantity.mts'),
+      {
+        agentId: later,
+        files: ['packages/units/src/quantity.mts'],
+        findings: 1,
+        id: 'commit-5',
+        kind: 'commit.run',
+        restaged: [],
+        sha: null,
+        state: 'refused',
+      },
+    );
+    expect(rowWith(rows, '■ NICK  ◉')).toContain('#5 Grams to ounces');
+  });
+
   it('keeps the legend of the marks on screen', () => {
     expect(rowWith(frameAfter(), 'SKILL FLOW')).toContain('◉ session  ● agent  ◆ skill  § rule');
   });
