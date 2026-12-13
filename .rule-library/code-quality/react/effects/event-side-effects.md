@@ -3,10 +3,10 @@ description:
   'A side effect an event causes runs in the handler or callback that receives the event, never
   relayed through state to an effect'
 paths:
-  - '<react-workspace>/**/*.<typescript>'
   - '**/*.tsx'
 select:
   acts: ['fence', 'design-document']
+  anticipates: ['<react-workspace>/**/*.<typescript>']
   exclude: ['<spec-file>']
 enforcement:
   - type: 'review'

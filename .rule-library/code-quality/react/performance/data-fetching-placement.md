@@ -4,10 +4,10 @@ description:
   through a keyed useSWR read of a resource route, useFetcher carries mutations and page data
   queried on page load, and nothing is fetched in an effect'
 paths:
-  - '<react-workspace>/**/*.<typescript>'
   - '**/*.tsx'
 select:
   acts: ['fence', 'design-document']
+  anticipates: ['<react-workspace>/**/*.<typescript>']
   exclude: ['<spec-file>']
 enforcement:
   - type: 'review'

@@ -64,6 +64,5 @@ itself after hydration.
 
 - **`localStorage` and `sessionStorage` hold state the server render never shows, such as a
   dismissed prompt or a reading position restored after hydration.**
-- **Anything the first paint shows goes in the URL or a cookie, per the sections above.**
 - **How code reads, wraps, keys and fills web storage is set in
   `docs/wiki/practices/code-quality/web-storage-access.md`.**

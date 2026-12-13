@@ -5,9 +5,9 @@ description:
   or returned as a status, never thrown'
 paths:
   - '**/*.tsx'
-  - '**/routes/**/*.<typescript-non-jsx>'
 select:
   acts: ['plan', 'design-document']
+  anticipates: ['**/routes/**/*.<typescript-non-jsx>']
   exclude: ['<spec-file>']
   design-units: ['code-block']
 enforcement:

@@ -1,4 +1,4 @@
-<!-- Rule-sync: d77ff4ea4e63 -->
+<!-- Rule-sync: b8a5a7674229 -->
 
 # Workspace Taxonomy
 
@@ -64,10 +64,11 @@ told about it. Code two apps share is a package, never an edge from one app to t
 ## Eight Sub-Types, Each With a Folder and a Scope
 
 The category settles what a workspace provides. It leaves open where the workspace lives and what
-its name looks like, and the sub-type settles both: <!-- <--- DEMO ONLY ---> demo: the root-level
-demo workspace sub-type -->
+its name looks like, and the sub-type settles both:
 
-<!-- additions: closed — the members are declared in tooling/monorepo/src/config/monorepo.mts, and a seventh is a decision rather than a row -->
+<!-- <--- DEMO ONLY ---> demo: the root-level demo workspace sub-type -->
+
+<!-- additions: closed — the members are declared in tooling/monorepo/src/config/monorepo.mts, and a ninth is a decision rather than a row -->
 
 | Sub-type   | Holds                                                       |
 | ---------- | ----------------------------------------------------------- |
@@ -83,7 +84,7 @@ demo workspace sub-type -->
 <!-- /additions -->
 
 The first table says what each sub-type is for. What each one **settles** is the second, the table
-to reach for when placing a workspace or configuring one, and it holds the same seven rows seen
+to reach for when placing a workspace or configuring one, and it holds the same eight rows seen
 along the other axis:
 
 <!-- additions: closed — every column is read from tooling/monorepo/src/config/monorepo.mts, and yarn workspaces:table fails when the two disagree -->
@@ -136,7 +137,7 @@ the word twice and, worse, would put the type in two places that can disagree: a
 declare `"type": "app"` beside `"subtype": "ui-package"` and read as though it meant something. The
 type is its own field, and the pair is validated together.
 
-Every table that restates the seven is checked rather than trusted. `yarn workspaces:table` holds
+Every table that restates the eight is checked rather than trusted. `yarn workspaces:table` holds
 this table and the rule library's copy to `tooling/monorepo/src/config/monorepo.mts`, and
 `yarn docs:index` holds the one in
 [Reference → The Workspace Model](../../../reference/monorepo/structure/taxonomy.md) to the same
@@ -144,7 +145,7 @@ module, so a sub-type any of the three has wrong, missing or invented fails a ch
 sub-type lands in the declaration and in all three tables at once.
 
 `tooling/monorepo/src/config/monorepo.mts` is the only place a member is spelled. Its declaration is
-`as const`, so the type checker knows the seven literal names rather than `string`, and the zod
+`as const`, so the type checker knows the eight literal names rather than `string`, and the zod
 schema that parses a manifest, the pair validation and every checker over the taxonomy are all
 derived from it. `yarn.config.cjs` requires the module directly, CommonJS though it is, because Node
 strips the module's types on `require`; there is no rendered copy for it to drift from. A JSON file
@@ -153,7 +154,16 @@ that would let a misspelled sub-type compile.
 
 ```typescript
 // Correct: the members are literal types, so a misspelled sub-type is a compile error.
-const SubTypes = ['cli', 'frontend', 'harness', 'reusable', 'service', 'tooling', 'ui'] as const;
+const SubTypes = [
+  'cli',
+  'demo',
+  'frontend',
+  'harness',
+  'reusable',
+  'service',
+  'tooling',
+  'ui',
+] as const;
 type SubType = (typeof SubTypes)[number];
 
 // Disallowed: the imported JSON array widens each member to `string`, so a misspelling compiles.
