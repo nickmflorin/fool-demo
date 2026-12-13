@@ -143,7 +143,7 @@ const withMark = (mark: 'finding' | 'fixed' | 'held', lead: string): Segment => 
  * Lays out one finding: where it is, what is wrong, and who settled it.
  */
 const findingLines = (
-  { file, fix, fixedBy, isJudged, line, message, tool }: StepOf<'finding'>,
+  { file, fix, fixedBy, isJudged, line, message, notice, tool }: StepOf<'finding'>,
   lead: string,
   size: number,
 ): Line[] =>
@@ -162,7 +162,10 @@ const findingLines = (
       },
       ...inline(message, Faint),
       fixedBy === null
-        ? { ...Faint, text: isJudged ? ' · found in the background' : ' · being fixed' }
+        ? {
+            ...Faint,
+            text: isJudged && notice === null ? ' · found in the background' : ' · being fixed',
+          }
         : { ...Passed, text: ` · ${fix ?? FixedWords[fixedBy]}` },
     ],
     size,
@@ -620,10 +623,19 @@ const stepsLines = (
       .map(({ id }) => (details === 0 ? '' : id)),
   );
 
-  const findingsOf = (notice: string): readonly StepOf<'finding'>[] =>
-    steps.filter(
+  const findingsOf = (notice: string): readonly StepOf<'finding'>[] => {
+    const found = steps.filter(
       (step): step is StepOf<'finding'> => step.kind === 'finding' && step.notice === notice,
     );
+    // A check that only counts what it found says nothing beside the findings themselves.
+    const counts = found.map(({ file, message }) =>
+      file === null ? Number(/: (\d+) to fix$/.exec(message)?.at(1) ?? 0) : 0,
+    );
+    const counted = counts.reduce((sum, count) => sum + count, 0);
+    return found.filter(({ file }) => file !== null).length < counted
+      ? found
+      : found.filter((_finding, index) => counts.at(index) === 0);
+  };
   return steps
     .filter(step => step.kind !== 'finding' || step.notice === null || !notices.has(step.notice))
     .reduce<(readonly WorkStep[])[]>((groups, step) => {

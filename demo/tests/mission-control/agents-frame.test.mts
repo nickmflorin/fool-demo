@@ -153,5 +153,6 @@ describe('an agent in the agents view', () => {
     ]);
     expect(frame).toMatch(/[┃│] \S+ Rules slice 1/);
     expect(frame).toContain('Issue 12: round it');
+    expect(frame).not.toContain('PR 11:');
   });
 });

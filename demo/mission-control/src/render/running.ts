@@ -27,7 +27,7 @@ const WideSize = 80;
 
 const columnsOf = (size: number): Columns => {
   const isNarrow = size < WideSize;
-  const taken = isNarrow ? { clock: 6, name: 23, place: 5 } : { clock: 8, name: 25, place: 10 };
+  const taken = isNarrow ? { clock: 6, name: 23, place: 5 } : { clock: 8, name: 25, place: 12 };
   return { ...taken, isNarrow, step: size - 2 - taken.clock - taken.name - taken.place };
 };
 

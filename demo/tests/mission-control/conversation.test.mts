@@ -109,6 +109,10 @@ describe('a write a live session has held', () => {
     text: `WRITE GATE: this write to ${File} is held on 29 rule(s) whose cards follow.`,
   } as const satisfies Body;
 
+  it('is one hold where a second edit made with it is held on the same rules', () => {
+    expect(stepsOf([held, held, Released])).toMatchObject([{ isReleased: true, kind: 'hold' }]);
+  });
+
   it("counts every rule its hook counts, past those it names, by the rules' own titles", () => {
     expect(stepsOf([held])?.at(-1)).toMatchObject({
       count: 29,
@@ -377,7 +381,13 @@ describe('a write the write gate holds', () => {
   });
 
   it('is over once the write it held is made again and held on more rules', () => {
-    const again: readonly Body[] = [call('n3:1'), Held, call('n3:2'), Held, Released];
+    const again: readonly Body[] = [
+      call('n3:1'),
+      Held,
+      call('n3:2'),
+      { ...Held, rules: [...Rules, { id: 'typescript/enums', title: 'Enums' }] },
+      Released,
+    ];
     expect(stepsOf(again)).toMatchObject([
       { isReleased: true, kind: 'hold' },
       { isReleased: true, kind: 'hold' },
@@ -516,6 +526,21 @@ describe('a check that steps in', () => {
     ).toMatchObject([{ kind: 'commit', state: 'done' }]);
   });
 
+  it('is told once where its command goes by what it is for', () => {
+    const made = { detail: 'Commit the review fixes', tool: 'Bash' };
+    const push = call('n3:2', { detail: 'Push the commit', state: 'done', tool: 'Bash' });
+    expect(
+      stepsOf([
+        commit('started'),
+        call('n3:1', made),
+        commit('refused'),
+        call('n3:1', { ...made, result: 'the checks ran', state: 'failed' }),
+        { ...push, state: 'running' },
+        push,
+      ]),
+    ).toMatchObject([{ kind: 'commit' }, { detail: 'Push the commit', kind: 'call' }]);
+  });
+
   it('keeps a finding with the commit it refused when the next commit is refused too', () => {
     expect(
       stepsOf([
@@ -526,6 +551,25 @@ describe('a check that steps in', () => {
         commit('refused', { id: 'k2', text: 'DOC DEBT: this commit carries 1 file(s)' }),
       ])?.filter(step => step.kind === 'finding'),
     ).toMatchObject([{ notice: 'k1' }]);
+  });
+
+  it('hands a finding to the commit being made, and not to one refused before it', () => {
+    const found = { ...raised, by: 'judge', stage: 'commit' } as const;
+    const bodies: readonly Body[] = [
+      commit('started'),
+      commit('refused'),
+      commit('started', { id: 'k2' }),
+      { ...ran('failed', '1 to fix'), stage: 'commit' },
+      found,
+      commit('refused', { id: 'k2' }),
+    ];
+    expect(stepsOf(bodies)?.filter(step => step.kind === 'finding')).toMatchObject([
+      { notice: 'k2' },
+      { id: found.id, notice: 'k2' },
+    ]);
+    const lines = linesOf([started('n3'), ...bodies]);
+    expect(lines).not.toContainEqual(expect.stringContaining('1 to fix'));
+    expect(lines).toContainEqual(expect.stringContaining('being fixed'));
   });
 
   it('tells a refused commit and the one that lands as one commit', () => {
@@ -765,7 +809,7 @@ describe('a plan', () => {
     });
 
     it('stays in full above the report of its revision', () => {
-      const revised = report('I added it and pushed to PR #8.\n\nThe Design says so.\n\nDone.');
+      const revised = report('I added it and pushed to PR 8.\n\nThe Design says so.\n\nDone.');
       const bodies = [
         asked('open a draft PR with a plan'),
         skill('docs-writing-plan'),

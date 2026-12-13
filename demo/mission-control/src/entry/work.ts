@@ -177,12 +177,11 @@ export const openNotice = (steps: readonly WorkStep[], stage: CodeStage): null |
     case 'push':
     case 'write-gate':
       return null;
-    case 'commit':
-      return (
-        steps.findLast(
-          step => step.kind === 'commit' && step.refusal !== null && step.state !== 'done',
-        )?.id ?? null
-      );
+    case 'commit': {
+      // A commit refused earlier keeps its own findings, and one made since has yet to be refused.
+      const last = steps.findLast((step): step is StepOf<'commit'> => step.kind === 'commit');
+      return last === undefined || last.refusal === null ? null : last.id;
+    }
     case 'stop':
       return steps.findLast(step => step.kind === 'stop' && !step.isSettled)?.id ?? null;
   }
@@ -371,11 +370,18 @@ export const holdWrite = (
     (step): step is StepOf<'call'> =>
       step.kind === 'call' && step.state === 'running' && step.detail === file,
   );
+  const open = openHold(steps, file);
+  const count = Math.max(rules.length, Number(HeldCount.exec(text ?? '')?.at(1) ?? 0));
+  // Two edits of a file made at once are both held on its rules, which is one hold to a viewer.
+  const isSame =
+    open?.count === count &&
+    open.rules.length === rules.length &&
+    open.rules.every(({ id: known, isRead }, index) => !isRead && known === rules.at(index)?.id);
   // A write held again met the rules it was first held on, and only the last hold is released.
-  return withStep(releaseWrite(steps, { file }), {
-    advice: [],
+  return withStep(isSame ? steps.filter(step => step !== open) : releaseWrite(steps, { file }), {
+    advice: isSame ? open.advice : [],
     cards: null,
-    count: Math.max(rules.length, Number(HeldCount.exec(text ?? '')?.at(1) ?? 0)),
+    count,
     file,
     id: write?.id ?? id,
     isReleased: false,
