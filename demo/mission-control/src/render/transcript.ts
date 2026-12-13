@@ -77,11 +77,13 @@ const messageLines = (text: string, mark: Segment, size: number): Line[] =>
     );
   });
 
+const SessionId = /-?[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}-?/g;
+
 /**
  * Names what a call was on: a file by its name alone, and anything else as it was given.
  */
 export const callText = ({ detail, tool }: StepOf<'call'>): string =>
-  `${tool}(${/^\S*\/\S+$/.test(detail) ? baseName(detail) : detail})`;
+  `${tool}(${/^\S*\/\S+$/.test(detail) ? baseName(detail).replaceAll(SessionId, '') : detail})`;
 
 /**
  * Defines what each moment's checks say where a finding is left for the agent, in the hooks' words,
@@ -360,8 +362,8 @@ const adviceLines = ({ advice }: StepOf<'hold'>, lead: string, size: number): Li
     wrapLine(
       { text: under(lead) },
       [
-        // The line above names the file already.
-        { ...Faint, text: text.replace(/(attach on write) for .*/s, '$1') },
+        // The line above names the file already, and how a scope works is the hook's to say.
+        { ...Faint, text: text.replace(/(?<=attach on write) for .*|, and the units .*/s, '') },
         ...titles.flatMap((title): Segment[] => [
           { text: ' ' },
           { ...KindMarks.rule.style, text: KindMarks.rule.icon },
@@ -881,7 +883,11 @@ const skillLines = (
         failed: { ...Failed, text: ' ✗' },
         running: { fg: Palette.amber, text: ` ${spinner}` },
       }[state],
-      { ...Faint, text: detail === null ? '' : ` ${detail.replace(/^\d+$/, '#$&')}` },
+      {
+        ...Faint,
+        text:
+          detail === null ? '' : ` ${detail.replace(/^\d+$/, '#$&').replace(/\. [A-Z].*/s, '')}`,
+      },
       { ...Plain, text: summary === null ? '' : ` · ${singularCounts(summary)}` },
       { ...Faint, text: endedAt === null ? '' : ` (${span(endedAt - startedAt)})` },
     ].filter(({ text }) => text !== ''),
