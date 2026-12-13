@@ -212,6 +212,7 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
         case 'finding.fixed':
         case 'finding.raised':
         case 'fix.applied':
+        case 'gate.advised':
         case 'gate.held':
         case 'gate.released':
         case 'guard':

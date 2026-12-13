@@ -8,6 +8,15 @@ import { Nick, Teammate } from '../../sim/scenario.mts';
 import { eventsOf, named, writesOf } from './helpers.mts';
 import { playPresetOne } from './preset-one.mts';
 
+const IsAtStop = {
+  'after-write': false,
+  ci: false,
+  commit: false,
+  push: false,
+  stop: true,
+  'write-gate': false,
+} as const;
+
 describe('the guardrails around a simulated run', () => {
   let events: SimEvent[];
 
@@ -44,6 +53,19 @@ describe('the guardrails around a simulated run', () => {
         expect(counts.at(-1)).toBe(0);
       }
     }
+  });
+
+  it('raises everything a stop is held on at the moment it is held', () => {
+    const holds = new Map(
+      eventsOf(events, 'stop.run')
+        .filter(({ text }) => text !== undefined)
+        .map(({ agentId, at }) => [agentId, at]),
+    );
+    const late = eventsOf(events, 'finding.raised').filter(
+      ({ agentId, at, stage }) => IsAtStop[stage] && at > (holds.get(agentId ?? '') ?? at),
+    );
+    expect(holds.size).toBeGreaterThan(0);
+    expect(late).toStrictEqual([]);
   });
 
   it('passes an agent’s stop before its commit starts', () => {

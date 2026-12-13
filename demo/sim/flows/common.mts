@@ -175,17 +175,26 @@ const HoldsTurn = {
 } as const satisfies Record<(typeof WriteFindings)[number]['by'], boolean>;
 
 /**
- * Raises one problem a check found, and its repair, at the stage the check runs.
+ * Describes a problem a check has raised and nothing has repaired yet.
  */
-export function* finding(
+interface Raised {
+  file: string;
+  id: string;
+  marks: { defect?: string; injected?: boolean };
+  shape: FindingShape;
+}
+
+/**
+ * Raises one problem a check found, at the stage the check runs.
+ */
+const raise = (
   sim: Sim,
   agentId: string,
   pr: null | number,
   file: string,
-  shape: (typeof WriteFindings)[number],
+  shape: FindingShape,
   plant = false,
-  repair: ((shape: FindingShape, file: string) => Process) | null = null,
-): Process {
+): Raised => {
   const id = sim.nextId('f');
   const injected = shape.defect !== undefined && (plant || sim.rng.chance(0.35));
   const marks = injected && shape.defect !== undefined ? { defect: shape.defect, injected } : {};
@@ -223,6 +232,21 @@ export function* finding(
     state: 'failed',
   });
   sim.nodeStep(agentId, 'check', `${shape.tool} at ${shape.stage}: ${shape.message}`, 'failed');
+  return { file, id, marks, shape };
+};
+
+type Repair = (shape: FindingShape, file: string) => Process;
+
+/**
+ * Repairs a problem that was raised: whoever its shape names does, or what is given in their place.
+ */
+function* settle(
+  sim: Sim,
+  agentId: string,
+  pr: null | number,
+  { file, id, marks, shape }: Raised,
+  repair: null | Repair = null,
+): Process {
   if (repair !== null && HoldsTurn[shape.by]) {
     yield* repair(shape, file);
   } else {
@@ -238,7 +262,7 @@ export function* finding(
   });
   sim.emit('hook', {
     agentId,
-    check,
+    check: ToolCheck[shape.tool],
     file,
     kind: 'check.run',
     pullRequest: pr,
@@ -246,6 +270,19 @@ export function* finding(
     state: 'passed',
   });
   sim.nodeStep(agentId, 'check', `fixed by the ${shape.by}: ${baseName(file)}`, 'done');
+}
+
+/**
+ * Raises one problem a check found, and has it repaired.
+ */
+export function* finding(
+  sim: Sim,
+  agentId: string,
+  pr: null | number,
+  file: string,
+  shape: FindingShape,
+): Process {
+  yield* settle(sim, agentId, pr, raise(sim, agentId, pr, file, shape));
 }
 
 export const baseName = (path: string): string => path.split('/').pop() ?? path;
@@ -365,7 +402,7 @@ export function* stopChecks(
     /**
      * What fixes a problem the tools leave, where the agent does not do it itself.
      */
-    repair?: (shape: FindingShape, file: string) => Process;
+    repair?: Repair;
     scope?: 'agent' | 'turn';
   } = {},
 ): Generator<Wait, number, void> {
@@ -375,30 +412,31 @@ export function* stopChecks(
     options.plant === true && planted !== undefined
       ? [planted, ...shuffled.filter(shape => shape !== planted)]
       : shuffled;
-  const held = Array.from({ length: problems }, (_, index) => ({
+  const found = Array.from({ length: problems }, (_, index) => ({
     file: files.at(index % files.length),
+    isPlanted: index === 0 && options.plant === true,
     shape: shapes.at(index % shapes.length),
-  }));
-  sim.guards.stopping(
+  })).flatMap(({ file, isPlanted, shape }) =>
+    file === undefined || shape === undefined ? [] : [{ file, isPlanted, shape }],
+  );
+
+  const raiseAll = (areHeld: boolean): Raised[] =>
+    found
+      .filter(({ shape }) => HoldsTurn[shape.by] === areHeld)
+      .map(({ file, isPlanted, shape }) => raise(sim, agentId, pr, file, shape, isPlanted));
+
+  sim.guards.stopping(agentId, options.scope);
+  // What the tools repair by themselves is gone before the rest holds the turn, all of it at once.
+  for (const raised of raiseAll(false)) {
+    yield* settle(sim, agentId, pr, raised);
+  }
+  sim.guards.stopHeld(
     agentId,
-    held.filter(({ shape }) => shape !== undefined && HoldsTurn[shape.by]).length,
+    found.filter(({ shape }) => HoldsTurn[shape.by]).length,
     options.scope,
   );
-  let fixed = 0;
-  for (const [index, { file, shape }] of held.entries()) {
-    if (shape === undefined || file === undefined) {
-      continue;
-    }
-    yield* finding(
-      sim,
-      agentId,
-      pr,
-      file,
-      shape,
-      index === 0 && options.plant === true,
-      options.repair,
-    );
-    fixed += 1;
+  for (const raised of raiseAll(true)) {
+    yield* settle(sim, agentId, pr, raised, options.repair);
   }
   for (const check of ['lint', 'spelling'] as const) {
     sim.emit('hook', {
@@ -420,7 +458,7 @@ export function* stopChecks(
     });
   }
   sim.guards.stopped(agentId, options.scope);
-  return fixed;
+  return found.length;
 }
 
 /**

@@ -542,6 +542,7 @@ export const reduceActivity = (
     case 'commit.run':
     case 'developer.joined':
     case 'developer.left':
+    case 'gate.advised':
     case 'issue.state':
     case 'judge.run':
     case 'ledger':

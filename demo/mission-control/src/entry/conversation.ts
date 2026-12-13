@@ -408,6 +408,9 @@ const called = (
       case 'done':
       case 'failed':
         return chat;
+      case 'held':
+        // A launch a hook denied has no agent to tell it, so it is told as a call.
+        break;
       case 'running':
         return result === undefined ? chat : withAgent(chat, id, () => ({ status: result }));
     }
@@ -425,6 +428,7 @@ const called = (
           readRule(steps, { id, rule, title: result ?? null }),
         );
       case 'failed':
+      case 'held':
       case 'running':
         return chat;
     }
@@ -599,6 +603,7 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
     case 'developer.joined':
     case 'developer.left':
     case 'fix.applied':
+    case 'gate.advised':
     case 'guard':
     case 'human.input':
     case 'issue.state':

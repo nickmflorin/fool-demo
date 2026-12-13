@@ -468,6 +468,8 @@ const callLines = (
         [name, { fg: Palette.red, text: result }],
         size,
       );
+    case 'held':
+      return wrapLine(withMark('held', lead), [name, { ...Held, text: result }], size);
     case 'running':
       return wrapLine(
         { fg: Palette.amber, text: `${lead}${spinner} ` },

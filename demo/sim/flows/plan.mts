@@ -1,5 +1,5 @@
 import type { WorkSpec } from '../scenario.mts';
-import type { Process, Wait } from '../scheduler.mts';
+import type { Wait } from '../scheduler.mts';
 import type { IssueState, PrState, Sim } from '../state.mts';
 import type { DeveloperId, Option, WorkOption } from '../types.mts';
 
@@ -200,9 +200,12 @@ interface PlanPage {
 
 /**
  * Has the plan of an issue written as a page: the session settles what it decides, and the design
- * writer writes it.
+ * writer writes it. Returns the skill's node, which is open until the plan is settled.
  */
-export function* writePlanPage(sim: Sim, { developer, issue, session, work }: PlanPage): Process {
+export function* writePlanPage(
+  sim: Sim,
+  { developer, issue, session, work }: PlanPage,
+): Generator<Wait, string, void> {
   const name = `#${String(issue.number)}`;
   const page = planPageOf(work);
   const skill = sim.startNode({
@@ -243,8 +246,45 @@ export function* writePlanPage(sim: Sim, { developer, issue, session, work }: Pl
       return '1 page written';
     },
   );
-  sim.endNode(skill, 'done', 'plan written');
+  sim.nodeStep(skill, 'note', 'plan written', 'done');
+  return skill;
 }
+
+/**
+ * Writes the page as its developer is shown it, by the headings the repository's plans have. Each
+ * change is where it belongs and in the amendment log, the newest marked as changed.
+ */
+const pageLinesOf = (
+  { issue, pr, work }: Pick<PlanPage, 'issue' | 'work'> & { pr: PrState },
+  changes: readonly string[],
+): PlanLine[] => {
+  const plan = issue.key === null ? undefined : WorkPlans[issue.key];
+
+  const added = (pattern: string, areTests: boolean | null): PlanLine[] =>
+    changes.flatMap((change, index) =>
+      areTests === null || AboutTests.test(change) === areTests
+        ? [{ isChanged: index === changes.length - 1, text: `${pattern}${change}` }]
+        : [],
+    );
+
+  const lines = (files: readonly string[]): PlanLine[] =>
+    files.map(file => asIs(`- ${file}: ${plan?.files[file] ?? 'what the issue asks for'}`));
+  return [
+    asIs(`Plan for #${String(issue.number)}: ${issue.title}`),
+    asIs(`(${planPageOf(work)}, on draft #${String(pr.number)})`),
+    asIs(`Goal: ${plan?.change ?? work.build}`),
+    asIs('Design'),
+    ...lines(work.files.filter(file => !isSpec(file))),
+    ...added('- (new) ', false),
+    asIs('Done When'),
+    ...lines(work.files.filter(isSpec)),
+    ...added('- (new) ', true),
+    asIs(`Out of scope: ${plan?.outOfScope ?? 'nothing noticed'}`),
+    asIs('Amendment Log'),
+    ...(changes.length === 0 ? [asIs('- none yet')] : added(`- ${PlanDate}: `, null)),
+    asIs('Say what to change, or say it is settled.'),
+  ];
+};
 
 /**
  * Waits on a draft pull request that holds a plan until its developer calls the plan settled,
@@ -253,10 +293,31 @@ export function* writePlanPage(sim: Sim, { developer, issue, session, work }: Pl
  */
 export function* settlePlanPage(
   sim: Sim,
-  { action, developer, issue, pr, session, work }: PlanPage & { action: string; pr: PrState },
+  {
+    action,
+    developer,
+    issue,
+    pr,
+    session,
+    skill: planning,
+    work,
+  }: PlanPage & { action: string; pr: PrState; skill: string },
 ): Generator<Wait, null | readonly (Option | WorkOption)[], void> {
   const page = planPageOf(work);
+  const changes: string[] = [];
+
+  const show = (): void => {
+    sim.tellPlan(developer, {
+      id: planning,
+      issue: issue.number,
+      lines: pageLinesOf({ issue, pr, work }, changes),
+      revision: changes.length,
+    });
+  };
+
+  show();
   for (;;) {
+    sim.nodeState(planning, 'held', 'the plan waits for its developer');
     sim.nodeState(session, 'held', 'the plan waits for its developer');
     const answer = yield* sim.awaitPlan({
       agentId: session,
@@ -267,6 +328,7 @@ export function* settlePlanPage(
     sim.nodeState(session, 'running');
     switch (answer.verdict) {
       case 'approved':
+        sim.endNode(planning, 'done', 'plan settled');
         sim.nodeStep(session, 'note', 'plan settled', 'done');
         return answer.options ?? [];
       case 'change': {
@@ -288,14 +350,12 @@ export function* settlePlanPage(
         yield* commit(sim, session, pr.number, [page], false);
         yield* push(sim, session, pr, `the plan as changed, on #${String(pr.number)}`, { session });
         sim.endNode(skill, 'done', 'plan amended');
-        sim.tell(
-          developer,
-          `Changed on #${String(pr.number)}, with a line in the plan's amendment log: ` +
-            `${answer.change}. Say what else to change, or say it is settled.`,
-        );
+        changes.push(answer.change);
+        show();
         break;
       }
       case 'dropped':
+        sim.endNode(planning, 'done', 'plan dropped');
         return null;
     }
   }

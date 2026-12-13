@@ -120,6 +120,28 @@ describe('a write held at the gate', () => {
   });
 });
 
+describe('rules that attach to a write without holding it', () => {
+  it.each([
+    { count: '3 rules', rules: [], text: 'WRITE SCOPE: 3 further rule(s) attach to this write.' },
+    {
+      count: '1 rule',
+      rules: [{ id: 'code-quality/error-handling/custom-errors', title: 'Custom Errors' }],
+      text: 'WRITE ADVISORY: 1 rule(s) to follow.',
+    },
+  ])('are noted as $count, and leave the file unheld', ({ count, rules, text }) => {
+    const { notes, trails } = guardsAfter(written, {
+      agentId,
+      file,
+      id: 'advice-1',
+      kind: 'gate.advised',
+      rules,
+      text,
+    });
+    expect(notes[0].text).toBe(`write gate advises ${count} on reorder.mts, holding nothing`);
+    expect(trails[agentId].files[0].hold).toBeNull();
+  });
+});
+
 describe('what a developer owes', () => {
   it('keeps the most there was after it drains to nothing', () => {
     expect(guardsAfter(owed(1), owed(3), owed(1), owed(0)).owed.nick['doc-blocks']).toMatchObject({

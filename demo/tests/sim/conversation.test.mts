@@ -332,6 +332,25 @@ describe('preset 1', () => {
     ).toBeGreaterThan(coded?.seq ?? Infinity);
   });
 
+  it('shows the plan on the draft, and what its developer had changed, under one id', () => {
+    const plans = eventsOf(events, 'chat.plan').filter(({ developer }) => developer === Teammate);
+    expect(plans.map(({ revision }) => revision)).toStrictEqual([0, 1]);
+    const planning = named(events, 'docs-writing-plan').map(({ id }) => id);
+    expect([...new Set(plans.map(({ id }) => id))]).toStrictEqual(planning);
+    expect(
+      plans
+        .at(-1)
+        ?.lines.filter(({ isChanged }) => isChanged)
+        .map(({ text }) => text),
+    ).toStrictEqual([
+      `- (new) ${PresetOne[Teammate][1]}`,
+      `- Dec112026: ${PresetOne[Teammate][1]}`,
+    ]);
+    expect(eventsOf(events, 'node.ended')).toContainEqual(
+      expect.objectContaining({ id: planning.at(0), summary: 'plan settled' }),
+    );
+  });
+
   it('shows every agent of the cast by its name, and what it works on', () => {
     const cast = new Map(
       startedOf(events)

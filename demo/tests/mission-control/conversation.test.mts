@@ -338,6 +338,27 @@ describe('a write the write gate holds', () => {
       { kind: 'call', result: '71 lines', state: 'done' },
     ]);
   });
+
+  it('is told once where the call says it is held too', () => {
+    expect(stepsOf([call('n3:1'), Held, call('n3:1', { state: 'held' })])).toMatchObject([
+      { isReleased: false, kind: 'hold' },
+    ]);
+  });
+});
+
+describe('a call a hook denied once', () => {
+  it.each(['Agent', 'Bash'])('stays held beside the one made again, for %s', tool => {
+    expect(
+      stepsOf([
+        call('n3:1', { detail: 'a step', tool }),
+        call('n3:1', { detail: 'a step', result: 'one rule to read', state: 'held', tool }),
+        call('n3:2', { detail: 'git status', result: 'clean', tool: 'Bash' }),
+      ]),
+    ).toMatchObject([
+      { id: 'n3:1', kind: 'call', result: 'one rule to read', state: 'held' },
+      { id: 'n3:2', kind: 'call', state: 'done' },
+    ]);
+  });
 });
 
 describe('a check that steps in', () => {

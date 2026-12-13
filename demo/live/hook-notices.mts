@@ -49,8 +49,9 @@ export interface CommitOutcome {
 
 const Held = /WRITE GATE: this write to \S+ is held on (\d+) rule\(s\)[^.]*\./;
 const CarriedCard = /^Card: \.rule-library\/(\S+)\.md$/gm;
-const ListedRule = /^- \.rule-(?:library|cards)\/(\S+)\.md$/gm;
-const ReadInFull = /\bread in full:\n((?:- \S+\n?)+)/g;
+const ListedRule = /^- \.rule-(?:library|cards)\/(\S+)\.md(?: \(full rule: \S+\))?$/gm;
+const ReadInFull = /\bread in full(?: instead)?:\n((?:- .+\n?)+)/g;
+const NotHolding = /^(?:WRITE (?:ADVISORY|CARDS AHEAD|SCOPE)|SCOPE):/m;
 const Deferred = /PROSE DEFERRED: this write to \S+ adds a comment or a JSDoc block/;
 const StopHold = /check-runner \((at-(?:subagent-)?stop)\) (?:still )?holds the turn on[^.\n]*\./;
 const CommitRefusal = /check-runner \(at-commit\) refuses the commit on[^.\n]*\./;
@@ -75,8 +76,8 @@ const filesUnder = (opening: RegExp, text: string): string[] => {
  * Reads the write gate's refusal of a write, or null where a text is none.
  */
 export const heldWriteIn = (refusal: string): HeldWrite | null => {
-  // The rules named past this attach to the write and do not hold it.
-  const text = refusal.split('WRITE SCOPE:', 1).join('');
+  // The rules named past the first of these hold nothing of this write.
+  const text = refusal.slice(refusal.indexOf('WRITE GATE:')).split(NotHolding, 1).join('');
   const held = Held.exec(text);
   if (held === null) {
     return null;

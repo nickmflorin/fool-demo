@@ -120,6 +120,22 @@ describe('the guardrails of a live session, in the words its hooks print', () =>
     ]);
   });
 
+  it('names the rules whose cards the refusal has no room for, and counts them as read', () => {
+    const { edit } = opened();
+    const crowded = Gate.replace('is held on 2 rule(s)', 'is held on 3 rule(s)').replace(
+      '\n\nWRITE SCOPE:',
+      "\n\nThese cards do not fit this denial's size budget, so the full rule is read in full " +
+        'instead:\n- .rule-cards/code-quality/typescript/indexed-access.md (full rule: ' +
+        '.rule-library/code-quality/typescript/indexed-access.md)\n\nWRITE SCOPE:',
+    );
+    expect(of(edit(crowded, true), 'gate.held')[0]?.rules.map(({ id }) => id)).toStrictEqual([
+      'code-quality/data-transformations',
+      'code-quality/typescript/type-widening',
+      'code-quality/typescript/indexed-access',
+    ]);
+    expect(of(edit('ok'), 'gate.released')).toMatchObject([{ cards: 2, reads: 1 }]);
+  });
+
   it('tells a write refused for its prose', () => {
     const { edit } = opened();
     const refusal = `PROSE DEFERRED: this write to ${File} adds a comment or a JSDoc block`;
