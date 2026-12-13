@@ -185,15 +185,21 @@ const withEntry = (chat: Chat, login: string, entry: ChatEntry): Chat =>
     entries: [...conversation.entries, entry],
   }));
 
-const PlanTitle = /^\W*Plan for #(\d+)/;
+/**
+ * Returns the issue a live session's message is the plan for, or null where it is no plan.
+ */
+export const plannedIssue = (text: string): null | number => {
+  const issue = /^\W*Plan for #(\d+)/.exec(text)?.at(1);
+  return issue === undefined ? null : Number(issue);
+};
 
 /**
  * Reads the plan a live session gives as a message, in the shape the planning skill sets. What it
  * changed is every line the plan of the same issue before it did not have.
  */
 const planIn = (text: string, entries: readonly ChatEntry[]): null | ProposedPlan => {
-  const issue = PlanTitle.exec(text)?.at(1);
-  if (issue === undefined) {
+  const issue = plannedIssue(text);
+  if (issue === null) {
     return null;
   }
   const id = `message/${issue}`;
@@ -203,7 +209,7 @@ const planIn = (text: string, entries: readonly ChatEntry[]): null | ProposedPla
   const known = earlier.at(-1)?.lines.map(line => line.text);
   return {
     id,
-    issue: Number(issue),
+    issue,
     kind: 'plan',
     lines: text
       .split('\n')

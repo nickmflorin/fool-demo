@@ -204,6 +204,11 @@ export interface FrameContext {
    */
   halt?: { pr: null | number; reason: string };
   /**
+   * Whether an engine run's header says how fast it plays: it takes a speed, as a log of real
+   * agents does and the agents themselves do not.
+   */
+  hasSpeed?: boolean;
+  /**
    * Set where real agents play the run, which has no speed but theirs.
    */
   isRealTime?: boolean;

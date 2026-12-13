@@ -1,5 +1,7 @@
 import type { CiFailure, RunEvent } from '../events.ts';
 
+import { isCiCheck } from './ci-check.ts';
+
 interface Moment {
   index: number;
   pr: number;
@@ -51,13 +53,27 @@ const reviewMoment = (events: readonly RunEvent[]): Moment | undefined => {
   return reviews.find(({ isOwn }) => isOwn) ?? reviews.at(0);
 };
 
+/**
+ * Returns the first CI run that failed. A live run reads CI off GitHub, which says that the checks
+ * of a pull request failed and not why.
+ */
 const failureMoment = (events: readonly RunEvent[]): Moment | undefined =>
-  events
-    .flatMap((event, index) =>
+  [
+    // The engine tells a failure both ways, and only its run has the reasons.
+    ...events.flatMap((event, index) =>
       event.kind === 'ci.run' && event.state === 'failed'
         ? [{ index, pr: event.pullRequest, runId: event.runId }]
         : [],
-    )
+    ),
+    ...events.flatMap((event, index) =>
+      event.kind === 'check.run' &&
+      isCiCheck(event) &&
+      event.state === 'failed' &&
+      event.pullRequest !== null
+        ? [{ index, pr: event.pullRequest, runId: null }]
+        : [],
+    ),
+  ]
     .slice(0, 1)
     .map(({ index, pr, runId }) => {
       const names = new Set(

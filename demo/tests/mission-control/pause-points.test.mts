@@ -96,6 +96,17 @@ describe('the pauses of a recording that marks none', () => {
     ]);
   });
 
+  it('come at a CI failure that only the checks on GitHub tell of', () => {
+    const log = logOf(pull(11), {
+      agentId: null,
+      check: 'ci',
+      kind: 'check.run',
+      pullRequest: 11,
+      state: 'failed',
+    });
+    expect(pausesOf(withPausePoints(log))).toStrictEqual([{ pr: 11, reason: 'CI failed on #11' }]);
+  });
+
   it('are none where nothing a film holds on happened', () => {
     const log = logOf(pull(11));
     expect(withPausePoints(log)).toStrictEqual(log);

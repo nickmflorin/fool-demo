@@ -41,6 +41,10 @@ export interface Stop {
 
 export interface EntryFrame {
   cols: number;
+  /**
+   * Whether the header says how fast the run plays, since it takes a speed.
+   */
+  hasSpeed: boolean;
   host: EntryHost;
   /**
    * Whether a person is at the keyboard, so a tile says which key types its rehearsed prompt. A
@@ -48,7 +52,7 @@ export interface EntryFrame {
    */
   isKeyed?: boolean;
   /**
-   * Whether real agents play the run, which has no speed to set.
+   * Whether real agents play the run, live or from a log.
    */
   isRealTime: boolean;
   /**
@@ -458,7 +462,7 @@ const drawTile = (
  */
 const drawHeader = (
   grid: Grid,
-  { cols, isRealTime, previousSpeed, problem, profile, runClock, speed }: EntryFrame,
+  { cols, hasSpeed, previousSpeed, problem, profile, runClock, speed }: EntryFrame,
 ): void => {
   const right: Segment[] =
     problem === null
@@ -476,7 +480,7 @@ const drawHeader = (
     [
       { bold: true, text: ' MOTLEY FOOL DEMO ' },
       ...profileSegments(profile),
-      ...(isRealTime ? [] : [{ text: '  ' }, ...speedSegments(speed, previousSpeed)]),
+      ...(hasSpeed ? [{ text: '  ' }, ...speedSegments(speed, previousSpeed)] : []),
       { ...Faint, text: '  run clock ' },
       { bold: true, fg: Palette.title, text: clock(runClock) },
     ],

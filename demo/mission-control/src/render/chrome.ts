@@ -46,6 +46,12 @@ export const panel = (
  * Returns how an engine speed is described: real time and the fastest speed by name, any other
  * against the speed it came from, since ×6 is still six times real time and only slow beside ×60.
  */
+/**
+ * Writes a speed, to two figures where it is not a whole number.
+ */
+export const speedText = (speed: number): string =>
+  `×${speed >= 10 ? Math.round(speed) : Number(speed.toPrecision(2))}`;
+
 const speedWords = (speed: number, previous: null | number): string =>
   speed === 1
     ? ' · real time'
@@ -54,14 +60,14 @@ const speedWords = (speed: number, previous: null | number): string =>
       : previous === null || previous === speed
         ? ''
         : previous > speed
-          ? ` · slowed from ×${previous}`
-          : ` · sped up from ×${previous}`;
+          ? ` · slowed from ${speedText(previous)}`
+          : ` · sped up from ${speedText(previous)}`;
 
 /**
  * Writes how fast an engine run plays, and what it was slowed or sped up from.
  */
 export const speedSegments = (speed: number, previous: null | number): Segment[] => [
-  { bold: true, fg: Palette.amber, text: `×${speed}` },
+  { bold: true, fg: Palette.amber, text: speedText(speed) },
   { fg: Palette.muted, text: speedWords(speed, previous) },
 ];
 
@@ -266,9 +272,9 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
                 { bold: true, fg: Palette.amber, text: `x${Math.round(ctx.factor * ctx.speed)}` },
               ]
             : ctx.conversation === true
-              ? ctx.isRealTime === true
-                ? []
-                : [{ text: '  ' }, ...speedSegments(ctx.speed, ctx.previousSpeed ?? null)]
+              ? ctx.hasSpeed === true
+                ? [{ text: '  ' }, ...speedSegments(ctx.speed, ctx.previousSpeed ?? null)]
+                : []
               : speedTag(ctx.mode, ctx.speed, ctx.previousSpeed ?? null)),
           ...(ctx.syncing === true
             ? [{ fg: Palette.muted, text: '  syncing with GitHub' }]

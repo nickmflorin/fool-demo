@@ -136,3 +136,117 @@ describe('the beats of a film', () => {
     ]);
   });
 });
+
+const says = (text: string): RunEventBody => ({ developer: 'nick', kind: 'chat.message', text });
+
+const asks = (text: string): RunEventBody => ({ developer: 'nick', kind: 'chat.prompt', text });
+
+const TurnOver: RunEventBody = { developer: 'nick', kind: 'chat.turn', state: 'yours' };
+
+const ciCheck = (state: 'failed' | 'passed' | 'started'): RunEventBody => ({
+  agentId: null,
+  check: 'ci',
+  kind: 'check.run',
+  pullRequest: 12,
+  state,
+});
+
+const pull = (merged: boolean): RunEventBody => ({
+  author: 'nick',
+  base: 'main',
+  behindBase: 0,
+  checks: 'passing',
+  children: [],
+  conflict: '',
+  head: 'feat/7-expiry',
+  isDraft: false,
+  isOwn: true,
+  issue: 7,
+  kind: 'pr.state',
+  leftOpen: false,
+  merged,
+  pullRequest: 12,
+  review: 'approved',
+  title: 'Add an expiry window',
+  unresolvedThreads: 0,
+});
+
+const kindsOf = (...batches: RunEventBody[][]): string[] =>
+  beatsOf(...batches).map(({ kind }) => kind);
+
+describe('the beats of a live run, which tells less than the engine', () => {
+  it('reads a plan from the message it is given in, once, and the agents after it', () => {
+    expect(
+      kindsOf(
+        [asks('read issue 7 and plan it')],
+        [says('## Plan for #7: an expiry window'), TurnOver],
+        [asks('also cover no date')],
+        [says('## Plan for #7: an expiry window, and no date'), TurnOver],
+        [asks('proceed')],
+        [started('planned-code-writer', 'nick/a', 'agent')],
+        [TurnOver],
+      ),
+    ).toStrictEqual(['plan-waiting', 'plan-revised', 'agents-start']);
+  });
+
+  it('takes a turn that ends on the plan asked for as the plan, in whatever words', () => {
+    expect(
+      kindsOf(
+        [asks('open a draft PR with a plan for issue 7')],
+        [says('The draft is open, with the plan in it.'), TurnOver],
+        [asks('also cover no date')],
+        [says('Done.'), TurnOver],
+      ),
+    ).toStrictEqual(['plan-waiting', 'plan-revised']);
+  });
+
+  it('finds no plan in a turn that asked for none, or that ends on written code', () => {
+    expect(kindsOf([asks('fix CI')], [TurnOver])).toStrictEqual([]);
+    expect(
+      kindsOf(
+        [asks('plan issue 7 and go ahead')],
+        [
+          {
+            agentId: 'nick/7',
+            file,
+            kind: 'code.written',
+            lines: 4,
+            stage: 'written',
+            tool: 'Edit',
+          },
+        ],
+        [TurnOver],
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it('knows the second try of a refused commit by its files', () => {
+    expect(
+      kindsOf([commit('refused')], [{ ...commit('committed'), id: 'commit-2' }]),
+    ).toStrictEqual(['commit-refused', 'commit-passed']);
+  });
+
+  it('tells CI from the checks GitHub reports, each result once', () => {
+    expect(
+      kindsOf(
+        [ciCheck('started')],
+        [ciCheck('failed')],
+        [ciCheck('failed')],
+        [ciCheck('started')],
+        [ciCheck('passed')],
+      ),
+    ).toStrictEqual(['ci-failed', 'ci-passed']);
+  });
+
+  it('tells no merge that was there before the run', () => {
+    expect(kindsOf([pull(true)])).toStrictEqual([]);
+    expect(kindsOf([pull(false)], [pull(true)])).toStrictEqual(['merge']);
+  });
+
+  it('names the pull request a skill was typed with, without its flags', () => {
+    const skill = started('pr-self-reviewing', 'nick/s', 'skill');
+    expect(
+      beatsOf([{ ...skill, label: '11 --tests none --no-verify' }]).map(({ detail }) => detail),
+    ).toStrictEqual(['nick self-reviews #11']);
+  });
+});

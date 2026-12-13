@@ -11,7 +11,7 @@ import type { Grid, HitAction } from '../render/grid.ts';
 import type { KeyHint } from '../render/nav.ts';
 import type { Key } from 'ink';
 
-import { engineBadge, engineRunClock, startProfileRun } from '../engine.ts';
+import { engineBadge, engineRunClock, startProfileRun, takesSpeed } from '../engine.ts';
 import { initialForm } from '../render/action.ts';
 import { initialDesk } from '../render/context.ts';
 import { renderEntry } from '../render/entry.ts';
@@ -162,6 +162,27 @@ export const startLiveConversation = (
   );
 
 /**
+ * Opens the conversations of a recorded run, which the world given plays from its log.
+ *
+ * @param {boolean} isRealTime Whether the run was one of real agents, so it looks as theirs does.
+ */
+export const startReplay = (
+  profile: Pick<RunProfile, 'engine' | 'name'>,
+  { isRealTime, speed }: { isRealTime: boolean; speed: number },
+  make: () => World,
+): ConversationSession =>
+  converse(
+    startEngine(
+      profile,
+      { isRealTime, isReplay: true, mode: 'manual', scenario: 'conversation', speed },
+      make,
+    ),
+    profile.name,
+    null,
+    null,
+  );
+
+/**
  * Goes back to the tiles from either view of the run. A developer picked in the panels is the one
  * focused there.
  */
@@ -295,16 +316,16 @@ export const tickConversation = (
  * is writing, and sending them resumes the run instead.
  */
 const stopOf = ({ halt, run }: EngineHost, isBusy: boolean): Stop =>
-  run.isRealTime
+  takesSpeed(run)
     ? {
-        key: isBusy ? ['⏎', 'send and follow'] : ['space', 'follow'],
-        label: 'HELD',
-        reason: 'the agents carry on',
-      }
-    : {
         key: isBusy ? ['⏎', 'send and resume'] : ['space', 'resume'],
         label: 'PAUSED',
         reason: halt?.reason ?? null,
+      }
+    : {
+        key: isBusy ? ['⏎', 'send and follow'] : ['space', 'follow'],
+        label: 'HELD',
+        reason: 'the agents carry on',
       };
 
 /**
@@ -316,6 +337,7 @@ export const drawConversation = (
 ): Grid =>
   renderEntry({
     ...size,
+    hasSpeed: takesSpeed(engine.run),
     host: entry,
     isRealTime: engine.run.isRealTime,
     previousSpeed: engine.run.previousSpeed,

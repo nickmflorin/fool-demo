@@ -50,6 +50,70 @@ export const speedAt = (spans: readonly SpeedSpan[], at: number, fallback: numbe
 };
 
 /**
+ * Returns the video seconds from `at` until the run has moved on by `distance` of its own seconds.
+ */
+export const secondsUntil = (
+  spans: readonly SpeedSpan[],
+  at: number,
+  distance: number,
+  fallback: number,
+): number => {
+  let left = distance;
+  let now = at;
+  let end = 0;
+  for (const { seconds, speed } of spans) {
+    end += seconds;
+    if (now < end) {
+      if (left <= (end - now) * speed) {
+        return now - at + left / speed;
+      }
+      left -= (end - now) * speed;
+      now = end;
+    }
+  }
+  return now - at + left / (spans.at(-1)?.speed ?? fallback);
+};
+
+/**
+ * Defines a moment of a run that has to fall on a moment of its film.
+ */
+export interface Landing {
+  /**
+   * The run's own seconds.
+   */
+  run: number;
+  video: number;
+}
+
+/**
+ * Returns a timeline whose run reaches each landing at its video time, at one even speed between
+ * one and the next, and which keeps to the speeds given after the last of them.
+ */
+export const landing = (
+  spans: readonly SpeedSpan[],
+  landings: readonly Landing[],
+): readonly SpeedSpan[] => {
+  let from: Landing = { run: 0, video: 0 };
+  const led = landings.map((to): SpeedSpan => {
+    const seconds = to.video - from.video;
+    const speed = (to.run - from.run) / seconds;
+    if (seconds <= 0 || speed <= 0) {
+      throw new Error('the typing times are not in the order the log has the prompts in');
+    }
+    from = to;
+    return { seconds, speed };
+  });
+  let start = 0;
+  const rest = spans.flatMap(({ seconds, speed }, index): SpeedSpan[] => {
+    start += seconds;
+    const kept = Math.max(0, Math.min(seconds, start - from.video));
+    // The last speed holds past its span, so it stays however little of that is left.
+    return kept > 0 || index === spans.length - 1 ? [{ seconds: kept, speed }] : [];
+  });
+  return [...led, ...rest];
+};
+
+/**
  * Describes a stretch of the video in which the picked panel alone is at full brightness.
  */
 export interface SpotlightSpan {

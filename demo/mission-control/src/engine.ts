@@ -40,6 +40,10 @@ export interface EngineRun {
    */
   isRealTime: boolean;
   /**
+   * Whether it is played from a log, which takes a speed whoever its agents were.
+   */
+  isReplay: boolean;
+  /**
    * Whether the world writes what it does to GitHub as it goes.
    */
   mirror: boolean;
@@ -74,6 +78,7 @@ export const startEngine = (
   clock: 0,
   entries: [],
   isRealTime: false,
+  isReplay: false,
   mirror: extra['mirror'] === true,
   mode,
   previousSpeed: null,
@@ -94,6 +99,7 @@ export const startProfileRun = (
   profile: Pick<RunProfile, 'engine' | 'name'>,
   pick: {
     isRealTime?: boolean;
+    isReplay?: boolean;
     mirror?: boolean;
     mode: EngineMode;
     scenario?: EngineScenario;
@@ -111,6 +117,7 @@ export const startProfileRun = (
     { mirror: pick.mirror ?? profile.engine?.mirror ?? false, profile: profile.name },
   ),
   isRealTime: pick.isRealTime ?? false,
+  isReplay: pick.isReplay ?? false,
 });
 
 /**
@@ -216,10 +223,15 @@ export interface EngineUi {
 }
 
 /**
- * Returns the run at a new speed, remembering the one it left. Real agents keep their own.
+ * Tells whether a run takes a speed: real agents at work keep their own.
+ */
+export const takesSpeed = ({ isRealTime, isReplay }: EngineRun): boolean => !isRealTime || isReplay;
+
+/**
+ * Returns the run at a new speed, remembering the one it left, where it takes one.
  */
 export const withSpeed = (run: EngineRun, speed: number): EngineRun =>
-  speed === run.speed || run.isRealTime ? run : { ...run, previousSpeed: run.speed, speed };
+  speed === run.speed || !takesSpeed(run) ? run : { ...run, previousSpeed: run.speed, speed };
 
 /**
  * Returns what an engine run really uses, whatever the profile says: the engine's autopilot plays
@@ -278,6 +290,7 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
     factor: 1,
     focused: ui.focused,
     halt: ui.halt ?? undefined,
+    hasSpeed: takesSpeed(run),
     isRealTime: run.isRealTime,
     mode: run.mode,
     paused: ui.paused,

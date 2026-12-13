@@ -2,11 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { World, WorldOptions } from '../../../sim/types.mts';
 import type { ConversationSession } from '../entry/session.ts';
 import type { EngineHost } from '../host.ts';
 import type { RunProfile } from '../profiles.ts';
 import type { Beat } from './beats.ts';
+import type { Recording } from './recording.ts';
 import type { KeyCue, SpeedSpan, SpotlightSpan } from './timeline.ts';
 import type { Preset } from '../entry/presets.ts';
 import type { ProfileBadge } from '../render/context.ts';
@@ -14,6 +14,7 @@ import type { ProfileBadge } from '../render/context.ts';
 import {
   drawEngine,
   engineRepo,
+  engineRunClock,
   startProfileRun,
   stepEngine,
   syncing,
@@ -25,17 +26,22 @@ import {
   drawConversation,
   showTiles,
   startConversation,
+  startReplay,
   tickConversation,
 } from '../entry/session.ts';
+import { promptSeconds } from '../entry/typing.ts';
 import { engineKey, tickView } from '../host.ts';
 import { NoKey } from '../keys.ts';
 import { initialForm } from '../render/action.ts';
+import { speedText } from '../render/chrome.ts';
 import { initialDesk } from '../render/context.ts';
 
 import { createBeats } from './beats.ts';
 import { frameKey, openFilm } from './film.ts';
 import { rasterize, Rasterizer } from './raster.ts';
-import { NamedKeys, speedAt, spotlightAt } from './timeline.ts';
+import { replayWorld } from './replay-world.ts';
+import { landing, NamedKeys, secondsUntil, speedAt, spotlightAt } from './timeline.ts';
+import { createTypist } from './typist.ts';
 
 export interface ExportOptions {
   /**
@@ -46,10 +52,6 @@ export interface ExportOptions {
   fps: number;
   height: number;
   keys: readonly KeyCue[];
-  /**
-   * The world to film: the engine's, or a recording played through the engine's interface.
-   */
-  make?: (options: WorldOptions) => World;
   /**
    * Whether the run writes to GitHub as it goes, where the command says; otherwise the profile
    * decides.
@@ -71,6 +73,10 @@ export interface ExportOptions {
    */
   preset: null | Preset;
   profile: ProfileBadge;
+  /**
+   * The recorded run to film in place of the engine's, or null.
+   */
+  recording: null | Recording;
   rows: number;
   /**
    * The profile the run plays under, whose engine block gives the defaults the command leaves out.
@@ -140,6 +146,59 @@ const pressKey = (
 };
 
 /**
+ * Defines the speed a film plays at where its timeline gives none.
+ */
+const DefaultSpeed = 20;
+
+/**
+ * Returns the speeds a recorded run is filmed at: the ones given, and, up to the first words of
+ * each developer with a typing time, what has those words typed from that time.
+ */
+const replaySpeeds = (
+  { developers, words }: Recording,
+  { speeds, typeAt }: Pick<ExportOptions, 'speeds' | 'typeAt'>,
+): readonly SpeedSpan[] =>
+  landing(
+    speeds.length === 0 ? [{ seconds: 0, speed: DefaultSpeed }] : speeds,
+    developers
+      .flatMap(({ id }, index) => {
+        const first = words.find(({ login }) => login === id);
+        const video = typeAt.at(index);
+        return first === undefined || video === undefined
+          ? []
+          : [{ run: first.at, video: video + promptSeconds(first.text) }];
+      })
+      .toSorted((one, other) => one.run - other.run),
+  );
+
+/**
+ * Opens what is filmed: a preset's conversations, a recorded run's, or no conversation where the
+ * run has none.
+ */
+const openSession = (
+  { preset, recording, runProfile }: ExportOptions,
+  speeds: readonly SpeedSpan[],
+): ConversationSession | null => {
+  if (recording !== null) {
+    return recording.developers.length === 0
+      ? null
+      : startReplay(
+          runProfile,
+          { isRealTime: recording.isRealTime, speed: speedAt(speeds, 0, DefaultSpeed) },
+          replayWorld(recording),
+        );
+  }
+  if (preset === null) {
+    return null;
+  }
+  const session = startConversation(runProfile, preset);
+  if (session === null) {
+    throw new Error(`The ${runProfile.name} profile's agents are live, so no preset plays.`);
+  }
+  return session;
+};
+
+/**
  * Films an engine run to video frames at a fixed rate, moving it as the app's timer does, pressing
  * the cued keys, and holding each pause point for a set time after running the pause command.
  * Writes a cue sheet beside the frames.
@@ -150,13 +209,9 @@ export const exportRun = async (
   mkdirSync(options.out, { recursive: true });
   const raster = new Rasterizer(options.cols, options.rows, options.width, options.height);
   const sink = openFilm({ ...options, name: 'run' });
-  const session =
-    options.preset === null ? null : startConversation(options.runProfile, options.preset);
-  if (options.preset !== null && session === null) {
-    throw new Error(
-      `The ${options.runProfile.name} profile's agents are live, so no preset plays.`,
-    );
-  }
+  const speeds =
+    options.recording === null ? options.speeds : replaySpeeds(options.recording, options);
+  const session = openSession(options, speeds);
   const host: EngineHost = session?.engine ?? {
     desk: initialDesk(),
     focused: false,
@@ -171,16 +226,27 @@ export const exportRun = async (
         mode: options.mode,
         scenario: options.scenario,
         seed: options.seed,
-        speed: speedAt(options.speeds, 0, 20),
+        speed: speedAt(speeds, 0, DefaultSpeed),
       },
-      options.make,
+      options.recording === null ? undefined : replayWorld(options.recording),
     ),
     seenPause: -1,
     selected: null,
   };
-  const present = session === null ? null : createPresenter(session, options);
-  const isOver = session === null ? () => host.run.world.finished : createEnding(session);
+  const present =
+    session === null || options.recording !== null ? null : createPresenter(session, options);
+  const type =
+    session === null || options.recording === null
+      ? null
+      : createTypist(session, options.recording.words, (now, at) =>
+          secondsUntil(speeds, now, at - host.run.world.time, DefaultSpeed),
+        );
+  const isOver =
+    session === null || options.recording !== null
+      ? () => host.run.world.finished
+      : createEnding(session);
   const cues: Cue[] = [];
+  const stood: number[] = [];
   const dt = 1 / options.fps;
   let frame = 0;
   let keyIndex = 0;
@@ -214,11 +280,11 @@ export const exportRun = async (
       pressKey(host, session, { ...cue, at }, options);
       cues.push({ at, detail: cue.key, kind: 'key' });
     }
-    const wanted = speedAt(options.speeds, at, host.run.speed);
+    const wanted = speedAt(speeds, at, host.run.speed);
     if (wanted !== speed) {
       speed = wanted;
       host.run = withSpeed(host.run, speed);
-      cues.push({ at, detail: `×${speed}`, kind: 'speed' });
+      cues.push({ at, detail: speedText(speed), kind: 'speed' });
     }
     /* A write to GitHub takes the time it takes: the video waits for it rather than filming the
        wait. */
@@ -233,6 +299,7 @@ export const exportRun = async (
     if (!host.paused && endedAt === null) {
       host.run = stepEngine(host.run, dt);
     }
+    cues.push(...(type?.(at) ?? []));
     if (session !== null) {
       tickConversation(session, at);
     }
@@ -308,6 +375,8 @@ export const exportRun = async (
       );
     }
     await sink.write(pixels, `${frameKey(grid)}:${strength}:${JSON.stringify(grid.picked)}`);
+    // Where the run stood is what a timeline of speeds is written from.
+    stood.push(...cues.slice(stood.length).map(() => engineRunClock(host.run)));
     frame += 1;
     // Let the engine's own work, such as a GitHub write, run between frames.
     await new Promise(resolve => setImmediate(resolve));
@@ -315,16 +384,33 @@ export const exportRun = async (
   // A cue the run never reached is named, so a key meant for the film is not lost without a word.
   for (const cue of options.keys.slice(keyIndex)) {
     cues.push({ at: cue.at, detail: `${cue.key} not pressed: the film ended first`, kind: 'key' });
+    stood.push(engineRunClock(host.run));
     process.stderr.write(
       `key ${cue.key} at ${clock(cue.at)} was not pressed: the film ended first\n`,
     );
   }
   const output = await sink.close();
   const sheet = cues
-    .map(cue => `${clock(cue.at)}  ${cue.kind.padEnd(14)}  ${cue.detail}`)
+    .map((cue, index) =>
+      [
+        clock(cue.at),
+        cue.kind.padEnd(14),
+        cue.detail,
+        ...(options.recording === null ? [] : [`[log ${clock(stood.at(index) ?? 0)}]`]),
+      ].join('  '),
+    )
     .join('\n');
   writeFileSync(join(options.out, 'cues.txt'), `${sheet}\n`);
-  writeFileSync(join(options.out, 'cues.json'), `${JSON.stringify(cues, null, 2)}\n`);
+  writeFileSync(
+    join(options.out, 'cues.json'),
+    `${JSON.stringify(
+      options.recording === null
+        ? cues
+        : cues.map((cue, index) => ({ ...cue, log: stood.at(index) })),
+      null,
+      2,
+    )}\n`,
+  );
   return { cues, output };
 };
 

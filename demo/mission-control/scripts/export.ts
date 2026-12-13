@@ -1,10 +1,12 @@
 import { resolve } from 'node:path';
 
 import type { Preset } from '../src/entry/presets.ts';
+import type { Recording } from '../src/export/recording.ts';
+import type { RunProfile } from '../src/profiles.ts';
 
 import { loadPreset } from '../src/entry/presets.ts';
 import { exportRun, exportTitle } from '../src/export/export.ts';
-import { replayWorld } from '../src/export/replay-world.ts';
+import { readRecording } from '../src/export/recording.ts';
 import { parseKeys, parseSpeeds, parseSpotlights, parseTime } from '../src/export/timeline.ts';
 import { BuiltInProfiles } from '../src/profiles.ts';
 
@@ -29,8 +31,12 @@ const Usage = `Films Mission Control to video frames, 30 a second.
                                PAUSE_URL set
     --mirror, --no-mirror      whether the run writes to GitHub (the profile's engine block,
                                else off)
-    --log <file.jsonl>         films a recording instead of the engine; one that marks no pauses is
-                               held at its first self-review, CI failure and merge
+    --log <file.jsonl>         films a recording instead of the engine, opening on its developers'
+                               conversations where it has them; --speeds counts the log's own
+                               seconds, each prompt types itself to end as the log has it sent (or
+                               from --type-at, for each developer's first), and the header says
+                               what the log does of its run; one that marks no pauses is held at
+                               its first self-review, CI failure and merge
     --until <time>             films up to this video time, holding the last frame past the end
     --size 1080|2160           the frame height (1080)
     --fps <n>                  frames a second (30)
@@ -41,7 +47,7 @@ const Usage = `Films Mission Control to video frames, 30 a second.
 With ffmpeg on the PATH it writes <dir>/run.mp4; otherwise <dir>/run-frames/%06d.png. A cue
 sheet (cues.txt, cues.json) gives the video time of each pause, key, speed change, prompt, answer
 and the first held write, and of each plan, first agent, refused commit, stop, review, CI result,
-rebase and merge.`;
+rebase and merge. Of a log, each cue also says where the log stood.`;
 
 /**
  * Defines the terminal a film shows: its cells, 9 by 17 pixels at 1080p and 18 by 34 at 2160p, fill
@@ -99,6 +105,16 @@ const scenarioNamed = (name: string | undefined): 'single' | 'team' | undefined 
   }
 };
 
+const profileNamed = (name: string): RunProfile =>
+  BuiltInProfiles.find(entry => entry.name === name) ??
+  fail(
+    `No profile named ${name} in demo/profiles: ` +
+      `${BuiltInProfiles.map(entry => entry.name).join(', ')}.`,
+  );
+
+const recordingAt = (file: string): Recording =>
+  readRecording(resolve(file), { live: profileNamed('live'), scripted: profileNamed('dev') });
+
 const out = value('out') ?? fail('--out is required.');
 const fps = Number(value('fps') ?? 30);
 const height = value('size') === '2160' ? 2160 : 1080;
@@ -117,15 +133,16 @@ if (flag('title-card')) {
   });
   process.stdout.write(`wrote ${file}\n`);
 } else {
-  const name =
-    value('profile') ?? fail('--profile is required, so the header says truthfully what is real.');
-  const profile =
-    BuiltInProfiles.find(entry => entry.name === name) ??
-    fail(
-      `No profile named ${name} in demo/profiles: ` +
-        `${BuiltInProfiles.map(entry => entry.name).join(', ')}.`,
-    );
   const log = value('log');
+  const recording = log === undefined ? null : read(recordingAt, log);
+  const name =
+    value('profile') ??
+    recording?.profile.name ??
+    fail('--profile is required, so the header says truthfully what is real.');
+  if (recording !== null && recording.profile.name !== name) {
+    fail(`The log is of a ${recording.profile.name} run, so it cannot be filmed as ${name}.`);
+  }
+  const profile = profileNamed(name);
   const until = value('until');
   const started = Date.now();
   const presetName = value('preset');
@@ -135,14 +152,19 @@ if (flag('title-card')) {
     fps,
     height,
     keys: read(parseKeys, value('keys') ?? ''),
-    make: log === undefined ? undefined : replayWorld(resolve(log)),
     mirror: flag('mirror') ? true : flag('no-mirror') ? false : undefined,
     mode: value('mode') === 'manual' ? 'manual' : 'autonomous',
     onPause: value('on-pause') ?? null,
     out: resolve(out),
     pauseHold: read(parseTime, value('pause-hold') ?? '4'),
     preset: presetName === undefined ? null : presetNamed(presetName),
-    profile: { agents: profile.agents, ci: profile.ci, github: profile.github, name: profile.name },
+    profile: recording?.profile ?? {
+      agents: profile.agents,
+      ci: profile.ci,
+      github: profile.github,
+      name: profile.name,
+    },
+    recording,
     rows: FilmRows,
     runProfile: profile,
     scenario: scenarioNamed(value('scenario')),

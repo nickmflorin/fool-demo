@@ -1,10 +1,13 @@
 import type { RunEvent } from '../events.ts';
 import type { BoardState } from '../state.ts';
 
+import { plannedIssue } from '../entry/conversation.ts';
 import { lookup } from '../lookup.ts';
 import { developerName } from '../render/theme.ts';
 import { isBuilder } from '../skills.ts';
 import { baseName, plural } from '../words.ts';
+
+import { isCiCheck } from './ci-check.ts';
 
 /**
  * Describes one moment of the work that a narrator can speak to.
@@ -51,20 +54,88 @@ const SkillBeats = new Map<string, { kind: Beat['kind']; text: string }>([
 ]);
 
 /**
+ * Returns what a skill works on from its label, which in a live session is what it was typed with,
+ * as "11 --no-verify".
+ */
+const targetOf = (label: string): string => {
+  const number = /^#?(\d+)(?: --|$)/.exec(label)?.at(1);
+  return number === undefined ? label : `#${number}`;
+};
+
+/**
+ * Defines how far one developer's talk has come to a plan. A live session can give its plan in
+ * words of its own, and then the end of its turn is what says that the plan waits.
+ */
+interface Planning {
+  /**
+   * Whether the developer asked for a plan.
+   */
+  isAsked: boolean;
+  /**
+   * How many plans have been told, and whether one was since the developer last said something.
+   */
+  isTold: boolean;
+  /**
+   * Whether the work a plan is for has started.
+   */
+  isUnderWay: boolean;
+  told: number;
+}
+
+const NoPlan: Planning = { isAsked: false, isTold: false, isUnderWay: false, told: 0 };
+
+/**
  * Returns the reader of a run's beats. It takes the events since it was last called, with the board
  * as they left it, and tells each moment once.
  */
 export const createBeats = (): ((events: readonly RunEvent[], state: BoardState) => Beat[]) => {
   const planned = new Set<string>();
   const awaiting = new Set<string>();
-  const refused = new Set<string>();
+  const refused = new Map<string, readonly string[]>();
+  const opened = new Set<number>();
   const merged = new Set<number>();
+  const checked = new Map<number, 'failed' | 'passed' | 'started'>();
+  const plans = new Map<string, Planning>();
+  let hasRuns = false;
+
+  const notes = (developer: string, change: Partial<Planning>): void => {
+    plans.set(developer, { ...(plans.get(developer) ?? NoPlan), ...change });
+  };
 
   const planBeat = (id: string, developer: string, who: string, about: string): Beat => {
     const kind = PlanBeats[planned.has(id) ? 'revised' : 'first'];
     planned.add(id);
     awaiting.add(developer);
+    notes(developer, { isTold: true, told: (plans.get(developer)?.told ?? 0) + 1 });
     return { detail: `${who}: ${about}`, kind };
+  };
+
+  /**
+   * Tells the plan a turn ended on where nothing named it one.
+   */
+  const planGiven = (developer: string, who: string): Beat[] => {
+    const { isAsked, isTold, isUnderWay, told } = plans.get(developer) ?? NoPlan;
+    if (!isAsked || isTold || isUnderWay) {
+      return [];
+    }
+    const id = `${developer}/turn`;
+    if (told > 0) {
+      planned.add(id);
+    }
+    return [planBeat(id, developer, who, 'Claude ends its turn on the plan')];
+  };
+
+  const checkBeats = (pullRequest: number, state: 'failed' | 'passed' | 'started'): Beat[] => {
+    const isNew = checked.get(pullRequest) !== state;
+    checked.set(pullRequest, state);
+    switch (state) {
+      case 'failed':
+        return isNew ? [{ detail: `#${pullRequest}`, kind: 'ci-failed' }] : [];
+      case 'passed':
+        return isNew ? [{ detail: `#${pullRequest}`, kind: 'ci-passed' }] : [];
+      case 'started':
+        return [];
+    }
   };
 
   const commitBeats = (
@@ -73,12 +144,20 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
     { findings }: BoardState['activity'],
   ): Beat[] => {
     switch (state) {
-      case 'committed':
-        return refused.delete(id)
+      case 'committed': {
+        // A live session's second try is a commit of its own, known by the files it has in common.
+        const passed = [...refused].filter(
+          ([tried, held]) => tried === id || held.some(file => files.includes(file)),
+        );
+        for (const [tried] of passed) {
+          refused.delete(tried);
+        }
+        return passed.length > 0
           ? [{ detail: `${who}: the refused commit passes`, kind: 'commit-passed' }]
           : [];
+      }
       case 'refused': {
-        refused.add(id);
+        refused.set(id, files);
         // The hook only counts its findings; the board says what each one still open is.
         const reasons = Object.values(findings)
           .filter(({ file, fixed }) => fixed === null && files.includes(file))
@@ -104,6 +183,19 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
     };
     return events.flatMap((event): Beat[] => {
       switch (event.kind) {
+        case 'chat.message': {
+          const issue = plannedIssue(event.text);
+          return issue === null
+            ? []
+            : [
+                planBeat(
+                  `${event.developer}/#${issue}`,
+                  event.developer,
+                  developerName(state, event.developer),
+                  `the plan for #${issue}, in the conversation`,
+                ),
+              ];
+        }
         case 'chat.plan':
           return [
             planBeat(
@@ -113,7 +205,37 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
               `the plan for #${event.issue}, in the conversation`,
             ),
           ];
+        case 'chat.prompt':
+          notes(event.developer, {
+            isAsked: plans.get(event.developer)?.isAsked === true || /\bplan\b/i.test(event.text),
+            isTold: false,
+          });
+          return [];
+        case 'chat.turn':
+          switch (event.state) {
+            case 'working':
+              return [];
+            case 'yours':
+              return planGiven(event.developer, developerName(state, event.developer));
+          }
+        case 'check.run':
+          return hasRuns || !isCiCheck(event) || event.pullRequest === null
+            ? []
+            : checkBeats(event.pullRequest, event.state);
+        case 'code.written':
+          switch (event.stage) {
+            case 'held':
+              return [];
+            case 'written': {
+              const writer = lookup(state.tree.nodes, event.agentId)?.developer;
+              if (writer !== undefined && !event.file.endsWith('.md')) {
+                notes(writer, { isUnderWay: true });
+              }
+              return [];
+            }
+          }
         case 'ci.run':
+          hasRuns = true;
           switch (event.state) {
             case 'cancelled':
             case 'started':
@@ -130,8 +252,14 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
           const skill = SkillBeats.get(event.name);
           if (skill !== undefined) {
             return [
-              { detail: `${who} ${skill.text} ${event.label ?? ''}`.trimEnd(), kind: skill.kind },
+              {
+                detail: `${who} ${skill.text} ${targetOf(event.label ?? '')}`.trimEnd(),
+                kind: skill.kind,
+              },
             ];
+          }
+          if (isBuilder(event.name)) {
+            notes(event.developer, { isUnderWay: true });
           }
           return isBuilder(event.name) && awaiting.delete(event.developer)
             ? [{ detail: `${who}: ${event.name} on ${event.label ?? ''}`, kind: 'agents-start' }]
@@ -160,7 +288,12 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
           }
         }
         case 'pr.state':
-          if (!event.merged || merged.has(event.pullRequest)) {
+          if (!event.merged) {
+            opened.add(event.pullRequest);
+            return [];
+          }
+          // A live run opens on the board as it stands, with what was merged before it.
+          if (!opened.has(event.pullRequest) || merged.has(event.pullRequest)) {
             return [];
           }
           merged.add(event.pullRequest);
@@ -197,15 +330,10 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
         case 'agent.said':
         case 'caption':
         case 'chat.answered':
-        case 'chat.message':
-        case 'chat.prompt':
         case 'chat.question':
         case 'chat.tool':
-        case 'chat.turn':
-        case 'check.run':
         case 'ci.job':
         case 'ci.step':
-        case 'code.written':
         case 'decision':
         case 'developer.joined':
         case 'developer.left':
