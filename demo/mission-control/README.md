@@ -121,7 +121,6 @@ yarn workspace @larder/demo mission-control engine <autonomous|manual>   # the r
 yarn workspace @larder/demo mission-control live [<log.jsonl>]
 yarn workspace @larder/demo mission-control snapshot <screen> [<log.jsonl>] [--at 30] [--columns 150] [--rows 42]
 yarn workspace @larder/demo mission-control:simulate [<source.jsonl>] [<target.jsonl>]
-yarn workspace @larder/demo mission-control:scenario   # writes both scripted logs
 yarn workspace @larder/demo mission-control:check      # a sample of every screen at ten sizes, in each log and engine run
 yarn workspace @larder/demo mission-control:export --profile dev [--preset 1] --out <dir> [--speeds 0:20s@x20,...] [--keys 0:41s:x,...]
 yarn workspace @larder/demo mission-control:export --title-card --subtitle '<text>' --out <dir>
