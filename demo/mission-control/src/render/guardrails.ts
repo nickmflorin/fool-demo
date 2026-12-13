@@ -329,7 +329,8 @@ const rowsOf = (files: readonly FileRow[], changeId: string): ChangeRow[] =>
  * Builds the name of whoever wrote a file: the session itself, or one of its agents.
  */
 const authorNamed = (ctx: FrameContext, id: string): Segment[] => {
-  switch (lookup(ctx.state.tree.nodes, id)?.kind) {
+  const node = lookup(ctx.state.tree.nodes, id);
+  switch (node?.kind) {
     case 'agent':
     case 'skill':
     case 'step':
@@ -340,7 +341,9 @@ const authorNamed = (ctx: FrameContext, id: string): Segment[] => {
         : markedName('agent', writer.role === '' ? writer.label.slice(2) : writer.role);
     }
     case 'session':
-      return markedName('session', 'the session itself');
+      return markedName('session', 'the session itself', {
+        fg: developerColor(ctx.state, node.developer),
+      });
   }
 };
 
@@ -432,7 +435,10 @@ const changeName = (ctx: FrameContext, id: string, style: Style = {}): Segment[]
     case undefined:
       return writer === undefined ? [] : writerName(ctx.state, writer, style);
     case 'session':
-      return markedName('session', node.name, style);
+      return markedName('session', node.name, {
+        fg: developerColor(ctx.state, node.developer),
+        ...style,
+      });
   }
 };
 

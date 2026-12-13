@@ -21,13 +21,14 @@ import { laneOf } from '../state.ts';
 import { plainTitle, plural } from '../words.ts';
 
 import { drawBoard } from './board.ts';
-import { drawFooter, drawHeader } from './chrome.ts';
+import { drawFooter, drawHeader, segmentsWidth } from './chrome.ts';
 import { ciFocus, drawCi, drawCiRun } from './ci.ts';
 import { drawCodePipeline, drawCodeTotals, pipelineHeight } from './codepipe.ts';
 import { isOpen, PanelIds, PanelNames, shownPanel } from './context.ts';
 import { drawFlowchart } from './flowchart.ts';
 import { fit, width, wrap } from './grid.ts';
 import { drawGuardLegend, drawGuardrails } from './guardrails.ts';
+import { kindLegend } from './marks.ts';
 import { drawOutcome } from './outcome.ts';
 import { drawRulesCount, drawRulesInPlay } from './rules-in-play.ts';
 import { drawRules } from './rules.ts';
@@ -1139,9 +1140,13 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       }
       break;
     }
-    case 'flow':
+    case 'flow': {
       drawSkillFlow(grid, ctx, body);
-      break;
+      drawFrame(grid, ctx, id, rect, [], 0);
+      const legend: Segment[] = [{ text: ' ' }, ...kindLegend(), { text: ' ' }];
+      grid.segments(rect.x + rect.w - segmentsWidth(legend) - 3, rect.y, legend);
+      return [];
+    }
     case 'pulls':
       if (tab === 0 && isOpen(ctx.desk)) {
         drawPullsOverview(grid, ctx, body);

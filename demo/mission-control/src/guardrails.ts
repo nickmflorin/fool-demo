@@ -506,7 +506,6 @@ export const reduceGuardrails = (
     case 'node.state':
     case 'pr.stage':
     case 'pr.state':
-    case 'prose.deferred':
     case 'review.posted':
     case 'run.finished':
     case 'run.paused':
@@ -702,6 +701,14 @@ export const reduceGuardrails = (
         },
       };
     }
+    case 'prose.deferred':
+      return note(guards, {
+        agentId: event.agentId,
+        display,
+        pullRequest: null,
+        text: `${baseName(event.file)}: doc block left to the prose writer`,
+        tone: 'warn',
+      });
     case 'rule.read':
       return afterRead(guards, event, changeOf(event.agentId), display);
     case 'stop.run':
