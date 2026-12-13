@@ -184,6 +184,23 @@ export type RunEventBody =
     }
   | {
       /**
+       * The lines the write added and removed. Absent in older logs.
+       */
+      added?: number;
+      agentId: string;
+      /**
+       * At most four of the changed lines, each starting with +, - or a space.
+       */
+      excerpt?: string[];
+      file: string;
+      kind: 'code.written';
+      lines: number;
+      removed?: number;
+      stage: 'held' | 'written';
+      tool: 'Edit' | 'Write';
+    }
+  | {
+      /**
        * The single keys that answer it: yes, always and no. Absent, all three do.
        */
       choices?: ChatChoice[];
@@ -206,6 +223,23 @@ export type RunEventBody =
        */
       id: string;
       kind: 'chat.answered';
+    }
+  | {
+      /**
+       * Whoever caused the change.
+       */
+      agentId: string;
+      developer: string;
+      /**
+       * The files what is owed is spread over.
+       */
+      files: number;
+      kind: 'owed.changed';
+      /**
+       * The new total for the developer, not the difference.
+       */
+      now: number;
+      what: 'doc-blocks' | 'findings';
     }
   | {
       actor: Actor;
@@ -242,6 +276,10 @@ export type RunEventBody =
   | {
       agentId: null | string;
       /**
+       * Set where the background judge found it, rather than a tool.
+       */
+      by?: 'judge';
+      /**
        * The injector's catalogue id for a planted defect.
        */
       defect?: string;
@@ -263,6 +301,10 @@ export type RunEventBody =
       agentId: null | string;
       by: 'agent' | 'autofix' | 'formatter';
       defect?: string;
+      /**
+       * A few words on what was done. Absent in older logs.
+       */
+      fix?: string;
       id: string;
       injected?: boolean;
       kind: 'finding.fixed';
@@ -301,6 +343,33 @@ export type RunEventBody =
   | { agentId: null | string; kind: 'unattended'; what: string }
   | {
       agentId: string;
+      /**
+       * How many findings hold the turn.
+       */
+      findings: number;
+      id: string;
+      kind: 'stop.run';
+      scope: 'agent' | 'turn';
+      state: 'held' | 'passed' | 'started';
+      text?: string;
+    }
+  | {
+      agentId: string;
+      /**
+       * How many of the hold's rules a requirements card released, and how many a full read did.
+       * Absent in older logs.
+       */
+      cards?: number;
+      file: string;
+      /**
+       * The hold it ends. Absent in older logs.
+       */
+      id?: string;
+      kind: 'gate.released';
+      reads?: number;
+    }
+  | {
+      agentId: string;
       agentType: string;
       description: string;
       /**
@@ -320,13 +389,60 @@ export type RunEventBody =
   | {
       agentId: string;
       file: string;
-      kind: 'code.written';
-      lines: number;
-      stage: 'held' | 'written';
-      tool: 'Edit' | 'Write';
+      /**
+       * The hold's name, which the release that ends it repeats. Absent in older logs.
+       */
+      id?: string;
+      kind: 'gate.held';
+      rules: { id: string; title: string }[];
+      /**
+       * The hook's own opening words. Absent in older logs.
+       */
+      text?: string;
     }
-  | { agentId: string; file: string; kind: 'gate.held'; rules: { id: string; title: string }[] }
-  | { agentId: string; file: string; kind: 'gate.released' }
+  | {
+      agentId: string;
+      file: string;
+      /**
+       * The ids of the findings the judge raised, once it has ended.
+       */
+      findings: string[];
+      id: string;
+      kind: 'judge.run';
+      /**
+       * How many rules the change is judged against.
+       */
+      rules: number;
+      stage: 'after-write' | 'commit';
+      state: 'failed' | 'passed' | 'started';
+    }
+  | {
+      agentId: string;
+      file: string;
+      id: string;
+      kind: 'prose.deferred';
+      text: string;
+    }
+  | {
+      agentId: string;
+      files: string[];
+      /**
+       * How many findings refuse the commit.
+       */
+      findings: number;
+      id: string;
+      kind: 'commit.run';
+      /**
+       * The files the commit hook rewrote and staged again.
+       */
+      restaged: string[];
+      /**
+       * The commit's hash, once it has landed.
+       */
+      sha: null | string;
+      state: 'committed' | 'refused' | 'restaged' | 'started';
+      text?: string;
+    }
   | {
       agentId: string;
       issue: null | number;
