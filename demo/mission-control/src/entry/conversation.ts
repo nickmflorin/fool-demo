@@ -483,7 +483,7 @@ const called = (
       detail,
       id,
       kind: 'call',
-      result: result ?? null,
+      result: result === undefined ? null : readable(result),
       state,
       tool,
     }),

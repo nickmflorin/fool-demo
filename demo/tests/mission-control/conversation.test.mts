@@ -331,6 +331,16 @@ describe("an agent's work", () => {
 });
 
 describe('a write the write gate holds', () => {
+  it("names a rule by its page's title, with nothing the page says only of its own code", () => {
+    const rule = {
+      id: 'code-quality/style/commenting/jsdoc/applications/classes',
+      title: 'Classes (code = `classes`, path = `classes`)',
+    };
+    expect(stepsOf([call('n3:1'), { ...Held, rules: [rule] }])).toMatchObject([
+      { rules: [{ title: 'Classes' }] },
+    ]);
+  });
+
   it('names its rules, and marks each as it is read', () => {
     expect(
       stepsOf([call('n3:1'), Held, read('n3:2', 'typescript/custom-errors', 'Custom Errors')]),
@@ -366,10 +376,30 @@ describe('a write the write gate holds', () => {
     ]);
   });
 
+  it('is over once the write it held is made again and held on more rules', () => {
+    const again: readonly Body[] = [call('n3:1'), Held, call('n3:2'), Held, Released];
+    expect(stepsOf(again)).toMatchObject([
+      { isReleased: true, kind: 'hold' },
+      { isReleased: true, kind: 'hold' },
+    ]);
+    expect(stepsOf(again.slice(0, -1))).toMatchObject([
+      { isReleased: true, kind: 'hold' },
+      { isReleased: false, kind: 'hold' },
+    ]);
+  });
+
   it('is told once where the call says it is held too', () => {
     expect(stepsOf([call('n3:1'), Held, call('n3:1', { state: 'held' })])).toMatchObject([
       { isReleased: false, kind: 'hold' },
     ]);
+  });
+});
+
+describe('an agent whose report says nothing a viewer can use', () => {
+  it.each(['{', 'Implement #1'])('is told by its task alone: "%s"', summary => {
+    expect(
+      linesOf([started('a'), { id: 'a', kind: 'node.ended', state: 'done', summary }]),
+    ).toContain('● Agent(issue-implementer) ✓ Implement #1 (10s)');
   });
 });
 
@@ -472,6 +502,18 @@ describe('a check that steps in', () => {
     sha: null,
     state,
     ...more,
+  });
+
+  it('keeps a finding with the commit it refused when the next commit is refused too', () => {
+    expect(
+      stepsOf([
+        commit('started'),
+        { ...raised, stage: 'commit' },
+        commit('refused', { text: 'refuses the commit on 1 finding(s).' }),
+        commit('started', { id: 'k2' }),
+        commit('refused', { id: 'k2', text: 'DOC DEBT: this commit carries 1 file(s)' }),
+      ])?.filter(step => step.kind === 'finding'),
+    ).toMatchObject([{ notice: 'k1' }]);
   });
 
   it('tells a refused commit and the one that lands as one commit', () => {

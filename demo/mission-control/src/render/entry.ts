@@ -115,7 +115,9 @@ const questionLines = (questions: readonly OpenQuestion[], size: number): Line[]
   const room = size - 4;
   const title = ' ⏸ CLAUDE IS ASKING ';
   const lines = [
-    ...wrapLine({ text: '' }, inline(question.prompt, { ...Plain, bold: true }), room),
+    ...question.prompt
+      .split('\n')
+      .flatMap(line => wrapLine({ text: '' }, inline(line, { ...Plain, bold: true }), room)),
     ...wrapLine(
       { text: '' },
       [

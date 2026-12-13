@@ -79,10 +79,10 @@ export const plainStep = (text: string): string =>
 
 /**
  * Returns the one line an agent's report opens with, or null where it tells a viewer nothing: the
- * commit it read, the top of a table, or the words it was launched with.
+ * commit it read, the top of a table or of data, or the words it was launched with.
  */
 export const plainResult = (summary: string, label: null | string): null | string =>
-  summary === '' || summary === label || /^(?:Head: [0-9a-f]{7,40}$|\|)/.test(summary)
+  summary === '' || summary === label || /^(?:Head: [0-9a-f]{7,40}$|\||[[{]$)/.test(summary)
     ? null
     : summary;
 
@@ -99,8 +99,8 @@ export const baseName = (path: string): string => path.split('/').pop() ?? path;
 
 /**
  * Returns Markdown a session wrote as a tile can show it: a link as its words, a table's row as its
- * cells, and no code fence. A pictograph is left out, since a terminal draws it two cells wide and
- * moves the rest of its row.
+ * cells, and no code fence or color code. A pictograph is left out, since a terminal draws it two
+ * cells wide and moves the rest of its row.
  */
 export const readable = (markdown: string): string =>
   markdown
@@ -115,6 +115,7 @@ export const readable = (markdown: string): string =>
             .join(' · '),
         )
         .replaceAll(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replaceAll(/\^\[\[[\d;]*m/g, '')
         .replaceAll('✅', '✓')
         .replaceAll('❌', '✗')
         .replaceAll(/\p{Emoji_Presentation}\uFE0F?\s?/gu, ''),

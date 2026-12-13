@@ -21,6 +21,10 @@ describe('readable', () => {
     expect(readable('a 🟠 fix in a.mts, ✅ done')).toBe('a fix in a.mts, ✓ done');
   });
 
+  it('leaves out the color codes a command printed', () => {
+    expect(readable('^[[96m./a.mts^[[0m:^[[93m14^[[0m')).toBe('./a.mts:14');
+  });
+
   it('leaves plain text, its numbers and its marks as they are', () => {
     const text = '#11 → 3 files · ✓ 2 * 3 [x]\n\n- one\n---';
     expect(readable(text)).toBe(text);

@@ -7,7 +7,7 @@ import type { Line } from './lines.ts';
 import { plansInReview } from '../entry/conversation.ts';
 import { stepsWithin } from '../entry/work.ts';
 import { ruleCard } from '../rule-cards.ts';
-import { baseName, plural, singularCounts } from '../words.ts';
+import { baseName, plainResult, plural, singularCounts } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
 import { clip, width } from './grid.ts';
@@ -718,9 +718,13 @@ const agentLines = (
     case 'failed': {
       const isDone = agent.state === 'done';
       // The findings fixed are in the tally, under the count of the steps that fixed them.
-      const summary = singularCounts(agent.summary ?? agent.state).replace(ProblemsFixed, '');
+      const result = plainResult(agent.summary ?? '', agent.task) ?? (isDone ? null : agent.state);
+      const summary = singularCounts(result ?? '').replace(ProblemsFixed, '');
       const tail: Line = [
-        { ...(isDone ? Plain : Failed), text: ` · ${clip(summary, Math.floor(frame.size / 3))}` },
+        {
+          ...(isDone ? Plain : Failed),
+          text: summary === '' ? '' : ` · ${clip(summary, Math.floor(frame.size / 3))}`,
+        },
         { ...Faint, text: ` (${tallyOf(agent)})` },
       ];
       const room = frame.size - 4 - segmentsWidth(name) - segmentsWidth(tail);
@@ -920,7 +924,7 @@ const entryLines = (
       return entry.answer === null
         ? []
         : [
-            ...wrapLine({ fg: Palette.amber, text: '⏸ ' }, inline(entry.prompt, Plain), frame.size),
+            ...messageLines(entry.prompt, { fg: Palette.amber, text: '⏸ ' }, frame.size),
             ...wrapLine({ ...Faint, text: '  ⎿  ' }, inline(entry.answer, Strong), frame.size),
           ];
     case 'skill':
