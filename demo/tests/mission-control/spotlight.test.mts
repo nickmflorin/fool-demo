@@ -61,4 +61,10 @@ describe('the desk before the first review', () => {
     expect(rects.reviews).toBeUndefined();
     expect((rects.story?.h ?? 0) + (rects.pulls?.h ?? 0)).toBe(rects.rules?.h);
   });
+
+  it('gives their columns to the rules in a small terminal', () => {
+    const { rects } = deskLayout(118, 34, { isOver: false, pulls: true, reviews: false });
+    expect(rects.reviews).toBeUndefined();
+    expect((rects.rules?.w ?? 0) + (rects.code?.w ?? 0)).toBe(118);
+  });
 });

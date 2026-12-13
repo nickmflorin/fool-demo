@@ -92,8 +92,9 @@ const isFullSize = ({ cols, rows }: Pick<FrameContext, 'cols' | 'rows'>): boolea
  * work under it, the rules in play below them, and the story, the pull requests and the reviews
  * beside the rules. With no pull request yet their panel keeps one line, and with no review yet the
  * reviews have no panel: the story takes the room.
- * A smaller terminal keeps the tree, the story and the pull requests over the reviews, the rules
- * and the code checks. CI, the tree and the flowchart open full screen.
+ * A smaller terminal keeps the tree, the story and the pull requests over the rules, the code
+ * checks and the reviews. With no review yet the rules take the room. CI, the tree and the
+ * flowchart open full screen.
  */
 export const deskLayout = (
   cols: number,
@@ -103,7 +104,7 @@ export const deskLayout = (
   const top = 1;
   const bottom = rows - 1;
   if (!isFullSize({ cols, rows })) {
-    return smallLayout(cols, rows);
+    return smallLayout(cols, rows, holds);
   }
   const flowH = 11;
   const guardH = Math.round((bottom - top - flowH) * 0.55);
@@ -139,7 +140,7 @@ export const deskLayout = (
   };
 };
 
-const smallLayout = (cols: number, rows: number): DeskLayout => {
+const smallLayout = (cols: number, rows: number, { reviews }: DeskHolds): DeskLayout => {
   const top = 1;
   const bottom = rows - 1;
   const h = bottom - top;
@@ -148,15 +149,19 @@ const smallLayout = (cols: number, rows: number): DeskLayout => {
   const treeW = Math.round(cols * 0.54);
   const rightW = cols - treeW;
   const storyH = Math.max(10, Math.round(upperH * 0.66));
-  const rulesW = Math.round(cols * 0.3);
   const codeW = Math.round(cols * 0.33);
+  const rulesW = reviews ? Math.round(cols * 0.3) : cols - codeW;
   return {
     bottom,
     hidden: ['ci', 'flow', 'chart'],
     rects: {
       code: { h: bandH, w: codeW, x: rulesW, y: top + upperH },
       pulls: { h: upperH - storyH, w: rightW, x: treeW, y: top + storyH },
-      reviews: { h: bandH, w: cols - rulesW - codeW, x: rulesW + codeW, y: top + upperH },
+      ...(reviews
+        ? {
+            reviews: { h: bandH, w: cols - rulesW - codeW, x: rulesW + codeW, y: top + upperH },
+          }
+        : {}),
       rules: { h: bandH, w: rulesW, x: 0, y: top + upperH },
       story: { h: storyH, w: rightW, x: treeW, y: top },
       tree: { h: upperH, w: treeW, x: 0, y: top },

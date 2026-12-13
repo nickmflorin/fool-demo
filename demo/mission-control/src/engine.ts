@@ -9,6 +9,7 @@ import type { World, WorldOptions } from '../../sim/types.mts';
 
 import { createWorld } from '../../sim/world.mts';
 
+import { isSettled } from './outcome.ts';
 import { actionRect, drawActionPanel, promptSegments } from './render/action.ts';
 import { renderShow, tooSmall } from './render/frame.ts';
 import { fit } from './render/grid.ts';
@@ -159,9 +160,26 @@ export const stepEngine = (run: EngineRun, seconds: number): EngineRun => {
 };
 
 /**
- * The run clock the header reads: the world's own seconds.
+ * Tells whether a run has come to rest: every pull request is closed, and no developer waits on
+ * their agents. A developer who types again sets it going.
  */
-export const engineRunClock = (run: EngineRun): number => run.world.time;
+const isAtRest = ({ entries, scenario, state, world }: EngineRun): boolean =>
+  talks(scenario)
+    ? isSettled(state) &&
+      world.developers.every(({ id }) => {
+        const turn = entries.findLast(
+          ({ event }) => event.kind === 'chat.turn' && event.developer === id,
+        )?.event;
+        return turn === undefined || ('state' in turn && turn.state === 'yours');
+      })
+    : world.finished;
+
+/**
+ * Returns the run clock the header reads: the world's own seconds, which stand at the last thing
+ * that happened once the run has come to rest.
+ */
+export const engineRunClock = (run: EngineRun): number =>
+  isAtRest(run) ? (run.entries.at(-1)?.logAt ?? run.world.time) : run.world.time;
 
 /**
  * Whether the engine can play a scenario: the stub it ships before it is built has no developers.

@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ConversationSession } from '../../mission-control/src/entry/session.ts';
 
-import { drawEngine, stepEngine, withSpeed } from '../../mission-control/src/engine.ts';
+import {
+  drawEngine,
+  engineRunClock,
+  stepEngine,
+  withSpeed,
+} from '../../mission-control/src/engine.ts';
 import { isWriting, releaseWords, returnWords } from '../../mission-control/src/entry/host.ts';
 import { createEnding, createPresenter } from '../../mission-control/src/entry/presenter.ts';
 import { loadPreset } from '../../mission-control/src/entry/presets.ts';
@@ -456,6 +461,25 @@ describe('the end of a film', () => {
     expect(
       Object.values(session.engine.run.state.pullRequests).map(({ merged }) => merged),
     ).toStrictEqual([true, true, true]);
+  });
+
+  it('stops the run clock at the last thing that happened, until a developer types again', () => {
+    const session = open('1');
+    session.engine.run = withSpeed(session.engine.run, 60);
+    const present = createPresenter(session, { answerAfter: 1 });
+    const isOver = createEnding(session);
+    let now = 0;
+    for (; !isOver() && now < 600; now += 0.1) {
+      present(now);
+      session.engine.run = stepEngine(session.engine.run, 0.1);
+      tickConversation(session, now);
+    }
+    play(session, now, 20);
+    expect(engineRunClock(session.engine.run)).toBe(session.engine.run.entries.at(-1)?.logAt);
+    expect(session.world.time - engineRunClock(session.engine.run)).toBeGreaterThan(1000);
+    type(session, 'plan issue 3');
+    play(session, now + 20, 1);
+    expect(engineRunClock(session.engine.run)).toBe(session.world.time);
   });
 });
 

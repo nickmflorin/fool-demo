@@ -11,7 +11,7 @@ import type { Grid, HitAction } from '../render/grid.ts';
 import type { KeyHint } from '../render/nav.ts';
 import type { Key } from 'ink';
 
-import { engineBadge, startProfileRun } from '../engine.ts';
+import { engineBadge, engineRunClock, startProfileRun } from '../engine.ts';
 import { initialForm } from '../render/action.ts';
 import { initialDesk } from '../render/context.ts';
 import { renderEntry } from '../render/entry.ts';
@@ -321,7 +321,7 @@ export const drawConversation = (
     previousSpeed: engine.run.previousSpeed,
     problem: live?.problem ?? null,
     profile: engineBadge(size.profile, engine.run),
-    runClock: engine.run.world.time,
+    runClock: engineRunClock(engine.run),
     speed: engine.run.speed,
     state: engine.run.state,
     stopped: engine.paused ? stopOf(engine, isWriting(entry)) : null,
