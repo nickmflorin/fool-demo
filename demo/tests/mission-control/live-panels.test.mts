@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RunEvent, RunEventBody } from '../../mission-control/src/events.ts';
-import type { FrameContext } from '../../mission-control/src/render/context.ts';
+import type { Desk, FrameContext } from '../../mission-control/src/render/context.ts';
 
 import { initialDesk } from '../../mission-control/src/render/context.ts';
 import { drawDesk } from '../../mission-control/src/render/desk.ts';
@@ -73,7 +73,10 @@ const Landed: readonly RunEventBody[] = [
 const panelsAfter = (
   bodies: readonly RunEventBody[],
   size: Pick<FrameContext, 'cols' | 'rows'> = Sizes[0],
-  isRealTime = true,
+  {
+    desk = initialDesk(),
+    isRealTime = true,
+  }: Partial<Pick<FrameContext, 'desk' | 'isRealTime'>> = {},
 ): string[] => {
   const events = [...Opening, ...bodies].map(
     (body, index): RunEvent => ({
@@ -87,7 +90,7 @@ const panelsAfter = (
   drawDesk(grid, {
     ...size,
     conversation: true,
-    desk: initialDesk(),
+    desk,
     display: events.length,
     displayDuration: events.length,
     factor: 1,
@@ -108,16 +111,19 @@ const panelsAfter = (
   return grid.toPlain().split('\n');
 };
 
+/**
+ * Defines a terminal too small for the guardrails, which lists one writer's checks in their place.
+ */
+const Small = { cols: 170, rows: 56 } as const;
+
 const rowWith = (rows: readonly string[], words: string): string =>
   rows.find(row => row.includes(words)) ?? '';
 
 describe.each(Sizes)('the panels of a live run at $cols columns', size => {
-  it('show the checks on what a developer’s own session wrote', () => {
+  it('run the guardrails of a developer’s own session into its commit', () => {
     const rows = panelsAfter(Landed, size);
-    expect(rowWith(rows, '◉ nick orchestrator')).not.toBe('');
-    expect(rowWith(rows, 'write gate')).toMatch(/✓ write gate +clean/);
-    expect(rowWith(rows, 'commit hook')).toMatch(/✓ commit hook +clean/);
-    expect(rowWith(rows, '· CI ')).toMatch(/· CI +waits/);
+    expect(rowWith(rows, 'quantity.mts  ')).toMatch(/✓ written +.*✓ format, lint, spelling/);
+    expect(rowWith(rows, '▶ ✓ COMMITTED')).toMatch(/✓ pushed/);
   });
 
   it('keep the name and the time of an agent whose report is long', () => {
@@ -143,15 +149,24 @@ describe.each(Sizes)('the panels of a live run at $cols columns', size => {
         },
       ],
       size,
+      { desk: { ...initialDesk(), focus: 'tree', level: 'panel', tabs: { tree: 0 } } },
     );
     expect(rowWith(rows, 'All edits')).toMatch(/✓ ● test-writer +All edits .*… \d+s /);
   });
 });
 
 describe('the panels of a live run', () => {
+  it('show the checks on what a developer’s own session wrote', () => {
+    const rows = panelsAfter(Landed, Small);
+    expect(rowWith(rows, '◉ nick orchestrator')).not.toBe('');
+    expect(rowWith(rows, 'write gate')).toMatch(/✓ write gate +clean/);
+    expect(rowWith(rows, 'commit hook')).toMatch(/✓ commit hook +clean/);
+    expect(rowWith(rows, '· CI ')).toMatch(/· CI +waits/);
+  });
+
   it('do not call an earlier commit the check of a write that came after it', () => {
     expect(
-      rowWith(panelsAfter([...Landed, wrote('packages/units/src/mass.mts')]), 'commit hook'),
+      rowWith(panelsAfter([...Landed, wrote('packages/units/src/mass.mts')], Small), 'commit hook'),
     ).toMatch(/· commit hook +waits/);
   });
 
@@ -172,25 +187,38 @@ describe('the panels of a live run', () => {
   ])('say where a check %s', (_label, bodies, words) => {
     expect(
       rowWith(
-        panelsAfter([wrote('packages/units/src/quantity.mts'), ...bodies]),
+        panelsAfter([wrote('packages/units/src/quantity.mts'), ...bodies], Small),
         'commit hook',
       ).replaceAll(/ +/g, ' '),
     ).toContain(words);
   });
 
   it('take no file outside the checkout for code', () => {
-    expect(rowWith(panelsAfter([wrote('/tmp/pr-body.md')]), 'No code written yet')).not.toBe('');
+    expect(rowWith(panelsAfter([wrote('/tmp/pr-body.md')], Small), 'No code written yet')).not.toBe(
+      '',
+    );
+    expect(panelsAfter([wrote('/tmp/pr-body.md')]).join('')).not.toContain('pr-body.md');
   });
 
   it('count the developers’ own sessions', () => {
     expect(panelsAfter([]).at(0)).toContain('2 sessions');
   });
 
-  it.each([
-    ['offer a speed only where the run is simulated', '+ - speed'],
-    ['send six reviewers only where the run is simulated', 'six reviewers'],
-  ])('%s', (_label, words) => {
-    expect(rowWith(panelsAfter([], Sizes[0], true), words)).toBe('');
-    expect(rowWith(panelsAfter([], Sizes[0], false), words)).not.toBe('');
+  it.each<[string, string, Partial<Desk>]>([
+    ['offer a speed only where the run is simulated', '+ - speed', {}],
+    [
+      'send six reviewers only where the run is simulated',
+      'six reviewers',
+      { focus: 'chart', level: 'panel' },
+    ],
+  ])('%s', (_label, words, opened) => {
+    const rowAt = (isRealTime: boolean): string =>
+      rowWith(
+        panelsAfter([], Sizes[0], { desk: { ...initialDesk(), ...opened }, isRealTime }),
+        words,
+      );
+
+    expect(rowAt(true)).toBe('');
+    expect(rowAt(false)).not.toBe('');
   });
 });

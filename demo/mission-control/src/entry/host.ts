@@ -56,11 +56,6 @@ export interface EntryHost {
    * Whether the panels are on screen in place of the tiles.
    */
   isPanelView: boolean;
-  /**
-   * The work tree's tab as the view flipped to the panels, so flipping back follows only a tab
-   * picked there.
-   */
-  panelTab: null | number;
   preset: null | Preset;
   /**
    * How many requests and answers the developers have sent.
@@ -142,7 +137,6 @@ export const createEntry = (world: World, preset: null | Preset, isHeld = false)
   focus: 0,
   held: isHeld ? [] : null,
   isPanelView: false,
-  panelTab: null,
   preset,
   sent: 0,
   tiles: world.developers.map(({ id, name }) => ({

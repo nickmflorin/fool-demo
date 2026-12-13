@@ -7,9 +7,11 @@ import type {
   RunEvent,
   Severity,
 } from './events.ts';
+import type { Guardrails } from './guardrails.ts';
 import type { BoardState } from './state.ts';
 
 import { CodeStages } from './events.ts';
+import { initialGuardrails } from './guardrails.ts';
 import { lookup } from './lookup.ts';
 import { baseName, plural } from './words.ts';
 
@@ -126,6 +128,7 @@ export type TabActivity = 'agents' | 'ci' | 'code' | 'log' | 'prs' | 'reviews';
  */
 export interface FindingRow {
   agentId: null | string;
+  by?: 'judge';
   defect: null | string;
   file: string;
   fixed: null | { by: 'agent' | 'autofix' | 'formatter'; display: number; stage: CodeStage };
@@ -182,7 +185,10 @@ export interface Dossier {
   writes: WriteRow[];
 }
 
-const emptyDossier = (): Dossier => ({
+/**
+ * Returns what is known of an agent before it has done anything.
+ */
+export const emptyDossier = (): Dossier => ({
   checked: {},
   currentSkill: '',
   effort: 'medium',
@@ -234,6 +240,7 @@ export interface Activity {
    */
   failedCi: null | number;
   findings: Record<string, FindingRow>;
+  guardrails: Guardrails;
   handoffs: Handoff[];
   logLines: LogLine[];
   reviewCards: ReviewCard[];
@@ -249,6 +256,7 @@ export const initialActivity = (): Activity => ({
   dossiers: {},
   failedCi: null,
   findings: {},
+  guardrails: initialGuardrails(),
   handoffs: [],
   logLines: [],
   reviewCards: [],

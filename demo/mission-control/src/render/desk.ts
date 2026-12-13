@@ -10,7 +10,7 @@ import type { Stage, StageStatus } from '../events.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
 import type { Lane, PullRequestRow } from '../state.ts';
-import type { FrameContext, PanelId } from './context.ts';
+import type { DeskLevel, FrameContext, PanelId } from './context.ts';
 import type { TreeNode } from '../tree.ts';
 import type { Writer } from './writers.ts';
 
@@ -27,7 +27,9 @@ import { drawCodePipeline, drawCodeTotals, pipelineHeight } from './codepipe.ts'
 import { isOpen, PanelIds, PanelNames, shownPanel } from './context.ts';
 import { drawFlowchart } from './flowchart.ts';
 import { fit, width, wrap } from './grid.ts';
+import { drawGuardLegend, drawGuardrails } from './guardrails.ts';
 import { drawOutcome } from './outcome.ts';
+import { drawRulesCount, drawRulesInPlay } from './rules-in-play.ts';
 import { drawRules } from './rules.ts';
 import { drawSkillFlow } from './skillflow.ts';
 import { drawFlowStory, drawStory } from './story.ts';
@@ -67,48 +69,67 @@ const ChartColumns = 190;
 const ChartRows = 54;
 
 /**
- * Lays the desk out for a full-screen terminal: the skill flow across the top, the work tree and
- * its flowchart in the middle, and the story, pull requests, reviews, rules and code checks along
- * the bottom. A smaller terminal keeps the tree, the story and the pull requests over the last
- * three. CI has no place in the grid and opens full screen.
+ * Defines what decides the room the lower panels get.
  */
-export const deskLayout = (cols: number, rows: number): DeskLayout => {
+interface DeskHolds {
+  /**
+   * Whether the run is summed up, which takes the place of the rules it has no more use for.
+   */
+  isOver: boolean;
+  pulls: boolean;
+  reviews: boolean;
+}
+
+/**
+ * Tells whether a terminal has room for the guardrails, the rules in play and the skill flow.
+ */
+const isFullSize = ({ cols, rows }: Pick<FrameContext, 'cols' | 'rows'>): boolean =>
+  cols >= ChartColumns && rows >= ChartRows;
+
+/**
+ * Lays the desk out for a full-screen terminal: the skill flow across the top, the guardrails at
+ * work under it, the rules in play below them, and the story, the pull requests and the reviews
+ * beside the rules. A panel with nothing in it yet keeps one line and leaves its room to the story.
+ * A smaller terminal keeps the tree, the story and the pull requests over the reviews, the rules
+ * and the code checks. CI, the tree and the flowchart open full screen.
+ */
+export const deskLayout = (
+  cols: number,
+  rows: number,
+  holds: DeskHolds = { isOver: false, pulls: true, reviews: true },
+): DeskLayout => {
   const top = 1;
   const bottom = rows - 1;
-  const h = bottom - top;
-  if (cols < ChartColumns || rows < ChartRows) {
+  if (!isFullSize({ cols, rows })) {
     return smallLayout(cols, rows);
   }
   const flowH = 9;
-  const bandH = Math.round((h - flowH) * 0.375);
-  const middleH = h - flowH - bandH;
-  const treeW = Math.round(cols * 0.33);
-  const widths: [PanelId, number][] = [
-    ['story', 0.25],
-    ['pulls', 0.32],
-    ['reviews', 0.16],
-    ['rules', 0.14],
-    ['code', 0.13],
-  ];
-  const starts = widths.map((_entry, index) =>
-    Math.round(cols * widths.slice(0, index).reduce((sum, [, share]) => sum + share, 0)),
-  );
+  const guardH = Math.round((bottom - top - flowH) * 0.54);
+  const y = top + flowH + guardH;
+  const h = bottom - y;
+  const rulesW = Math.round(cols * 0.65);
+  const side = { w: cols - rulesW, x: rulesW };
+  const pullsH = holds.pulls ? Math.round(h * 0.32) : 3;
+  const reviewsH = holds.reviews ? Math.round(h * 0.26) : 3;
+  // A finished run's story counts up what everyone did, so the reviews move under the summary.
+  const storyH = h - pullsH - (holds.isOver ? 0 : reviewsH);
   return {
     bottom,
-    hidden: ['ci'],
+    hidden: ['ci', 'tree', holds.isOver ? 'rules' : 'chart'],
     rects: {
-      ...Object.fromEntries(
-        widths.map(([id], index) => {
-          const x = starts[index] ?? 0;
-          return [
-            id,
-            { h: bandH, w: (starts[index + 1] ?? cols) - x, x, y: top + flowH + middleH },
-          ];
-        }),
-      ),
-      chart: { h: middleH, w: cols - treeW, x: treeW, y: top + flowH },
+      code: { h: guardH, w: cols, x: 0, y: top + flowH },
       flow: { h: flowH, w: cols, x: 0, y: top },
-      tree: { h: middleH, w: treeW, x: 0, y: top + flowH },
+      ...(holds.isOver
+        ? {
+            chart: { h: h - reviewsH, w: rulesW, x: 0, y },
+            reviews: { h: reviewsH, w: rulesW, x: 0, y: y + h - reviewsH },
+          }
+        : {
+            reviews: { ...side, h: reviewsH, y: y + h - reviewsH },
+            rules: { h, w: rulesW, x: 0, y },
+          }),
+      pulls: { ...side, h: pullsH, y: y + storyH },
+      story: { ...side, h: storyH, y },
     },
     top,
   };
@@ -1058,6 +1079,13 @@ const drawPullsOverview = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
 };
 
 /**
+ * Tells whether the flowchart sums up the whole run, which it does with nothing left to follow
+ * until a tree row is picked. A question still open means the run goes on once answered.
+ */
+const isSummedUp = (ctx: FrameContext): boolean =>
+  ctx.desk.tree.follow && (ctx.asked ?? []).length === 0 && isQuiet(ctx.state, ctx.runClock);
+
+/**
  * Draws one panel's body into its rect, then its frame over the edges so the bodies that frame
  * themselves share one look.
  */
@@ -1067,13 +1095,7 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
   const body = inner(rect);
   switch (id) {
     case 'chart':
-      /* With nothing left to follow the chart tells the whole run, until a tree row is picked.
-         A question still open means the run goes on once answered, so it is not summed up yet. */
-      if (
-        ctx.desk.tree.follow &&
-        (ctx.asked ?? []).length === 0 &&
-        isQuiet(ctx.state, ctx.runClock)
-      ) {
+      if (isSummedUp(ctx)) {
         drawOutcome(grid, ctx, body);
       } else {
         drawFlowchart(grid, ctx, body, chartFocus(ctx));
@@ -1085,6 +1107,16 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       break;
     }
     case 'code': {
+      if (!isOpen(ctx.desk) && isFullSize(ctx)) {
+        drawGuardrails(grid, ctx, body);
+        drawFrame(grid, ctx, id, rect, [], 0);
+        drawGuardLegend(grid, ctx, {
+          w: rect.w - PanelNames.code.title.length - 7,
+          x: rect.x + PanelNames.code.title.length + 4,
+          y: rect.y,
+        });
+        return [];
+      }
       const recent = writersOf(ctx.state).sort((a, b) => lastWrite(ctx, b) - lastWrite(ctx, a));
       const picked =
         tab === 0 ? (pickedWriter(ctx) ?? recent.at(0)) : writersOf(ctx.state).at(tab - 1);
@@ -1121,8 +1153,14 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       drawReviews(grid, ctx, body, tab);
       break;
     case 'rules':
-      drawRules(grid, ctx, body);
-      break;
+      if (!isFullSize(ctx)) {
+        drawRules(grid, ctx, body);
+        break;
+      }
+      drawRulesInPlay(grid, ctx, body);
+      drawFrame(grid, ctx, id, rect, [], 0);
+      drawRulesCount(grid, ctx, { x: rect.x + PanelNames.rules.title.length + 4, y: rect.y });
+      return [];
     case 'story':
       drawStory(grid, ctx, body);
       break;
@@ -1146,7 +1184,7 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
  * The rows the work tree's lines get in the grid, which the keys need to keep the cursor in view.
  */
 export const treeBodyHeight = (cols: number, rows: number): number =>
-  (deskLayout(cols, rows).rects.tree?.h ?? 3) - 2;
+  (deskLayout(cols, rows).rects.tree?.h ?? rows - 2) - 2;
 
 /**
  * Returns who is picked in the work tree, when the presenter has picked one that writes code.
@@ -1206,6 +1244,15 @@ const focusedPullRequest = (ctx: FrameContext): null | number => {
 };
 
 /**
+ * Defines at which levels the keys pick inside one panel rather than between the panels.
+ */
+const IsPicking = {
+  detail: true,
+  grid: false,
+  panel: true,
+} as const satisfies Record<DeskLevel, boolean>;
+
+/**
  * Renders the desk: the header, every panel in its place (or the open one filling the screen), and
  * the footer. The work tree stays in its place while its rows are picked, and fills the screen with
  * a node's detail.
@@ -1215,14 +1262,19 @@ export const drawDesk = (grid: Grid, ctx: FrameContext): DeskMap => {
   grid.pullRequest = ctx.halt?.pr ?? focusedPullRequest(ctx);
   const map: DeskMap = { gap: { w: 0, x: 0 }, panels: [] };
   const focus = shownPanel(ctx.desk);
-  const open = isOpen(ctx.desk);
+  const layout = deskLayout(cols, rows, {
+    isOver: isSummedUp(ctx),
+    pulls: pullRows(ctx).length > 0,
+    reviews: ctx.state.activity.reviewCards.length > 0,
+  });
+  // A panel picked from stays in the grid only where the grid has it.
+  const open = isOpen(ctx.desk) || (IsPicking[ctx.desk.level] && layout.rects[focus] === undefined);
   // CI opens as its run view.
   if (open && focus === 'ci') {
     map.gap = drawCi(grid, ctx, chosenRun(ctx, tabIndex('ci', ctx)));
     return map;
   }
   map.gap = drawHeader(grid, ctx);
-  const layout = deskLayout(cols, rows);
   if (open) {
     const rect = { h: layout.bottom - layout.top, w: cols, x: 0, y: layout.top };
     map.panels.push({ id: focus, rect, tabs: drawPanel(grid, ctx, focus, rect) });
