@@ -135,12 +135,14 @@ if (flag('title-card')) {
 } else {
   const log = value('log');
   const recording = log === undefined ? null : read(recordingAt, log);
+  // A log may name a profile of its own, so the mode it is filmed in comes from who played it.
+  const recordedMode = recording === null ? undefined : recording.isRealTime ? 'live' : 'dev';
   const name =
     value('profile') ??
-    recording?.profile.name ??
+    recordedMode ??
     fail('--profile is required, so the header says truthfully what is real.');
-  if (recording !== null && recording.profile.name !== name) {
-    fail(`The log is of a ${recording.profile.name} run, so it cannot be filmed as ${name}.`);
+  if (recordedMode !== undefined && recordedMode !== name) {
+    fail(`The log is of a ${recordedMode} run, so it cannot be filmed as ${name}.`);
   }
   const profile = profileNamed(name);
   const until = value('until');
