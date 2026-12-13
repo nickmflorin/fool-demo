@@ -195,13 +195,17 @@ const segmentsWidth = (parts: readonly Segment[]): number =>
  * session that works there alone.
  */
 const agentNames = (
-  { agents, ended }: Pick<SkillVisit, 'agents' | 'ended'>,
+  ctx: FrameContext,
+  { agents, developer, ended }: Pick<SkillVisit, 'agents' | 'developer' | 'ended'>,
   room: number,
 ): Segment[] => {
   const more = agents.length > 1 ? ` +${agents.length - 1}` : '';
   return agents.length === 0
     ? ended === null
-      ? markedName('session', fit('the session', room - 2).trimEnd(), { bold: false })
+      ? markedName('session', fit('the session', room - 2).trimEnd(), {
+          bold: false,
+          fg: developerColor(ctx.state, developer),
+        })
       : []
     : [
         ...agents.slice(0, 1).flatMap((agent): Segment[] => [
@@ -230,12 +234,7 @@ const drawVisit = (
     ? visit.agents.map(agent => [agent])
     : [visit.agents]
   ).forEach((agents, row) => {
-    grid.segments(
-      x + lead,
-      y + row,
-      agentNames({ agents, ended: visit.ended }, w - lead),
-      w - lead,
-    );
+    grid.segments(x + lead, y + row, agentNames(ctx, { ...visit, agents }, w - lead), w - lead);
   });
 };
 

@@ -153,6 +153,21 @@ describe('the guardrails panel', () => {
     );
   });
 
+  it('tells of a doc block the gate refused, and who writes it', () => {
+    const frame = frameAfter(wrote(agentId, file), {
+      agentId,
+      file,
+      id: 'prose-1',
+      kind: 'prose.deferred',
+      text: `PROSE DEFERRED: this write to ${file} adds a comment or a JSDoc block`,
+    }).join('\n');
+    expect(frame).toContain('reorder.mts: doc block left to the prose writer');
+  });
+
+  it('keeps the legend of the marks on screen', () => {
+    expect(rowWith(frameAfter(), 'SKILL FLOW')).toContain('◉ session  ● agent  ◆ skill  § rule');
+  });
+
   it('shows the rule a write waits on, and what its card asks', () => {
     const frame = frameAfter(Held).join('\n');
     expect(frame).toContain('HELD 0 of 1 read: Custom Errors');
