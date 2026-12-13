@@ -137,6 +137,21 @@ describe('the guardrails of a live session, in the words its hooks print', () =>
     expect(of(edit('ok'), 'gate.released')).toMatchObject([{ cards: 2, reads: 1 }]);
   });
 
+  it('releases a write that is given up, when the agent ends or somebody else makes it', () => {
+    const { bodies, edit } = opened();
+    const [held] = of(edit(Gate, true), 'gate.held');
+    const ended = bodies({
+      status: 'completed',
+      subtype: 'task_notification',
+      summary: 'I left pantry.mts alone.',
+      task_id: Agent,
+      type: 'system',
+    });
+    expect(of(ended, 'gate.released')).toMatchObject([
+      { agentId: Agent, cards: 0, file: File, id: held.id, reads: 0 },
+    ]);
+  });
+
   it('tells the rules that came with a held write and hold nothing', () => {
     const { edit } = opened();
     const advised =
