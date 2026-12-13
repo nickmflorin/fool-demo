@@ -12,5 +12,7 @@ export const reorderQuantityOf = (item: PantryItem): number => {
   }
   const casesNeeded =
     (2 * convert(item.threshold, item.stock.unit).amount - item.stock.amount) / item.caseSize;
-  return Math.ceil(casesNeeded * (1 - CaseRoundingTolerance)) * item.caseSize;
+  const nearest = Math.round(casesNeeded);
+  const isWhole = Math.abs(casesNeeded - nearest) <= CaseRoundingTolerance * Math.max(1, nearest);
+  return (isWhole ? nearest : Math.ceil(casesNeeded)) * item.caseSize;
 };

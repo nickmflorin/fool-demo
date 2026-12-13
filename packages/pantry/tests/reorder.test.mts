@@ -95,4 +95,14 @@ describe('reorderQuantityOf', () => {
   ])('orders for %s', (_label, item, expected) => {
     expect(reorderQuantityOf(item)).toBeCloseTo(expected);
   });
+
+  it('keeps whole cases whole when conversion leaves float noise', () => {
+    const item: PantryItem = {
+      ...Item,
+      caseSize: 11,
+      stock: quantity(0, 'g'),
+      threshold: quantity(1.1, 'kg'),
+    };
+    expect(reorderQuantityOf(item)).toBe(2200);
+  });
 });
