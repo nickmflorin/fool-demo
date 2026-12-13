@@ -426,6 +426,7 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
         case 'decision':
         case 'developer.joined':
         case 'developer.left':
+        case 'finding.dismissed':
         case 'finding.fixed':
         case 'finding.raised':
         case 'fix.applied':

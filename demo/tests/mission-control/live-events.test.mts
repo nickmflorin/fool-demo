@@ -8,7 +8,7 @@ import { createBeats } from '../../mission-control/src/export/beats.ts';
 import { skillVisits } from '../../mission-control/src/flow.ts';
 import { issueAt } from '../../mission-control/src/live-events.ts';
 import { lookup } from '../../mission-control/src/lookup.ts';
-import { pullOutcomes } from '../../mission-control/src/outcome.ts';
+import { developerTotals, pullOutcomes } from '../../mission-control/src/outcome.ts';
 import { foldEntries } from '../../mission-control/src/state.ts';
 
 const Session = 'nick/orchestrator';
@@ -564,5 +564,48 @@ describe('a commit under way', () => {
 
     expect(stateOf(tried('started'), step)).toBe('started');
     expect(stateOf(tried('started'), step, tried('committed'))).toBe('committed');
+  });
+});
+
+describe('a finding its session dismisses', () => {
+  const raised: RunEventBody = {
+    agentId: Session,
+    file: 'docs/plan.md',
+    id: 'f1',
+    kind: 'finding.raised',
+    line: 1,
+    message: 'Design: paragraph-sentences is 6, above 5',
+    rule: 'docs:structure:check',
+    severity: 'error',
+    stage: 'commit',
+    tool: 'validators',
+  };
+  const dismissed: RunEventBody = {
+    agentId: Session,
+    id: 'f1',
+    kind: 'finding.dismissed',
+    reason: null,
+    stage: 'commit',
+  };
+
+  it('is settled, and never counted or told as fixed', () => {
+    const state = after(...Opening, raised, dismissed);
+    expect(lookup(state.activity.findings, 'f1')?.fixed).toMatchObject({ by: 'dismissed' });
+    expect(developerTotals(state, 'nick').problems).toBe(0);
+    expect(state.activity.guardrails.notes.map(({ text }) => text)).toContain(
+      'plan.md, finding dismissed: Design: paragraph-sentences is 6, above 5',
+    );
+    expect(state.activity.logLines.map(({ text }) => text).join('\n')).not.toContain('fixed');
+  });
+
+  it('counts as fixed where it was', () => {
+    const fixed: RunEventBody = {
+      agentId: Session,
+      by: 'agent',
+      id: 'f1',
+      kind: 'finding.fixed',
+      stage: 'commit',
+    };
+    expect(developerTotals(after(...Opening, raised, fixed), 'nick').problems).toBe(1);
   });
 });

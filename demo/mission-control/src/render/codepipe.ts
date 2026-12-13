@@ -6,7 +6,7 @@ import type { CodeStage } from '../events.ts';
 import type { PullRequestRow } from '../state.ts';
 import type { Writer } from './writers.ts';
 
-import { StageName, ToolName } from '../activity.ts';
+import { isFixed, StageName, ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
 import { lookup } from '../lookup.ts';
 import { tally } from '../outcome.ts';
@@ -261,7 +261,7 @@ const caughtByChange = (ctx: FrameContext, findings: readonly FindingRow[]): Cau
  */
 const countOf = (findings: readonly FindingRow[]): string => {
   const open = findings.filter(finding => finding.fixed === null).length;
-  return open > 0 ? `${open} open` : `${findings.length} fixed`;
+  return open > 0 ? `${open} open` : `${findings.filter(isFixed).length} fixed`;
 };
 
 /**

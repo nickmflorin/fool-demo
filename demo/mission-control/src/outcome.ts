@@ -1,6 +1,7 @@
 import type { ReviewCard } from './activity.ts';
 import type { AgentRow, BoardState, PullRequestRow } from './state.ts';
 
+import { isFixed } from './activity.ts';
 import { lookup } from './lookup.ts';
 
 /**
@@ -111,8 +112,8 @@ const writtenBy = (state: BoardState, agent: AgentRow): NonNullable<PullOutcome[
   const dossier = lookup(state.activity.dossiers, agent.id);
   return {
     files: dossier?.writes.length ?? 0,
-    fixed: (dossier?.findings ?? []).filter(
-      id => (lookup(state.activity.findings, id)?.fixed ?? null) !== null,
+    fixed: (dossier?.findings ?? []).filter(id =>
+      isFixed(lookup(state.activity.findings, id) ?? { fixed: null }),
     ).length,
     seconds: agent.finished === null ? null : agent.finished.log - agent.launchedLog,
   };
@@ -184,10 +185,10 @@ export const developerTotals = (state: BoardState, login: string): DeveloperTota
     merged: own.filter(({ merged }) => merged).length,
     opened: own.length,
     problems: Object.values(state.activity.findings).filter(
-      ({ agentId, fixed }) =>
-        fixed !== null &&
-        agentId !== null &&
-        lookup(state.tree.nodes, agentId)?.developer === login,
+      finding =>
+        isFixed(finding) &&
+        finding.agentId !== null &&
+        lookup(state.tree.nodes, finding.agentId)?.developer === login,
     ).length,
     reviews: state.activity.reviewCards.filter(
       ({ pullRequest, reviewer }) =>

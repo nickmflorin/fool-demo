@@ -156,7 +156,8 @@ export type FindingTool =
   | 'prettier'
   | 'rules'
   | 'tests'
-  | 'typescript';
+  | 'typescript'
+  | 'validators';
 
 export type RunEventBody =
   | (CiRunKey & {
@@ -316,6 +317,19 @@ export type RunEventBody =
       severity: 'error' | 'warning';
       stage: CodeStage;
       tool: FindingTool;
+    }
+  | {
+      agentId: null | string;
+      /**
+       * The id of the finding it ends in place of a fix: the session judged it wrong.
+       */
+      id: string;
+      kind: 'finding.dismissed';
+      /**
+       * Why, in the session's words, or null where the log has none.
+       */
+      reason: null | string;
+      stage: Exclude<CodeStage, 'write-gate'>;
     }
   | {
       agentId: null | string;

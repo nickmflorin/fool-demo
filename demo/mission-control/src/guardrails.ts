@@ -692,6 +692,16 @@ export const reduceGuardrails = (
         display,
       );
     }
+    case 'finding.dismissed':
+      return raised === undefined
+        ? guards
+        : note(guards, {
+            agentId: raised.agentId,
+            display,
+            pullRequest: raised.pullRequest,
+            text: `${baseName(raised.file)}, finding dismissed: ${raised.message}`,
+            tone: 'info',
+          });
     case 'finding.fixed': {
       if (raised === undefined) {
         return guards;

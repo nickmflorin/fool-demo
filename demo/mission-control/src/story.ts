@@ -456,6 +456,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
     case 'commit.run':
     case 'decision':
     case 'developer.left':
+    case 'finding.dismissed':
     case 'fix.applied':
     case 'gate.advised':
     case 'gate.released':

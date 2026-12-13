@@ -131,7 +131,15 @@ export interface FindingRow {
   by?: 'judge';
   defect: null | string;
   file: string;
-  fixed: null | { by: 'agent' | 'autofix' | 'formatter'; display: number; stage: CodeStage };
+  /**
+   * How it was settled, or null while it is open. One the session dismissed is settled and not
+   * fixed.
+   */
+  fixed: null | {
+    by: 'agent' | 'autofix' | 'dismissed' | 'formatter';
+    display: number;
+    stage: CodeStage;
+  };
   id: string;
   /**
    * Planted by the trouble injector, not made by the agent.
@@ -304,6 +312,21 @@ const failedOn = ({ pullRequests }: BoardState, pullRequest: number): string => 
 };
 
 /**
+ * Tells whether a finding was put right, rather than being open or dismissed.
+ */
+export const isFixed = ({ fixed }: Pick<FindingRow, 'fixed'>): boolean => {
+  switch (fixed?.by) {
+    case 'agent':
+    case 'autofix':
+    case 'formatter':
+      return true;
+    case 'dismissed':
+    case undefined:
+      return false;
+  }
+};
+
+/**
  * Defines how many of an agent's last calls are kept.
  */
 const MostCalls = 12;
@@ -445,6 +468,7 @@ export const ToolName: Record<FindingTool, string> = {
   rules: 'the rule check',
   tests: 'the tests',
   typescript: 'TypeScript',
+  validators: 'the documentation check',
 };
 
 export const StageName: Record<CodeStage, string> = {
@@ -915,6 +939,34 @@ export const reduceActivity = (
         text: `autopilot chose "${event.chosen}" for ${event.question}`,
         tone: 'info',
       });
+    case 'finding.dismissed': {
+      const row = lookup(activity.findings, event.id);
+      if (row === undefined) {
+        return activity;
+      }
+      return line(
+        touch(
+          {
+            ...activity,
+            findings: {
+              ...activity.findings,
+              [event.id]: { ...row, fixed: { by: 'dismissed', display, stage: event.stage } },
+            },
+          },
+          'code',
+          display,
+        ),
+        {
+          agentId: row.agentId,
+          display,
+          kind: 'code',
+          log,
+          pullRequest: pullRequestOf(row.agentId),
+          text: `${ToolName[row.tool]} ${row.rule} in ${baseName(row.file)} dismissed`,
+          tone: 'info',
+        },
+      );
+    }
     case 'finding.fixed': {
       const row = lookup(activity.findings, event.id);
       if (row === undefined) {

@@ -4,7 +4,7 @@ import type { Grid, Segment } from './grid.ts';
 import type { Dossier, FindingRow } from '../activity.ts';
 import type { AgentRow } from '../state.ts';
 
-import { frontierOf, SkillOfStation, StageName, ToolName } from '../activity.ts';
+import { frontierOf, isFixed, SkillOfStation, StageName, ToolName } from '../activity.ts';
 import { lookup } from '../lookup.ts';
 import { baseName, plainRule, plural } from '../words.ts';
 
@@ -216,7 +216,7 @@ export const drawInspector = (
     const open = dossier.findings
       .map((id): FindingRow | undefined => ctx.state.activity.findings[id])
       .filter(finding => finding !== undefined);
-    const fixed = open.filter(finding => finding.fixed !== null).length;
+    const fixed = open.filter(isFixed).length;
     if (open.length > 0) {
       const latest = open[open.length - 1];
       row(grid, x, y, w, 'findings', [

@@ -7,7 +7,7 @@ import type { Grid, Segment, Style } from './grid.ts';
 import type { Cell, ChangeCells, FileLane } from './guard-cells.ts';
 import type { GuardMark } from './marks.ts';
 
-import { ToolName } from '../activity.ts';
+import { isFixed, ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
 import { rootAt } from '../flow.ts';
 import { issueAt } from '../live-events.ts';
@@ -814,6 +814,7 @@ const CaughtAt = {
 const FixedBy = {
   agent: 'fixed by the agent',
   autofix: 'fixed by autofix',
+  dismissed: 'dismissed',
   formatter: 'formatted',
 } as const satisfies Record<NonNullable<FindingRow['fixed']>['by'], string>;
 
@@ -824,6 +825,7 @@ interface Catch {
   at: number;
   by: string;
   ending: string;
+  isFixed: boolean;
   isOpen: boolean;
   login: null | string;
   text: string;
@@ -846,6 +848,7 @@ const reviewCatches = (ctx: FrameContext): Catch[] =>
             at: postedDisplay,
             by: 'the review',
             ending: CommentEnding[outcome ?? 'open'],
+            isFixed: outcome !== null,
             isOpen: outcome === null,
             login: ownerOf(ctx.state, { agentId: null, pullRequest }),
             text: body,
@@ -870,6 +873,7 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
         at: finding.raisedDisplay,
         by: isJudged(finding) ? 'the judge' : ToolName[finding.tool],
         ending: finding.fixed === null ? 'being fixed' : FixedBy[finding.fixed.by],
+        isFixed: isFixed(finding),
         isOpen: finding.fixed === null,
         login: ownerOf(ctx.state, finding),
         text: finding.message,
@@ -895,12 +899,12 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
     ],
     rect.w,
   );
-  caught.slice(0, rect.h - 1).forEach(({ by, ending, isOpen: isUnfixed, login, text }, index) => {
-    const mark = GuardMarks[isUnfixed ? 'finding' : 'fixed'];
+  caught.slice(0, rect.h - 1).forEach((entry, index) => {
+    const mark = GuardMarks[entry.isOpen ? 'finding' : entry.isFixed ? 'fixed' : 'clean'];
     const parts: Segment[] = [
-      { fg: developerColor(ctx.state, login ?? ''), text: '■ ' },
+      { fg: developerColor(ctx.state, entry.login ?? ''), text: '■ ' },
       { ...mark.style, text: `${mark.icon} ` },
-      { fg: Palette.muted, text: `${by}: ` },
+      { fg: Palette.muted, text: `${entry.by}: ` },
     ];
     grid.segments(
       rect.x,
@@ -908,10 +912,13 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
       [
         ...parts,
         {
-          fg: isUnfixed ? Palette.red : Palette.muted,
-          text: fit(text, rect.w - segmentsWidth(parts) - ending.length - 2),
+          fg: entry.isOpen ? Palette.red : Palette.muted,
+          text: fit(entry.text, rect.w - segmentsWidth(parts) - entry.ending.length - 2),
         },
-        { fg: isUnfixed ? Palette.amber : Palette.green, text: `  ${ending}` },
+        {
+          fg: entry.isOpen ? Palette.amber : entry.isFixed ? Palette.green : Palette.muted,
+          text: `  ${entry.ending}`,
+        },
       ],
       rect.w,
     );

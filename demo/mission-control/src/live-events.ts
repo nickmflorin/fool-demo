@@ -264,6 +264,7 @@ export const completed = (state: BoardState, event: RunEvent): readonly RunEvent
     case 'decision':
     case 'developer.joined':
     case 'developer.left':
+    case 'finding.dismissed':
     case 'finding.fixed':
     case 'finding.raised':
     case 'fix.applied':
