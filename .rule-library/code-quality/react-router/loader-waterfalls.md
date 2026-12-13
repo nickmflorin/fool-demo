@@ -5,9 +5,9 @@ description:
   link to another route preloads through prefetch="intent"'
 paths:
   - '**/*.tsx'
-  - '**/routes/**/*.<typescript-non-jsx>'
 select:
   acts: ['plan', 'design-document']
+  anticipates: ['**/routes/**/*.<typescript-non-jsx>']
   exclude: ['<spec-file>']
   design-units: ['code-block']
 enforcement:

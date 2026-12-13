@@ -1,4 +1,4 @@
-<!-- Rule-sync: 54a1b8bd9e54 -->
+<!-- Rule-sync: 8eabc626ccb3 -->
 
 # Subagent Dispatch
 
@@ -112,9 +112,7 @@ already read, and some were resumed to clear lint findings in their own specs. I
 the one agent per workspace that fixes a finding therefore writes the spec that pins it, and takes
 the testing rules at its first spec write, while the workspace's fixes and specs together stay
 within the five-file limit. Past the limit the specs go to the `test-writer` agent, because a fixer
-holding that many files is the case the cut exists for. Under `issues-implementing`, the
-`issue-implementer` writes the specs of the issue it implements for the same reason: a separate spec
-writer would read the source rules the implementer already holds, and the issue is one deliverable.
+holding that many files is the case the cut exists for.
 
 #### A Cut for Size Pays Only Past an Agent's Context Point
 
@@ -754,11 +752,12 @@ Each agent type carries its own tiers:
   ignoring any override.
 
 The same tiering applies to the tools an agent carries. A code piece goes to the
-`planned-code-writer` for new code a plan designs, to the `code-fixer` for a fix, or to the
-`code-mover` for a move, and never to the `worker`. Each declares the four tools a code piece uses
-(`Read`, `Edit`, `Write` and `Bash`), where the `worker` keeps every tool apart from `Artifact` and
-starts larger by the whole tool list. A subagent replays its starting context on every later call,
-so a tool list the piece never uses is paid for again on each one.
+`planned-code-writer` for code a plan designs, to the `code-fixer` for any other fix, or to the
+`code-mover` for a move, and never to the `worker`. An issue's plan designs its code even where the
+issue is a bug, so that fix is the `planned-code-writer`'s. Each declares the four tools a code
+piece uses (`Read`, `Edit`, `Write` and `Bash`), where the `worker` keeps every tool apart from
+`Artifact` and starts larger by the whole tool list. A subagent replays its starting context on
+every later call, so a tool list the piece never uses is paid for again on each one.
 
 ```text
 Correct: no narrower definition fits, so the worker agent runs the work on its own pin.

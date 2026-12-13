@@ -112,9 +112,10 @@ Where the log outgrows its section, move it to `amendments.md` from
 
 ## 6. Report
 
-Name each operation made, each page rewritten, the log line, and each landed item the amendment left
-as it was. Where the amendment adds a phase with no issue, offer to file one, and file none without
-the developer's word.
+Where the plan sits on an open pull request of the developer's, commit the amendment and push it to
+that branch first. Name each operation made, each page rewritten, the log line, and each landed item
+the amendment left as it was. Where the amendment adds a phase with no issue, offer to file one, and
+file none without the developer's word.
 
 ## What This Skill Refuses
 

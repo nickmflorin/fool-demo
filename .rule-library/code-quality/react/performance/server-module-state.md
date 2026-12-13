@@ -2,9 +2,9 @@
 description: 'Request-scoped data is never staged in mutable module-level state on the server'
 paths:
   - '**/*.tsx'
-  - '**/*.server.<typescript-non-jsx>'
 select:
   acts: ['fence', 'design-document']
+  anticipates: ['**/*.server.<typescript-non-jsx>']
   exclude: ['<spec-file>']
 enforcement:
   - type: 'review'
