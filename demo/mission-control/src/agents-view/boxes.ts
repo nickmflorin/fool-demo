@@ -7,7 +7,7 @@ import type { FrameContext } from '../render/context.ts';
 import type { Rect } from '../render/effects.ts';
 import type { Grid, Segment, Style } from '../render/grid.ts';
 import type { MarkedKind } from '../render/marks.ts';
-import type { TreeKind, TreeNode } from '../tree.ts';
+import type { ShownState, TreeKind, TreeNode } from '../tree.ts';
 
 import { nodeAt } from '../flow.ts';
 import { lookup } from '../lookup.ts';
@@ -144,8 +144,18 @@ const Quoted = { bullets: 2, lines: 2 } as const;
 export const tierOf = (ctx: ChartContext, node: TreeNode): string =>
   [node.model, lookup(ctx.state.activity.dossiers, node.id)?.effort].filter(Boolean).join(' · ');
 
-const idleWords = (node: TreeNode): string =>
-  node.parent === null ? 'talks to Claude' : 'at work';
+/**
+ * Defines what a box with nothing else to tell says of a node, by its state.
+ */
+const StateWords = {
+  done: 'at work',
+  failed: 'at work',
+  held: 'at work',
+  idle: 'waits for the next prompt',
+  queued: 'waits for the next prompt',
+  retrying: 'at work',
+  running: 'at work',
+} as const satisfies Record<ShownState, string>;
 
 /**
  * Lists the rules a node met, each once: those holding it now, and those it has read.
@@ -155,7 +165,13 @@ const rulesOf = (ctx: ChartContext, node: TreeNode): { holding: HeldRule[]; read
   const findings = Object.values(ctx.state.activity.findings)
     .filter(({ agentId, fixed }) => agentId === node.id && fixed === null)
     .map(({ rule }) => ({ id: rule, title: ruleCard(rule)?.title ?? rule }));
-  const waits = met.filter(({ file, released }) => file !== null && released === null);
+  // A log can tell one hold twice.
+  const waits = met.filter(
+    ({ file, id, released }, index) =>
+      file !== null &&
+      released === null &&
+      !met.slice(0, index).some(other => other.id === id && other.released === null),
+  );
   return {
     holding: waits.length > 0 ? waits : findings,
     read: [
@@ -322,10 +338,16 @@ export const linesOf = (
     read.length > 0 || callsOf(ctx, node).some(({ ruleFiles }) => ruleFiles !== null)
       ? 0
       : rulesLoaded(node);
+  const idle =
+    node.parent === null ? 'talks to Claude' : StateWords[shownState(ctx.state.tree, node)];
   return [
     [
       mark,
-      { bold: true, fg: Palette.text, text: ` ${target || (node.detail ?? idleWords(node))}` },
+      {
+        bold: true,
+        fg: Palette.text,
+        text: ` ${target || (node.detail ?? idle)}`,
+      },
     ],
     ...(held === null ? [] : holdLines(ctx, node, held, w)),
     [

@@ -320,9 +320,10 @@ const CallWords = {
 } as const;
 
 /**
- * Defines a file of rules a review cuts its corpus into for its readers, such as `rules-12.md`.
+ * Defines a file of rules a review cuts its corpus into for its readers, such as `rules-12.md` or
+ * `focus-2.md`.
  */
-const RuleFile = /(?:^|\/)rules-\d+\.md$/;
+const RuleFile = /(?:^|\/)(?:focus|rules)-\d+\.md$/;
 
 const callOf = (
   { detail, id, state = 'done', tool }: Extract<RunEvent, { kind: 'chat.tool' }>,

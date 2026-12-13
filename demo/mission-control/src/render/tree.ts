@@ -539,11 +539,23 @@ const labelOf = (node: TreeNode, label: string): string => {
 };
 
 /**
+ * Returns a label without the number it opens on, where what is around its node gives the same one.
+ */
+const withoutNumber = (label: string, around: number | undefined): string =>
+  label.replace(/^(?:PR|Issue) #?(\d+): (.)/i, (opening, number: string, first: string) =>
+    Number(number) === around ? first.toUpperCase() : opening,
+  );
+
+/**
  * Returns what a node works on, in plain words, or nothing where the log does not say.
  */
 export const targetOf = (tree: WorkTree, node: TreeNode): string => {
+  const around = ancestry(tree, node)
+    .slice(0, -1)
+    .map(numberOf)
+    .findLast(number => number !== null);
   if (node.label !== null && !node.name.endsWith(node.label)) {
-    const label = labelOf(node, node.label);
+    const label = withoutNumber(labelOf(node, node.label), around);
     if (label !== '') {
       return label;
     }
@@ -552,10 +564,6 @@ export const targetOf = (tree: WorkTree, node: TreeNode): string => {
     case 'agent':
     case 'skill': {
       // An agent given no label works on what the session or the skill around it does.
-      const around = ancestry(tree, node)
-        .slice(0, -1)
-        .map(numberOf)
-        .findLast(number => number !== null);
       return around === undefined ? '' : `#${around}`;
     }
     case 'session':
