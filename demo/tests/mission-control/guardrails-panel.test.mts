@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RunEvent, RunEventBody } from '../../mission-control/src/events.ts';
+import type { Desk } from '../../mission-control/src/render/context.ts';
 
 import { initialDesk } from '../../mission-control/src/render/context.ts';
 import { drawDesk } from '../../mission-control/src/render/desk.ts';
@@ -72,7 +73,7 @@ const wrote = (writer: string, path: string): RunEventBody => ({
   tool: 'Edit',
 });
 
-const frameAfter = (...bodies: RunEventBody[]): string[] => {
+const frameOn = (desk: Desk, bodies: readonly RunEventBody[]): string[] => {
   const entries = [...Cast, ...bodies].map((body, index) => {
     const event: RunEvent = {
       ...body,
@@ -86,7 +87,7 @@ const frameAfter = (...bodies: RunEventBody[]): string[] => {
   drawDesk(grid, {
     cols: 213,
     conversation: true,
-    desk: initialDesk(),
+    desk,
     display: entries.length,
     displayDuration: entries.length,
     factor: 1,
@@ -104,6 +105,8 @@ const frameAfter = (...bodies: RunEventBody[]): string[] => {
   });
   return grid.toPlain().split('\n');
 };
+
+const frameAfter = (...bodies: RunEventBody[]): string[] => frameOn(initialDesk(), bodies);
 
 const rowWith = (rows: readonly string[], words: string): string =>
   rows.find(row => row.includes(words)) ?? '';
@@ -203,6 +206,24 @@ describe('the guardrails panel', () => {
       },
     );
     expect(rowWith(rows, '■ NICK  ◉')).toContain('#5 Grams to ounces');
+  });
+
+  it('draws the commit of a change where the panel fills the screen', () => {
+    const rows = frameOn({ ...initialDesk(), focus: 'code', level: 'panel' }, [
+      wrote(agentId, file),
+      {
+        agentId: sessionId,
+        files: [file],
+        findings: 0,
+        id: 'commit-4',
+        kind: 'commit.run',
+        restaged: [],
+        sha: 'c9c97ec',
+        state: 'committed',
+      },
+    ]);
+    expect(rowWith(rows, 'COMMITTED')).toContain('COMMITTED c9c97ec');
+    expect(rowWith(rows, 'SKILL FLOW')).toBe('');
   });
 
   it('keeps the legend of the marks on screen', () => {

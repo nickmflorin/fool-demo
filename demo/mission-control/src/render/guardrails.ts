@@ -14,6 +14,7 @@ import { isBuilder } from '../skills.ts';
 import { baseName, plural } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
+import { isOpen } from './context.ts';
 import { fit } from './grid.ts';
 import { cellsOf, findingsOn, isFiring, isJudged, isTold, Later, loudest } from './guard-cells.ts';
 import { guardLegend, GuardMarks, markedName } from './marks.ts';
@@ -99,6 +100,11 @@ const BandRows = 8;
  */
 const FeedRows = 6;
 
+/**
+ * Defines the rows the feeds take where the panel fills the screen.
+ */
+const OpenFeedRows = 15;
+
 const cellSegments = ({ at, mark, text }: Cell, display: number, w: number): Segment[] => {
   const style = display - at < FreshSeconds ? FreshStyle[mark] : GuardMarks[mark].style;
   return [
@@ -170,7 +176,12 @@ const fleetsOf = (ctx: FrameContext): Fleet[] => {
             Number(litUp(b.change, ctx.display)) - Number(litUp(a.change, ctx.display)) ||
             a.change.started - b.change.started,
         );
-      const open = atWork.length > 0 ? atWork : own.slice(0, 1);
+      // Filling the screen, the panel has room for every change drawn out.
+      const open = isOpen(ctx.desk)
+        ? [...atWork, ...own.filter(entry => !atWork.includes(entry))]
+        : atWork.length > 0
+          ? atWork
+          : own.slice(0, 1);
       return {
         login,
         open,
@@ -727,9 +738,9 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
     rect.w,
   );
   caught.slice(0, rect.h - 1).forEach(({ finding, login }, index) => {
-    const isOpen = finding.fixed === null;
+    const isUnfixed = finding.fixed === null;
     const ending = finding.fixed === null ? 'being fixed' : FixedBy[finding.fixed.by];
-    const mark = GuardMarks[isOpen ? 'finding' : 'fixed'];
+    const mark = GuardMarks[isUnfixed ? 'finding' : 'fixed'];
     const parts: Segment[] = [
       { fg: developerColor(ctx.state, login), text: '■ ' },
       { ...mark.style, text: `${mark.icon} ` },
@@ -744,10 +755,10 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
       [
         ...parts,
         {
-          fg: isOpen ? Palette.red : Palette.muted,
+          fg: isUnfixed ? Palette.red : Palette.muted,
           text: fit(finding.message, rect.w - segmentsWidth(parts) - ending.length - 2),
         },
-        { fg: isOpen ? Palette.amber : Palette.green, text: `  ${ending}` },
+        { fg: isUnfixed ? Palette.amber : Palette.green, text: `  ${ending}` },
       ],
       rect.w,
     );
@@ -827,8 +838,10 @@ export const drawGuardrails = (grid: Grid, ctx: FrameContext, rect: Rect): void 
     grid.put(x, rect.y + 1, fit(what, w), { fg: Palette.muted });
   }
   const bandH = Math.min(
-    fleets.length > 1 ? BandRows : rect.h,
-    Math.floor((rect.h - 2 - FeedRows) / Math.max(1, fleets.length)),
+    fleets.length > 1 && !isOpen(ctx.desk) ? BandRows : rect.h,
+    Math.floor(
+      (rect.h - 2 - (isOpen(ctx.desk) ? OpenFeedRows : FeedRows)) / Math.max(1, fleets.length),
+    ),
   );
   const feedH = rect.h - 2 - bandH * fleets.length;
   fleets.forEach((fleet, index) => {
