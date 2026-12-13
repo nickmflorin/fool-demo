@@ -179,6 +179,7 @@ export const deskKeys = (ctx: NavContext, conversation = false): KeyHint[] => {
         ['←↑↓→', 'select'],
         ctx.desk.tree.follow ? ['▼', 'following'] : ['f', 'follow'],
         ['tab esc', 'conversations'],
+        ['⇧tab', 'diagnostics'],
         ['?', 'keys'],
       ];
     case 'panels':
@@ -306,6 +307,7 @@ export const deskHelp = (
           ['← ↑ ↓ →', 'the box in that direction'],
           ['f', 'follow the run again'],
           ['tab  esc', 'back to the conversations'],
+          ['⇧tab', 'the diagnostics'],
           ...playback,
         ],
         title: 'Agents',
@@ -340,7 +342,7 @@ export const deskHelp = (
           ...(conversation
             ? [
                 ['tab', 'the agents, as a flowchart'] as const,
-                ['←  esc', 'back to the conversations'] as const,
+                ['←  esc  ⇧tab', 'back to the conversations'] as const,
               ]
             : []),
           ...playback,

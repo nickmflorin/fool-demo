@@ -8,7 +8,7 @@ import type { Segment, Style } from './grid.ts';
 import type { Line } from './lines.ts';
 
 import { openQuestions } from '../entry/conversation.ts';
-import { isWriting } from '../entry/host.ts';
+import { isWriting, nextPrompt } from '../entry/host.ts';
 
 import { drawTooSmall, profileSegments, segmentsWidth, speedSegments } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
@@ -24,6 +24,11 @@ import { transcriptOf } from './transcript.ts';
 export interface EntryFrame {
   cols: number;
   host: EntryHost;
+  /**
+   * Whether a person is at the keyboard, so a tile says which key types its rehearsed prompt. A
+   * film presses its own.
+   */
+  isKeyed?: boolean;
   /**
    * Whether real agents play the run, which has no speed to set.
    */
@@ -199,12 +204,23 @@ const rowStarts = (cells: readonly string[], room: number): readonly number[] =>
   return starts;
 };
 
+/**
+ * Returns which keys type a tile's next rehearsed prompt, or null where it has none to start.
+ */
+const promptHint = (host: EntryHost, tile: Tile): null | string => {
+  const away = host.tiles.indexOf(tile) - host.focus;
+  return nextPrompt(tile) === undefined
+    ? null
+    : `press ${away < 0 ? '← then ' : away > 0 ? '→ then ' : ''}⏎ and the next prompt types itself`;
+};
+
 const inputLines = (
   tile: Tile,
   isFocused: boolean,
   question: OpenQuestion | undefined,
   size: number,
   now: number,
+  hint: null | string,
 ): Line[] => {
   const room = size - 3;
   const cells = chars(tile.input);
@@ -215,10 +231,10 @@ const inputLines = (
         { ...(isFocused ? Plain : Faint), text: '> ' },
         ...(isFocused ? [{ ...Plain, text: cursor ? '▌' : ' ' }] : []),
         {
-          ...Faint,
+          ...(question === undefined && hint !== null ? Plain : Faint),
           text:
             question === undefined
-              ? 'Tell Claude what to do'
+              ? (hint ?? 'Tell Claude what to do')
               : `${question.choices.join(', ')} or your own words`,
         },
       ],
@@ -255,7 +271,7 @@ const inputLines = (
 
 const drawTile = (
   grid: Grid,
-  { host, isRealTime, now, runClock, state, stopped }: EntryFrame,
+  { host, isKeyed, isRealTime, now, runClock, state, stopped }: EntryFrame,
   tile: Tile,
   rect: Rect,
   isFocused: boolean,
@@ -300,7 +316,14 @@ const drawTile = (
 
   const x = rect.x + 2;
   const size = rect.w - 4;
-  const input = inputLines(tile, isFocused, questions.at(0), size - 2, now);
+  const input = inputLines(
+    tile,
+    isFocused,
+    questions.at(0),
+    size - 2,
+    now,
+    isKeyed === true ? promptHint(host, tile) : null,
+  );
   const boxY = rect.y + rect.h - 3 - input.length;
   // Two questions at once must not look alike: only the tile the keys go to has its input lit.
   const boxEdge: Style = { fg: isFocused ? (asks ? Palette.amber : Palette.text) : Palette.rail };
@@ -428,6 +451,7 @@ const FooterKeys: readonly FooterKey[] = [
   { does: 'send', name: '⏎' },
   { does: 'speed', name: '+ -', simulated: true },
   { does: 'diagnostics', flips: true, name: 'tab' },
+  { does: 'agents', name: '⇧tab' },
   { does: 'menu', name: 'm' },
   { does: 'keys', name: '?' },
 ];

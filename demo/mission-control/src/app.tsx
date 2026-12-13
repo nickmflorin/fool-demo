@@ -1072,7 +1072,7 @@ export const App = ({
     }
     const conversation = talking();
     // Tab flips the view from the list of keys too, which closes.
-    if (model.help && conversation !== null && key.tab && !key.shift) {
+    if (model.help && conversation !== null && key.tab) {
       model.help = false;
     }
     const left =
@@ -1390,6 +1390,7 @@ export const App = ({
       model.conversation?.entry.isPanelView === false
         ? drawConversation(model.conversation, {
             cols,
+            isKeyed: true,
             now: performance.now() / 1000,
             profile: badge(),
             rows,

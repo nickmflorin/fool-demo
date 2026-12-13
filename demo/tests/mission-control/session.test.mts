@@ -327,6 +327,28 @@ describe('m in a tile', () => {
   });
 });
 
+describe('the key that types a rehearsed prompt', () => {
+  const rowsOf = (session: ConversationSession, isKeyed: boolean): string =>
+    drawConversation(session, {
+      cols: 213,
+      isKeyed,
+      now: 0,
+      profile: { agents: 'scripted', ci: 'simulated', github: 'simulated', name: 'dev' },
+      rows: 63,
+    }).toPlain();
+
+  it('is named in each tile that has a prompt to type', () => {
+    const rows = rowsOf(open('1'), true);
+    expect(rows).toContain('press ⏎ and the next prompt types itself');
+    expect(rows).toContain('press → then ⏎ and the next prompt types itself');
+  });
+
+  it('goes unsaid in a film, and where nothing is rehearsed', () => {
+    expect(rowsOf(open('1'), false)).not.toContain('types itself');
+    expect(rowsOf(open(), true)).not.toContain('types itself');
+  });
+});
+
 describe('flipping between the views', () => {
   it('opens the panels on both developers, then the agents, then the same tile', () => {
     const session = open();
@@ -341,6 +363,18 @@ describe('flipping between the views', () => {
     press(session, '', { tab: true });
     expect(session.entry.isPanelView).toBe(false);
     expect(session.entry.focus).toBe(1);
+  });
+
+  it('goes back a view on shift and tab', () => {
+    const session = open();
+    const shown = () => (session.entry.isPanelView ? session.engine.desk.view : 'tiles');
+    const back = { shift: true, tab: true };
+    expect(
+      [back, back, back].map(key => {
+        press(session, '', key);
+        return shown();
+      }),
+    ).toStrictEqual(['agents', 'panels', 'tiles']);
   });
 
   it('picks a box with the arrows in the agents view, and follows again on f', () => {

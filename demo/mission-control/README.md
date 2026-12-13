@@ -12,7 +12,7 @@ which declares its dependencies and its scripts.
 ```bash
 yarn workspace @larder/demo start            # the conversations; the presenter needs no other command
 yarn workspace @larder/demo start --fake     # Seed, Reset and status through the built-in stand-in
-yarn workspace @larder/demo start --preset 1 # with each developer's prompts rehearsed
+yarn workspace @larder/demo start --preset 1 # with each developer's prompts rehearsed: ⏎ types one
 ```
 
 Seed, Reset and the menu's repository line run
@@ -25,25 +25,25 @@ and reads down to 200 by 58. It still draws at 118 by 34; below that it reports 
 
 ## Keys
 
-| Where         | Key               | Does                                                              |
-| ------------- | ----------------- | ----------------------------------------------------------------- |
-| Conversations | type `⏎`          | Ask Claude for something, as the developer in focus               |
-| Conversations | `y` `a` `n`       | Answer a ⏸ question: yes, always or no; any other words reply     |
-| Conversations | `←` `→`           | The developer on the left or the right, while the input is empty  |
-| Conversations | `↑↓` PgUp PgDn    | Scroll the conversation                                           |
-| Conversations | `space`           | Carry on, while the run is paused                                 |
-| Both          | `tab`             | Flip between the conversations and the panels                     |
-| Both          | `m`               | The menu                                                          |
-| Both          | `+` `-`           | Speed: ×1, ×6, ×20, ×60 (DEV)                                     |
-| Both          | `?`               | Every key that works here                                         |
-| Panels        | `space`           | Pause and play; in LIVE, hold the picture while the agents go on  |
-| Panels        | `↑↓` `→` `←`      | Move between panels, open one, go back a level                    |
-| Panels        | `1`–`9`           | A tab of the open panel                                           |
-| Panels        | `f`               | The work tree follows the most active node again                  |
-| Panels        | `q`               | Back to the conversations                                         |
-| Replay        | `[` `,` / `]` `.` | Seek back / forward five seconds (⏪ / ⏩ shows beside the clock) |
-| Replay        | `r`               | Restart                                                           |
-| Replay        | `q`               | Quit                                                              |
+| Where         | Key               | Does                                                                 |
+| ------------- | ----------------- | -------------------------------------------------------------------- |
+| Conversations | type `⏎`          | Ask Claude for something, as the developer in focus                  |
+| Conversations | `y` `a` `n`       | Answer a ⏸ question: yes, always or no; any other words reply        |
+| Conversations | `←` `→`           | The developer on the left or the right, while the input is empty     |
+| Conversations | `↑↓` PgUp PgDn    | Scroll the conversation                                              |
+| Conversations | `space`           | Carry on, while the run is paused                                    |
+| Both          | `tab`, `⇧tab`     | The next view, or the one before: conversations, diagnostics, agents |
+| Both          | `m`               | The menu                                                             |
+| Both          | `+` `-`           | Speed: ×1, ×6, ×20, ×60 (DEV)                                        |
+| Both          | `?`               | Every key that works here                                            |
+| Panels        | `space`           | Pause and play; in LIVE, hold the picture while the agents go on     |
+| Panels        | `↑↓` `→` `←`      | Move between panels, open one, go back a level                       |
+| Panels        | `1`–`9`           | A tab of the open panel                                              |
+| Panels        | `f`               | The work tree follows the most active node again                     |
+| Panels        | `q`               | Back to the conversations                                            |
+| Replay        | `[` `,` / `]` `.` | Seek back / forward five seconds (⏪ / ⏩ shows beside the clock)    |
+| Replay        | `r`               | Restart                                                              |
+| Replay        | `q`               | Quit                                                                 |
 
 The menu holds the run while it is open:
 
@@ -59,11 +59,11 @@ The menu holds the run while it is open:
 A word that starts with m can still be typed into an empty input: the menu closes at its second
 letter, which goes into the input with the m.
 
-A preset is a file in `demo/presets/` that holds what each developer says. With one open, any key in
-an empty input types that developer's next prompt at a person's pace and sends it. A reply types
-itself two seconds after Claude ends its turn, unless the presenter types first. While a prompt
-types, `⏎` sends it at once and `esc` drops that developer's script, so the presenter's own words go
-in instead.
+A preset is a file in `demo/presets/` that holds what each developer says. With one open, nothing
+starts by itself: the input names the key, and any key in an empty input types that developer's next
+prompt at a person's pace and sends it. A reply types itself two seconds after Claude ends its turn,
+unless the presenter types first. While a prompt types, `⏎` sends it at once and `esc` drops that
+developer's script, so the presenter's own words go in instead.
 
 With the mouse on, a click picks a developer, focuses a panel, opens a tab, opens a pull request's
 row, picks a line of the menu, and seeks from the footer's progress bar. The wheel moves through the

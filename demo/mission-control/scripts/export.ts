@@ -12,7 +12,8 @@ const Usage = `Films Mission Control to video frames, 30 a second.
 
   mission-control:export --profile <name> --out <dir> [options]
     --preset <name>            films two developers' conversations, each typing its prompt; --keys
-                               adds keys to that, and tab flips to the panels and back
+                               adds keys to that: tab goes to the diagnostics, the agents and
+                               back, and backtab goes the other way
     --type-at <times>          when each developer starts typing, as 2s,25s (one after the other)
     --answer-after <time>      how long a question waits in a conversation before a yes (3s)
     --scenario single|team     the engine's scenario (the profile's, else team)
