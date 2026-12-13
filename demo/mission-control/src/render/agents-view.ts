@@ -359,7 +359,10 @@ const drawCrossings = (
 
     const start = edge(from, isDown, 0.8);
     const route = ends
-      .map(to => routeBetween(start, edge(to, !isDown, 0.8), area, boxes, taken))
+      .map(to => edge(to, !isDown, 0.8))
+      // An arrow that landed on another connector would be lost in it.
+      .filter(({ x, y }) => !taken.has(`${x},${y}`))
+      .map(to => routeBetween(start, to, area, boxes, taken))
       .find(found => found !== null);
     if (route === undefined) {
       continue;
