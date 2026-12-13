@@ -33,8 +33,8 @@ import {
   conversationMouse,
   drawConversation,
   entryHelp,
-  flipView,
   resumeOnWords,
+  showTiles,
   startConversation,
   startEngine,
   startLiveConversation,
@@ -892,6 +892,20 @@ export const App = ({
     return null;
   };
 
+  /**
+   * Returns the key a click on "back" stands for: ← moves between the boxes of the agents view, so
+   * esc leaves that one.
+   */
+  const backKey = (): Key => {
+    switch (talking()?.engine.desk.view) {
+      case 'agents':
+        return { ...NoKey, escape: true };
+      case 'panels':
+      case undefined:
+        return { ...NoKey, leftArrow: true };
+    }
+  };
+
   const onMouse = (event: MouseEvent): void => {
     if (!model.mouse) {
       return;
@@ -973,7 +987,7 @@ export const App = ({
     }
     // A right-click goes back one level, as ← does.
     if (event.button === 2) {
-      onKey('', { ...NoKey, leftArrow: true });
+      onKey('', backKey());
       return;
     }
     if (event.button !== 0 || target === undefined) {
@@ -987,7 +1001,7 @@ export const App = ({
     const action = target.action;
     switch (action.kind) {
       case 'back':
-        onKey('', { ...NoKey, leftArrow: true });
+        onKey('', backKey());
         return;
       case 'menu':
         return;
@@ -1027,12 +1041,18 @@ export const App = ({
       desk.on.desk.focus = action.panel as PanelId;
       desk.on.desk.tabs[action.panel as PanelId] = action.index;
     } else if (action.kind === 'agent') {
-      // Picks the agent's node in the work tree, and a double-click opens its detail.
-      desk.on.desk.focus = 'tree';
-      desk.on.desk.tree = { ...desk.on.desk.tree, cursor: action.id, follow: false };
-      desk.on.desk.level = double ? 'detail' : 'panel';
+      opened.tree = { ...opened.tree, cursor: action.id, follow: false };
+      switch (opened.view) {
+        case 'agents':
+          return;
+        case 'panels':
+          // Picks the agent's node in the work tree, and a double-click opens its detail.
+          opened.focus = 'tree';
+          opened.level = double ? 'detail' : 'panel';
+      }
     }
   };
+
   if (mouse !== null) {
     mouse.handle = onMouse;
   }
@@ -1279,7 +1299,7 @@ export const App = ({
         return;
       case 'out':
         if (model.conversation !== null) {
-          flipView(model.conversation);
+          showTiles(model.conversation);
         } else if (input.toLowerCase() === 'q') {
           exit();
         }
@@ -1360,6 +1380,7 @@ export const App = ({
     model.help = true;
     model.helpNote = `${name} does nothing here. These keys do:`;
   }
+
   useInput(onKey);
 
   let grid: Grid;

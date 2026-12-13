@@ -218,6 +218,10 @@ export interface TreeLayout {
    * True once the run is at rest, when folded work opens again for as long as the lines fit.
    */
   settled?: boolean;
+  /**
+   * Whether each node's steps have lines of their own. They do unless this says not.
+   */
+  steps?: boolean;
 }
 
 /**
@@ -233,9 +237,11 @@ export const treeLines = (
 ): TreeLine[] => {
   const maxDepth = layout.maxDepth ?? Number.POSITIVE_INFINITY;
   const withRules = layout.rules ?? true;
+
   const draw = (folded: ReadonlySet<string>): { candidates: TreeNode[]; lines: TreeLine[] } => {
     const lines: TreeLine[] = [];
     const candidates: TreeNode[] = [];
+
     const visit = (id: string, guides: string, connector: string, depth: number): void => {
       const node = nodeAt(tree, id);
       if (node === undefined || node.started > display) {
@@ -250,9 +256,20 @@ export const treeLines = (
       if (mayFold(tree, node, display, unfolded)) {
         candidates.push(node);
       }
-      const children = node.children.filter(
-        child => (nodeAt(tree, child)?.started ?? Infinity) <= display,
-      );
+      const children = node.children.filter(childId => {
+        const child = nodeAt(tree, childId);
+        if (child === undefined || child.started > display) {
+          return false;
+        }
+        switch (child.kind) {
+          case 'agent':
+          case 'session':
+          case 'skill':
+            return true;
+          case 'step':
+            return layout.steps !== false;
+        }
+      });
       const nested =
         depth === 0
           ? ''
@@ -271,11 +288,13 @@ export const treeLines = (
         visit(child, nested, index === children.length - 1 ? '└─' : '├─', depth + 1),
       );
     };
+
     if (root !== undefined) {
       visit(root, '', '', 0);
     }
     return { candidates, lines };
   };
+
   const folded = new Set<string>();
   let shown = draw(folded);
   /* Folds the subtree that finished longest ago until the lines fit; one that still overflows when
@@ -615,7 +634,7 @@ const outcomeParts = (
 /**
  * Draws a list of tree lines into a rect, from line `top`, with the cursor's line marked.
  */
-const drawLines = (
+export const drawLines = (
   grid: Grid,
   ctx: FrameContext,
   rect: Rect,
@@ -900,12 +919,14 @@ export const drawNodeDetail = (
   const leftW = agent === undefined ? rect.w : Math.max(40, Math.floor(rect.w * 0.5));
   let y = rect.y;
   const last = rect.y + rect.h - 1;
+
   const line = (parts: Segment[]): void => {
     if (y <= last) {
       grid.segments(rect.x, y, parts, leftW - 2);
       y += 1;
     }
   };
+
   const chain = ancestry(tree, node);
   line(
     chain.flatMap((step, index): Segment[] => [
@@ -919,8 +940,10 @@ export const drawNodeDetail = (
   );
   line([]);
   const state = shownState(tree, node);
+
   const fact = (label: string, value: Segment[]): void =>
     line([{ fg: Palette.title, text: label.padEnd(10) }, ...value]);
+
   fact('is', [
     { text: `${glyphOf(node)} ` },
     { fg: Palette.text, text: KindName[node.kind] ?? node.kind },

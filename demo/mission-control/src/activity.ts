@@ -171,7 +171,10 @@ export interface Dossier {
    */
   checked: Partial<Record<CodeStage, { display: number; failing: CheckName[] }>>;
   currentSkill: string;
-  effort: string;
+  /**
+   * The reasoning effort its launch named, or null where the log does not say.
+   */
+  effort: null | string;
   filesRead: string[];
   filesWritten: string[];
   findings: string[];
@@ -191,7 +194,7 @@ export interface Dossier {
 export const emptyDossier = (): Dossier => ({
   checked: {},
   currentSkill: '',
-  effort: 'medium',
+  effort: null,
   filesRead: [],
   filesWritten: [],
   findings: [],
@@ -433,10 +436,12 @@ export const reduceActivity = (
   display: number,
 ): Activity => {
   let activity = after.activity;
+
   const pullRequestOf = (agentId: null | string): null | number =>
     agentId === null
       ? null
       : (after.agents.find(agent => agent.id === agentId)?.pullRequest ?? null);
+
   switch (event.kind) {
     case 'agent.activity': {
       const target = event.target;
@@ -465,7 +470,7 @@ export const reduceActivity = (
       activity = dossier(activity, event.agentId, entry => ({
         ...entry,
         currentSkill: event.skill ?? lookup(SkillOfType, event.agentType) ?? '',
-        effort: event.effort ?? (event.model === 'opus' ? 'medium' : 'medium'),
+        effort: event.effort ?? null,
         skill: event.skill ?? lookup(SkillOfType, event.agentType) ?? 'pr-managing',
       }));
       const previous = [...before.agents]
@@ -1057,6 +1062,7 @@ export const reduceActivity = (
       });
     case 'thread.replied': {
       const cards = activity.reviewCards.slice();
+
       const words = (text: string): Set<string> =>
         new Set(
           text
@@ -1064,6 +1070,7 @@ export const reduceActivity = (
             .split(/\W+/)
             .filter(word => word.length > 3),
         );
+
       const wanted = words(event.text);
       let target: null | {
         card: ReviewCard;
