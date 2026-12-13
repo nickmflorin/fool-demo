@@ -10,7 +10,23 @@ export type Actor = 'agent' | 'teammate' | 'you';
 
 export type Severity = 'high' | 'low' | 'medium';
 
-export type RunLabel = 'SIMULATED RUN' | 'TIME-LAPSE OF A RECORDED RUN';
+export type RunLabel = 'LIVE RUN' | 'REHEARSAL' | 'SIMULATED RUN' | 'TIME-LAPSE OF A RECORDED RUN';
+
+/**
+ * Defines what was real in a run, in the words its profile uses.
+ */
+export interface RunReality {
+  /**
+   * Who played the agents: live sessions, a recording of them, or the engine.
+   */
+  agents: 'live' | 'recorded' | 'scripted';
+  ci: 'actions' | 'simulated';
+  github: 'real' | 'simulated';
+  /**
+   * The name of the profile it ran under.
+   */
+  profile: string;
+}
 
 /**
  * The stops of the flow map, in reading order. Typed as the control contract types them.
@@ -262,6 +278,10 @@ export type RunEventBody =
       kind: 'run.started';
       label: RunLabel;
       product: string;
+      /**
+       * What was real in the run. Absent in older logs, which are never shown as real.
+       */
+      reality?: RunReality;
       /**
        * The GitHub repository the run works on, as owner/name, where GitHub is real. Absent in
        * older logs.

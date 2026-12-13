@@ -80,7 +80,7 @@ export const createTypist = (
     }
     const started = {
       natural: promptSeconds(next.text),
-      room: secondsUntil(now, next.at),
+      room: Math.max(0, secondsUntil(now, next.at)),
       words: next,
     };
     if (started.room > started.natural) {
