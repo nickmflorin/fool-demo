@@ -842,8 +842,6 @@ export const App = ({
       if (model.player !== null && model.player.desk.seek !== null && current > model.seekUntil) {
         model.player.desk.seek = null;
       }
-      /* The work tree moves to the busiest developer on the timer, slowly, so the frame stays a
-         pure drawing. */
       const shown = view();
       if (shown !== null) {
         tickView(shown.on, shown.state, shown.display);

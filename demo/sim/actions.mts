@@ -20,6 +20,7 @@ const OptionText: Record<Option | WorkOption, string> = {
   fixCi: 'fix CI',
   mergeWhenReady: 'merge when ready',
   planFirst: 'plan first',
+  planOnPr: 'plan on a draft PR',
   refuteFindings: 'refute findings',
   selfReview: 'self-review',
   stack: 'stacked',
@@ -319,7 +320,7 @@ export function* runAction(sim: Sim, action: Action, origin: Origin, _queueId: s
         backlogOf(sim, action.developer, action.count),
         AllFollowUps,
         origin,
-        'backlog-working',
+        'backlog',
       );
       return;
     case 'workOnIssues':
@@ -329,7 +330,7 @@ export function* runAction(sim: Sim, action: Action, origin: Origin, _queueId: s
         action.issues,
         action.options,
         origin,
-        'issues-implementing',
+        'request',
         action.on,
       );
       return;

@@ -16,6 +16,7 @@ import type { Story } from './story.ts';
 import type { WorkTree } from './tree.ts';
 
 import { initialActivity, reduceActivity } from './activity.ts';
+import { reduceGuardrails } from './guardrails.ts';
 import { lookup } from './lookup.ts';
 import { initialStory, reduceStory } from './story.ts';
 import { initialTree, reduceTree } from './tree.ts';
@@ -1079,7 +1080,16 @@ const withActivity = (
   log: number,
   display: number,
 ): BoardState => {
-  const activity = reduceActivity(before, after, event, log, display);
+  const folded = reduceActivity(before, after, event, log, display);
+  const activity = {
+    ...folded,
+    guardrails: reduceGuardrails(
+      folded.guardrails,
+      event,
+      display,
+      'id' in event ? lookup(folded.findings, event.id ?? '') : undefined,
+    ),
+  };
   const raised =
     activity.toasts.length > 0 &&
     activity.toasts[activity.toasts.length - 1] !==

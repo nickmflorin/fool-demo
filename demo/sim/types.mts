@@ -13,7 +13,11 @@ export type Option =
  * Defines how an agent goes about an issue: plan it and ask first, open a draft, or stack each
  * pull request on the one before it.
  */
-export type WorkOption = 'draft' | 'planFirst' | 'stack';
+/**
+ * Defines the ways of working on an issue. A plan is put to its developer in the conversation, or
+ * on a draft pull request that holds nothing else yet.
+ */
+export type WorkOption = 'draft' | 'planFirst' | 'planOnPr' | 'stack';
 
 export type StandingOrder =
   | 'addressFeedback'

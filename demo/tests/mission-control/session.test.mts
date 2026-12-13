@@ -16,6 +16,7 @@ import {
 } from '../../mission-control/src/entry/session.ts';
 import { tickView } from '../../mission-control/src/host.ts';
 import { NoKey } from '../../mission-control/src/keys.ts';
+import { treeTab } from '../../mission-control/src/render/tree.ts';
 
 import { scriptedLiveWorld } from './live-world.mts';
 
@@ -327,18 +328,26 @@ describe('m in a tile', () => {
 });
 
 describe('flipping between the views', () => {
-  it('opens the panels on the focused developer, and comes back to the same tile', () => {
+  it('opens the panels on both developers, and comes back to the same tile', () => {
     const session = open();
     press(session, '', { rightArrow: true });
     type(session, 'pick up issue 4');
     play(session, 0, 5);
     press(session, '', { tab: true });
     expect(session.entry.isPanelView).toBe(true);
-    expect(
-      session.engine.run.state.tree.developers.at(session.engine.desk.tabs.tree ?? -1)?.login,
-    ).toBe('nicksfriend-ai');
+    expect(treeTab({ desk: session.engine.desk, state: session.engine.run.state })).toBe(2);
     press(session, '', { tab: true });
     expect(session.entry.isPanelView).toBe(false);
+    expect(session.entry.focus).toBe(1);
+  });
+
+  it('comes back to the developer picked in the panels', () => {
+    const session = open();
+    type(session, 'pick up issue 4');
+    play(session, 0, 5);
+    press(session, '', { tab: true });
+    session.engine.desk.tabs = { ...session.engine.desk.tabs, tree: 1 };
+    press(session, '', { tab: true });
     expect(session.entry.focus).toBe(1);
   });
 

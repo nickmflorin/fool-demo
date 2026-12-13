@@ -1,12 +1,16 @@
 /**
- * Describes the plan an agent puts to its developer before it writes anything.
+ * Describes what the planning skill finds for an issue before anything is written.
  */
 export interface WorkPlan {
   /**
-   * What changes and why, a step at a time, each with the file it lands in.
+   * What behaves differently afterwards.
    */
-  steps: readonly string[];
-  testing: string;
+  change: string;
+  /**
+   * What each file will do and why, by its path: the source first, then the specs.
+   */
+  files: Readonly<Record<string, string>>;
+  outOfScope: string;
 }
 
 /**
@@ -14,75 +18,90 @@ export interface WorkPlan {
  */
 export const WorkPlans: Readonly<Partial<Record<string, WorkPlan>>> = {
   'api-stock-level': {
-    steps: [
-      "Send each item's stock status with it, so a client can tell running low from run out " +
-        '(services/api/src/serialize.mts)',
-      "Take it from the pantry package's own answer, so the two can never disagree",
-    ],
-    testing: 'one item that is out, one that is low and one that is fine, through the API',
+    change: 'The API says whether each item is out, low or fine.',
+    files: {
+      'services/api/src/serialize.mts':
+        "send each item's stock status, taken from the pantry package so the two never disagree",
+      'services/api/tests/handlers.test.mts': 'the status in a full response',
+      'services/api/tests/serialize.test.mts': 'one item that is out, one low and one fine',
+    },
+    outOfScope: 'how the status is worked out',
   },
   'expiry-window': {
-    steps: [
-      'List the items that expire within a number of days, counting the first and the last day ' +
-        '(packages/pantry/src/pantry.mts)',
-      'Leave out an item with no expiry date, since it never goes off ' +
-        '(packages/pantry/src/expiry.mts)',
-    ],
-    testing: 'the first and last day of the window, the day after it, and an item with no date',
+    change: 'The pantry lists the items that expire within a number of days.',
+    files: {
+      'packages/pantry/src/expiry.mts':
+        'say whether a date falls in the window, counting its first and last day',
+      'packages/pantry/src/pantry.mts': 'list the items whose date does',
+      'packages/pantry/tests/expiry.test.mts':
+        'the first and last day, the day after, and an item with no date',
+    },
+    outOfScope: 'showing the list in the API or the command line',
   },
   'extract-stock-level': {
-    steps: [
-      'Say whether an item is out, low or fine in one place (packages/pantry/src/stock-level.mts)',
-      'Share it from the package, so the API can use it next (packages/pantry/src/index.mts)',
-    ],
-    testing: 'one item for each of the three levels',
+    change: 'One place says whether an item is out, low or fine.',
+    files: {
+      'packages/pantry/src/index.mts': 'share it, so the API can use it next',
+      'packages/pantry/src/stock-level.mts': 'work the level out from the stock and threshold',
+      'packages/pantry/tests/stock-level.test.mts': 'one item for each level',
+    },
+    outOfScope: 'the API, which has an issue of its own',
   },
   'grams-to-ounces': {
-    steps: [
-      'Add ounces beside grams and kilograms (packages/units/src/quantity.mts)',
-      'Accept "oz" when an item is restocked, so an American recipe can be followed as written ' +
-        '(services/api/src/handlers.mts)',
-    ],
-    testing: '16 ounces to grams and back, and a restock in ounces',
+    change: 'A quantity can be given in ounces and converted to grams and back.',
+    files: {
+      'packages/units/src/quantity.mts': 'add ounces beside grams and kilograms',
+      'packages/units/tests/quantity.test.mts': '16 ounces to grams and back, and a mixed sum',
+      'services/api/src/handlers.mts': 'accept "oz" when an item is restocked',
+    },
+    outOfScope: 'pounds',
   },
   'low-stock-boundary': {
-    steps: [
-      'Count an item exactly at its threshold as low, as the documentation already promises ' +
-        '(packages/pantry/src/reorder.mts)',
-      'Change nothing for an item above or below it',
-    ],
-    testing: 'items just below, exactly at and just above the threshold',
+    change: 'An item exactly at its threshold counts as low, as the documentation promises.',
+    files: {
+      'packages/pantry/src/reorder.mts': 'compare with "at or below", and change nothing else',
+      'packages/pantry/tests/pantry.test.mts': 'the item in the list of what to reorder',
+      'packages/pantry/tests/reorder.test.mts': 'just below, exactly at and just above',
+      'services/api/tests/server.test.mts': 'the item at its threshold in the API',
+    },
+    outOfScope: 'how much to order, which is the case size issue',
   },
   'money-format-parts': {
-    steps: [
-      'Give the symbol and the number of an amount on their own, so a screen can line prices up ' +
-        '(packages/units/src/money.mts)',
-      'Leave the finished text as it is, so nothing that shows money today changes',
-    ],
-    testing: 'every currency',
+    change: 'The symbol and the number of an amount can be had on their own.',
+    files: {
+      'clis/larder/src/commands/list.mts': 'line the prices up with them',
+      'packages/units/src/index.mts': 'share the parts',
+      'packages/units/src/money.mts': 'return the parts, and build the text from them',
+      'packages/units/tests/money.test.mts': 'every currency',
+      'services/api/src/serialize.mts': 'send the parts beside the text',
+    },
+    outOfScope: 'new currencies',
   },
   'money-minor-units': {
-    steps: [
-      'Show an amount under one dollar in cents, so 45 cents reads "45¢", with pence and euro ' +
-        'cents the same way (packages/units/src/money.mts)',
-      'Keep zero as "$0.00", and everything from "$1.00" up as it is today',
-    ],
-    testing: 'each currency, zero, 99 cents and exactly one dollar',
+    change: 'An amount under one dollar reads in cents, so 45 cents is "45¢".',
+    files: {
+      'packages/units/src/money.mts': 'format small amounts so, with pence and euro cents alike',
+      'packages/units/tests/money.test.mts': 'each currency, zero, 99 cents and one dollar',
+    },
+    outOfScope: 'amounts of one dollar and more, which stay as they are',
   },
   'reorder-case-size': {
-    steps: [
-      'Round each order up to whole cases, because suppliers only sell by the case ' +
-        '(packages/pantry/src/reorder.mts)',
-      'Leave an order that is already a whole number of cases as it is, so nobody buys one too ' +
-        'many',
-    ],
-    testing: 'a part case, an exact number of cases, and an item that needs no order',
+    change: 'An order is rounded up to whole cases, as suppliers sell them.',
+    files: {
+      'packages/pantry/src/reorder.mts': 'round up, and leave a whole number of cases as it is',
+      'packages/pantry/tests/reorder.test.mts': 'a part case, an exact case, and no order',
+    },
+    outOfScope: 'the price of an order',
   },
   'shopping-list-endpoint': {
-    steps: [
-      'List each item that is running low with how much to buy (services/api/src/handlers.mts)',
-      'Answer with it at a new address, /shopping-list (services/api/src/server.mts)',
-    ],
-    testing: 'several low items, and a full pantry, which gives an empty list',
+    change: 'GET /shopping-list answers with what to buy and how much.',
+    files: {
+      'packages/units/src/money.mts': 'add up the line totals before rounding',
+      'services/api/src/handlers.mts': 'list each item that is low, with its quantity and price',
+      'services/api/src/server.mts': 'serve it at /shopping-list',
+      'services/api/tests/handlers.test.mts': 'several low items, and a full pantry',
+      'services/api/tests/server.test.mts': 'the answer at the new address',
+    },
+    outOfScope: 'sending the list anywhere',
   },
 };

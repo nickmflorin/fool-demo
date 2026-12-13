@@ -7,7 +7,6 @@ import type { Key } from 'ink';
 import { talks, withSpeed } from './engine.ts';
 import { formKey } from './render/action.ts';
 import { deskKey } from './render/nav.ts';
-import { steerTree } from './render/tree.ts';
 
 /**
  * Defines how many run seconds an engine run moves per second on screen: from slowed down for a
@@ -52,12 +51,10 @@ export interface EngineHost extends HostView {
 }
 
 /**
- * Moves a shown run one tick, as the app's timer and the frame exporter both do: the work tree
- * steers to the busiest developer, and a pause point the run has just reached stops it there, to
- * show the moment on GitHub.
+ * Moves a shown run one tick, as the app's timer and the frame exporter both do: a pause point the
+ * run has just reached stops it there, to show the moment on GitHub.
  */
 export const tickView = (on: HostView, state: BoardState, display: number): void => {
-  on.desk.tree = steerTree(on.desk.tree, state.tree, display);
   const point = state.pausePoint;
   if (point !== null && point.display > on.seenPause) {
     on.seenPause = point.display;

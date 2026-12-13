@@ -13,7 +13,8 @@ import { segmentsWidth } from './chrome.ts';
 import { treeBodyHeight } from './desk.ts';
 import { clip, fit, squeeze, width } from './grid.ts';
 import { drawInspector } from './inspector.ts';
-import { Palette, span, SpinnerFrames } from './theme.ts';
+import { KindMarks, markedName } from './marks.ts';
+import { developerColor, Palette, span, SpinnerFrames } from './theme.ts';
 
 /**
  * Seconds a finished subtree stays open before it folds to one line.
@@ -41,15 +42,30 @@ export interface TreeLine {
   rules: boolean;
 }
 
-const Glyph: Record<string, string> = { agent: '●', session: '◉', skill: '◆', step: '▪' };
+const Glyph = {
+  agent: KindMarks.agent.icon,
+  session: KindMarks.session.icon,
+  skill: KindMarks.skill.icon,
+  step: '▪',
+} as const satisfies Record<TreeNode['kind'], string>;
 
 const Superscript = '⁰¹²³⁴⁵⁶⁷⁸⁹';
 
 const superscript = (value: number): string =>
   [...String(value)].map(digit => Superscript[Number(digit)] ?? digit).join('');
 
-export const glyphOf = (node: TreeNode): string =>
-  node.kind === 'agent' && node.hollow ? '○' : (Glyph[node.kind] ?? '·');
+export const glyphOf = ({ kind }: TreeNode): string => Glyph[kind];
+
+/**
+ * Returns the hue of a node's mark: its kind's, or its developer's for a session.
+ */
+const markColor = (ctx: FrameContext, { developer, kind }: TreeNode): string =>
+  ({
+    agent: KindMarks.agent.style.fg,
+    session: developerColor(ctx.state, developer),
+    skill: KindMarks.skill.style.fg,
+    step: Palette.text,
+  })[kind];
 
 /**
  * Defines the agent types whose work is reading, never writing, so the rules they load are a count
@@ -118,74 +134,12 @@ export const rulesLoaded = (node: TreeNode): number =>
 export const treeDeveloper = (state: BoardState, tab: number): null | string =>
   state.tree.developers[tab]?.login ?? null;
 
-export const treeTab = (ctx: Pick<FrameContext, 'desk' | 'state'>): number => {
-  const { developers } = ctx.state.tree;
-  const chosen = ctx.desk.tabs.tree;
-  if (chosen !== undefined) {
-    return Math.max(0, Math.min(developers.length, chosen));
-  }
-  const auto = ctx.desk.tree.auto?.login ?? busiest(ctx.state.tree);
-  return Math.max(
-    0,
-    developers.findIndex(developer => developer.login === auto),
-  );
-};
-
 /**
- * The developer with the most agents running, the earlier one on a tie.
+ * Returns the tab the tree is on: every developer side by side until the presenter picks one.
  */
-const busiest = (tree: WorkTree): null | string => {
-  let best: null | string = null;
-  let most = -1;
-  for (const developer of tree.developers) {
-    const running = runningAgents(tree, developer.login);
-    if (running > most) {
-      best = developer.login;
-      most = running;
-    }
-  }
-  return best;
-};
-
-/**
- * Seconds another developer has to stay busier before the followed tree moves to them.
- */
-const SteerSeconds = 3;
-
-/**
- * Moves the developer the tree follows, slowly: off one with nothing running at once, to a busier
- * one only once they have stayed busier for a few seconds, and never while the presenter has
- * scrolled.
- */
-export const steerTree = (view: TreeView, tree: WorkTree, display: number): TreeView => {
-  if (!view.follow) {
-    return view;
-  }
-  const best = busiest(tree);
-  if (best === null) {
-    return view;
-  }
-  const current = view.auto?.login;
-  if (current === undefined || !tree.developers.some(developer => developer.login === current)) {
-    return { ...view, auto: { challenger: null, login: best } };
-  }
-  const mine = runningAgents(tree, current);
-  const theirs = runningAgents(tree, best);
-  if (best === current || theirs <= mine) {
-    return view.auto?.challenger === null
-      ? view
-      : { ...view, auto: { challenger: null, login: current } };
-  }
-  if (mine === 0) {
-    return { ...view, auto: { challenger: null, login: best } };
-  }
-  const challenger = view.auto?.challenger;
-  if (challenger?.login !== best) {
-    return { ...view, auto: { challenger: { login: best, since: display }, login: current } };
-  }
-  return display - challenger.since >= SteerSeconds
-    ? { ...view, auto: { challenger: null, login: best } }
-    : view;
+export const treeTab = ({ desk, state }: Pick<FrameContext, 'desk' | 'state'>): number => {
+  const { length } = state.tree.developers;
+  return Math.max(0, Math.min(length, desk.tabs.tree ?? (length === 1 ? 0 : length)));
 };
 
 /**
@@ -559,8 +513,7 @@ const lineSegments = (
     return {
       left: [
         guide,
-        { fg: Palette.muted, text: '≡ ' },
-        { bold: true, fg: Palette.title, text: 'rules  ' },
+        ...markedName('rule', 'rules  '),
         { fg: Palette.text, text: topicsText(node.topics) },
       ],
       summary: '',
@@ -580,7 +533,7 @@ const lineSegments = (
     guide,
     markOf(state, ctx.display),
     { text: ' ' },
-    { fg: finished ? Palette.muted : Palette.text, text: `${glyphOf(node)}${deep} ` },
+    { fg: finished ? Palette.muted : markColor(ctx, node), text: `${glyphOf(node)}${deep} ` },
     nameStyle,
   ];
   if (node.model !== null) {
@@ -863,17 +816,21 @@ const drawAll = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const colW = Math.floor((rect.w - (count - 1)) / count);
   tree.developers.forEach((developer, index) => {
     const x = rect.x + index * (colW + 1);
+
     /* Each column goes as deep as its room allows, so a quiet moment shows agents and steps and a
        busy one keeps to the sessions and their skills. */
-    const at = (maxDepth: number): TreeLine[] =>
+    const at = (maxDepth: number, rules = false): TreeLine[] =>
       treeLines(tree, tree.roots[developer.login], ctx.display, ctx.desk.tree.unfolded, {
         maxDepth,
         room: rect.h,
-        rules: false,
+        rules,
         settled: isSettled(ctx.state),
       });
+
     const lines =
-      AllDepths.map(at).find(candidate => candidate.length <= rect.h) ?? at(AllDepths.at(-1) ?? 0);
+      [at(Number.POSITIVE_INFINITY, true), ...AllDepths.map(depth => at(depth))].find(
+        candidate => candidate.length <= rect.h,
+      ) ?? at(AllDepths.at(-1) ?? 0);
     const column: Rect = { h: rect.h, w: colW, x, y: rect.y };
     const top = Math.max(0, lines.length - rect.h);
     drawLines(grid, ctx, column, lines, top, null);
