@@ -224,6 +224,27 @@ const holdLines = (ctx: ChartContext, node: TreeNode, held: string, w: number): 
 };
 
 /**
+ * Defines the colors of a line the last write added and one it removed.
+ */
+const DiffColor: Partial<Record<string, string>> = { '+': Palette.green, '-': Palette.red };
+
+/**
+ * Defines how many of the lines an agent last wrote its box shows.
+ */
+const MostCode = 5;
+
+/**
+ * Returns the lines of code an agent last wrote, while the file is still its own.
+ */
+const codeOf = (ctx: ChartContext, node: TreeNode): string[] =>
+  Object.values(ctx.state.activity.guardrails.trails)
+    .flatMap(({ files }) => files)
+    .filter(({ by, excerpt }) => by === node.id && excerpt.length > 0)
+    .sort((a, b) => (b.written?.display ?? 0) - (a.written?.display ?? 0))
+    .at(0)
+    ?.excerpt.slice(0, MostCode) ?? [];
+
+/**
  * Lists what a node's box says in `w` columns, the most needed first.
  */
 export const linesOf = (
@@ -242,10 +263,9 @@ export const linesOf = (
         : numberOf({ label: target, name: '' });
     const said = (
       isClosed
-        ? [
-            number === null ? '' : `#${number}`,
-            node.summary ?? (number === null ? target : node.detail),
-          ]
+        ? number === null
+          ? [node.summary, node.summary !== null && /#\d/.test(titleOf(node)) ? '' : target]
+          : [node.summary?.includes(`#${number}`) ? '' : `#${number}`, node.summary ?? node.detail]
         : [target, node.summary ?? node.detail]
     )
       .filter(Boolean)
@@ -282,6 +302,9 @@ export const linesOf = (
         stateMark(ctx, step),
         { fg: index === 0 ? Palette.text : Palette.muted, text: ` ${plainStep(step.name)}` },
       ]),
+    ...codeOf(ctx, node).map((line): Segment[] => [
+      { fg: DiffColor[line.slice(0, 1)] ?? Palette.muted, text: line },
+    ]),
     ...read
       .slice(-MostTold.rules)
       .map(title => markedName('rule', title, { bold: false, fg: Palette.muted })),

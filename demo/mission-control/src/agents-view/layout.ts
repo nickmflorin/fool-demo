@@ -650,64 +650,107 @@ const MoveCost = 0.8;
 const MostWeighed = 80;
 
 /**
- * Places a developer's session and everything it forked in the room there is. Work under way keeps
- * its boxes; finished branches shrink first, then fold, and only where even that is not enough
- * does the oldest branch still at work shrink too. Boxes stay where `before` had them unless moving
- * them says enough more.
+ * Counts the nodes of a branch whose work goes on.
+ */
+const atWork = ({ isClosed, isDone, stages }: Item): number =>
+  (isClosed || isDone ? 0 : 1) + stages.flat().reduce((sum, next) => sum + atWork(next), 0);
+
+const withoutKeptForks = (item: Item): Item => ({
+  ...item,
+  keepsForks: false,
+  stages: item.stages.map(stage => stage.map(withoutKeptForks)),
+});
+
+const withShrunk = (root: Item, shrunk: readonly Item[]): Item => ({
+  ...root,
+  stages: root.stages.map(stage =>
+    stage.map(branch => (shrunk.includes(branch) ? { ...branch, isClosed: true } : branch)),
+  ),
+});
+
+/**
+ * Lists what can be drawn of a session, each asking for less room than the one before: everything,
+ * then a review without its finished readers, then one branch at work shrunk, the one with the
+ * least going on first, then more of them.
+ */
+const everSmaller = (root: Item): Item[] => {
+  const leaner = withoutKeptForks(root);
+  const open = leaner.stages
+    .flat()
+    .filter(({ isClosed }) => !isClosed)
+    .sort((a, b) => atWork(a) - atWork(b) || a.touched - b.touched);
+  return [
+    root,
+    leaner,
+    ...open.map(branch => withShrunk(leaner, [branch])),
+    ...open.slice(1).map((_branch, index) => withShrunk(leaner, open.slice(0, index + 2))),
+  ];
+};
+
+/**
+ * Places everything asked for, or returns null where it does not fit. Boxes stay where `before` had
+ * them unless moving them says enough more.
+ */
+const placedIn = (root: Item, rect: Rect, before: readonly PlacedBox[]): FittedChart | null => {
+  const bounds: Bounds = { h: rect.h, w: rect.w };
+  const was = new Map(before.map(({ id, x, y }) => [id, { x, y }]));
+  return (
+    rootVariants(
+      root,
+      bounds,
+      new Map([...was].map(([id, { x, y }]) => [id, { x: x - rect.x, y: y - rect.y }])),
+    )
+      .filter(({ h, w }) => h <= bounds.h && w <= bounds.w)
+      .sort((a, b) => a.cost - b.cost || a.w * a.h - b.w * b.h)
+      .slice(0, before.length === 0 ? 1 : MostWeighed)
+      .map(({ cost, place }) => {
+        const pieces = place(rect.x, rect.y);
+        const moved = pieces.boxes.filter(({ id, x, y }) => {
+          const at = was.get(id);
+          return at !== undefined && (at.x !== x || at.y !== y);
+        }).length;
+        return { chart: { ...pieces, cost }, weight: cost + moved * MoveCost };
+      })
+      .reduce<null | { chart: FittedChart; weight: number }>(
+        (least, option) => (least === null || option.weight < least.weight ? option : least),
+        null,
+      )?.chart ?? null
+  );
+};
+
+/**
+ * Defines what each step down to a smaller drawing costs, more than any words left unsaid.
+ */
+const SmallerCost = 20;
+
+/**
+ * Places a developer's session and everything it forked in the room there is. Finished branches
+ * shrink first, then fold, and only where even that is not enough does work under way give up its
+ * boxes.
  */
 export const layoutChart = (
   root: Item,
   rect: Rect,
   before: readonly PlacedBox[] = [],
 ): FittedChart => {
-  const bounds: Bounds = { h: rect.h, w: rect.w };
-  const was = new Map(before.map(({ id, x, y }) => [id, { x, y }]));
-  const best = rootVariants(
-    root,
-    bounds,
-    new Map([...was].map(([id, { x, y }]) => [id, { x: x - rect.x, y: y - rect.y }])),
-  )
-    .filter(({ h, w }) => h <= bounds.h && w <= bounds.w)
-    .sort((a, b) => a.cost - b.cost || a.w * a.h - b.w * b.h)
-    .slice(0, before.length === 0 ? 1 : MostWeighed)
-    .map(({ cost, place }) => {
-      const pieces = place(rect.x, rect.y);
-      const moved = pieces.boxes.filter(({ id, x, y }) => {
-        const at = was.get(id);
-        return at !== undefined && (at.x !== x || at.y !== y);
-      }).length;
-      return { chart: { ...pieces, cost }, weight: cost + moved * MoveCost };
-    })
-    .reduce<null | { chart: FittedChart; weight: number }>(
-      (least, option) => (least === null || option.weight < least.weight ? option : least),
-      null,
-    );
-  if (best !== null) {
-    return best.chart;
+  for (const [step, asked] of everSmaller(root).entries()) {
+    const fitted = placedIn(asked, rect, before);
+    if (fitted !== null) {
+      return { ...fitted, cost: fitted.cost + step * SmallerCost };
+    }
   }
-  const branches = root.stages.flat();
-  const oldest = branches
-    .filter(({ isClosed }) => !isClosed)
-    .sort((a, b) => a.touched - b.touched)
-    .at(0);
-  if (oldest === undefined) {
-    const w = Math.min(rect.w, root.least);
-    return {
-      boxes: [{ h: Math.min(3, rect.h), id: root.id, w, x: rect.x, y: rect.y }],
-      cost: Number.MAX_SAFE_INTEGER,
-      folded: branches.map(({ id }) => id),
-      wires: [],
-    };
-  }
-  const fitted = layoutChart(
-    {
-      ...root,
-      stages: [
-        branches.map(branch => (branch === oldest ? { ...branch, isClosed: true } : branch)),
-      ],
-    },
-    rect,
-    before,
-  );
-  return { ...fitted, cost: fitted.cost + 20 };
+  return {
+    boxes: [
+      {
+        h: Math.min(3, rect.h),
+        id: root.id,
+        w: Math.min(rect.w, root.least),
+        x: rect.x,
+        y: rect.y,
+      },
+    ],
+    cost: Number.MAX_SAFE_INTEGER,
+    folded: root.stages.flat().map(({ id }) => id),
+    wires: [],
+  };
 };

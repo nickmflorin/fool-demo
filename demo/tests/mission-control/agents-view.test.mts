@@ -146,7 +146,7 @@ describe('layoutChart', () => {
     expect(many.boxes.length - 2 + many.folded.length).toBe(60);
   });
 
-  it('shrinks the oldest branch at work only where nothing else makes room', () => {
+  it('shrinks only the branch at work that has to give way', () => {
     const small = { ...Half, h: 12, w: 70 };
     const { boxes } = layoutChart(
       item('root', {
@@ -193,6 +193,28 @@ describe('layoutChart, from one picture to the next', () => {
     );
     expect(place(after.boxes, 'two')).toStrictEqual(place(before.boxes, 'two'));
     expect(place(after.boxes, 'two/writer')).toStrictEqual(place(before.boxes, 'two/writer'));
+  });
+});
+
+describe('layoutChart, where the work does not all fit', () => {
+  it('shrinks the branch with the least at work, never a fan-out', () => {
+    const { boxes } = layoutChart(
+      item('root', {
+        stages: [
+          [
+            item('review', {
+              stages: [Array.from({ length: 6 }, (_fork, index) => item(`reader-${index}`))],
+              touched: 1,
+            }),
+            item('fix', { stages: [[item('fixer', { least: 60 })]], touched: 9 }),
+          ],
+        ],
+      }),
+      { h: 22, w: 110, x: 0, y: 0 },
+    );
+    const ids = boxes.map(({ id }) => id);
+    expect(ids).toContain('reader-5');
+    expect(ids).not.toContain('fixer');
   });
 });
 
