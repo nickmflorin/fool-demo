@@ -32,6 +32,22 @@ describe('needsReorder', () => {
       { ...Item, stock: quantity(0.6, 'kg'), threshold: HalfKilo },
       false,
     ],
+    ['stock at the threshold', { ...Item, stock: quantity(1, 'kg') }, true],
+    [
+      'stock at a threshold in another unit',
+      { ...Item, stock: quantity(0.5, 'kg'), threshold: HalfKilo },
+      true,
+    ],
+    [
+      'stock above a threshold of zero',
+      { ...Item, stock: quantity(1, 'kg'), threshold: quantity(0, 'kg') },
+      false,
+    ],
+    [
+      'stock of zero at a threshold of zero',
+      { ...Item, stock: quantity(0, 'kg'), threshold: quantity(0, 'kg') },
+      true,
+    ],
   ])('reads %s', (_label, item, expected) => {
     expect(needsReorder(item)).toBe(expected);
   });
