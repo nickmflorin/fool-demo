@@ -441,6 +441,13 @@ const trailBefore = (ctx: FrameContext): readonly 'Conversations'[] =>
   ctx.conversation === true ? ['Conversations'] : [];
 
 /**
+ * Returns the name of the view with the panels: the second of three where the developers'
+ * conversations drive the run, and all there is elsewhere.
+ */
+const panelsName = (ctx: FrameContext): 'Diagnostics' | 'Run' =>
+  ctx.conversation === true ? 'Diagnostics' : 'Run';
+
+/**
  * Tells whether the panels are showing with none of them open.
  */
 const isOverview = ({ desk }: FrameContext): boolean => {
@@ -558,7 +565,7 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
   if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && isOverview(ctx)) {
     /* The run has played out and stays on its last frame; the footer says what can happen next.
        An engine run plays once: it has no replay to offer. */
-    const trail = [...trailBefore(ctx), 'Run', 'Finished'];
+    const trail = [...trailBefore(ctx), panelsName(ctx), 'Finished'];
     const parts = navSegments(trail, null, [
       ...(ctx.conversation === true
         ? [['tab', 'agents'] as const, ['←', 'conversations'] as const]
@@ -583,7 +590,7 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
     deskFooter(
       grid,
       ctx,
-      'Run',
+      panelsName(ctx),
       [['space', ctx.paused ? 'play' : 'pause'], ...runKeys(ctx)],
       ctx.cols - segmentsWidth(right) - 1,
     );

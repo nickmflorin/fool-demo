@@ -324,7 +324,10 @@ export const entryHelp = (isRealTime: boolean): { keys: KeyHint[]; title: string
     ...(isRealTime ? [] : [['+ -', 'run faster or slower'] as const]),
     ['esc', 'clear the input; while a prompt types itself, drop the script for your own words'],
     ['space', 'carry on, while the run is paused; sending something does too'],
-    ['tab', 'the panels: what the conversations set off; again for the agents, as a flowchart'],
+    [
+      'tab',
+      'the diagnostics: what the conversations set off; again for the agents, as a flowchart',
+    ],
     ['m', 'the menu: start over, seed, reset, mode, mouse and quit'],
     ['ctrl+c', 'quit'],
   ],

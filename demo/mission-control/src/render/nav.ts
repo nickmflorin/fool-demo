@@ -134,7 +134,7 @@ export const deskTrail = (
   switch (desk.view) {
     case 'agents':
       return {
-        crumbs: [root, 'Agents'],
+        crumbs: ['Agents'],
         cursor: desk.tree.follow
           ? null
           : (nodeAt(ctx.state.tree, desk.tree.cursor ?? '')?.name ?? null),
@@ -345,7 +345,7 @@ export const deskHelp = (
             : []),
           ...playback,
         ],
-        title: 'The run',
+        title: conversation ? 'Diagnostics' : 'The run',
       };
     case 'panel':
       switch (ctx.desk.focus) {

@@ -170,6 +170,12 @@ describe('the guardrails panel', () => {
     expect(rowWith(frameAfter(), 'agents running')).not.toContain('held');
   });
 
+  it('names the view in the footer, with the keys to the other two', () => {
+    const footer = frameAfter().at(-1);
+    expect(footer).toContain('Conversations › Diagnostics');
+    expect(footer).toMatch(/tab agents.*← conversations/);
+  });
+
   it('keeps the legend of the marks on screen', () => {
     expect(rowWith(frameAfter(), 'SKILL FLOW')).toContain('◉ session  ● agent  ◆ skill  § rule');
   });
