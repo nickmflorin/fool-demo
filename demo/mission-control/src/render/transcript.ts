@@ -239,7 +239,8 @@ const planLines = (
         );
       }
       const bullet = /^\s*(?:(?:\d+\.|[-•*])\s+)?/.exec(text)?.at(0) ?? '';
-      const said = text.slice(bullet.length);
+      const section = /^#{1,6}\s+(.+)$/.exec(text)?.at(1);
+      const said = section ?? text.slice(bullet.length);
       if (isChanged) {
         return wrapLine({ ...Passed, bold: true, text: `+ ${bullet}` }, inline(said, Passed), size);
       }
@@ -249,7 +250,9 @@ const planLines = (
       const agent =
         cast >= 0 && index > cast && bullet !== '' ? /^[\w-]+/.exec(said)?.at(0) : undefined;
       const isHeading =
-        /^[A-Z]\w*( [A-Z]\w*)*$/.test(text) && lines.at(index + 1)?.text.startsWith('- ') === true;
+        section !== undefined ||
+        (/^[A-Z]\w*( [A-Z]\w*)*$/.test(text) &&
+          lines.at(index + 1)?.text.startsWith('- ') === true);
       return wrap(
         { ...Plain, text: `  ${bullet}` },
         agent === undefined

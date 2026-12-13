@@ -6,10 +6,12 @@ import type { TreeNode, WorkTree } from '../../mission-control/src/tree.ts';
 import { fillChart } from '../../mission-control/src/agents-view/fill.ts';
 import { itemOf, stagesUnder } from '../../mission-control/src/agents-view/items.ts';
 import { FoldedId, layoutChart } from '../../mission-control/src/agents-view/layout.ts';
-import { crossingsIn } from '../../mission-control/src/agents-view/links.ts';
+import { crossingsIn, numberOf } from '../../mission-control/src/agents-view/links.ts';
 import { cellsOn, routeBetween } from '../../mission-control/src/agents-view/route.ts';
 import { boxToward } from '../../mission-control/src/agents-view/select.ts';
+import { initialState, reduce } from '../../mission-control/src/state.ts';
 import { initialTree } from '../../mission-control/src/tree.ts';
+import { plainResult } from '../../mission-control/src/words.ts';
 
 const Half = { h: 26, w: 169, x: 44, y: 1 };
 
@@ -388,6 +390,67 @@ describe('crossingsIn', () => {
     expect(crossingsIn({ pullRequests, tree }, 5)).toStrictEqual([
       { author: 'teammate', node: 'theirs', pullRequest: 11, reviewer: 'nick' },
     ]);
+  });
+
+  it('links a review a live session runs, whose label is what its skill was given', () => {
+    const tree = treeOf(
+      node('live', { kind: 'skill', label: '11 --tests none', name: 'pr-peer-reviewing' }),
+    );
+    expect(crossingsIn({ pullRequests: { 11: { author: 'teammate' } }, tree }, 5)).toMatchObject([
+      { node: 'live', pullRequest: 11 },
+    ]);
+  });
+});
+
+describe('numberOf', () => {
+  it.each([
+    ['#12 · refute findings', 12],
+    ['11', 11],
+    ['--self 12', 12],
+    ['expiry window --issue 7', 7],
+    ['Lead review of PR 11', 11],
+    ['https://github.com/owner/repo/pull/14', 14],
+    ['high 814f4a9...c32ab78.', null],
+    ['Fix 2 findings', null],
+  ])('reads %s', (label, expected) => {
+    expect(numberOf({ label, name: 'skill' })).toBe(expected);
+  });
+});
+
+describe('plainResult', () => {
+  it('keeps what an agent says it did', () => {
+    expect(plainResult('2 findings fixed', 'Fix PR 12')).toBe('2 findings fixed');
+  });
+
+  it.each(['', 'Head: c32ab78', '| Row | Verdict |', 'Review PR 12'])('drops "%s"', summary => {
+    expect(plainResult(summary, 'Review PR 12')).toBeNull();
+  });
+});
+
+describe('the calls a node made', () => {
+  const call = (id: string, over: { detail: string; state?: 'done' | 'held'; tool: string }) =>
+    ({
+      at: '2026-12-12T20:00:00.000Z',
+      developer: 'nick',
+      id,
+      kind: 'chat.tool',
+      seq: 0,
+      source: 'sessions',
+      ...over,
+    }) as const;
+
+  it('keeps them under the agent, or under the developer for their own session', () => {
+    const {
+      activity: { dossiers },
+    } = [
+      call('agent-1:call-1', { detail: 'packages/pantry/src/reorder.mts', tool: 'Read' }),
+      call('agent-1:call-2', { detail: '.rule-cards/naming.md', tool: 'Read' }),
+      call('agent-1:call-3', { detail: 'src/held.mts', tool: 'Edit' }),
+      call('agent-1:call-3', { detail: 'src/held.mts', state: 'held', tool: 'Edit' }),
+      call('call-4', { detail: 'Open the pull request', tool: 'Bash' }),
+    ].reduce((state, event) => reduce(state, event, 0, 0), initialState());
+    expect(dossiers['agent-1'].calls.map(({ text }) => text)).toStrictEqual(['reads reorder.mts']);
+    expect(dossiers['nick'].calls.map(({ text }) => text)).toStrictEqual(['Open the pull request']);
   });
 });
 

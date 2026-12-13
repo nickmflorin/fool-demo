@@ -2,6 +2,8 @@ import type { ChatChoice, CiFailure, NodeKind, RunEvent } from '../events.ts';
 import type { TimedEvent } from '../player.ts';
 import type { AgentWork, CallState, StepOf, WorkStep } from './work.ts';
 
+import { readable } from '../words.ts';
+
 import {
   adviseWrite,
   changeFile,
@@ -186,20 +188,35 @@ const withEntry = (chat: Chat, login: string, entry: ChatEntry): Chat =>
   }));
 
 /**
- * Returns the issue a live session's message is the plan for, or null where it is no plan.
+ * Defines how a plan opens: its title, at the start of a line, or a sentence of the session's own.
  */
-export const plannedIssue = (text: string): null | number => {
-  const issue = /^\W*Plan for #(\d+)/.exec(text)?.at(1);
-  return issue === undefined ? null : Number(issue);
-};
+const PlanTitles = [
+  /^\W*Plan for #(\d+)/m,
+  /^\W*(?:(?:here(?:['’]s| is)|this is) )?(?:the|my|a)(?: \w+)? plan for (?:issue )?#?(\d+)/i,
+] as const;
 
 /**
- * Reads the plan a live session gives as a message, in the shape the planning skill sets. What it
+ * Defines the lines a message has at least where it gives a plan and does not only speak of one.
+ */
+const PlanLines = 3;
+
+/**
+ * Reads the plan a live session gives as a message, with what it says before it. What the plan
  * changed is every line the plan of the same issue before it did not have.
  */
-const planIn = (text: string, entries: readonly ChatEntry[]): null | ProposedPlan => {
-  const issue = plannedIssue(text);
-  if (issue === null) {
+const planIn = (
+  text: string,
+  entries: readonly ChatEntry[],
+): null | { before: string; plan: ProposedPlan } => {
+  const title = PlanTitles.map(pattern => pattern.exec(text)).find(match => match !== null);
+  const issue = title?.at(1);
+  const said = text
+    .slice(title?.index)
+    .replace(/^[\s#]+/, '')
+    .split('\n')
+    .map(line => line.replaceAll(/\*\*|`/g, '').trimEnd())
+    .filter(line => line !== '');
+  if (title === undefined || issue === undefined || said.length < PlanLines) {
     return null;
   }
   const id = `message/${issue}`;
@@ -208,16 +225,36 @@ const planIn = (text: string, entries: readonly ChatEntry[]): null | ProposedPla
   );
   const known = earlier.at(-1)?.lines.map(line => line.text);
   return {
-    id,
-    issue,
-    kind: 'plan',
-    lines: text
-      .split('\n')
-      .map(line => line.replaceAll(/\*\*|`/g, '').trimEnd())
-      .filter(line => line !== '')
-      .map(line => ({ isChanged: known !== undefined && !known.includes(line), text: line })),
-    revision: earlier.length,
+    before: text.slice(0, title.index).trim(),
+    plan: {
+      id,
+      issue: Number(issue),
+      kind: 'plan',
+      lines: said.map(line => ({
+        isChanged: known !== undefined && !known.includes(line),
+        text: line,
+      })),
+      revision: earlier.length,
+    },
   };
+};
+
+/**
+ * Returns the issue a live session's message gives the plan for, or null where it gives none.
+ */
+export const plannedIssue = (text: string): null | number => planIn(text, [])?.plan.issue ?? null;
+
+/**
+ * Returns what a session's message adds to the conversation: its words, and the plan it gives.
+ */
+const messageOf = (text: string, entries: readonly ChatEntry[]): readonly ChatEntry[] => {
+  const found = planIn(text, entries);
+  return found === null
+    ? [{ kind: 'message', text }]
+    : [
+        ...(found.before === '' ? [] : [{ kind: 'message' as const, text: found.before }]),
+        found.plan,
+      ];
 };
 
 /**
@@ -652,7 +689,7 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
             ...conversation,
             entries: [
               ...conversation.entries,
-              planIn(event.text, conversation.entries) ?? { kind: 'message', text: event.text },
+              ...messageOf(readable(event.text), conversation.entries),
             ],
           }));
     case 'chat.plan':
@@ -675,7 +712,7 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
         choices: event.choices ?? AllChoices,
         id: event.id,
         kind: 'question',
-        prompt: event.prompt,
+        prompt: readable(event.prompt),
       });
     case 'chat.tool':
       return called(chat, event);
@@ -797,9 +834,11 @@ export const foldChat = (chat: Chat, events: readonly TimedEvent[]): Chat =>
  * session's message shares no skill's id, and waits while the turn is the developer's.
  */
 export const plansInReview = ({ entries, isYourMove }: Conversation): readonly ProposedPlan[] => {
-  const waits = ({ id }: ProposedPlan): boolean => {
-    const skill = entries.find(entry => entry.kind === 'skill' && entry.id === id);
-    return skill === undefined ? isYourMove : 'endedAt' in skill && skill.endedAt === null;
+  const waits = (plan: ProposedPlan): boolean => {
+    const skill = entries.find(entry => entry.kind === 'skill' && entry.id === plan.id);
+    return skill === undefined
+      ? isYourMove && !entries.slice(entries.indexOf(plan)).some(({ kind }) => kind === 'work')
+      : 'endedAt' in skill && skill.endedAt === null;
   };
   return entries
     .slice(entries.findLastIndex(({ kind }) => kind === 'prompt') + 1)

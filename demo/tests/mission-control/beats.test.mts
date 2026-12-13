@@ -179,9 +179,9 @@ describe('the beats of a live run, which tells less than the engine', () => {
     expect(
       kindsOf(
         [asks('read issue 7 and plan it')],
-        [says('## Plan for #7: an expiry window'), TurnOver],
+        [says('## Plan for #7: an expiry window\nFiles\n- expiry.mts'), TurnOver],
         [asks('also cover no date')],
-        [says('## Plan for #7: an expiry window, and no date'), TurnOver],
+        [says('## Plan for #7: an expiry window\nFiles\n- expiry.mts, with no date'), TurnOver],
         [asks('proceed')],
         [started('planned-code-writer', 'nick/a', 'agent')],
         [TurnOver],

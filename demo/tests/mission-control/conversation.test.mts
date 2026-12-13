@@ -7,6 +7,7 @@ import {
   foldChat,
   initialChat,
   openQuestions,
+  plansInReview,
 } from '../../mission-control/src/entry/conversation.ts';
 import { runningLines } from '../../mission-control/src/render/running.ts';
 import { transcriptOf } from '../../mission-control/src/render/transcript.ts';
@@ -648,6 +649,47 @@ describe('a plan', () => {
       ],
       revision: 1,
     });
+  });
+
+  it('is read from a message that opens in a sentence of its own, with what it says first', () => {
+    const steps = 'Change the bound.\n\n## Tests\n\n- Cover zero.';
+
+    const given = (text: string) =>
+      entriesOf(said([{ developer: 'nick', kind: 'chat.message', text }]), 'nick')?.map(entry =>
+        entry.kind === 'plan' ? [entry.issue, entry.lines.at(0)?.text] : entry.kind,
+      );
+
+    expect(
+      given(`Here's the plan for issue #1. Nothing is written yet.\n\n${steps}`),
+    ).toStrictEqual([[1, "Here's the plan for issue #1. Nothing is written yet."]]);
+    expect(given(`I read the issue.\n\n## Plan for #7: The shelf\n\n${steps}`)).toStrictEqual([
+      'message',
+      [7, 'Plan for #7: The shelf'],
+    ]);
+    expect(given('The plan for issue #7 is on draft pull request #11.')).toStrictEqual(['message']);
+  });
+
+  it('waits on nobody once the session that gave it has worked on', () => {
+    const given: readonly Body[] = [
+      { developer: 'nick', kind: 'chat.message', text: 'Plan for #1: The boundary\n- One\n- Two' },
+    ];
+    const yours: Body = { developer: 'nick', kind: 'chat.turn', state: 'yours' };
+    const work: Body = {
+      detail: File,
+      developer: 'nick',
+      id: 'call-1',
+      kind: 'chat.tool',
+      state: 'done',
+      tool: 'Edit',
+    };
+
+    const waiting = (bodies: readonly Body[]) => {
+      const conversation = conversationOf(said(bodies), 'nick');
+      return conversation === undefined ? [] : plansInReview(conversation);
+    };
+
+    expect(waiting([...given, yours])).toHaveLength(1);
+    expect(waiting([...given, work, yours])).toHaveLength(0);
   });
 
   it('gives a revised plan in full and the one before it in a line', () => {

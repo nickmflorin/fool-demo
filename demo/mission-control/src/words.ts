@@ -78,6 +78,15 @@ export const plainStep = (text: string): string =>
     .replace(/\bJSDoc\b/g, 'doc comment');
 
 /**
+ * Returns the one line an agent's report opens with, or null where it tells a viewer nothing: the
+ * commit it read, the top of a table, or the words it was launched with.
+ */
+export const plainResult = (summary: string, label: null | string): null | string =>
+  summary === '' || summary === label || /^(?:Head: [0-9a-f]{7,40}$|\|)/.test(summary)
+    ? null
+    : summary;
+
+/**
  * Returns the name of the rule a check found broken. The formatter has one rule, named as the tool
  * itself, which says nothing beside the tool's name.
  */
@@ -87,3 +96,27 @@ export const plainRule = (rule: string): string => (rule === 'prettier' ? 'forma
  * Returns a path's file name.
  */
 export const baseName = (path: string): string => path.split('/').pop() ?? path;
+
+/**
+ * Returns Markdown a session wrote as a tile can show it: a link as its words, a table's row as its
+ * cells, and no code fence. A pictograph is left out, since a terminal draws it two cells wide and
+ * moves the rest of its row.
+ */
+export const readable = (markdown: string): string =>
+  markdown
+    .split('\n')
+    .filter(line => !/^\s*(?:```|\|?(?:\s*:?-{3,}:?\s*\|)+)/.test(line))
+    .map(line =>
+      line
+        .replace(/^\s*\|(.+)\|\s*$/, (_, cells: string) =>
+          cells
+            .split('|')
+            .map(cell => cell.trim())
+            .join(' · '),
+        )
+        .replaceAll(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replaceAll('✅', '✓')
+        .replaceAll('❌', '✗')
+        .replaceAll(/\p{Emoji_Presentation}\uFE0F?\s?/gu, ''),
+    )
+    .join('\n');

@@ -163,9 +163,28 @@ export interface WriteRow {
 }
 
 /**
+ * Describes one call an agent made, in plain words.
+ */
+export interface CallRow {
+  display: number;
+  /**
+   * The name of the file it read or wrote, or null where it is about none.
+   */
+  file: null | string;
+  id: string;
+  state: 'done' | 'failed' | 'running';
+  text: string;
+}
+
+/**
  * Everything under the hood of one agent, for the inspector and the code pipeline.
  */
 export interface Dossier {
+  /**
+   * The last calls it made, oldest first, without its reads of the rules. A developer's own session
+   * keeps its calls under the developer.
+   */
+  calls: CallRow[];
   /**
    * What each stage's checks last said: the instant, and which of them still fail.
    */
@@ -192,6 +211,7 @@ export interface Dossier {
  * Returns what is known of an agent before it has done anything.
  */
 export const emptyDossier = (): Dossier => ({
+  calls: [],
   checked: {},
   currentSkill: '',
   effort: null,
@@ -268,6 +288,48 @@ export const initialActivity = (): Activity => ({
   tabs: {},
   toasts: [],
 });
+
+/**
+ * Defines how many of an agent's last calls are kept.
+ */
+const MostCalls = 12;
+
+/**
+ * Defines how each tool is told. A command is told by its own description.
+ */
+const CallWords = {
+  Bash: { isFile: false, words: '' },
+  Edit: { isFile: true, words: 'writes ' },
+  Grep: { isFile: false, words: 'searches for ' },
+  Read: { isFile: true, words: 'reads ' },
+  Write: { isFile: true, words: 'writes ' },
+} as const;
+
+const callOf = (
+  { detail, id, state = 'done', tool }: Extract<RunEvent, { kind: 'chat.tool' }>,
+  display: number,
+): CallRow | null => {
+  const told = lookup<string, { isFile: boolean; words: string }>(CallWords, tool);
+  // The rules an agent reads are counted on their own.
+  if (told === undefined || /\.rule-(?:cards|library)\b/.test(detail)) {
+    return null;
+  }
+  const file = told.isFile ? baseName(detail) : null;
+  switch (state) {
+    case 'done':
+    case 'failed':
+    case 'running':
+      return { display, file, id, state, text: `${told.words}${file ?? detail}` };
+    case 'held':
+      // It is told by the guardrail that held it.
+      return null;
+  }
+};
+
+const withCall = (calls: readonly CallRow[], row: CallRow): CallRow[] =>
+  calls.some(({ id }) => id === row.id)
+    ? calls.map(call => (call.id === row.id ? { ...row, display: call.display } : call))
+    : [...calls, row].slice(-MostCalls);
 
 const dossier = (
   activity: Activity,
@@ -537,7 +599,6 @@ export const reduceActivity = (
     case 'chat.plan':
     case 'chat.prompt':
     case 'chat.question':
-    case 'chat.tool':
     case 'chat.turn':
     case 'commit.run':
     case 'developer.joined':
@@ -561,6 +622,21 @@ export const reduceActivity = (
     case 'stop.run':
     case 'unattended':
       return activity;
+    case 'chat.tool': {
+      const row = callOf(event, display);
+      // A call an agent made is named after it, as `agent:call`.
+      const caller = event.id.slice(0, Math.max(0, event.id.lastIndexOf(':'))) || event.developer;
+      if (row === null && lookup(activity.dossiers, caller) === undefined) {
+        return activity;
+      }
+      return dossier(activity, caller, entry => ({
+        ...entry,
+        calls:
+          row === null
+            ? entry.calls.filter(({ id }) => id !== event.id)
+            : withCall(entry.calls, row),
+      }));
+    }
     case 'check.run': {
       const checkStage = event.stage;
       if (checkStage !== undefined && event.agentId !== null) {
