@@ -55,11 +55,14 @@ expiry date is never listed.
 ## Design
 
 The pantry's expiry logic gains one predicate that says whether a single item expires within a
-number of days from a day. The window holds both the start day and the day that many days later, and
-the predicate is false for an item with no expiry date. The pantry collection gains one method that
-filters its name-sorted item list by that predicate, built as its low-stock listing is. Days are
-plain calendar dates in the string form the items already use. An item expiring before the start day
-falls outside the window and is not listed.
+number of days from a day. The window holds both the start day and the day that many days later.
+Days are plain calendar dates in the string form the items already use. An item expiring before the
+start day falls outside the window. An item with no expiry date has no day to fall inside any
+window, so the predicate is false for it and the listing leaves it out, whatever the start day and
+the number of days, and raises no error.
+
+The pantry collection gains one method that filters its name-sorted item list by that predicate,
+built as its low-stock listing is.
 
 The diagram shows the parts and the direction of each arrow, from the caller to the part it uses:
 
@@ -97,7 +100,8 @@ This phase depends on no other phase and on no decision.
       the pantry collection's new listing returns it.
 - [ ] An item expiring on the last day of the window, 2026-03-08, is listed for that window.
 - [ ] An item expiring the day after the window, 2026-03-09, is not listed for that window.
-- [ ] An item with no expiry date is never listed, whatever the window.
+- [ ] An item with no expiry date is left out of the listing, whatever the start day and the number
+      of days, and listing it raises no error.
 - [ ] The listing keeps the pantry's name order, as the low-stock listing does.
 - [ ] The new listing is reachable from the pantry package's public entry.
 
@@ -107,4 +111,6 @@ No other plan relates to this one.
 
 ## Amendment Log
 
-The plan has not been amended.
+- Dec 12 2026: the developer asked the plan to say what happens to an item with no expiry date, so
+  the Design section and the fourth `Done When` item now state that it is left out and raises no
+  error; expiring-items-Dec122026.md.
