@@ -55,6 +55,8 @@ describe('expiresWithin', () => {
     ['a malformed start day', 'not-a-day', 7],
     ['a month that does not exist', '2026-13-01', 7],
     ['a day count that is not a number', '2026-03-01', Number.NaN],
+    ['a negative day count', '2026-03-01', -1],
+    ['a fractional day count', '2026-03-01', 1.5],
   ])('refuses %s, whether or not the item has an expiry date', (_label, from, days) => {
     expect(() => expiresWithin(Item, from, days)).toThrow(InvalidExpiryWindowError);
     expect(() => expiresWithin({ ...Item, expiresOn: '2026-03-02' }, from, days)).toThrow(

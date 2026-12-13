@@ -5,9 +5,11 @@ import type { PantryItem } from './item.mts';
 import { InvalidExpiryWindowError } from './errors.mts';
 
 const lastDayOf = (from: string, days: number): string => {
-  const last = DateTime.fromISO(from, { zone: 'utc' }).plus({ days });
-  const lastDay = last.toISODate();
-  if (!last.isValid || lastDay === null) {
+  if (!Number.isInteger(days) || days < 0) {
+    throw new InvalidExpiryWindowError(from, days);
+  }
+  const lastDay = DateTime.fromISO(from, { zone: 'utc' }).plus({ days }).toISODate();
+  if (lastDay === null) {
     throw new InvalidExpiryWindowError(from, days);
   }
   return lastDay;
