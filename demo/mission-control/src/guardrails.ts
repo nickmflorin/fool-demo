@@ -597,6 +597,18 @@ export const reduceGuardrails = (
         text: `${baseName(event.file)}:${event.line} ${event.message}`,
         tone: 'bad',
       });
+    case 'gate.advised': {
+      const count = Number(/(\d+) (?:\w+ )?rule/.exec(event.text)?.at(1) ?? event.rules.length);
+      return note(guards, {
+        agentId: event.agentId,
+        display,
+        pullRequest: null,
+        text: `write gate advises ${plural(count, 'rule')} on ${baseName(
+          event.file,
+        )}, holding nothing`,
+        tone: 'info',
+      });
+    }
     case 'gate.held': {
       const total = Number(
         /held on (\d+) rule/.exec(event.text ?? '')?.at(1) ?? event.rules.length,

@@ -420,6 +420,18 @@ export type RunEventBody =
       agentId: string;
       file: string;
       id: string;
+      kind: 'gate.advised';
+      /**
+       * The rules that attach to the write without holding it: none where the hook gives only their
+       * number, which its `text` then carries.
+       */
+      rules: { id: string; title: string }[];
+      text: string;
+    }
+  | {
+      agentId: string;
+      file: string;
+      id: string;
       kind: 'prose.deferred';
       text: string;
     }
@@ -535,7 +547,11 @@ export type RunEventBody =
       id: string;
       kind: 'chat.tool';
       result?: string;
-      state?: 'done' | 'failed' | 'running';
+      /**
+       * A `held` call was denied by a hook and passes when it is made again: the second call is a
+       * line of its own, so this one stays held.
+       */
+      state?: 'done' | 'failed' | 'held' | 'running';
       tool: string;
     }
   | { detail?: string; id: string; kind: 'node.state'; state: NodeState }
