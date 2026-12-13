@@ -98,9 +98,9 @@ export const plainRule = (rule: string): string => (rule === 'prettier' ? 'forma
 export const baseName = (path: string): string => path.split('/').pop() ?? path;
 
 /**
- * Returns Markdown a session wrote as a tile can show it: a link as its words, a table's row as its
- * cells, and no code fence or color code. A pictograph is left out, since a terminal draws it two
- * cells wide and moves the rest of its row.
+ * Returns Markdown a session wrote as a tile can show it: a link as its words or its number, a
+ * table's row as its cells, and no code fence or color code. A pictograph is left out, since a
+ * terminal draws it two cells wide and moves the rest of its row.
  */
 export const readable = (markdown: string): string =>
   markdown
@@ -115,9 +115,20 @@ export const readable = (markdown: string): string =>
             .join(' · '),
         )
         .replaceAll(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replaceAll(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/(\d+)/g, '#$1')
         .replaceAll(/\^\[\[[\d;]*m/g, '')
         .replaceAll('✅', '✓')
         .replaceAll('❌', '✗')
         .replaceAll(/\p{Emoji_Presentation}\uFE0F?\s?/gu, ''),
     )
     .join('\n');
+
+/**
+ * Returns what a session ran with no path of the machine it ran on: a file by its place in the
+ * repository, and the checkout a git command names left out.
+ */
+export const withoutMachine = (text: string): string =>
+  text
+    .replaceAll(/\bgit -C \S+(?: |$)/g, 'git ')
+    .replaceAll(/\/(?:Users|home)\/\S*\/fool-demo\/(?:\.claude\/worktrees\/[^/\s]+\/)?/g, '')
+    .replaceAll(/\/(?:Users|home)\/[^/\s]+/g, '~');

@@ -504,6 +504,18 @@ describe('a check that steps in', () => {
     ...more,
   });
 
+  it('is told once, and not as the command that made it too', () => {
+    const made = { detail: `git commit -m "fix" -- ${File}`, tool: 'Bash' };
+    expect(
+      stepsOf([
+        call('n3:1', made),
+        commit('started'),
+        commit('committed', { sha: '82e67de' }),
+        call('n3:1', { ...made, state: 'done' }),
+      ]),
+    ).toMatchObject([{ kind: 'commit', state: 'done' }]);
+  });
+
   it('keeps a finding with the commit it refused when the next commit is refused too', () => {
     expect(
       stepsOf([
