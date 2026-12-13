@@ -6,6 +6,7 @@ import type { Preset } from './presets.ts';
 import type { LiveWorld } from '../../../live/world.mts';
 import type { World } from '../../../sim/types.mts';
 import type { ProfileBadge } from '../render/context.ts';
+import type { Stop } from '../render/entry.ts';
 import type { Grid, HitAction } from '../render/grid.ts';
 import type { KeyHint } from '../render/nav.ts';
 import type { Key } from 'ink';
@@ -293,11 +294,18 @@ export const tickConversation = (
  * Returns why a run is paused and the key that resumes it: space edits the words of a presenter who
  * is writing, and sending them resumes the run instead.
  */
-const stopWords = ({ halt, run }: EngineHost, isBusy: boolean): string =>
+const stopOf = ({ halt, run }: EngineHost, isBusy: boolean): Stop =>
   run.isRealTime
-    ? `screen held, the agents carry on · ${isBusy ? '⏎ sends and follows' : 'space follows'}`
-    : `paused${halt === null ? '' : `: ${halt.reason}`} · ` +
-      (isBusy ? '⏎ sends and resumes' : 'space resumes');
+    ? {
+        key: isBusy ? ['⏎', 'send and follow'] : ['space', 'follow'],
+        label: 'HELD',
+        reason: 'the agents carry on',
+      }
+    : {
+        key: isBusy ? ['⏎', 'send and resume'] : ['space', 'resume'],
+        label: 'PAUSED',
+        reason: halt?.reason ?? null,
+      };
 
 /**
  * Draws the tiles of a run, whose panels are drawn as any engine run's are.
@@ -316,7 +324,7 @@ export const drawConversation = (
     runClock: engine.run.world.time,
     speed: engine.run.speed,
     state: engine.run.state,
-    stopped: engine.paused ? stopWords(engine, isWriting(entry)) : null,
+    stopped: engine.paused ? stopOf(engine, isWriting(entry)) : null,
   });
 
 /**

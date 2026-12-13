@@ -119,18 +119,41 @@ const modeWord = (profile: ProfileBadge): 'DEV' | 'LIVE' => {
 /**
  * Builds the key that opens a pull request, offered only where it is on github.com.
  */
-const openKey = (github: ProfileBadge['github'] | undefined): Segment[] => {
+const openKey = (github: ProfileBadge['github'] | undefined): KeyHint[] => {
   switch (github) {
     case 'real':
-      return [
-        { fg: Palette.faint, text: ' · ' },
-        { bold: true, fg: Palette.title, text: 'o' },
-        { fg: Palette.muted, text: ' open on GitHub' },
-      ];
+      return [['o', 'open on GitHub']];
     case 'simulated':
     case undefined:
       return [];
   }
+};
+
+/**
+ * Draws why the screen stands still and the keys that carry it on, across the foot of every view
+ * alike, so a viewer finds it in one place.
+ */
+export const drawPause = (
+  grid: Grid,
+  reason: null | string,
+  keys: readonly KeyHint[],
+  label: 'HELD' | 'PAUSED' = 'PAUSED',
+): void => {
+  grid.segments(
+    0,
+    grid.rows - 1,
+    [
+      { text: ' ' },
+      { bg: Palette.amber, bold: true, fg: Palette.ink, text: ` ⏸ ${label} ` },
+      { bold: true, fg: Palette.amber, text: reason === null ? '' : ` ${reason}` },
+      ...keys.flatMap(([key, does]): Segment[] => [
+        { fg: Palette.faint, text: ' · ' },
+        { bold: true, fg: Palette.title, text: key },
+        { fg: Palette.muted, text: ` ${does}` },
+      ]),
+    ],
+    grid.cols,
+  );
 };
 
 const ciParts = (ci: ProfileBadge['ci']): Segment[] => {
@@ -596,25 +619,11 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
     );
   } else {
     // A pause point names the moment and how to show it on GitHub, in place of the trail.
-    const keys: Segment[] = [
-      ...(ctx.halt.pr === null ? [] : openKey(ctx.profile?.github)),
-      { fg: Palette.faint, text: ' · ' },
-      { bold: true, fg: Palette.title, text: 'space' },
-      { fg: Palette.muted, text: ' resume' },
-      ...(isOpen(ctx.desk)
-        ? [
-            { fg: Palette.faint, text: ' · ' },
-            { bold: true, fg: Palette.title, text: '←' },
-            { fg: Palette.muted, text: ' back' },
-          ]
-        : []),
-    ];
-    grid.segments(
-      0,
-      y,
-      [{ bold: true, fg: Palette.amber, text: ` ⏸ Paused: ${ctx.halt.reason}` }, ...keys],
-      ctx.cols,
-    );
+    drawPause(grid, ctx.halt.reason, [
+      ...openKey(ctx.halt.pr === null ? undefined : ctx.profile?.github),
+      ['space', 'resume'],
+      ...(isOpen(ctx.desk) ? [['←', 'back'] as const] : []),
+    ]);
     if (ctx.live !== undefined) {
       return;
     }

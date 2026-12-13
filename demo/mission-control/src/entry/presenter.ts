@@ -93,6 +93,13 @@ export const createPresenter = (
       answering = null;
       return [];
     }
+    if (engine.paused) {
+      /* Nobody answers while the screen is held on something else: what is typed goes, and the
+         answer starts over once the run plays. */
+      press(answering.tile.login, '', { ...NoKey, escape: true }, at);
+      answering = null;
+      return [];
+    }
     const elapsed = at - answering.since;
     while (answering.left.length > 0 && elapsed >= answering.left[0].after) {
       const [{ input }] = answering.left;
