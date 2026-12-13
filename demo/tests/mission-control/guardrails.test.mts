@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+
+import type { RunEvent, RunEventBody } from '../../mission-control/src/events.ts';
+import type { Guardrails } from '../../mission-control/src/guardrails.ts';
+
+import { foldEntries } from '../../mission-control/src/state.ts';
+
+const agentId = 'nick/writer';
+
+const file = 'packages/pantry/src/reorder.mts';
+
+const guardsAfter = (...bodies: RunEventBody[]): Guardrails =>
+  foldEntries(
+    bodies.map((body, index) => {
+      const event: RunEvent = {
+        ...body,
+        at: new Date(Date.UTC(2026, 11, 12, 10, 0, index)).toISOString(),
+        seq: index,
+        source: 'sessions',
+      };
+      return { displayAt: index, event, logAt: index };
+    }),
+    bodies.length,
+  ).activity.guardrails;
+
+const written: RunEventBody = {
+  added: 6,
+  agentId,
+  excerpt: ['+export const reorder = 1;'],
+  file,
+  kind: 'code.written',
+  lines: 8,
+  removed: 2,
+  stage: 'written',
+  tool: 'Edit',
+};
+
+const commit = (
+  state: 'committed' | 'refused' | 'restaged' | 'started',
+  restaged: string[] = [],
+): RunEventBody => ({
+  agentId,
+  files: [file],
+  findings: 0,
+  id: 'commit-1',
+  kind: 'commit.run',
+  restaged,
+  sha: { committed: '312d31c0', refused: null, restaged: null, started: null }[state],
+  state,
+});
+
+const owed = (now: number): RunEventBody => ({
+  agentId,
+  developer: 'nick',
+  files: 1,
+  kind: 'owed.changed',
+  now,
+  what: 'doc-blocks',
+});
+
+describe('the guardrails of a change', () => {
+  it('keep a write’s changed lines and its counts', () => {
+    expect(guardsAfter(written).trails[agentId].files).toMatchObject([
+      { excerpt: ['+export const reorder = 1;'], file, written: { added: 6, removed: 2 } },
+    ]);
+  });
+
+  it('keep what the commit re-staged once it lands', () => {
+    const { trails } = guardsAfter(
+      written,
+      commit('started'),
+      commit('restaged', [file]),
+      commit('committed'),
+    );
+    expect(trails[agentId]).toMatchObject({
+      commit: { restaged: [file], state: 'committed' },
+      sha: '312d31c0',
+    });
+  });
+
+  it('begin the next change at the first write after a commit landed', () => {
+    const { trails } = guardsAfter(written, commit('committed'), {
+      ...written,
+      file: 'packages/pantry/src/expiry.mts',
+    });
+    expect(trails[agentId]).toMatchObject({
+      commit: null,
+      files: [{ file: 'packages/pantry/src/expiry.mts' }],
+      sha: null,
+    });
+  });
+
+  it('drop a verdict of the judge once the file is written again', () => {
+    const judged: RunEventBody = {
+      agentId,
+      file,
+      findings: [],
+      id: 'judge-1',
+      kind: 'judge.run',
+      rules: 12,
+      stage: 'after-write',
+      state: 'passed',
+    };
+    expect(guardsAfter(written, judged).trails[agentId].files[0].judge?.state).toBe('passed');
+    expect(guardsAfter(written, judged, written).trails[agentId].files[0].judge).toBeNull();
+  });
+});
+
+describe('what a developer owes', () => {
+  it('keeps the most there was after it drains to nothing', () => {
+    expect(guardsAfter(owed(1), owed(3), owed(1), owed(0)).owed.nick['doc-blocks']).toMatchObject({
+      now: 0,
+      peak: 3,
+    });
+  });
+
+  it('counts from nothing again for the next change', () => {
+    expect(guardsAfter(owed(3), owed(0), owed(1)).owed.nick['doc-blocks']).toMatchObject({
+      now: 1,
+      peak: 1,
+    });
+  });
+});
+
+describe('the notes of what just happened', () => {
+  it('come newest first', () => {
+    const {
+      notes: [first, second],
+    } = guardsAfter(written, commit('started'));
+    expect(first.text).toContain('commit began');
+    expect(second.text).toBe('wrote reorder.mts');
+  });
+});

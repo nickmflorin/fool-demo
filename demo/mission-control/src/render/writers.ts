@@ -2,12 +2,16 @@ import type { Dossier } from '../activity.ts';
 import type { CodeStage } from '../events.ts';
 import type { AgentRow, BoardState } from '../state.ts';
 import type { TreeNode } from '../tree.ts';
+import type { Segment, Style } from './grid.ts';
+import type { MarkedKind } from './marks.ts';
 
+import { emptyDossier } from '../activity.ts';
 import { lookup } from '../lookup.ts';
 
 import { agentLabel, pullRequestOf } from './inspector.ts';
+import { markedName } from './marks.ts';
 import { developerName, KindVerb } from './theme.ts';
-import { glyphOf, shownName } from './tree.ts';
+import { ancestry, glyphOf, shownName } from './tree.ts';
 
 /**
  * Describes whoever wrote code, as the checks on it are told: an agent, or a developer's own
@@ -106,6 +110,7 @@ const toldOf = (
 
 const nodeWriter = (state: BoardState, node: TreeNode, dossier: Dossier): Writer => {
   const wrote = Math.max(
+    0,
     ...dossier.writes.map(write => write.writtenDisplay ?? write.heldDisplay ?? 0),
   );
   const steps = stepsSince(state, node, wrote);
@@ -129,21 +134,79 @@ const nodeWriter = (state: BoardState, node: TreeNode, dossier: Dossier): Writer
 };
 
 /**
- * Returns everyone who wrote code in the run, the agents first. A real run's log names its agents
- * and sessions only as nodes of the work tree.
+ * Returns an agent or a session as the writer it is, whether or not it has written yet. A real
+ * run's log names its agents and sessions only as nodes of the work tree.
  */
-export const writersOf = (state: BoardState): Writer[] => {
-  const { dossiers } = state.activity;
-  const known = new Set(state.agents.map(agent => agent.id));
+export const writerOf = (state: BoardState, id: string): undefined | Writer => {
+  const agent = state.agents.find(entry => entry.id === id);
+  if (agent !== undefined) {
+    return agentWriter(state, agent);
+  }
+  const node = lookup(state.tree.nodes, id);
+  return node === undefined
+    ? undefined
+    : nodeWriter(state, node, lookup(state.activity.dossiers, id) ?? emptyDossier());
+};
+
+/**
+ * Returns everyone with code of their own in the run, a first write still held at the gate
+ * included, the agents first.
+ */
+export const writersOf = (state: BoardState): Writer[] =>
+  [...new Set([...state.agents.map(({ id }) => id), ...Object.keys(state.tree.nodes)])]
+    .filter(
+      id =>
+        (lookup(state.activity.dossiers, id)?.writes.length ?? 0) > 0 ||
+        (lookup(state.activity.guardrails.trails, id)?.files.length ?? 0) > 0,
+    )
+    .flatMap(id => writerOf(state, id) ?? []);
+
+/**
+ * Defines the mark a writer goes by: a developer's own session is one, and everything else that
+ * writes is an agent.
+ */
+const WriterKind = {
+  agent: 'agent',
+  session: 'session',
+  skill: 'skill',
+  step: 'agent',
+} as const satisfies Record<TreeNode['kind'], MarkedKind>;
+
+/**
+ * Returns a writer by its own name, such as `planned-code-writer`, after its mark, with the issue
+ * or pull request it works on.
+ */
+export const writerName = (
+  state: BoardState,
+  { id, label, role }: Writer,
+  style: Style = {},
+): Segment[] => {
+  const node = lookup(state.tree.nodes, id);
+  const work = [
+    label,
+    ...(node === undefined
+      ? []
+      : ancestry(state.tree, node)
+          .map(above => `${above.label ?? ''} ${above.name}`)
+          .reverse()),
+  ].flatMap(text => /#\d+/.exec(text)?.[0] ?? []);
   return [
-    ...state.agents
-      .filter(agent => (lookup(dossiers, agent.id)?.writes.length ?? 0) > 0)
-      .map(agent => agentWriter(state, agent)),
-    ...Object.values(state.tree.nodes).flatMap(node => {
-      const dossier = lookup(dossiers, node.id);
-      return dossier === undefined || dossier.writes.length === 0 || known.has(node.id)
-        ? []
-        : [nodeWriter(state, node, dossier)];
-    }),
+    ...markedName(
+      node === undefined ? 'agent' : WriterKind[node.kind],
+      role === '' ? label.slice(2) : role,
+      style,
+    ),
+    { ...style, bold: false, text: work.length > 0 ? ` ${work[0]}` : '' },
   ];
 };
+
+/**
+ * Returns whose work something is on: its agent's developer, else the pull request's author.
+ */
+export const ownerOf = (
+  state: BoardState,
+  { agentId, pullRequest }: { agentId: null | string; pullRequest: null | number },
+): null | string =>
+  (agentId === null ? undefined : lookup(state.tree.nodes, agentId)?.developer) ??
+  (pullRequest === null ? undefined : lookup(state.pullRequests, pullRequest)?.author) ??
+  null;
