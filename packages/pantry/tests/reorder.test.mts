@@ -32,6 +32,31 @@ describe('needsReorder', () => {
       { ...Item, stock: quantity(0.6, 'kg'), threshold: HalfKilo },
       false,
     ],
+    [
+      'stock equal to the threshold',
+      { ...Item, stock: quantity(25, 'g'), threshold: quantity(25, 'g') },
+      true,
+    ],
+    [
+      'stock equal to a threshold in another unit',
+      { ...Item, stock: quantity(0.5, 'kg'), threshold: HalfKilo },
+      true,
+    ],
+    [
+      'stock equal to a threshold that converts inexactly',
+      { ...Item, stock: quantity(1001, 'g'), threshold: quantity(1.001, 'kg') },
+      true,
+    ],
+    [
+      'stock above a threshold of zero',
+      { ...Item, stock: quantity(1, 'kg'), threshold: quantity(0, 'kg') },
+      false,
+    ],
+    [
+      'no stock at a threshold of zero',
+      { ...Item, stock: quantity(0, 'kg'), threshold: quantity(0, 'kg') },
+      true,
+    ],
   ])('reads %s', (_label, item, expected) => {
     expect(needsReorder(item)).toBe(expected);
   });
@@ -42,6 +67,16 @@ describe('reorderQuantityOf', () => {
     ['stock above the threshold', Item, 0],
     ['stock below the threshold', { ...Item, stock: quantity(0.5, 'kg') }, 1.5],
     ['no stock', { ...Item, stock: quantity(0, 'kg') }, 2],
+    [
+      'stock equal to a threshold in another unit',
+      { ...Item, stock: quantity(0.5, 'kg'), threshold: HalfKilo },
+      0.5,
+    ],
+    [
+      'stock equal to a threshold that converts inexactly',
+      { ...Item, stock: quantity(1001, 'g'), threshold: quantity(1.001, 'kg') },
+      1001,
+    ],
     [
       'a threshold in another unit',
       { ...Item, stock: quantity(0.25, 'kg'), threshold: HalfKilo },

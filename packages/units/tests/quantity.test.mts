@@ -105,6 +105,8 @@ describe('compare', () => {
     ['a larger left', 2, 'l', 500, 'ml', 1],
     ['equal quantities in different units', 1, 'kg', 1000, 'g', 0],
     ['equal quantities in one unit', 4, 'count', 4, 'count', 0],
+    ['equal quantities that convert inexactly', 1001, 'g', 1.001, 'kg', 0],
+    ['a larger left that converts inexactly', 1002, 'g', 1.001, 'kg', 1],
   ])('orders %s', (_label, leftAmount, leftUnit, rightAmount, rightUnit, expected) => {
     expect(compare(quantity(leftAmount, leftUnit), quantity(rightAmount, rightUnit))).toBe(
       expected,
