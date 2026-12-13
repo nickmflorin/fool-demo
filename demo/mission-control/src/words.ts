@@ -84,14 +84,22 @@ export const plainStep = (text: string): string =>
 const CheckoutPath = /^.*\/(?:worktrees\/[^/]+|live\/[^/]+\/[^/]+)\/(?=.)/;
 
 /**
+ * Defines the scratch folder of a run's sessions, whole or cut short with the text it is in.
+ */
+const ScratchPath =
+  /(?<![\w.-])(?:\/private)?\/tmp\/(?:(?:fool[\w-]*\/?)?(?:claude[\w-]*)?…|(?:fool-demo-\w+\/)?(?:claude(?:-\d+)?\/)?)/g;
+
+/**
  * Returns text with no folder of this machine in it: a path under a home folder is told from the
- * repository's root, or by its last name outside one, and a git command without the folder it ran
- * in. A film is seen by people who should not learn where its machine keeps things.
+ * repository's root, or by its last name outside one, a scratch file from its own folder, and a git
+ * command without the folder it ran in. A film is seen by people who should not learn where its
+ * machine keeps things.
  */
 export const withoutMachine = (text: string): string =>
   text
     .replaceAll(/\bgit -C \S+\s+/g, 'git ')
     .replaceAll(/\bgit -C \S+$/gm, 'git…')
+    .replaceAll(ScratchPath, path => (path.endsWith('…') ? '…' : ''))
     .replaceAll(
       /(?<![\w./-])(?:~|\/(?:Users|home)\/[^\s/`'"(),:;]+)(?:\/[^\s`'"(),:;]*)?/g,
       path => {
@@ -107,10 +115,12 @@ export const withoutMachine = (text: string): string =>
  * Returns the one line an agent's report opens with, or null where it tells a viewer nothing: the
  * commit it read, the top of a table or of a numbered list, or the words it was launched with.
  */
-export const plainResult = (summary: string, label: null | string): null | string =>
-  summary === '' || summary === label || /^(?:Head: [0-9a-f]{7,40}$|\||\d+\. |[[{]$)/.test(summary)
+export const plainResult = (summary: string, label: null | string): null | string => {
+  const told = summary.replace(/^Head: [0-9a-f]{7,40}\b\.?\s*/, '');
+  return told === '' || told === label || /^(?:\||\d+\. |[[{]$)/.test(told)
     ? null
-    : summary.replaceAll('`', '');
+    : told.replaceAll('`', '');
+};
 
 /**
  * Returns the name of the rule a check found broken. The formatter has one rule, named as the tool

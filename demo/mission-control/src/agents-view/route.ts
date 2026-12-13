@@ -125,3 +125,66 @@ export const cellsOn = (points: readonly Point[]): string[] =>
       )}`;
     });
   });
+
+/**
+ * Tells whether a path runs along another connector, rather than across one.
+ */
+export const isAlongside = (points: readonly Point[], taken: ReadonlySet<string>): boolean =>
+  [...new Set(cellsOn(points))].some(
+    (cell, index, cells) => index > 0 && taken.has(cell) && taken.has(cells[index - 1] ?? ''),
+  );
+
+/**
+ * Lists the cells words of this length take from a point on, as `x,y`.
+ */
+export const cellsAlong = ({ x, y }: Point, length: number): string[] =>
+  Array.from({ length }, (_letter, index) => `${x + index},${y}`);
+
+/**
+ * Finds where a line's words go: on its longest level stretch that no other line crosses, or beside
+ * an upright one where no level one is long enough. The boxes are drawn after the lines, so no
+ * words go in a box's place.
+ */
+export const labelSpot = (
+  path: readonly Point[],
+  length: number,
+  {
+    boxes,
+    isBlank,
+    taken,
+  }: {
+    boxes: readonly Rect[];
+    isBlank: (point: Point) => boolean;
+    taken: ReadonlySet<string>;
+  },
+): Point | undefined => {
+  const stretches = path.slice(1).map((to, index) => ({ from: path.at(index) ?? to, to }));
+  const onLevel = stretches
+    .filter(({ from, to }) => from.y === to.y)
+    .sort((a, b) => Math.abs(b.from.x - b.to.x) - Math.abs(a.from.x - a.to.x))
+    .flatMap(({ from, to }) => {
+      const x = Math.min(from.x, to.x) + 1;
+      const spare = Math.abs(from.x - to.x) - length - 1;
+      return Array.from({ length: Math.max(0, spare) }, (_start, index) => ({
+        x: x + index,
+        y: from.y,
+      })).sort((a, b) => Math.abs(a.x - x - spare / 2) - Math.abs(b.x - x - spare / 2));
+    })
+    .find(at => cellsAlong(at, length).every(cell => !taken.has(cell)));
+  const besideUpright = stretches
+    .filter(({ from, to }) => from.x === to.x)
+    .flatMap(({ from, to }) =>
+      Array.from({ length: Math.abs(from.y - to.y) }, (_row, index) => ({
+        x: from.x + 1,
+        y: Math.min(from.y, to.y) + index,
+      })),
+    )
+    .find(
+      ({ x, y }) =>
+        Array.from({ length }, (_letter, index) => ({ x: x + index, y })).every(isBlank) &&
+        boxes.every(
+          box => y < box.y || y >= box.y + box.h || x >= box.x + box.w || x + length <= box.x,
+        ),
+    );
+  return onLevel ?? besideUpright;
+};
