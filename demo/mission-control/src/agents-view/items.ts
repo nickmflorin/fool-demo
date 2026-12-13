@@ -47,6 +47,22 @@ export const startedBy = (
   );
 
 /**
+ * Tells whether whoever ran a skill went on to something else after the last of what it forked. A
+ * live session leaves a skill open until its turn ends, whatever it does next.
+ */
+const isLeftBehind = (tree: WorkTree, skill: TreeNode, display: number): boolean => {
+  const parent = skill.parent === null ? undefined : nodeAt(tree, skill.parent);
+  if (parent === undefined || startedBy(tree, skill, display).forks.length === 0) {
+    return false;
+  }
+  const touched = lastTouched(tree, skill.id);
+  return (
+    display - touched >= LingerSeconds &&
+    startedBy(tree, parent, display).forks.some(({ started }) => started > touched)
+  );
+};
+
+/**
  * Tells whether a branch is over, with nothing left running under it, or an open session has
  * nothing to do.
  */
@@ -59,11 +75,12 @@ export const isQuiet = (tree: WorkTree, node: TreeNode, display: number): boolea
   }
   switch (node.kind) {
     case 'agent':
-    case 'skill':
     case 'step':
       return false;
     case 'session':
       return display - lastTouched(tree, node.id) >= IdleSeconds;
+    case 'skill':
+      return isLeftBehind(tree, node, display);
   }
 };
 

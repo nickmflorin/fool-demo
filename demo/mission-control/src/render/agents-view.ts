@@ -271,7 +271,7 @@ const drawHalf = (grid: Grid, ctx: FrameContext, half: Half, focus: string | und
   const styled = half.chart.wires
     .map(wire => {
       const node = nodeAt(tree, wire.to);
-      const isLive = node?.ended === null;
+      const isLive = node?.ended === null && !isQuiet(tree, node, ctx.display);
       const style: Style =
         node !== undefined && heldBy(ctx, node) !== null
           ? { fg: Palette.amber }
