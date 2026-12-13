@@ -41,8 +41,14 @@ export const add = (left: Quantity, right: Quantity): Quantity =>
 export const subtract = (left: Quantity, right: Quantity): Quantity =>
   quantity(Math.max(0, left.amount - convert(right, left.unit).amount), left.unit);
 
+const ComparisonTolerance = 1e-9;
+
 export const compare = (left: Quantity, right: Quantity): -1 | 0 | 1 => {
-  const difference = left.amount - convert(right, left.unit).amount;
+  const converted = convert(right, left.unit);
+  const difference = left.amount - converted.amount;
+  if (Math.abs(difference) <= ComparisonTolerance * Math.max(left.amount, converted.amount)) {
+    return 0;
+  }
   if (difference < 0) {
     return -1;
   }
