@@ -98,6 +98,40 @@ describe('Pantry', () => {
     });
   });
 
+  describe('expiringWithin', () => {
+    const onStart: PantryItem = { ...Milk, expiresOn: '2026-03-01' };
+    const onLastDay: PantryItem = { ...Flour, expiresOn: '2026-03-08' };
+    const afterWindow: PantryItem = { ...Apples, expiresOn: '2026-03-09' };
+    const beforeStart: PantryItem = {
+      ...Apples,
+      expiresOn: '2026-02-28',
+      id: 'bread',
+      name: 'Bread',
+    };
+
+    it('lists the items expiring from the start day through its last day', () => {
+      const pantry = new Pantry([onStart, onLastDay, afterWindow, beforeStart]);
+      expect(pantry.expiringWithin('2026-03-01', 7)).toStrictEqual([onLastDay, onStart]);
+    });
+
+    it('leaves out an undated item without raising an error', () => {
+      const pantry = new Pantry([Flour, onStart]);
+      expect(pantry.expiringWithin('2026-03-01', 7)).toStrictEqual([onStart]);
+    });
+
+    it('returns the items in name order', () => {
+      const pantry = new Pantry([onStart, onLastDay]);
+      expect(pantry.expiringWithin('2026-03-01', 7).map(item => item.name)).toStrictEqual([
+        'Flour',
+        'Milk',
+      ]);
+    });
+
+    it('is empty when nothing expires in the window', () => {
+      expect(new Pantry([afterWindow, Flour]).expiringWithin('2026-03-01', 7)).toStrictEqual([]);
+    });
+  });
+
   describe('replace', () => {
     it('swaps in the new item under the same id', () => {
       const pantry = new Pantry([Flour]);

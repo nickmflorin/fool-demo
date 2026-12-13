@@ -46,13 +46,15 @@
     "eslint:format:fast": "ESLINT_PROGRESS_LABEL=formatting eslint-progress -c eslint.config.format.mjs --fix --cache --cache-strategy content --cache-location .eslintcache.format --no-error-on-unmatched-pattern"
   },
   "dependencies": {
-    "@larder/units": "workspace:*"
+    "@larder/units": "workspace:*",
+    "luxon": "catalog:"
   },
   "devDependencies": {
     "@tooling/eslint": "workspace:*",
     "@tooling/prettier": "workspace:*",
     "@tooling/testing": "workspace:*",
     "@tooling/tsconfig": "workspace:*",
+    "@types/luxon": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",
