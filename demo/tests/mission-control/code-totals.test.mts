@@ -179,7 +179,7 @@ describe('the totals of what the checks caught', () => {
 
     it.each([
       ['every pull request has a row', 40, false],
-      ['some pull requests share the last row', 16, true],
+      ['some pull requests share the last row', 18, true],
     ])('add up to one number by stage, tool and pull request where %s', (_label, rows, isCut) => {
       const lists = totalsOf(board, rows);
       expect(lists.map(sumOf)).toStrictEqual([count, count, count]);

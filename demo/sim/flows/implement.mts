@@ -335,6 +335,7 @@ function* issueSession(sim: Sim, plan: SessionPlan): Process {
     );
   } else {
     sim.nodeState(session, 'running', `#${String(opened.pr.number)} open`);
+    sim.guards.turnEnds(session);
     sim.caption(
       `${sim.nameOf(plan.developer)}'s agent opened #${String(opened.pr.number)} ` +
         `for "${plan.issue.short}"`,

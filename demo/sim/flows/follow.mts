@@ -361,6 +361,8 @@ export function* rebase(
           say(sim, id, `Both sides changed ${baseName(file)}: keeping both`);
           yield* writeFile(sim, id, pr.number, file, { gate: null, pace: 'fix', tool: 'Edit' });
         }
+        sim.guards.stopping(id, 0);
+        sim.guards.stopped(id);
         progress(sim, id, 'conflict resolved', steps, steps);
         return `${counted(pr.conflictFiles.length, 'file')} resolved`;
       },

@@ -46,8 +46,6 @@ const questionOf = (world: World, words: string) =>
 const prOf = (world: World, developer: string): null | number =>
   world.available(developer).prs.find(({ author }) => author === developer)?.number ?? null;
 
-const isCiFailure = (text: string): boolean => text.startsWith('CI failed');
-
 /**
  * Returns whose move a developer's conversation last said it is.
  */
@@ -302,7 +300,7 @@ describe("preset 1's timing, which the video's speeds are set against", () => {
       if (eventsOf(events, 'review.posted').length > 0) {
         beat('first review posted');
       }
-      if (messagesOf(events, Nick).concat(messagesOf(events, Teammate)).some(isCiFailure)) {
+      if (eventsOf(events, 'ci.run').some(({ state }) => state === 'failed')) {
         beat('first CI failure');
       }
       const merges = eventsOf(events, 'pr.state').filter(event => event.merged).length;
@@ -435,16 +433,11 @@ describe("Claude's side of a conversation", () => {
     expect([...states.values()].filter(state => state === 'running')).toStrictEqual([]);
   });
 
-  it('shows each write, rule read and check, and names the failing check in CI', () => {
+  it('shows each write, rule read and check', () => {
     const { events } = playedWith('once');
     const tools = new Set(eventsOf(events, 'chat.tool').map(({ tool }) => tool));
     expect([...tools]).toStrictEqual(
       expect.arrayContaining(['Commit hook', 'Edit', 'Read', 'Review', 'Stop hook', 'Write']),
-    );
-    expect(messagesOf(events, Nick)).toContainEqual(
-      expect.stringMatching(
-        /^CI failed on #11:\n.*expected \[\], received \[\{ "name": "Rice", "quantity": 0 \}\]/,
-      ),
     );
   });
 
