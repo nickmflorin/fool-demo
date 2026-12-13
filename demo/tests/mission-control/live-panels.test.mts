@@ -158,7 +158,7 @@ describe.each(Sizes)('the panels of a live run at $cols columns', size => {
 describe('the panels of a live run', () => {
   it('show the checks on what a developer’s own session wrote', () => {
     const rows = panelsAfter(Landed, Small);
-    expect(rowWith(rows, '◉ nick orchestrator')).not.toBe('');
+    expect(rowWith(rows, '◉ nick the session itself')).not.toBe('');
     expect(rowWith(rows, 'write gate')).toMatch(/✓ write gate +clean/);
     expect(rowWith(rows, 'commit hook')).toMatch(/✓ commit hook +clean/);
     expect(rowWith(rows, '· CI ')).toMatch(/· CI +waits/);

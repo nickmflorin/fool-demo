@@ -26,6 +26,7 @@ export type SkillId = (typeof SkillNodes)[number]['id'];
 const StageOfSkill = {
   'docs-revising-plan': 'docs-writing-plan',
   'pr-landing': 'pr-merging',
+  'pr-peer-reviewing': 'pr-reviewing',
 } as const satisfies Record<string, SkillId>;
 
 /**

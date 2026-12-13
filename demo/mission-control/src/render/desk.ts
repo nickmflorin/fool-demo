@@ -911,6 +911,12 @@ const isAnswering = (ctx: FrameContext, pullRequest: number): boolean => {
 };
 
 /**
+ * Defines the rows below which a review shows its comments alone, without counting them or quoting
+ * code.
+ */
+const ShortReview = 7;
+
+/**
  * Draws one review as GitHub shows it, its verdict, its body and each comment with the code it is
  * on and how it was answered, and returns the row under it.
  */
@@ -931,8 +937,13 @@ const drawReview = (grid: Grid, ctx: FrameContext, rect: Rect, card: ReviewCard)
     w,
   );
   y += 1;
-  // The summary shows whole up to a few lines, leaving room for the threads.
-  for (const text of wrapTo(reviewSummary(card), w, Math.min(SummaryLines, last - y + 1))) {
+  /* The summary shows whole up to a few lines, leaving room for the threads.
+     A count of the comments takes a row from what they say, so a few rows leave it out. */
+  const isShort = rect.h < ShortReview && card.summary === null && card.threads.length > 0;
+  const summary = isShort
+    ? []
+    : wrapTo(reviewSummary(card), w, Math.min(SummaryLines, last - y + 1));
+  for (const text of summary) {
     grid.put(x, y, text, { fg: Palette.text });
     y += 1;
   }
@@ -940,7 +951,7 @@ const drawReview = (grid: Grid, ctx: FrameContext, rect: Rect, card: ReviewCard)
     if (y + 1 > last) {
       break;
     }
-    y += 1;
+    y += isShort ? 0 : 1;
     const sev = SeverityColor[thread.severity] ?? Palette.amber;
     const outcome =
       thread.outcome === null
@@ -958,7 +969,8 @@ const drawReview = (grid: Grid, ctx: FrameContext, rect: Rect, card: ReviewCard)
     );
     grid.segments(x + w - width(outcome.text), y, [outcome], width(outcome.text));
     y += 1;
-    for (const code of thread.excerpt.slice(0, rect.h >= 12 ? 3 : 1)) {
+    // In a few rows the comment matters more than the code it is on.
+    for (const code of thread.excerpt.slice(0, rect.h >= 12 ? 3 : rect.h >= ShortReview ? 1 : 0)) {
       if (y > last) {
         return y;
       }

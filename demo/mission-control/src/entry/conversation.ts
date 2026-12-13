@@ -204,7 +204,7 @@ const PlanLines = 3;
  * Reads the plan a live session gives as a message, with what it says before it. What the plan
  * changed is every line the plan of the same issue before it did not have.
  */
-const planIn = (
+export const planIn = (
   text: string,
   entries: readonly ChatEntry[],
 ): null | { before: string; plan: ProposedPlan } => {

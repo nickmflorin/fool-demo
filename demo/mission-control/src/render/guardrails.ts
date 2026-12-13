@@ -1,5 +1,6 @@
-import type { FindingRow } from '../activity.ts';
+import type { FindingRow, ThreadOutcome } from '../activity.ts';
 import type { ChangeTrail, Guardrails, NoteTone, Owed } from '../guardrails.ts';
+import type { TreeNode } from '../tree.ts';
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
@@ -8,6 +9,8 @@ import type { GuardMark } from './marks.ts';
 
 import { ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
+import { rootAt } from '../flow.ts';
+import { planOf } from '../live-events.ts';
 import { lookup } from '../lookup.ts';
 import { tally } from '../outcome.ts';
 import { isBuilder } from '../skills.ts';
@@ -438,6 +441,25 @@ const drawChange = (
 };
 
 /**
+ * Returns what a session's change is called: the session's own name where it is of its work, and
+ * for a live session, which is named for its developer, the issue its agents build.
+ */
+const workName = (ctx: FrameContext, id: string, { developer, name }: TreeNode): string => {
+  if (!name.endsWith('orchestrator')) {
+    return name;
+  }
+  const authors = new Set(
+    lookup(ctx.state.activity.guardrails.trails, id)?.files.map(({ author }) => author),
+  );
+  const issue =
+    ctx.state.agents.find(agent => authors.has(agent.id) && agent.issue !== null)?.issue ??
+    planOf(ctx.state, developer)?.issue;
+  return issue === undefined
+    ? 'the session itself'
+    : `#${issue} ${lookup(ctx.state.issues, issue)?.title ?? ''}`.trimEnd();
+};
+
+/**
  * Builds the name a change goes by: the session whose commit it is with the issue it builds, or the
  * agent that commits it itself.
  */
@@ -451,7 +473,7 @@ const changeName = (ctx: FrameContext, id: string, style: Style = {}): Segment[]
     case undefined:
       return writer === undefined ? [] : writerName(ctx.state, writer, style);
     case 'session':
-      return markedName('session', node.name, {
+      return markedName('session', workName(ctx, id, node), {
         fg: developerColor(ctx.state, node.developer),
         ...style,
       });
@@ -574,6 +596,23 @@ const drawPlan = (
 };
 
 /**
+ * Tells whether a developer's session has ended its turn, which is when a live plan waits for them.
+ */
+const isIdle = (ctx: FrameContext, login: string): boolean => {
+  switch (lookup(ctx.state.tree.nodes, rootAt(ctx.state.tree, login) ?? '')?.state) {
+    case 'done':
+    case 'failed':
+    case 'held':
+    case 'retrying':
+    case 'running':
+    case undefined:
+      return false;
+    case 'queued':
+      return true;
+  }
+};
+
+/**
  * Draws one developer's band: each change under way beneath the session or the agent it belongs to,
  * then the finished ones on a row each.
  */
@@ -594,7 +633,9 @@ const drawFleet = (
         developer === fleet.login && finished === null && isBuilder(type),
     );
     const plan = lookup(ctx.state.activity.guardrails.plans, fleet.login);
-    const isWaiting = plan !== undefined && waiting(ctx.state.tree, plan.id);
+    const isWaiting =
+      plan !== undefined &&
+      (waiting(ctx.state.tree, plan.id) || (ctx.isRealTime === true && isIdle(ctx, fleet.login)));
     grid.segments(
       rect.x,
       rect.y,
@@ -629,7 +670,8 @@ const drawFleet = (
   const summed: Change[] = [];
   fleet.open.forEach((entry, index) => {
     const docs = fleet.owed['doc-blocks'];
-    const owed = docs?.change === entry.id ? docs : undefined;
+    // Told as settled before anything was owed, it is nothing to show.
+    const owed = docs?.change === entry.id && docs.peak > 0 ? docs : undefined;
     const cells = cellsOf(ctx, entry.change, entry.id, owed);
     const room = rect.h - used - 1;
     const named = rowsOf(cells.files, entry.id);
@@ -641,11 +683,13 @@ const drawFleet = (
       summed.push(entry);
       return;
     }
-    grid.segments(rect.x, rect.y + used, [
-      ...(index === 0 ? name : [{ fg: color, text: '│ ' }]),
-      ...changeName(ctx, entry.id),
-    ]);
     const from = lanes.find(lane => lane.id === 'written')?.x ?? rect.x;
+    grid.segments(
+      rect.x,
+      rect.y + used,
+      [...(index === 0 ? name : [{ fg: color, text: '│ ' }]), ...changeName(ctx, entry.id)],
+      from - rect.x - 2,
+    );
     // The heading over the commit's own lane is the bracket's.
     const to = lanes.find(lane => lane.id === 'commit')?.x ?? rect.x + rect.w;
     drawLedgers(
@@ -752,19 +796,65 @@ const FixedBy = {
 } as const satisfies Record<NonNullable<FindingRow['fixed']>['by'], string>;
 
 /**
- * Draws what the checks caught in the run, the open ones first.
+ * Describes one thing caught: what caught it, its words, and how it ended or that it has not.
+ */
+interface Catch {
+  at: number;
+  by: string;
+  ending: string;
+  isOpen: boolean;
+  login: null | string;
+  text: string;
+}
+
+const CommentEnding = {
+  declined: 'declined',
+  fixed: 'fixed by the agent',
+  open: 'being answered',
+} as const satisfies Record<ThreadOutcome, string>;
+
+/**
+ * Lists what the reviews of a live run raised. A simulated run's checks catch plenty by themselves.
+ */
+const reviewCatches = (ctx: FrameContext): Catch[] =>
+  ctx.isRealTime === true
+    ? ctx.state.activity.reviewCards.flatMap(({ postedDisplay, pullRequest, threads }) =>
+        threads.map(
+          ({ body, outcome }): Catch => ({
+            at: postedDisplay,
+            by: 'the review',
+            ending: CommentEnding[outcome ?? 'open'],
+            isOpen: outcome === null,
+            login: ownerOf(ctx.state, { agentId: null, pullRequest }),
+            text: body,
+          }),
+        ),
+      )
+    : [];
+
+/**
+ * Draws what the checks and the reviews caught in the run, the open ones first.
  */
 const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly string[]): void => {
-  const caught = Object.values(ctx.state.activity.findings)
-    .sort(
-      (a, b) =>
-        Number(a.fixed !== null) - Number(b.fixed !== null) || b.raisedDisplay - a.raisedDisplay,
-    )
-    .flatMap(finding => {
-      const login = ownerOf(ctx.state, finding);
-      return login !== null && logins.includes(login) ? [{ finding, login }] : [];
-    });
-  const byStage = tally(caught.map(({ finding }) => finding.stage));
+  const isShown = (login: null | string): boolean => login !== null && logins.includes(login);
+  const findings = Object.values(ctx.state.activity.findings).filter(finding =>
+    isShown(ownerOf(ctx.state, finding)),
+  );
+  const reviewed = reviewCatches(ctx).filter(({ login }) => isShown(login));
+  const byStage = tally(findings.map(({ stage }) => stage));
+  const caught = [
+    ...findings.map(
+      (finding): Catch => ({
+        at: finding.raisedDisplay,
+        by: isJudged(finding) ? 'the judge' : ToolName[finding.tool],
+        ending: finding.fixed === null ? 'being fixed' : FixedBy[finding.fixed.by],
+        isOpen: finding.fixed === null,
+        login: ownerOf(ctx.state, finding),
+        text: finding.message,
+      }),
+    ),
+    ...reviewed,
+  ].sort((a, b) => Number(b.isOpen) - Number(a.isOpen) || b.at - a.at);
   grid.segments(
     rect.x,
     rect.y,
@@ -773,24 +863,22 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
       { bold: true, fg: Palette.text, text: `${caught.length}  ` },
       {
         fg: Palette.muted,
-        text: CodeStages.flatMap(stage =>
-          byStage[stage] === undefined ? [] : [`${byStage[stage]} ${CaughtAt[stage]}`],
-        ).join(', '),
+        text: [
+          ...CodeStages.flatMap(stage =>
+            byStage[stage] === undefined ? [] : [`${byStage[stage]} ${CaughtAt[stage]}`],
+          ),
+          ...(reviewed.length === 0 ? [] : [`${reviewed.length} in review`]),
+        ].join(', '),
       },
     ],
     rect.w,
   );
-  caught.slice(0, rect.h - 1).forEach(({ finding, login }, index) => {
-    const isUnfixed = finding.fixed === null;
-    const ending = finding.fixed === null ? 'being fixed' : FixedBy[finding.fixed.by];
+  caught.slice(0, rect.h - 1).forEach(({ by, ending, isOpen: isUnfixed, login, text }, index) => {
     const mark = GuardMarks[isUnfixed ? 'finding' : 'fixed'];
     const parts: Segment[] = [
-      { fg: developerColor(ctx.state, login), text: '■ ' },
+      { fg: developerColor(ctx.state, login ?? ''), text: '■ ' },
       { ...mark.style, text: `${mark.icon} ` },
-      {
-        fg: Palette.muted,
-        text: `${isJudged(finding) ? 'the judge' : ToolName[finding.tool]}: `,
-      },
+      { fg: Palette.muted, text: `${by}: ` },
     ];
     grid.segments(
       rect.x,
@@ -799,7 +887,7 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
         ...parts,
         {
           fg: isUnfixed ? Palette.red : Palette.muted,
-          text: fit(finding.message, rect.w - segmentsWidth(parts) - ending.length - 2),
+          text: fit(text, rect.w - segmentsWidth(parts) - ending.length - 2),
         },
         { fg: isUnfixed ? Palette.amber : Palette.green, text: `  ${ending}` },
       ],

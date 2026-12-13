@@ -172,13 +172,14 @@ const stopCell = ({ stop, written }: FileTrail, findings: readonly FindingRow[])
 const commitHead = (
   state: CommitState,
   sha: null | string,
-  waiting: number,
+  { found, waiting }: { found: number; waiting: number },
 ): Pick<Cell, 'mark' | 'text'> => {
   switch (state) {
     case 'committed':
       return { mark: 'fixed', text: `COMMITTED ${sha?.slice(0, 7) ?? ''}`.trimEnd() };
     case 'refused':
-      return waiting > 0
+      // It is tried again once what it was refused on is settled.
+      return waiting > 0 || found === 0
         ? { mark: 'finding', text: 'REFUSED' }
         : { mark: 'running', text: 'TRYING AGAIN' };
     case 'restaged':
@@ -210,7 +211,9 @@ const commitCells = (
     findingCell(findings) ??
       (hasLanded(change)
         ? { at, mark: 'fixed', text: 'format, lint, spelling' }
-        : { at, mark: 'running', text: `checking ${plural(change.files.length, 'file')}` }),
+        : change.commit.reason === null
+          ? { at, mark: 'running', text: `checking ${plural(change.files.length, 'file')}` }
+          : { at, mark: 'finding', text: change.commit.reason }),
     ...(change.commit.restaged.length > 0
       ? [
           {
@@ -234,11 +237,10 @@ const commitCells = (
         ]),
     {
       at,
-      ...commitHead(
-        change.commit.state,
-        change.sha,
-        findings.filter(({ fixed }) => fixed === null).length,
-      ),
+      ...commitHead(change.commit.state, change.sha, {
+        found: findings.length,
+        waiting: findings.filter(({ fixed }) => fixed === null).length,
+      }),
     },
   ];
 };

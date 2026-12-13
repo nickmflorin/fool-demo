@@ -59,6 +59,10 @@ export interface FileTrail {
     total: number;
   };
   judge: null | { display: number; rules: number; state: JudgeState };
+  /**
+   * The last hold it got through, which it goes back to when a later one is given up.
+   */
+  passed: FileTrail['hold'];
   stop: null | { display: number; isRunning: boolean };
   written: null | {
     added: null | number;
@@ -77,7 +81,15 @@ export type CommitState = EventOf<'commit.run'>['state'];
  * writes, and the one commit its session makes of them.
  */
 export interface ChangeTrail {
-  commit: null | { display: number; restaged: string[]; state: CommitState };
+  commit: null | {
+    display: number;
+    /**
+     * Why it was refused, in the words of the hook that did, where no finding says it.
+     */
+    reason: null | string;
+    restaged: string[];
+    state: CommitState;
+  };
   files: FileTrail[];
   /**
    * The judge's read of everything staged, at the commit.
@@ -253,6 +265,7 @@ const changeFile = (
             format: null,
             hold: null,
             judge: null,
+            passed: null,
             stop: null,
             written: null,
           },
@@ -293,17 +306,23 @@ const commitTo = (
   changeId: string,
   display: number,
   state: CommitState,
-  { restaged, sha }: { restaged?: string[]; sha?: null | string } = {},
+  { reason, restaged, sha }: { reason?: string; restaged?: string[]; sha?: null | string } = {},
 ): Guardrails =>
   changeTrail(guards, changeId, display, trail => {
     // Checks that run again after a commit landed are the next commit's, which has no hash yet.
     const under =
-      hasLanded(trail) && !hasLanded({ ...trail, commit: { display, restaged: [], state } })
+      hasLanded(trail) &&
+      !hasLanded({ ...trail, commit: { display, reason: null, restaged: [], state } })
         ? { ...trail, commit: null, judge: null, pushed: null, sha: null, types: null }
         : trail;
     return {
       ...under,
-      commit: { display, restaged: restaged ?? under.commit?.restaged ?? [], state },
+      commit: {
+        display,
+        reason: reason ?? (state === under.commit?.state ? under.commit.reason : null),
+        restaged: restaged ?? under.commit?.restaged ?? [],
+        state,
+      },
       sha: sha ?? under.sha,
     };
   });
@@ -351,7 +370,7 @@ const afterStep = (
       agentId: id,
       display,
       pullRequest: null,
-      text: number === undefined ? 'pushed the branch' : `pushed, and opened #${number}`,
+      text: number === undefined ? 'pushed the branch' : `pushed to #${number}`,
       tone: 'good',
     },
   );
@@ -467,20 +486,59 @@ const CommitNote = {
   started: { text: 'commit began: every check runs again on', tone: 'info' },
 } as const satisfies Record<CommitState, { text: string; tone: NoteTone }>;
 
+/**
+ * Returns a hook's reason without the name it shouts first, such as `DOC DEBT: `.
+ */
+const plainReason = (text: string): string => text.replace(/^[A-Z][A-Z ]+: /, '');
+
+/**
+ * Returns the guardrails with the holds given up that nobody waits on any more: their agent ended,
+ * or its session went on to a commit or ended its turn. A file never written leaves the change.
+ */
+const giveUp = (
+  guards: Guardrails,
+  display: number,
+  isOver: (by: string, file: null | string) => boolean,
+): Guardrails => ({
+  ...guards,
+  rules: guards.rules.map(use =>
+    use.released === null && isOver(use.agentId, use.file) ? { ...use, released: display } : use,
+  ),
+  trails: Object.fromEntries(
+    Object.entries(guards.trails).map(([id, trail]) => [
+      id,
+      {
+        ...trail,
+        files: trail.files.flatMap(entry =>
+          entry.hold?.released !== null || !isOver(entry.by, entry.file)
+            ? [entry]
+            : entry.written === null
+              ? []
+              : [{ ...entry, hold: entry.passed }],
+        ),
+      },
+    ]),
+  ),
+});
+
 const afterCommit = (
   guards: Guardrails,
-  { agentId, files, findings, restaged, sha, state }: EventOf<'commit.run'>,
+  { agentId, files, findings, restaged, sha, state, text }: EventOf<'commit.run'>,
   changeId: string,
   display: number,
 ): Guardrails => {
   const about = {
     committed: sha === null ? '' : ` as ${sha.slice(0, 7)}`,
-    refused: ` on ${plural(findings, 'finding')}`,
+    refused:
+      findings === 0 && text !== undefined
+        ? `: ${plainReason(text)}`
+        : ` on ${plural(findings, 'finding')}`,
     restaged: ` ${plural(restaged.length, 'file')}`,
     started: ` ${plural(new Set(files).size, 'file')}`,
   }[state];
   return note(
     commitTo(guards, changeId, display, state, {
+      reason: text === undefined ? undefined : plainReason(text),
       restaged: restaged.length > 0 ? restaged : undefined,
       sha,
     }),
@@ -509,7 +567,15 @@ export const reduceGuardrails = (
   guards: Guardrails,
   event: RunEvent,
   display: number,
-  { changeOf, raised }: { changeOf: (agentId: string) => string; raised: FindingRow | undefined },
+  {
+    changeOf,
+    developerOf,
+    raised,
+  }: {
+    changeOf: (agentId: string) => string;
+    developerOf: (agentId: string) => null | string;
+    raised: FindingRow | undefined;
+  },
 ): Guardrails => {
   switch (event.kind) {
     case 'agent.activity':
@@ -524,7 +590,6 @@ export const reduceGuardrails = (
     case 'chat.prompt':
     case 'chat.question':
     case 'chat.tool':
-    case 'chat.turn':
     case 'ci.job':
     case 'ci.step':
     case 'decision':
@@ -536,7 +601,6 @@ export const reduceGuardrails = (
     case 'issue.state':
     case 'ledger':
     case 'metrics':
-    case 'node.ended':
     case 'node.rules':
     case 'node.started':
     case 'node.state':
@@ -552,6 +616,13 @@ export const reduceGuardrails = (
       return guards;
     case 'chat.plan':
       return { ...guards, plans: { ...guards.plans, [event.developer]: event } };
+    case 'chat.turn':
+      switch (event.state) {
+        case 'working':
+          return guards;
+        case 'yours':
+          return giveUp(guards, display, by => developerOf(by) === event.developer);
+      }
     case 'check.run':
       return afterCheck(guards, event, changeOf(event.agentId ?? ''), display);
     case 'ci.run': {
@@ -601,8 +672,15 @@ export const reduceGuardrails = (
           );
       }
     }
-    case 'commit.run':
-      return afterCommit(guards, event, changeOf(event.agentId), display);
+    case 'commit.run': {
+      const changeId = changeOf(event.agentId);
+      return afterCommit(
+        giveUp(guards, display, by => changeOf(by) === changeId),
+        event,
+        changeId,
+        display,
+      );
+    }
     case 'finding.fixed': {
       if (raised === undefined) {
         return guards;
@@ -671,6 +749,7 @@ export const reduceGuardrails = (
             ...entry,
             by: event.agentId,
             hold: { cards: 0, display, read: [], released: null, rules: event.rules, total },
+            passed: entry.hold?.released === null ? entry.passed : entry.hold,
           }),
         ),
         holdNote(
@@ -680,34 +759,39 @@ export const reduceGuardrails = (
       );
     }
     case 'gate.released':
-      return note(
-        changeFile(
-          {
-            ...guards,
-            rules: guards.rules.map(use =>
-              use.agentId === event.agentId && use.file === event.file && use.released === null
-                ? { ...use, released: display }
-                : use,
+      // A live run ends every hold, one whose write was let go with no rule met.
+      return event.cards === 0 && event.reads === 0
+        ? giveUp(guards, display, (by, file) => by === event.agentId && file === event.file)
+        : note(
+            changeFile(
+              {
+                ...guards,
+                rules: guards.rules.map(use =>
+                  use.file === event.file &&
+                  use.released === null &&
+                  changeOf(use.agentId) === changeOf(event.agentId)
+                    ? { ...use, released: display }
+                    : use,
+                ),
+              },
+              { ...event, changeId: changeOf(event.agentId) },
+              display,
+              entry => ({
+                ...entry,
+                hold:
+                  entry.hold === null
+                    ? null
+                    : { ...entry.hold, cards: event.cards ?? 0, released: display },
+              }),
             ),
-          },
-          { ...event, changeId: changeOf(event.agentId) },
-          display,
-          entry => ({
-            ...entry,
-            hold:
-              entry.hold === null
-                ? null
-                : { ...entry.hold, cards: event.cards ?? 0, released: display },
-          }),
-        ),
-        {
-          agentId: event.agentId,
-          display,
-          pullRequest: null,
-          text: `write gate let ${baseName(event.file)} through`,
-          tone: 'good',
-        },
-      );
+            {
+              agentId: event.agentId,
+              display,
+              pullRequest: null,
+              text: `write gate let ${baseName(event.file)} through`,
+              tone: 'good',
+            },
+          );
     case 'judge.run': {
       const changeId = changeOf(event.agentId);
       const judged = {
@@ -730,6 +814,8 @@ export const reduceGuardrails = (
         tone: JudgeNote[event.state].tone,
       });
     }
+    case 'node.ended':
+      return giveUp(guards, display, by => by === event.id);
     case 'node.step':
       return afterStep(guards, event, changeOf(event.id), display);
     case 'owed.changed': {

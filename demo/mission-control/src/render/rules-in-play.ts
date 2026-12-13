@@ -173,7 +173,8 @@ const drawCard = (grid: Grid, ctx: FrameContext, rect: Rect, play: Play): void =
   let y = rect.y + 2 + told.length;
   const last = rect.y + rect.h - 1;
   for (const bullet of (card?.bullets ?? []).slice(0, BulletLimit)) {
-    const lines = wrap(bullet, w - 2);
+    // A bullet can name a heading as a page writes it, such as `## Content`.
+    const lines = wrap(bullet.replaceAll(/#{2,} /g, ''), w - 2);
     const room = Math.min(rect.h > CardRows ? 3 : 2, last - y);
     if (room <= 0) {
       break;

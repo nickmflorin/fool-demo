@@ -17,6 +17,7 @@ import type { WorkTree } from './tree.ts';
 
 import { initialActivity, reduceActivity } from './activity.ts';
 import { reduceGuardrails } from './guardrails.ts';
+import { completed } from './live-events.ts';
 import { lookup } from './lookup.ts';
 import { initialStory, reduceStory } from './story.ts';
 import { changeOwnerOf, initialTree, reduceTree } from './tree.ts';
@@ -1085,6 +1086,7 @@ const withActivity = (
     ...folded,
     guardrails: reduceGuardrails(folded.guardrails, event, display, {
       changeOf: agentId => changeOwnerOf(after.tree, agentId),
+      developerOf: agentId => lookup(after.tree.nodes, agentId)?.developer ?? null,
       raised: 'id' in event ? lookup(folded.findings, event.id ?? '') : undefined,
     }),
   };
@@ -1146,8 +1148,10 @@ export const reduce = (
   raw: RunEvent,
   log: number,
   display: number,
-): BoardState => {
-  const event = readable(raw);
+): BoardState =>
+  completed(state, readable(raw)).reduce((board, event) => fold(board, event, log, display), state);
+
+const fold = (state: BoardState, event: RunEvent, log: number, display: number): BoardState => {
   const after = withActivity(state, reduceStatic(state, event, log, display), event, log, display);
   return {
     ...after,

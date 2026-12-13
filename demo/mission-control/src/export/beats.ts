@@ -2,6 +2,7 @@ import type { RunEvent } from '../events.ts';
 import type { BoardState } from '../state.ts';
 
 import { plannedIssue } from '../entry/conversation.ts';
+import { planOf } from '../live-events.ts';
 import { lookup } from '../lookup.ts';
 import { developerName } from '../render/theme.ts';
 import { isBuilder } from '../skills.ts';
@@ -48,6 +49,7 @@ const Verdicts = {
  * Defines the beat of each skill whose start is one.
  */
 const SkillBeats = new Map<string, { kind: Beat['kind']; text: string }>([
+  ['pr-peer-reviewing', { kind: 'review-started', text: 'reviews' }],
   ['pr-rebasing', { kind: 'rebase', text: 'rebases' }],
   ['pr-reviewing', { kind: 'review-started', text: 'reviews' }],
   ['pr-self-reviewing', { kind: 'review-started', text: 'self-reviews' }],
@@ -177,6 +179,11 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
   return (events, state) => {
     const whose = (id: string): string => {
       const node = lookup(state.tree.nodes, id);
+      if (node?.name.endsWith('orchestrator') === true) {
+        // A live session is named for its developer, so the plan says what it works on.
+        const issue = planOf(state, node.developer)?.issue;
+        return `${developerName(state, node.developer)}${issue === undefined ? '' : ` #${issue}`}`;
+      }
       return node === undefined
         ? id
         : `${developerName(state, node.developer)} ${node.name} ${node.label ?? ''}`.trimEnd();
@@ -299,16 +306,19 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
           merged.add(event.pullRequest);
           return [{ detail: `#${event.pullRequest} ${event.title}`, kind: 'merge' }];
         case 'review.posted':
-          return [
-            {
-              detail: [
-                developerName(state, event.reviewer),
-                Verdicts[event.verdict],
-                `on #${event.pullRequest}`,
-              ].join(' '),
-              kind: 'review-posted',
-            },
-          ];
+          // A live board can open with the reviews of pull requests closed before the run.
+          return lookup(state.pullRequests, event.pullRequest) === undefined
+            ? []
+            : [
+                {
+                  detail: [
+                    developerName(state, event.reviewer),
+                    Verdicts[event.verdict],
+                    `on #${event.pullRequest}`,
+                  ].join(' '),
+                  kind: 'review-posted',
+                },
+              ];
         case 'stop.run':
           switch (event.state) {
             case 'held':

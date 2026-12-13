@@ -4,6 +4,7 @@ import type { Grid, Segment } from './grid.ts';
 import type { StoryFlow, StoryKey, StoryLane, StoryMark, StoryStep } from '../story.ts';
 
 import { nodeAt } from '../flow.ts';
+import { planOf } from '../live-events.ts';
 import { lookup } from '../lookup.ts';
 import { developerTotals, isSettled } from '../outcome.ts';
 import { aheadOf, isUnderWay } from '../story.ts';
@@ -378,6 +379,30 @@ const restOf = (rows: readonly Line[], w: number): Segment[] =>
       ];
 
 /**
+ * Builds what a lane without a change under way says: the plan its developer has, or nothing.
+ */
+const idleParts = (ctx: FrameContext, login: string): Segment[] => {
+  const plan = planOf(ctx.state, login);
+  if (
+    plan === null ||
+    Object.values(ctx.state.pullRequests).some(
+      ({ issue, merged }) => merged && issue === plan.issue,
+    )
+  ) {
+    return [{ fg: Palette.muted, text: 'Nothing to do now' }];
+  }
+  return plan.isEnded
+    ? [{ bold: true, fg: Palette.amber, text: `⏸ The plan for #${plan.issue} is ready` }]
+    : [
+        {
+          bold: true,
+          fg: Palette.amber,
+          text: `▶ ${spinner(ctx.display)} Plans issue #${plan.issue}`,
+        },
+      ];
+};
+
+/**
  * Returns the lines a lane tells, before any give way: the change under way step by step, then the
  * others under way, then the finished ones.
  */
@@ -410,7 +435,7 @@ const laneLines = (
   if (open.length === 0 && !isSettled(ctx.state)) {
     lines.push({
       indent: 1,
-      parts: [{ fg: Palette.muted, text: 'Nothing to do now' }],
+      parts: idleParts(ctx, lane.login),
       priority: 0,
     });
   }

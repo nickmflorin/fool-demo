@@ -82,7 +82,7 @@ const nodeNames = (state: BoardState, node: TreeNode): { name: string; role: str
     case 'step':
       return { name: shownName(node), role: '' };
     case 'session':
-      return { name: developerName(state, node.developer), role: 'orchestrator' };
+      return { name: developerName(state, node.developer), role: 'the session itself' };
   }
 };
 
