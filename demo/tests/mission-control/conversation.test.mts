@@ -553,6 +553,31 @@ describe('a check that steps in', () => {
     ).toMatchObject([{ notice: 'k1' }]);
   });
 
+  it('never counts a finding that was dismissed or left open as fixed', () => {
+    const lines = linesOf([
+      started('n3'),
+      raised,
+      { ...raised, id: 'f2' },
+      { ...raised, id: 'f3', tool: 'validators' },
+      { agentId: 'n3', by: 'agent', id: 'f1', kind: 'finding.fixed', stage: 'stop' },
+      { agentId: 'n3', id: 'f2', kind: 'finding.dismissed', reason: null, stage: 'stop' },
+      { id: 'n3', kind: 'node.ended', state: 'done', summary: '' },
+    ])
+      .join(' ')
+      .replaceAll(/\s+/g, ' ');
+    expect(lines).toContain('1 finding fixed · 1 finding dismissed · 1 finding left open');
+  });
+
+  it('names the check that found a finding, and says when it was dismissed', () => {
+    const lines = linesOf([
+      started('n3'),
+      { ...raised, tool: 'validators' },
+      { agentId: 'n3', id: 'f1', kind: 'finding.dismissed', reason: null, stage: 'stop' },
+    ]).join(' ');
+    expect(lines).toContain('documentation check ');
+    expect(lines).toContain('· dismissed');
+  });
+
   it('hands a finding to the commit being made, and not to one refused before it', () => {
     const found = { ...raised, by: 'judge', stage: 'commit' } as const;
     const bodies: readonly Body[] = [

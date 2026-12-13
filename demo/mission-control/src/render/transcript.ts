@@ -5,6 +5,7 @@ import type { CodeStage } from '../events.ts';
 import type { Segment, Style } from './grid.ts';
 import type { Line } from './lines.ts';
 
+import { ToolName } from '../activity.ts';
 import { plansInReview } from '../entry/conversation.ts';
 import { stepsWithin } from '../entry/work.ts';
 import { ruleCard } from '../rule-cards.ts';
@@ -164,7 +165,7 @@ const findingLines = (
       {
         ...Plain,
         text: [
-          isJudged ? 'rule judge' : tool,
+          isJudged ? 'rule judge' : tool && ToolName[tool].replace(/^the /, ''),
           file === null ? null : `${baseName(file)}${line === null ? '' : `:${line}`}`,
         ]
           .filter(part => part !== null)
@@ -177,7 +178,7 @@ const findingLines = (
             ...Faint,
             text: isJudged && notice === null ? ' · found in the background' : ' · being fixed',
           }
-        : { ...Passed, text: ` · ${fix ?? FixedWords[fixedBy]}` },
+        : { ...GuardMarks[FindingMarks[fixedBy]].style, text: ` · ${fix ?? FixedWords[fixedBy]}` },
     ],
     size,
   );
@@ -691,11 +692,22 @@ const stepsLines = (
  */
 const tallyOf = ({ endedAt, startedAt, steps }: AgentWork): string => {
   const held = steps.filter(({ kind }) => kind === 'hold').length;
-  const found = steps.filter(({ kind }) => kind === 'finding').length;
+  const marks = steps.flatMap(step =>
+    step.kind === 'finding' ? [FindingMarks[step.fixedBy ?? 'open']] : [],
+  );
+  const found = (
+    [
+      ['fixed', 'fixed'],
+      ['clean', 'dismissed'],
+      ['finding', 'left open'],
+    ] as const
+  ).map(([mark, words]) => ({ count: marks.filter(each => each === mark).length, words }));
   return [
     ...(steps.length === 0 ? [] : [plural(steps.length, 'step')]),
     ...(held === 0 ? [] : [`${plural(held, 'write')} held`]),
-    ...(found === 0 ? [] : [`${plural(found, 'finding')} fixed`]),
+    ...found.flatMap(({ count, words }) =>
+      count === 0 ? [] : [`${plural(count, 'finding')} ${words}`],
+    ),
     ...(endedAt === null ? [] : [span(endedAt - startedAt)]),
   ].join(' · ');
 };
