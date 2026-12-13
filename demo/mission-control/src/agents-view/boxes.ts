@@ -250,22 +250,24 @@ export interface Deed {
 }
 
 /**
+ * Returns the last calls a node made. A developer's own session is not named by its calls, so they
+ * are kept under the developer.
+ */
+const callsOf = (ctx: ChartContext, node: TreeNode): readonly CallRow[] =>
+  lookup(ctx.state.activity.dossiers, node.parent === null ? node.developer : node.id)?.calls ?? [];
+
+/**
  * Lists what a node did itself, newest first: its steps, and the calls it made that no step tells.
  */
 export const workOf = (ctx: ChartContext, node: TreeNode): Deed[] => {
   const { steps } = startedBy(ctx.state.tree, node, ctx.display);
-  // A developer's own session is not named by the calls it makes.
-  const { calls } = lookup(
-    ctx.state.activity.dossiers,
-    node.parent === null ? node.developer : node.id,
-  ) ?? { calls: [] };
   return [
     ...steps.map(step => ({
       at: step.started,
       mark: stateMark(ctx, step),
       text: plainStep(step.name),
     })),
-    ...calls
+    ...callsOf(ctx, node)
       .filter(({ file }) => file === null || !steps.some(({ name }) => name.includes(file)))
       .map(({ display, state, text }) => ({
         at: display,
@@ -315,8 +317,11 @@ export const linesOf = (
   }
   const held = heldBy(ctx, node);
   const { read } = rulesOf(ctx, node);
-  // The rules are counted only where they are not named below.
-  const loaded = read.length > 0 ? 0 : rulesLoaded(node);
+  // The rules are counted only where they are neither named nor counted below.
+  const loaded =
+    read.length > 0 || callsOf(ctx, node).some(({ ruleFiles }) => ruleFiles !== null)
+      ? 0
+      : rulesLoaded(node);
   return [
     [
       mark,
