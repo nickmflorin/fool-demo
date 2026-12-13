@@ -7,6 +7,7 @@ import type { Line } from './lines.ts';
 
 import { plansInReview } from '../entry/conversation.ts';
 import { stepsWithin } from '../entry/work.ts';
+import { tally } from '../outcome.ts';
 import { ruleCard } from '../rule-cards.ts';
 import { baseName, plainResult, plural, singularCounts } from '../words.ts';
 
@@ -691,11 +692,16 @@ const stepsLines = (
  */
 const tallyOf = ({ endedAt, startedAt, steps }: AgentWork): string => {
   const held = steps.filter(({ kind }) => kind === 'hold').length;
-  const found = steps.filter(({ kind }) => kind === 'finding').length;
+  const { clean = 0, fixed = 0 } = tally(
+    steps.flatMap(step =>
+      step.kind === 'finding' && step.fixedBy !== null ? [FindingMarks[step.fixedBy]] : [],
+    ),
+  );
   return [
     ...(steps.length === 0 ? [] : [plural(steps.length, 'step')]),
     ...(held === 0 ? [] : [`${plural(held, 'write')} held`]),
-    ...(found === 0 ? [] : [`${plural(found, 'finding')} fixed`]),
+    ...(fixed === 0 ? [] : [`${plural(fixed, 'finding')} fixed`]),
+    ...(clean === 0 ? [] : [`${clean} dismissed`]),
     ...(endedAt === null ? [] : [span(endedAt - startedAt)]),
   ].join(' · ');
 };

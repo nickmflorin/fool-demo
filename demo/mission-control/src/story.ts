@@ -392,6 +392,29 @@ const ofAgent = (story: Story, agentId: null | string): ((flow: StoryFlow) => bo
 };
 
 /**
+ * Returns the flow with one problem fewer, for one that was dismissed and so was none. With no
+ * other caught, the code is what is being written again.
+ */
+const withoutOne = (flow: StoryFlow): StoryFlow => {
+  const counted = { ...flow, caught: Math.max(0, flow.caught - 1) };
+  const checks = stepAt(flow, 'checks', 'now') ?? stepAt(flow, 'checks', 'done');
+  const code = stepAt(flow, 'code', 'done');
+  return {
+    ...counted,
+    steps:
+      checks === undefined
+        ? flow.steps
+        : counted.caught > 0
+          ? flow.steps.map(step =>
+              step === checks ? { ...step, text: checksText(counted) } : step,
+            )
+          : flow.steps
+              .filter(step => step !== checks)
+              .map(step => (step === code ? { ...step, mark: checks.mark } : step)),
+  };
+};
+
+/**
  * Returns a step as the flow it joins tells it: the first review of an agent's work is its own.
  */
 const inOwnWords = (flow: StoryFlow, step: StoryStep): StoryStep =>
@@ -456,7 +479,6 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
     case 'commit.run':
     case 'decision':
     case 'developer.left':
-    case 'finding.dismissed':
     case 'fix.applied':
     case 'gate.advised':
     case 'gate.released':
@@ -523,6 +545,10 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
             ...story,
             lanes: [...story.lanes, { flows: [], login: event.developer, name: event.name }],
           };
+    case 'finding.dismissed': {
+      const match = ofAgent(story, event.agentId);
+      return match === null ? story : update(story, match, null, null, withoutOne);
+    }
     case 'finding.fixed':
     case 'finding.raised': {
       const match = ofAgent(story, event.agentId);
