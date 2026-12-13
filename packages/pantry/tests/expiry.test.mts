@@ -3,6 +3,7 @@ import { money, quantity } from '@larder/units';
 
 import type { PantryItem } from '../src/item.mts';
 
+import { InvalidExpiryWindowError } from '../src/errors.mts';
 import { expiresWithin, isExpired } from '../src/expiry.mts';
 
 const Item: PantryItem = {
@@ -48,6 +49,17 @@ describe('expiresWithin', () => {
 
   it('counts a window of 0 days as the start day alone', () => {
     expect(expiresWithin({ ...Item, expiresOn: '2026-03-01' }, '2026-03-01', 0)).toBe(true);
+  });
+
+  it.each<[string, string, number]>([
+    ['a malformed start day', 'not-a-day', 7],
+    ['a month that does not exist', '2026-13-01', 7],
+    ['a day count that is not a number', '2026-03-01', Number.NaN],
+  ])('refuses %s, whether or not the item has an expiry date', (_label, from, days) => {
+    expect(() => expiresWithin(Item, from, days)).toThrow(InvalidExpiryWindowError);
+    expect(() => expiresWithin({ ...Item, expiresOn: '2026-03-02' }, from, days)).toThrow(
+      InvalidExpiryWindowError,
+    );
   });
 
   it('carries the window across a month boundary', () => {

@@ -3,7 +3,7 @@
 This plan gives the pantry a way to list the items that expire within a number of days from a given
 day, for any caller that needs to warn about food about to spoil. It is tracked by issue #115, "List
 the items that expire within a number of days", in the milestone Pantry upkeep, and the one phase
-below closes it. No spec exists for it.
+below closes it.
 
 ## Sections
 
@@ -81,10 +81,6 @@ The phase table is the one home of the phase's status, and the diagram below it 
 ```text
 1 expiring-items listing (#115)
 ```
-
-Two agents write the phase at the same time, on separate files. One `planned-code-writer` agent owns
-the code of the pantry's expiry logic and the pantry collection, and one `test-writer` agent owns
-the specs for both.
 
 ## Phase 1: The Expiring-Items Listing
 

@@ -8,6 +8,18 @@ export class ItemNotFoundError extends Error {
   }
 }
 
+export class InvalidExpiryWindowError extends Error {
+  readonly days: number;
+  readonly from: string;
+
+  constructor(from: string, days: number, options?: ErrorOptions) {
+    super(`The expiry window from ${from} for ${days} days is not a valid window`, options);
+    this.name = 'InvalidExpiryWindowError';
+    this.from = from;
+    this.days = days;
+  }
+}
+
 export class InvalidItemError extends Error {
   readonly reason: string;
 
