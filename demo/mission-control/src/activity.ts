@@ -523,9 +523,11 @@ export const reduceActivity = (
     case 'chat.question':
     case 'chat.tool':
     case 'chat.turn':
+    case 'commit.run':
     case 'developer.joined':
     case 'developer.left':
     case 'issue.state':
+    case 'judge.run':
     case 'ledger':
     case 'metrics':
     case 'node.ended':
@@ -533,10 +535,13 @@ export const reduceActivity = (
     case 'node.started':
     case 'node.state':
     case 'node.step':
+    case 'owed.changed':
+    case 'prose.deferred':
     case 'run.finished':
     case 'run.paused':
     case 'run.started':
     case 'session.state':
+    case 'stop.run':
     case 'unattended':
       return activity;
     case 'check.run': {

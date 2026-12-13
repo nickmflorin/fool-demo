@@ -414,12 +414,14 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
     case 'ci.run':
     case 'ci.step':
     case 'code.written':
+    case 'commit.run':
     case 'decision':
     case 'developer.left':
     case 'fix.applied':
     case 'gate.released':
     case 'guard':
     case 'human.input':
+    case 'judge.run':
     case 'ledger':
     case 'metrics':
     case 'node.ended':
@@ -427,11 +429,14 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
     case 'node.started':
     case 'node.state':
     case 'node.step':
+    case 'owed.changed':
+    case 'prose.deferred':
     case 'review.posted':
     case 'rule.read':
     case 'run.finished':
     case 'run.paused':
     case 'session.state':
+    case 'stop.run':
     case 'unattended':
       return story;
     case 'agent.launched': {

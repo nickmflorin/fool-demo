@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { join } from 'node:path';
 import { TLSSocket } from 'node:tls';
 import { promisify } from 'node:util';
@@ -22,6 +23,11 @@ const run = promisify(execFile);
  * Defines what a session has in place of a token. `gh` only checks that there is one.
  */
 export const Placeholder = 'held-by-the-demo';
+
+/**
+ * Defines where yarn reads packages from, which is passed on as it is.
+ */
+const PackageHosts = ['registry.npmjs.org', 'registry.yarnpkg.com', 'repo.yarnpkg.com'] as const;
 
 type Side = 'api' | 'git';
 
@@ -165,11 +171,12 @@ export class GitHubProxy {
    */
   public get environment(): Readonly<Record<string, string>> {
     const { port } = this.#git.address() as AddressInfo;
+    const address = `http://session:${this.#key}@127.0.0.1:${String(port)}`;
     const config = [
       ...['git@github.com:', 'ssh://git@github.com/'].map(
-        address => [`url.${GitHost}/.insteadOf`, address] as const,
+        remote => [`url.${GitHost}/.insteadOf`, remote] as const,
       ),
-      [`http.${GitHost}.proxy`, `http://session:${this.#key}@127.0.0.1:${String(port)}`],
+      [`http.${GitHost}.proxy`, address],
       [`http.${GitHost}.proxyAuthMethod`, 'basic'],
       [`http.${GitHost}.sslCAInfo`, join(this.directory, Certificate)],
       ['credential.helper', ''],
@@ -185,6 +192,7 @@ export class GitHubProxy {
       GIT_TERMINAL_PROMPT: '0',
       // `gh` keeps some answers on disk, and each account's are its own.
       XDG_CACHE_HOME: join(this.directory, 'cache'),
+      YARN_HTTPS_PROXY: address,
       ...Object.fromEntries(
         config.flatMap(([key, value], index) => [
           [`GIT_CONFIG_KEY_${String(index)}`, key],
@@ -280,15 +288,27 @@ export class GitHubProxy {
 
   /**
    * Takes git's connection to GitHub as GitHub would, with the certificate made for this run, so
-   * what is asked can be read. Anything that does not sign in, or asks for another host, is cut
-   * off.
+   * what is asked can be read, and passes yarn's on to where packages are. Anything that does not
+   * sign in, or asks for another host, is cut off.
    */
   #connect(request: IncomingMessage, socket: Duplex): void {
+    const [host = '', port] = (request.url ?? '').split(':');
+    const isPackages = PackageHosts.some(name => name === host);
     if (
-      request.url !== 'github.com:443' ||
+      port !== '443' ||
+      (host !== 'github.com' && !isPackages) ||
       request.headers['proxy-authorization'] !== basicOf(`session:${this.#key}`)
     ) {
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      return;
+    }
+    if (isPackages) {
+      const registry = connect(Number(port), host, () => {
+        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        registry.pipe(socket).pipe(registry);
+      });
+      registry.on('error', () => socket.destroy());
+      socket.on('error', () => registry.destroy());
       return;
     }
     socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');

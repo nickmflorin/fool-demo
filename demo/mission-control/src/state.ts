@@ -1338,12 +1338,17 @@ const reduceEvent = (
     case 'ci.run':
     case 'ci.step':
     case 'code.written':
+    case 'commit.run':
     case 'developer.left':
+    case 'judge.run':
     case 'node.ended':
     case 'node.rules':
     case 'node.started':
     case 'node.state':
     case 'node.step':
+    case 'owed.changed':
+    case 'prose.deferred':
+    case 'stop.run':
       return state;
     case 'check.run': {
       const key = `check:${event.agentId ?? ''}:${event.pullRequest ?? ''}:${event.check}`;
