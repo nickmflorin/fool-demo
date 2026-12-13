@@ -16,24 +16,24 @@ export type PanelId =
 
 export const PanelIds: readonly PanelId[] = [
   'flow',
-  'tree',
-  'chart',
+  'code',
+  'rules',
   'story',
   'pulls',
   'reviews',
-  'rules',
-  'code',
+  'tree',
+  'chart',
   'ci',
 ];
 
 export const PanelNames: Record<PanelId, { name: string; short: string; title: string }> = {
   chart: { name: 'Agent flowchart', short: 'Chart', title: 'AGENT FLOWCHART' },
   ci: { name: 'CI', short: 'CI', title: 'CI' },
-  code: { name: 'Code checks', short: 'Checks', title: 'CODE CHECKS' },
+  code: { name: 'Guardrails', short: 'Guards', title: 'GUARDRAILS' },
   flow: { name: 'Skill flow', short: 'Flow', title: 'SKILL FLOW' },
   pulls: { name: 'Pull requests', short: 'PRs', title: 'PULL REQUESTS & CI' },
   reviews: { name: 'Reviews', short: 'Reviews', title: 'REVIEWS' },
-  rules: { name: 'Rules loaded', short: 'Rules', title: 'RULES LOADED' },
+  rules: { name: 'Rules in play', short: 'Rules', title: 'RULES IN PLAY' },
   story: { name: 'The story', short: 'Story', title: 'STORY' },
   tree: { name: 'Work tree', short: 'Tree', title: 'WORK TREE' },
 };
@@ -43,11 +43,6 @@ export const PanelNames: Record<PanelId, { name: string; short: string; title: s
  * presenter scrolled, with the node the cursor is on and the finished subtrees opened again.
  */
 export interface TreeView {
-  /**
-   * The developer the tree follows while the presenter has picked no tab, and one busier than them
-   * since a display second; null until the timer first steers it.
-   */
-  auto: null | { challenger: null | { login: string; since: number }; login: string };
   cursor: null | string;
   follow: boolean;
   top: number;
@@ -55,7 +50,6 @@ export interface TreeView {
 }
 
 export const initialTreeView = (): TreeView => ({
-  auto: null,
   cursor: null,
   follow: true,
   top: 0,
@@ -131,7 +125,7 @@ const StaysInGrid = {
 export const shownPanel = (desk: Desk): PanelId => desk.focus;
 
 export const initialDesk = (): Desk => ({
-  focus: 'tree',
+  focus: 'code',
   hover: null,
   item: 0,
   level: 'grid',

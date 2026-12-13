@@ -138,18 +138,20 @@ export const StationCommitFixes = Object.freeze({
 export const AgentTypeStations: Readonly<Partial<Record<string, RunStation>>> = Object.freeze({
   'code-fixer': RunStation.Fix,
   'conflict-resolver': RunStation.Rebase,
+  'design-writer': RunStation.Implement,
   'feedback-triager': RunStation.Review,
   'issue-implementer': RunStation.Implement,
   [LeadAgentType]: RunStation.Issues,
   'local-verifier': RunStation.Ci,
+  'planned-code-writer': RunStation.Implement,
   'pr-finding-refuter': RunStation.Review,
   'pr-lens-reviewer': RunStation.Review,
   'pr-reviewer': RunStation.Review,
   'pr-rule-reviewer': RunStation.Review,
   'pr-writer': RunStation.Fix,
-  'prose-writer': RunStation.Fix,
+  'prose-writer': RunStation.Implement,
   'test-failure-triage': RunStation.Ci,
-  'test-writer': RunStation.Fix,
+  'test-writer': RunStation.Implement,
 });
 
 /**
@@ -186,6 +188,7 @@ export const WritingAgentTypes: ReadonlySet<string> = new Set([
   'code-fixer',
   'code-mover',
   'conflict-resolver',
+  'design-writer',
   'issue-implementer',
   LeadAgentType,
   'local-verifier',

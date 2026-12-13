@@ -21,7 +21,7 @@ export interface OpenPullRequests {
   own: number[];
 }
 
-type IssueOption = Exclude<Option, 'refuteFindings'> | WorkOption;
+export type IssueOption = Exclude<Option, 'refuteFindings'> | WorkOption;
 
 type PrAction = Exclude<SayAction['kind'], 'review-when-opened' | 'work-on-issues'>;
 
@@ -35,7 +35,10 @@ const OptionPhrases = {
   fixCi: /\bfix\b.*?\bci\b(?: failures?)?|\bget (?:it|them|ci) green\b/gi,
   mergeWhenReady:
     /\b(?:merge|merging|land|landing|(?<!\b(?:is|are|was|were|been|gets?|already)\s+)(?:merged|landed))\b/gi,
-  planFirst: /\b(?:plan|planning)\b/gi,
+  planFirst:
+    /\b(?:(?:come up with|write|make|create|draw up)\s+(?:me\s+)?(?:a|the)\s+)?(?:plan|planning)\b(?:\s+(?:the\s+(?:implementation|work|change)|(?:how\s+)?to\s+(?:implement|build|do|make)\s+(?:it|them|this|that)|it))?/gi,
+  planOnPr:
+    /\b(?:drafts?\s+)?(?:prs?|pull\s+requests?)\s+(?:with|holding|containing|for)\s+(?:(?:just|only)\s+)?(?:a|the|your)\s+plan\b/gi,
   selfReview: /\bself[- ]?review(?:s|ed|ing)?\b/gi,
   stack: /\bstack(?:ed|ing)?\b/gi,
 } as const satisfies Record<IssueOption, RegExp>;
@@ -773,6 +776,10 @@ class Reader {
   }
 
   #optionsIn(part: Part): void {
+    // A draft that holds the plan is read before a draft or a plan alone.
+    if (took(part, OptionPhrases.planOnPr)) {
+      this.#options.add('planOnPr');
+    }
     for (const [name, phrase] of Object.entries(OptionPhrases)) {
       if (isOption(name) && took(part, phrase)) {
         this.#options.add(name);
@@ -1056,8 +1063,9 @@ const CannotStop = "I can't stop work that is already under way. I haven't start
 
 const YesReply = new RegExp(
   '^\\s*(?:y|yes|yep|yeah|yup|sure|ok|okay|approved?|go|do it|please do|ship it|start|great|' +
+    'proceed|carry (?:it|the plan) out|' +
     "perfect|fine|let['’]?s (?:do (?:it|that)|go)|sounds good|looks good|lgtm|" +
-    '(?:the |your |that )?plan (?:is |looks |sounds )?(?:approved|fine|good|great))\\b',
+    '(?:the |your |that )?plan (?:is |looks |sounds )?(?:approved|fine|good|great|settled))\\b',
   'i',
 );
 const NoReply = new RegExp(
@@ -1079,8 +1087,8 @@ const Hesitation = /^\s*(?:(?:ok|okay|hmm+|um+|uh|well|actually|sorry)\b[\s,.!-]
 const Agreement = new Set(
   (
     'ahead all and approve approved do for fine go good great is it let lgtm looks me now ' +
-    'perfect plan please s sounds start sure thank thanks that the this to very with ' +
-    'write yes you your'
+    'perfect plan please proceed s settled sounds start sure thank thanks that the this to ' +
+    'very with write yes you your'
   ).split(' '),
 );
 const Refusal = new Set(
@@ -1135,6 +1143,90 @@ export const readYesAnd = (text: string): null | string => {
   return more !== '' && readPrompt(more, { openOf: () => [], own: [] }).kind === 'read'
     ? more
     : null;
+};
+
+/**
+ * Defines the ways of working that are of one issue alone, whatever comes after it.
+ */
+const OwnOptions = [
+  'addressFeedback',
+  'draft',
+  'fixCi',
+  'mergeWhenReady',
+  'selfReview',
+] as const satisfies readonly IssueOption[];
+
+const GoesOn =
+  /^[\s,.;:!-]*(?:(?:and|also|then|please|proceed|go ahead|start|carry it out)\b[\s,.;:!-]*)*/i;
+const WithoutWaiting =
+  /\b(?:(?:and\s+)?(?:then\s+)?(?:proceed|go on|carry on|start)\s+)?without\s+(?:waiting(?:\s+for\s+(?:me|my\s+\w+))?|asking(?:\s+me)?)\b/i;
+const OnceWritten =
+  /\b(?:once|when|after|as soon as)\s+(?:the\s+)?(?:code|it|work)(?:['’]s|\s+is)\s+(?:in|there|written|done)\b/i;
+
+/**
+ * Describes a go-ahead to a plan, with what its developer asks for along with it.
+ */
+export interface Proceed {
+  actions: SayAction[];
+  missed: string[];
+  /**
+   * What they want of the planned issue itself, such as a draft or a self-review.
+   */
+  options: IssueOption[];
+}
+
+/**
+ * Reads a go-ahead to the plan of an issue that asks for more, such as "looks good, proceed. Open a
+ * PR and self review it, then plan issue 2 and stack it on top". Returns null where it is no
+ * go-ahead, comes with a condition, or asks for nothing more.
+ */
+export const readProceed = (
+  text: string,
+  issue: number,
+  open: OpenPullRequests,
+): null | Proceed => {
+  const opening = YesReply.exec(text);
+  if (opening === null || Conditions.test(text)) {
+    return null;
+  }
+  const more = text.slice(opening[0].length).replace(GoesOn, '');
+  if (!/[a-z]/i.test(more)) {
+    return null;
+  }
+  const reading = readPrompt(
+    [
+      `pick up issue ${String(issue)}.`,
+      more.replace(WithoutWaiting, ' ').replace(OnceWritten, ' '),
+    ].join(' '),
+    open,
+  );
+  switch (reading.kind) {
+    case 'read':
+      break;
+    case 'unread':
+      return null;
+  }
+  const asked: Proceed = { actions: [], missed: reading.missed, options: [] };
+  // A plan they will not wait for is told and not put to them.
+  const dropped = new Set(WithoutWaiting.test(text) ? ['planFirst'] : []);
+  for (const action of reading.actions) {
+    if (action.kind !== 'work-on-issues' || !action.issues.includes(issue)) {
+      asked.actions.push(action);
+      continue;
+    }
+    asked.options.push(...OwnOptions.filter(name => action.options?.[name] === true));
+    const issues = action.issues.filter(number => number !== issue);
+    if (issues.length > 0) {
+      asked.actions.push({
+        issues,
+        kind: 'work-on-issues',
+        options: Object.fromEntries(
+          Object.entries(action.options ?? {}).filter(([name]) => !dropped.has(name)),
+        ),
+      });
+    }
+  }
+  return asked.actions.length + asked.options.length + asked.missed.length === 0 ? null : asked;
 };
 
 /**

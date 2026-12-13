@@ -24,11 +24,16 @@ export interface SessionLevel {
  */
 export const LiveInstructions = `
 This session is a live demo, and the developer wants it quick and light on usage.
-- Write a plan only where the developer asks for one: keep it to a few lines and end your turn on
-  it. Otherwise start the work at once, and carry it through without stopping to report.
-- Work on issues with the issues-implementing skill: each issue goes to an issue-implementer agent,
-  which makes the smallest change that meets it, with one or two specs and no new dependency. One
-  issue stacked on another starts once the branch below it is pushed. You open the pull requests.
+- Plan an issue with the issue-planning skill, and keep the plan short: the smallest change that
+  meets the issue, with one or two specs and no new dependency. Where the developer asks for the
+  plan, end your turn on it and start nothing until they say to proceed. Where they ask for the work
+  itself, or say not to wait for them, post the plan and go straight on.
+- Where they ask for a draft pull request with a plan, use docs-writing-plan for a plan of one page,
+  and docs-revising-plan for each change they ask for. Build on that branch once they say the plan
+  is settled.
+- Carry a plan out in this session, with the agents it names: planned-code-writer and test-writer
+  at the same time, each on its own files, then the doc-debt sweep, and code-fixer for a finding
+  handed back. An issue stacked on another starts once the branch below it is pushed.
 - Do not wait for CI, for a review or for the other developer, and do not poll for them: end your
   turn. You are told when CI fails, when a review arrives, when the other developer's pull request
   is ready and when yours can be merged. Where the developer asks for something once that has

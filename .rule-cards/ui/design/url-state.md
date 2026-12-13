@@ -1,4 +1,4 @@
-<!-- Generated from .rule-library/ui/design/url-state.md by `yarn rules:build` — edit the library file, never this one. Rule body: 4e72775894c8 -->
+<!-- Generated from .rule-library/ui/design/url-state.md by `yarn rules:build` — edit the library file, never this one. Rule body: afb2d6d774bc -->
 
 # URL-Resolvable State
 
@@ -26,7 +26,6 @@ cookie, never from component memory. How a route reads its search params and wri
 
 ## Web Storage Holds Only What the First Render Ignores
 - **`localStorage` and `sessionStorage` hold state the server render never shows, such as a dismissed prompt or a reading position restored after hydration.**
-- **Anything the first paint shows goes in the URL or a cookie, per the sections above.**
 - **How code reads, wraps, keys and fills web storage is set in `docs/wiki/practices/code-quality/web-storage-access.md`.**
 
 Full rule: .rule-library/ui/design/url-state.md

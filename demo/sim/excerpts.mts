@@ -59,9 +59,11 @@ export const Excerpts: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * Defines the lines of a write to a file with none of its own, a spec's and any other's.
+ * Defines the lines of a write to a file with none of its own: a page of a plan, a spec, and any
+ * other.
  */
 export const OtherExcerpts = {
+  page: ['+## Goal', '+## Design', '+**Done When**'],
   source: ['-  return items;', '+  return items.filter(isInStock);'],
   spec: ["+  it('keeps what is in stock', () => {", '+    expect(listed).toStrictEqual([Flour]);'],
 } as const satisfies Record<string, readonly string[]>;

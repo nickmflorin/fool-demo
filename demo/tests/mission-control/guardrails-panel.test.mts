@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+
+import type { RunEvent, RunEventBody } from '../../mission-control/src/events.ts';
+
+import { initialDesk } from '../../mission-control/src/render/context.ts';
+import { drawDesk } from '../../mission-control/src/render/desk.ts';
+import { Grid } from '../../mission-control/src/render/grid.ts';
+import { foldEntries } from '../../mission-control/src/state.ts';
+
+const agentId = 'nick/code';
+
+const file = 'packages/pantry/src/reorder.mts';
+
+const Cast: readonly RunEventBody[] = [
+  ...['nick', 'teammate'].map(
+    (developer): RunEventBody => ({
+      depth: 0,
+      developer,
+      id: developer,
+      kind: 'node.started',
+      label: 'talks to Claude',
+      name: `${developer} · orchestrator`,
+      node: 'session',
+      parent: null,
+    }),
+  ),
+  ...['planned-code-writer', 'test-writer'].map(
+    (name): RunEventBody => ({
+      depth: 1,
+      developer: 'nick',
+      id: name === 'test-writer' ? 'nick/tests' : agentId,
+      kind: 'node.started',
+      label: 'issue #4',
+      name,
+      node: 'agent',
+      parent: 'nick',
+    }),
+  ),
+];
+
+const Held: RunEventBody = {
+  agentId,
+  file,
+  id: 'hold-1',
+  kind: 'gate.held',
+  rules: [{ id: 'code-quality/error-handling/custom-errors', title: 'Custom Errors' }],
+};
+
+const wrote = (writer: string, path: string): RunEventBody => ({
+  added: 6,
+  agentId: writer,
+  excerpt: ['-const isLow = stock < threshold;', '+const isLow = stock <= threshold;'],
+  file: path,
+  kind: 'code.written',
+  lines: 8,
+  removed: 2,
+  stage: 'written',
+  tool: 'Edit',
+});
+
+const frameAfter = (...bodies: RunEventBody[]): string[] => {
+  const entries = [...Cast, ...bodies].map((body, index) => {
+    const event: RunEvent = {
+      ...body,
+      at: new Date(Date.UTC(2026, 11, 12, 10, 0, index)).toISOString(),
+      seq: index,
+      source: 'sessions',
+    };
+    return { displayAt: index, event, logAt: index };
+  });
+  const grid = new Grid(213, 63);
+  drawDesk(grid, {
+    cols: 213,
+    conversation: true,
+    desk: initialDesk(),
+    display: entries.length,
+    displayDuration: entries.length,
+    factor: 1,
+    focused: false,
+    isRealTime: true,
+    mode: 'manual',
+    paused: false,
+    rows: 63,
+    runClock: entries.length,
+    runDuration: entries.length,
+    selected: null,
+    show: { active: 'run', at: 0, duration: 0, local: 0, segments: [] },
+    speed: 1,
+    state: foldEntries(entries, entries.length),
+  });
+  return grid.toPlain().split('\n');
+};
+
+const rowWith = (rows: readonly string[], words: string): string =>
+  rows.find(row => row.includes(words)) ?? '';
+
+describe('the guardrails panel', () => {
+  it('names each agent at work over the files it writes', () => {
+    const rows = frameAfter(
+      wrote(agentId, file),
+      wrote('nick/tests', 'packages/pantry/tests/reorder.test.mts'),
+    );
+    const nameAt = (name: string): number => rows.findIndex(row => row.includes(`● ${name} #4`));
+    expect(nameAt('planned-code-writer')).toBeGreaterThan(0);
+    expect(rows[nameAt('planned-code-writer') + 1]).toContain('reorder.mts');
+    expect(rows[nameAt('test-writer') + 1]).toContain('reorder.test.mts');
+  });
+
+  it('shows the rule a write waits on, and what its card asks', () => {
+    const frame = frameAfter(Held).join('\n');
+    expect(frame).toContain('HELD 0 of 1 read: Custom Errors');
+    expect(frame).toContain('§ Custom Errors');
+    expect(frame).toContain('HOLDS reorder.mts');
+    expect(frame).toContain('There is one class per thing a caller');
+  });
+
+  it('shows the lines the last write changed', () => {
+    const rows = frameAfter(wrote(agentId, file));
+    expect(rowWith(rows, 'reorder.mts  ')).toContain('+6 −2');
+    expect(rowWith(rows, 'const isLow = stock <= threshold;')).not.toBe('');
+  });
+
+  it('keeps no lane for a check the log never tells of', () => {
+    const frame = frameAfter(wrote(agentId, file)).join('\n');
+    expect(frame).toContain('AT COMMIT');
+    expect(frame).not.toContain('BACKGROUND JUDGE');
+  });
+});

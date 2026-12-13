@@ -161,49 +161,42 @@ export const startLiveConversation = (
   );
 
 /**
- * Goes back to the tiles from either view of the run, with the developer focused there in focus.
+ * Goes back to the tiles from either view of the run. A developer picked in the panels is the one
+ * focused there.
  */
 export const showTiles = ({
   engine: { desk, run },
   entry,
 }: Pick<ConversationSession, 'engine' | 'entry'>): void => {
-  const login =
-    (desk.tabs.tree ?? null) === entry.panelTab
-      ? null
-      : treeDeveloper(run.state, treeTab({ desk, state: run.state }));
+  const login = treeDeveloper(run.state, treeTab({ desk, state: run.state }));
   if (login !== null) {
     focusDeveloper(entry, login);
   }
   entry.isPanelView = false;
-  desk.view = 'panels';
 };
 
 /**
- * Flips to the next view: the tiles, the panels, the agents, and the tiles again. The developer
- * focused in the tiles is focused in the panels.
+ * Flips to the next view: the tiles, the panels, the agents, and the tiles again. Both views of the
+ * run open on every developer at once.
  */
 export const flipView = ({
   engine,
   entry,
 }: Pick<ConversationSession, 'engine' | 'entry'>): void => {
-  if (entry.isPanelView) {
-    switch (engine.desk.view) {
-      case 'agents':
-        showTiles({ engine, entry });
-        return;
-      case 'panels':
-        engine.desk.level = 'grid';
-        engine.desk.view = 'agents';
-        return;
-    }
+  if (!entry.isPanelView) {
+    engine.desk.tabs = { ...engine.desk.tabs, tree: undefined };
+    engine.desk.view = 'panels';
+    entry.isPanelView = true;
+    return;
   }
-  const login = entry.tiles.at(entry.focus)?.login;
-  const tab = engine.run.state.tree.developers.findIndex(developer => developer.login === login);
-  if (tab >= 0) {
-    engine.desk.tabs = { ...engine.desk.tabs, tree: tab };
+  switch (engine.desk.view) {
+    case 'agents':
+      showTiles({ engine, entry });
+      return;
+    case 'panels':
+      engine.desk.level = 'grid';
+      engine.desk.view = 'agents';
   }
-  entry.panelTab = engine.desk.tabs.tree ?? null;
-  entry.isPanelView = true;
 };
 
 const carryOn = (engine: EngineHost): void => {

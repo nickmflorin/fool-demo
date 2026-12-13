@@ -5,9 +5,9 @@ import type { DeveloperId } from './types.mts';
 
 import { RuleBook } from './catalogue.mts';
 import { Excerpts, OtherExcerpts } from './excerpts.mts';
-import { agent, counted, progress } from './flows/common.mts';
+import { agent, baseName, counted, labelOf, progress } from './flows/common.mts';
 import { Rng } from './rng.mts';
-import { until, wait } from './scheduler.mts';
+import { wait } from './scheduler.mts';
 
 /**
  * Defines what the headless judge finds: the rules it holds a diff to, with a finding of each.
@@ -40,6 +40,19 @@ const JudgeFindings = [
  */
 const JudgedRules = 5;
 
+/**
+ * Defines the skill that has the doc blocks written, which code agents leave owing.
+ */
+const SweepSkill = 'ai-sweeping-doc-debt';
+
+/**
+ * Defines what the check runner calls each stop.
+ */
+const StopTriggers = {
+  agent: 'at-subagent-stop',
+  turn: 'at-stop',
+} as const satisfies Record<'agent' | 'turn', string>;
+
 interface JudgeRun {
   readonly agentId: string;
   readonly file: string;
@@ -56,12 +69,23 @@ interface JudgeRun {
  */
 interface Work {
   readonly docs: Map<string, number>;
-  isSwept: boolean;
   readonly judged: JudgeRun[];
   sha: null | string;
 }
 
 const isSpec = (file: string): boolean => file.includes('/tests/');
+
+const isPage = (file: string): boolean => file.endsWith('.md');
+
+/**
+ * Checks whether rules of a topic hold a write to a file, as its path selects them.
+ */
+const isGoverned = (file: string, topic: string): boolean => {
+  if (isPage(file)) {
+    return topic === 'Documentation';
+  }
+  return !['Documentation', 'Workflow'].includes(topic) && (topic === 'Testing') === isSpec(file);
+};
 
 /**
  * Tells what the repository's guardrails do around the code the simulated agents write: the
@@ -95,8 +119,7 @@ export class Guardrails {
     pullRequest: null | number,
     files: readonly string[],
     span: number,
-  ): Generator<ReturnType<typeof wait>, void, void> {
-    const end = this.#sim.now + span;
+  ): Process {
     const work = this.#workOf(agentId);
     const id = this.#nextId('commit');
 
@@ -121,8 +144,8 @@ export class Guardrails {
     this.#checks(agentId, pullRequest, 'started');
     const judging = this.#judgeAgain(agentId, work, files);
     yield wait(span * 0.35);
-    this.#settle(work);
-    this.#fixJudged(agentId, work);
+    this.#settle(work.judged);
+    this.#fixJudged(agentId, work.judged);
     judging();
     this.#checks(agentId, pullRequest, 'passed');
     const restaged = files.filter(() => this.#rng.chance(0.35));
@@ -153,9 +176,7 @@ export class Guardrails {
         stage: 'commit',
         tool: 'jsdoc',
       });
-      this.#sweep(agentId, work);
-      yield wait(span * 0.35);
-      this.#endSweep(agentId, work, owing);
+      yield* this.#prose(agentId, agentId, owing);
       this.#sim.emit('hook', {
         agentId,
         by: 'agent',
@@ -165,7 +186,7 @@ export class Guardrails {
         stage: 'commit',
       });
     }
-    yield wait(end - this.#sim.now);
+    yield wait(span * 0.65);
     tell('committed', { sha: this.#close(work) });
   }
 
@@ -173,7 +194,7 @@ export class Guardrails {
    * Refuses the doc blocks a code agent writes with a source file, and notes them as owed.
    */
   public defersProse(agentId: string, file: string): void {
-    if (isSpec(file) || !this.#rng.chance(0.75)) {
+    if (isPage(file) || isSpec(file) || !this.#rng.chance(0.75)) {
       return;
     }
     const work = this.#workOf(agentId);
@@ -184,7 +205,7 @@ export class Guardrails {
       kind: 'prose.deferred',
       text: `PROSE DEFERRED: this write to ${file} adds a comment or a JSDoc block`,
     });
-    work.docs.set(file, (work.docs.get(file) ?? 0) + this.#rng.int(1, 3));
+    work.docs.set(file, (work.docs.get(file) ?? 0) + this.#rng.int(2, 3));
     this.#tellDocs(agentId);
   }
 
@@ -198,7 +219,7 @@ export class Guardrails {
   ): { cards: number; id: string; rules: { id: string; title: string }[]; text: string } {
     const known = new Set(read.map(({ id }) => id));
     const others = Object.entries(RuleBook)
-      .filter(([topic]) => topic !== 'Workflow' && (topic === 'Testing') === isSpec(file))
+      .filter(([topic]) => isGoverned(file, topic))
       .flatMap(([, rules]) => rules)
       .filter(({ id }) => !known.has(id));
     const carded = this.#rng.shuffled(others).slice(0, this.#rng.int(2, 4));
@@ -214,66 +235,80 @@ export class Guardrails {
   }
 
   /**
-   * Ends an agent's stop: what held it is fixed, and the prose its writes owe is written.
+   * Has an agent's writes counted with its session's, which sweeps and commits them.
    */
-  public stopped(agentId: string): void {
-    const work = this.#workOf(agentId);
-    this.#settle(work);
-    this.#fixJudged(agentId, work);
-    // One declaration is missed, once in a run, so a commit is seen to be refused for it.
-    const missed =
-      this.#sim.developerOf(agentId) !== this.#sim.presenter &&
-      work.docs.size > 0 &&
-      this.#sim.once('missed-doc-block')
-        ? [...work.docs.keys()].at(-1)
-        : undefined;
-    this.#endSweep(
-      agentId,
-      work,
-      [...work.docs.keys()].filter(file => file !== missed),
-    );
+  public join(agentId: string, session: string): void {
+    this.#work.set(agentId, this.#workOf(session));
+  }
+
+  /**
+   * Ends a stop: what held it is fixed. A turn's stop covers what every agent of the session wrote.
+   */
+  public stopped(agentId: string, scope: 'agent' | 'turn' = 'agent'): void {
+    const judged = this.#stoppedRuns(agentId, scope);
+    this.#settle(judged);
+    this.#fixJudged(agentId, judged);
+    this.#sim.nodeState(agentId, 'running');
     this.#sim.emit('hook', {
       agentId,
       findings: 0,
       id: `${agentId}-stop`,
       kind: 'stop.run',
-      scope: 'agent',
+      scope,
       state: 'passed',
     });
   }
 
   /**
-   * Starts an agent's stop, which the problems of its checks and the judge's findings hold. The
-   * prose it owes is handed to a prose writer meanwhile.
+   * Starts a stop, which the problems of its checks and the judge's findings hold.
    */
-  public stopping(agentId: string, problems: number): void {
-    const work = this.#workOf(agentId);
-    const id = `${agentId}-stop`;
-
+  public stopping(agentId: string, problems: number, scope: 'agent' | 'turn' = 'agent'): void {
     const tell = (state: 'held' | 'started', findings: number, text?: string): void => {
       this.#sim.emit('hook', {
         agentId,
         findings,
-        id,
+        id: `${agentId}-stop`,
         kind: 'stop.run',
-        scope: 'agent',
+        scope,
         state,
         ...(text === undefined ? {} : { text }),
       });
     };
 
     tell('started', 0);
-    const findings = problems + work.judged.filter(({ finding }) => finding !== null).length;
+    const findings =
+      problems + this.#stoppedRuns(agentId, scope).filter(({ finding }) => finding !== null).length;
     if (findings > 0) {
       tell(
         'held',
         findings,
-        `check-runner (at-subagent-stop) holds the turn on ${String(findings)} finding(s).`,
+        `check-runner (${StopTriggers[scope]}) holds the turn on ${String(findings)} finding(s).`,
       );
+      this.#sim.nodeState(agentId, 'held', `at stop · ${counted(findings, 'finding')}`);
     }
-    if (work.docs.size > 0) {
-      this.#sweep(agentId, work);
+  }
+
+  /**
+   * Sweeps the doc blocks a session's agents left owing: a prose writer writes them, a file at a
+   * time. It misses one, once in a run, so a commit is seen to be refused for it.
+   */
+  public *sweep(session: string): Process {
+    const files = [...this.#workOf(session).docs.keys()];
+    if (files.length === 0) {
+      return;
     }
+    const skill = this.#sim.startNode({
+      developer: this.#sim.developerOf(session),
+      kind: 'skill',
+      label: `${counted(files.length, 'file')} owing doc blocks`,
+      name: SweepSkill,
+      parent: session,
+    });
+    this.#sim.nodeState(skill, 'running');
+    const isMissing =
+      this.#sim.developerOf(session) !== this.#sim.presenter && this.#sim.once('missed-doc-block');
+    yield* this.#prose(skill, session, files, isMissing);
+    this.#sim.endNode(skill, 'done', 'doc debt swept');
   }
 
   /**
@@ -289,14 +324,6 @@ export class Guardrails {
   }
 
   /**
-   * Tells the checks at the end of a session's own turn, which its agents' stops have left nothing
-   * for.
-   */
-  public turnEnds(session: string): void {
-    this.#sim.spawn(this.#turn(session));
-  }
-
-  /**
    * Takes in a write that landed: what it changed, and the formatter and the judge it starts.
    */
   public written(
@@ -306,20 +333,26 @@ export class Guardrails {
     { lines, tool }: { lines: number; tool: 'Edit' | 'Write' },
   ): { added: number; excerpt: string[]; removed: number } {
     const work = this.#workOf(agentId);
-    const run: JudgeRun = {
-      agentId,
-      file,
-      finding: null,
-      id: this.#nextId('judge'),
-      isDone: false,
-    };
-    work.judged.push(run);
-    this.#sim.spawn(this.#format(agentId, pullRequest, file));
-    this.#sim.spawn(this.#judge(run));
+    // Markdown is formatted at the commit alone, and the judge reads code.
+    if (!isPage(file)) {
+      const run: JudgeRun = {
+        agentId,
+        file,
+        finding: null,
+        id: this.#nextId('judge'),
+        isDone: false,
+      };
+      work.judged.push(run);
+      this.#sim.spawn(this.#format(agentId, pullRequest, file));
+      this.#sim.spawn(this.#judge(run));
+    }
     const removed = { Edit: this.#rng.int(1, Math.max(1, Math.floor(lines / 4))), Write: 0 }[tool];
     return {
       added: lines - removed,
-      excerpt: [...(Excerpts[file] ?? OtherExcerpts[isSpec(file) ? 'spec' : 'source'])],
+      excerpt: [
+        ...(Excerpts[file] ??
+          OtherExcerpts[isPage(file) ? 'page' : isSpec(file) ? 'spec' : 'source']),
+      ],
       removed,
     };
   }
@@ -347,15 +380,8 @@ export class Guardrails {
     return sha;
   }
 
-  #endSweep(agentId: string, work: Work, files: readonly string[]): void {
-    for (const file of files) {
-      this.#pay(agentId, work, file);
-    }
-    work.isSwept = true;
-  }
-
-  #fixJudged(agentId: string, work: Work): void {
-    for (const run of work.judged) {
+  #fixJudged(agentId: string, judged: readonly JudgeRun[]): void {
+    for (const run of judged) {
       if (run.finding !== null) {
         this.#sim.emit('hook', {
           agentId,
@@ -442,23 +468,70 @@ export class Guardrails {
     };
   }
 
+  /**
+   * Returns an agent's own judged writes among those of the session it works for.
+   */
+  #judgedOf(agentId: string): JudgeRun[] {
+    return this.#workOf(agentId).judged.filter(run => run.agentId === agentId);
+  }
+
   #nextId(of: string): string {
     this.#count += 1;
     return `${of}-${String(this.#count)}`;
   }
 
-  #pay(agentId: string, work: Work, file: string): void {
-    if (work.docs.delete(file)) {
-      this.#tellDocs(agentId);
+  #pay(agentId: string, work: Work, file: string, left: number): void {
+    if (left > 0) {
+      work.docs.set(file, left);
+    } else {
+      work.docs.delete(file);
     }
+    this.#tellDocs(agentId);
+  }
+
+  /**
+   * Has a prose writer write the doc blocks of some files, all or all but one.
+   */
+  *#prose(parent: string, session: string, files: readonly string[], missesOne = false): Process {
+    const rng = this.#rng;
+    const sim = this.#sim;
+
+    const pay = (id: string, file: string, left: number): void => {
+      this.#pay(id, this.#workOf(session), file, left);
+    };
+
+    yield* agent(
+      sim,
+      {
+        description: `Write the doc blocks of ${files.map(baseName).join(' and ') || 'no file'}`,
+        developer: sim.developerOf(session),
+        issue: null,
+        label: labelOf(sim.labelOf(session), files),
+        model: 'opus',
+        parent,
+        pr: null,
+        skill: SweepSkill,
+        station: 'implement',
+        type: 'prose-writer',
+      },
+      function* body(id) {
+        for (const [index, file] of files.entries()) {
+          progress(sim, id, `writing the blocks of ${baseName(file)}`, index + 1, files.length + 1);
+          yield wait(rng.around(sim.pace.fix / 2));
+          pay(id, file, missesOne && index === files.length - 1 ? 1 : 0);
+        }
+        progress(sim, id, 'doc blocks written', files.length + 1, files.length + 1);
+        return `${counted(files.length, 'file')} written`;
+      },
+    );
   }
 
   /**
    * Has the judges still at work on an agent's files answer now: the stop and the commit wait for
    * them.
    */
-  #settle(work: Work): void {
-    for (const run of work.judged) {
+  #settle(judged: readonly JudgeRun[]): void {
+    for (const run of judged) {
       if (!run.isDone) {
         run.isDone = true;
         this.#tellJudge(run, 'after-write', 'passed');
@@ -466,37 +539,13 @@ export class Guardrails {
     }
   }
 
-  /**
-   * Has a prose writer write the blocks an agent's code owes, file by file, until it is told that
-   * the rest is done.
-   */
-  #sweep(agentId: string, work: Work): void {
-    const files = [...work.docs.keys()];
-    const sim = this.#sim;
-    work.isSwept = false;
-    this.#sim.spawn(
-      agent(
-        this.#sim,
-        {
-          description: `Write the doc blocks of ${counted(files.length, 'file')}`,
-          developer: this.#sim.developerOf(agentId),
-          issue: null,
-          model: 'sonnet',
-          parent: this.#sim.parentOf(agentId) ?? agentId,
-          pr: null,
-          skill: 'ai-sweeping-doc-debt',
-          station: 'implement',
-          type: 'prose-writer',
-        },
-        function* body(id) {
-          progress(sim, id, 'writing the doc blocks', 1, 2);
-          yield until(() => work.isSwept);
-          progress(sim, id, 'doc blocks written', 2, 2);
-          return `${counted(files.length, 'file')} written`;
-        },
-      ),
-    );
-    this.#sim.spawn(this.#write(agentId, work, files.slice(0, -1)));
+  #stoppedRuns(agentId: string, scope: 'agent' | 'turn'): JudgeRun[] {
+    switch (scope) {
+      case 'agent':
+        return this.#judgedOf(agentId);
+      case 'turn':
+        return this.#workOf(agentId).judged;
+    }
   }
 
   #tellDocs(agentId: string): void {
@@ -550,23 +599,6 @@ export class Guardrails {
     });
   }
 
-  *#turn(session: string): Process {
-    const tell = (state: 'passed' | 'started'): void => {
-      this.#sim.emit('hook', {
-        agentId: session,
-        findings: 0,
-        id: `${session}-turn`,
-        kind: 'stop.run',
-        scope: 'turn',
-        state,
-      });
-    };
-
-    tell('started');
-    yield wait(this.#rng.around(this.#sim.pace.check));
-    tell('passed');
-  }
-
   #workOf(agentId: string): Work {
     const known = this.#work.get(agentId);
     if (known !== undefined) {
@@ -574,7 +606,6 @@ export class Guardrails {
     }
     const work: Work = {
       docs: new Map(),
-      isSwept: false,
       judged: [],
       sha: null,
     };
@@ -583,18 +614,12 @@ export class Guardrails {
   }
 
   #worksOf(developer: DeveloperId): Work[] {
-    return [...this.#work]
-      .filter(([agentId]) => this.#sim.developerOf(agentId) === developer)
-      .map(([, work]) => work);
-  }
-
-  *#write(agentId: string, work: Work, files: readonly string[]): Process {
-    for (const file of files) {
-      yield wait(this.#rng.around(this.#sim.pace.fix / 3));
-      if (work.isSwept) {
-        return;
-      }
-      this.#pay(agentId, work, file);
-    }
+    return [
+      ...new Set(
+        [...this.#work]
+          .filter(([agentId]) => this.#sim.developerOf(agentId) === developer)
+          .map(([, work]) => work),
+      ),
+    ];
   }
 }

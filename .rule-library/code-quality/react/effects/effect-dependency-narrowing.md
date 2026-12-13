@@ -4,9 +4,9 @@ description:
   condition derived before it'
 paths:
   - '**/*.tsx'
-  - '**/use-*.ts'
 select:
   acts: ['fence', 'design-document']
+  anticipates: ['**/use-*.ts']
 enforcement:
   - type: 'review'
     reviewers: ['claude']

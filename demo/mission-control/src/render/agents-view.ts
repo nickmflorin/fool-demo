@@ -31,7 +31,7 @@ import { drawFooter, drawHeader, segmentsWidth } from './chrome.ts';
 import { clip } from './grid.ts';
 import { kindLegend, markedName } from './marks.ts';
 import { developerColor, Palette, span } from './theme.ts';
-import { ancestry, drawLines, followedIn, rulesLoaded, treeLines } from './tree.ts';
+import { ancestry, drawLines, followedAgent, rulesLoaded, treeLines } from './tree.ts';
 import { Wires } from './wires.ts';
 
 const TreeWidth = 44;
@@ -135,10 +135,20 @@ const halvesOf = (ctx: ChartContext): Half[] => {
 };
 
 /**
- * Returns the node the view is on: the one picked, else the one the run is at its busiest in.
+ * Returns the node the view is on: the one picked, else the agent the run is at its busiest in,
+ * whichever developer started it.
  */
 const focusedNode = (ctx: ChartContext & Pick<FrameContext, 'desk'>): TreeNode | undefined =>
-  ctx.desk.tree.follow ? followedIn(ctx) : nodeAt(ctx.state.tree, ctx.desk.tree.cursor ?? '');
+  ctx.desk.tree.follow
+    ? ctx.state.tree.developers
+        .flatMap(({ login }) => followedAgent(ctx.state.tree, login, ctx.display) ?? [])
+        .sort(
+          (a, b) =>
+            Number(a.ended !== null) - Number(b.ended !== null) ||
+            (b.ended ?? b.started) - (a.ended ?? a.started),
+        )
+        .at(0)
+    : nodeAt(ctx.state.tree, ctx.desk.tree.cursor ?? '');
 
 /**
  * Finds the box that stands for a node: its own, or the nearest one over it.

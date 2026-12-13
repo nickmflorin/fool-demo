@@ -62,8 +62,8 @@ const collectedUnits = (
   const { operation } = request;
   if (operation === PullRequestOperation.Implement) {
     throw new InvalidArgumentError(
-      "an implement unit is an issue's and no pull request's, so the issues-implementing " +
-        'skill starts it and this plan schedules none',
+      "an implement unit is an issue's and no pull request's, so the backlog-working " +
+        'skill records it and this plan schedules none',
     );
   }
   operation satisfies

@@ -42,3 +42,21 @@ export const only = <T,>(items: readonly T[]): T => {
 
 export const stepsOf = (events: readonly SimEvent[], id: string): string[] =>
   events.flatMap(event => (event.kind === 'node.step' && event.id === id ? [event.text] : []));
+
+const HasLanded = { held: false, written: true } as const;
+
+/**
+ * Lists the writes that landed.
+ */
+export const writesOf = (
+  events: readonly SimEvent[],
+): Extract<SimEvent, { kind: 'code.written' }>[] =>
+  eventsOf(events, 'code.written').filter(({ stage }) => HasLanded[stage]);
+
+const IsSession = { agent: false, session: true, skill: false } as const;
+
+/**
+ * Lists the sessions issues are worked in, which run under their developer's own.
+ */
+export const sessionsOf = (events: readonly SimEvent[]): Started[] =>
+  startedOf(events).filter(({ node, parent }) => IsSession[node] && parent !== null);
