@@ -58,7 +58,7 @@ describe('the world Mission Control drives', () => {
         }).events,
         'run.paused',
       ).map(event => event.reason.split(' ')[0]),
-    ).toStrictEqual(['CI']);
+    ).toStrictEqual(['CI', 'review']);
   });
 });
 

@@ -1,7 +1,7 @@
 import type { CheckName, FindingTool } from '../../mission-control/src/events.ts';
-import type { Rule } from '../catalogue.mts';
+import type { FindingShape, Rule } from '../catalogue.mts';
 import type { Model } from '../events.mts';
-import type { Process } from '../scheduler.mts';
+import type { Process, Wait } from '../scheduler.mts';
 import type { PrState, Sim } from '../state.mts';
 import type { DeveloperId } from '../types.mts';
 
@@ -14,11 +14,13 @@ const EffortOf = new Map(
   Object.entries({
     'code-fixer': 'medium',
     'conflict-resolver': 'low',
-    'issue-implementer': 'high',
+    'planned-code-writer': 'medium',
     'pr-finding-refuter': 'low',
     'pr-lens-reviewer': 'medium',
     'pr-reviewer': 'medium',
     'pr-rule-reviewer': 'medium',
+    'prose-writer': 'medium',
+    'test-writer': 'medium',
   } as const satisfies Record<string, 'high' | 'low' | 'medium'>),
 );
 
@@ -182,7 +184,8 @@ export function* finding(
   file: string,
   shape: (typeof WriteFindings)[number],
   plant = false,
-): Generator<ReturnType<typeof wait>, void, void> {
+  repair: ((shape: FindingShape, file: string) => Process) | null = null,
+): Process {
   const id = sim.nextId('f');
   const injected = shape.defect !== undefined && (plant || sim.rng.chance(0.35));
   const marks = injected && shape.defect !== undefined ? { defect: shape.defect, injected } : {};
@@ -220,7 +223,11 @@ export function* finding(
     state: 'failed',
   });
   sim.nodeStep(agentId, 'check', `${shape.tool} at ${shape.stage}: ${shape.message}`, 'failed');
-  yield wait(sim.rng.around(sim.pace[PaceOfFixer[shape.by]]));
+  if (repair !== null && HoldsTurn[shape.by]) {
+    yield* repair(shape, file);
+  } else {
+    yield wait(sim.rng.around(sim.pace[PaceOfFixer[shape.by]]));
+  }
   sim.emit('hook', {
     agentId,
     by: shape.by,
@@ -242,6 +249,16 @@ export function* finding(
 }
 
 export const baseName = (path: string): string => path.split('/').pop() ?? path;
+
+/**
+ * Names what an agent works on: the issue or pull request, then the file, and how many more.
+ */
+export const labelOf = (of: string, files: readonly string[]): string =>
+  [
+    of,
+    ...files.slice(0, 1).map(baseName),
+    ...(files.length > 1 ? [`+${String(files.length - 1)}`] : []),
+  ].join(' ');
 
 /**
  * Writes one file. The first write to a file whose rules are unread is held by the write gate
@@ -276,7 +293,7 @@ export function* writeFile(
       stage: 'write-gate',
       state: 'started',
     });
-    sim.nodeState(agentId, 'held', `write held: ${baseName(file)}`);
+    sim.nodeState(agentId, 'held', `write gate · ${counted(hold.rules.length, 'rule')}`);
     sim.nodeStep(
       agentId,
       'gate',
@@ -331,8 +348,15 @@ export function* stopChecks(
   pr: null | number,
   files: readonly string[],
   problems: number,
-  options: { plant?: boolean } = {},
-): Generator<ReturnType<typeof wait>, number, void> {
+  options: {
+    plant?: boolean;
+    /**
+     * What fixes a problem the tools leave, where the agent does not do it itself.
+     */
+    repair?: (shape: FindingShape, file: string) => Process;
+    scope?: 'agent' | 'turn';
+  } = {},
+): Generator<Wait, number, void> {
   const shuffled = sim.rng.shuffled(WriteFindings.filter(shape => shape.stage === 'stop'));
   const planted = shuffled.find(shape => PlantedLintDefects.includes(shape.defect ?? ''));
   const shapes =
@@ -346,13 +370,22 @@ export function* stopChecks(
   sim.guards.stopping(
     agentId,
     held.filter(({ shape }) => shape !== undefined && HoldsTurn[shape.by]).length,
+    options.scope,
   );
   let fixed = 0;
   for (const [index, { file, shape }] of held.entries()) {
     if (shape === undefined || file === undefined) {
       continue;
     }
-    yield* finding(sim, agentId, pr, file, shape, index === 0 && options.plant === true);
+    yield* finding(
+      sim,
+      agentId,
+      pr,
+      file,
+      shape,
+      index === 0 && options.plant === true,
+      options.repair,
+    );
     fixed += 1;
   }
   for (const check of ['lint', 'spelling'] as const) {
@@ -374,7 +407,7 @@ export function* stopChecks(
       state: 'passed',
     });
   }
-  sim.guards.stopped(agentId);
+  sim.guards.stopped(agentId, options.scope);
   return fixed;
 }
 
@@ -387,7 +420,7 @@ export function* pushChecks(
   pr: null | number,
   files: readonly string[],
   problem: boolean,
-): Generator<ReturnType<typeof wait>, 0 | 1, void> {
+): Generator<Wait, 0 | 1, void> {
   const shape = WriteFindings.find(entry => entry.stage === 'push');
   const file = files.find(entry => !entry.includes('/tests/')) ?? files.at(0);
   if (problem && shape !== undefined && file !== undefined) {
@@ -424,7 +457,7 @@ export function* commit(
   pr: null | number,
   files: readonly string[],
   refuse: boolean,
-): Generator<ReturnType<typeof wait>, number, void> {
+): Generator<Wait, number, void> {
   let fixed = 0;
   if (refuse) {
     const shape = WriteFindings.find(entry => entry.stage === 'commit');

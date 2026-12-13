@@ -14,8 +14,10 @@ import {
   only,
   run,
   runUntil,
+  sessionsOf,
   startedOf,
   stepsOf,
+  writesOf,
 } from './helpers.mts';
 
 const manual = (seed = 3): World => createWorld({ mode: 'manual', scenario: 'single', seed });
@@ -156,33 +158,65 @@ describe('createWorld in manual mode', () => {
 });
 
 describe('the tree each action grows', () => {
-  it('work on issues: a skill node with a session per issue', () => {
+  it('work on issues: a plan for each, then a session for each under the developer', () => {
     const events = issuesRun();
-    const skill = only(named(events, 'issues-implementing'));
-    expect(skill).toMatchObject({ depth: 1, node: 'skill', parent: `${Nick}/orchestrator` });
-    expect(childrenOf(events, skill.id).map(node => node.name)).toStrictEqual([
+    const plans = named(events, 'issue-planning');
+    expect(plans.at(0)).toMatchObject({
+      depth: 1,
+      node: 'skill',
+      parent: `${Nick}/orchestrator`,
+    });
+    expect(plans.map(({ label }) => label)).toStrictEqual([
       '#1 Low-stock boundary',
       '#4 Grams to ounces',
     ]);
+    expect(sessionsOf(events).map(({ name, parent }) => [name, parent])).toStrictEqual(
+      expect.arrayContaining([
+        ['#1 Low-stock boundary', `${Nick}/orchestrator`],
+        ['#4 Grams to ounces', `${Nick}/orchestrator`],
+      ]),
+    );
   });
 
-  it('work on issues: an opus implementer per session, reading rules by topic', () => {
+  it('work on issues: the code and the specs written side by side, each by its own agent', () => {
     const events = issuesRun();
-    const skill = only(named(events, 'issues-implementing'));
-    for (const session of childrenOf(events, skill.id)) {
-      const implementer = only(
-        childrenOf(events, session.id).filter(({ name }) => name !== 'prose-writer'),
+
+    const filesOf = (id: string): string[] =>
+      writesOf(events)
+        .filter(({ agentId }) => agentId === id)
+        .map(({ file }) => file);
+
+    for (const session of sessionsOf(events)) {
+      const writers = childrenOf(events, session.id).slice(0, 2);
+      expect(writers).toMatchObject([
+        { depth: 2, model: 'sonnet', name: 'planned-code-writer', node: 'agent' },
+        { depth: 2, model: 'sonnet', name: 'test-writer', node: 'agent' },
+      ]);
+      expect(writers.map(({ label }) => label)).toStrictEqual([
+        expect.stringMatching(/^#\d+ \S+\.mts/),
+        expect.stringMatching(/^#\d+ \S+\.test\.mts/),
+      ]);
+      expect(
+        writers.map(({ id }) => new Set(filesOf(id).map(file => file.includes('/tests/')))),
+      ).toStrictEqual([new Set([false]), new Set([true])]);
+      const ended = eventsOf(events, 'node.ended').filter(({ id }) =>
+        writers.some(writer => writer.id === id),
       );
-      expect(implementer).toMatchObject({
-        depth: 3,
-        model: 'opus',
-        name: 'issue-implementer',
+      expect(Math.min(...ended.map(({ seq }) => seq))).toBeGreaterThan(
+        Math.max(...writers.map(({ seq }) => seq)),
+      );
+    }
+  });
+
+  it('work on issues: the doc blocks swept by a prose writer, under the skill that asks', () => {
+    const events = issuesRun();
+    const sweeps = named(events, 'ai-sweeping-doc-debt');
+    expect(sweeps.length).toBeGreaterThan(0);
+    for (const sweep of sweeps) {
+      expect(only(childrenOf(events, sweep.id))).toMatchObject({
+        name: 'prose-writer',
         node: 'agent',
       });
-      expect(
-        eventsOf(events, 'node.rules').filter(event => event.id === implementer.id).length,
-      ).toBeGreaterThan(0);
-      expect(eventsOf(events, 'node.ended').some(event => event.id === implementer.id)).toBe(true);
     }
   });
 
@@ -311,10 +345,11 @@ describe('the tree each action grows', () => {
     world.submit({ count: 2, developer: Nick, do: 'workBacklog' });
     const events = run(world, 320);
     const skill = only(named(events, 'backlog-working'));
-    expect(childrenOf(events, skill.id).map(node => node.name)).toStrictEqual([
-      '#1 Low-stock boundary',
-      '#3 Shopping list',
-    ]);
+    expect(
+      childrenOf(events, skill.id)
+        .filter(({ name }) => name === 'issue-planning')
+        .map(({ label }) => label),
+    ).toStrictEqual(['#1 Low-stock boundary', '#3 Shopping list']);
     expect(stepsOf(events, skill.id)).toContain('2 issues picked: #1, #3');
   });
 

@@ -2,58 +2,23 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { SimEvent } from '../../sim/events.mts';
 
-import { loadPreset } from '../../mission-control/src/entry/presets.ts';
 import { Nick, Teammate } from '../../sim/scenario.mts';
-import { createWorld } from '../../sim/world.mts';
 
-import { eventsOf, named } from './helpers.mts';
-
-const Named = new Map<string, number | string>([
-  ['expiry-window', 7],
-  ['low-stock-boundary', 1],
-  ['presenter', `@${Nick}`],
-  ['reorder-case-size', 2],
-  ['teammate', `@${Teammate}`],
-]);
-
-/**
- * Plays preset 1 to its end, each question answered yes.
- */
-const played = (): SimEvent[] => {
-  const world = createWorld({ mode: 'manual', scenario: 'conversation', seed: 7 });
-  const prompts = loadPreset('1').developers.map(({ turns }) =>
-    turns
-      .map(({ prompt }) => prompt)
-      .join(' ')
-      .replaceAll(/\{\{([^}]+)\}\}/g, (_whole, key: string) => String(Named.get(key))),
-  );
-  const events: SimEvent[] = [];
-  for (const [index, developer] of [Nick, Teammate].entries()) {
-    world.say(developer, prompts.at(index) ?? '');
-  }
-  while (world.time < 6000) {
-    events.push(...world.tick(1));
-    for (const { id } of world.prompts()) {
-      world.answer(id, 'once');
-    }
-  }
-  return events;
-};
+import { eventsOf, named, writesOf } from './helpers.mts';
+import { playPresetOne } from './preset-one.mts';
 
 describe('the guardrails around a simulated run', () => {
   let events: SimEvent[];
 
   beforeAll(() => {
-    events = played();
+    ({ events } = playPresetOne());
   });
 
-  it('formats and judges every write', () => {
+  it('formats and judges every write of code, and no page', () => {
     const files = (found: readonly { agentId: null | string; file?: string }[]): string[] =>
       found.map(({ agentId, file }) => `${String(agentId)} ${String(file)}`).sort();
 
-    const written = files(
-      eventsOf(events, 'code.written').filter(({ stage }) => stage === 'written'),
-    );
+    const written = files(writesOf(events).filter(({ file }) => !file.endsWith('.md')));
     const judged = eventsOf(events, 'judge.run').filter(({ stage }) => stage === 'after-write');
     expect(files(judged.filter(({ state }) => state === 'started'))).toStrictEqual(written);
     expect(files(judged.filter(({ state }) => state !== 'started'))).toStrictEqual(written);

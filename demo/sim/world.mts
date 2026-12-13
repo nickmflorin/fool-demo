@@ -43,6 +43,9 @@ function* watch(sim: Sim): Process {
 }
 
 const evaluate = (sim: Sim, pr: PrState): void => {
+  if (pr.isPlanOnly) {
+    return;
+  }
   const n = `#${String(pr.number)}`;
   const developer = pr.author;
   const quiet = !pr.busy && pr.reviewing.size === 0 && sim.now >= pr.holdUntil;

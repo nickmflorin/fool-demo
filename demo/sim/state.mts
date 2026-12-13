@@ -19,6 +19,7 @@ import type {
   Prompt,
   QueueItem,
   StandingOrder,
+  WorkOption,
 } from './types.mts';
 import type {
   CaptionTone,
@@ -106,6 +107,10 @@ export interface PrState {
    */
   home: null | string;
   homeIsSession: boolean;
+  /**
+   * True while it holds the plan of its issue and no code, so there is nothing to review yet.
+   */
+  isPlanOnly: boolean;
   issue: null | number;
   number: number;
   openedAt: number;
@@ -159,8 +164,15 @@ interface OccurrencePrompt extends Prompt {
  * Describes what a developer said to a plan: go ahead, stop, or change it as the text says.
  */
 export type PlanAnswer =
+  | {
+      /**
+       * What the developer asked for with their approval, such as a draft or a self-review.
+       */
+      options?: readonly (Option | WorkOption)[];
+      verdict: 'approved';
+    }
   | { change: string; verdict: 'change' }
-  | { verdict: 'approved' | 'dropped' };
+  | { verdict: 'dropped' };
 
 /**
  * Describes a plan an agent has written and waits on its developer's next words for.
@@ -171,7 +183,7 @@ export interface WaitingPlan {
   readonly developer: DeveloperId;
   readonly issue: number;
   /**
-   * The node of the action the agent works under.
+   * The request the plan belongs to.
    */
   readonly under: string;
 }
@@ -251,6 +263,11 @@ export class Sim {
   /**
    * Who asked for the merge of a pull request that is still to be opened, by its issue.
    */
+  /**
+   * The sessions working on an issue, by its number, for one that stacks on it before it has a
+   * pull request.
+   */
+  public readonly issueSessions = new Map<number, Handle>();
   public readonly mergesToCome = new Map<number, DeveloperId>();
   public mode: 'autonomous' | 'manual';
   public readonly pace: Pace;
@@ -295,7 +312,7 @@ export class Sim {
   #nodeCount = 0;
   #nodeDepth = new Map<string, number>();
   #nodeDeveloper = new Map<string, DeveloperId>();
-  #nodeParent = new Map<string, null | string>();
+  #nodeName = new Map<string, string>();
   #nodeTopics = new Map<string, Record<string, number>>();
   #occurrences = new Set<string>();
   #pausePlan: readonly PauseTrigger[];
@@ -374,6 +391,7 @@ export class Sim {
         holdUntil: 0,
         home: null,
         homeIsSession: false,
+        isPlanOnly: false,
         issue: seed.issue,
         number: seed.number,
         openedAt: 0,
@@ -704,6 +722,13 @@ export class Sim {
   }
 
   /**
+   * Returns the issue or pull request a node is named for, or nothing where it is not.
+   */
+  public labelOf(node: string): string {
+    return /^#\d+/.exec(this.#nodeName.get(node) ?? '')?.[0] ?? '';
+  }
+
+  /**
    * Drops the questions `stale` picks, whose matter something else has settled, and lets each be
    * asked again if it comes back.
    */
@@ -730,11 +755,11 @@ export class Sim {
     pr.busy = true;
   }
 
+  // GitHub state.
+
   public nameOf(id: DeveloperId): string {
     return this.developers.get(id)?.developer.name ?? id;
   }
-
-  // GitHub state.
 
   public nextId(prefix: string): string {
     const next = (this.#ids.get(prefix) ?? 0) + 1;
@@ -813,10 +838,6 @@ export class Sim {
     }
     this.#occurrences.add(`once:${key}`);
     return true;
-  }
-
-  public parentOf(node: string): null | string {
-    return this.#nodeParent.get(node) ?? null;
   }
 
   public *pause(seconds: number): Process {
@@ -993,7 +1014,7 @@ export class Sim {
     const depth = options.parent === null ? 0 : (this.#nodeDepth.get(options.parent) ?? 0) + 1;
     this.#nodeDepth.set(id, depth);
     this.#nodeDeveloper.set(id, options.developer);
-    this.#nodeParent.set(id, options.parent);
+    this.#nodeName.set(id, options.name);
     switch (options.kind) {
       case 'agent':
         this.#agents.set(id, options.developer);
@@ -1037,6 +1058,23 @@ export class Sim {
   public tell(developer: DeveloperId, text: string): void {
     if (this.talks(developer)) {
       this.emit('sessions', { developer, kind: 'chat.message', text });
+    }
+  }
+
+  /**
+   * Shows a developer a plan in their conversation, or the plan as they have had it changed.
+   */
+  public tellPlan(
+    developer: DeveloperId,
+    plan: {
+      id: string;
+      issue: number;
+      lines: { isChanged: boolean; text: string }[];
+      revision: number;
+    },
+  ): void {
+    if (this.talks(developer)) {
+      this.emit('sessions', { developer, kind: 'chat.plan', ...plan });
     }
   }
 
