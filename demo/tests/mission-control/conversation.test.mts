@@ -9,10 +9,8 @@ import {
   openQuestions,
 } from '../../mission-control/src/entry/conversation.ts';
 
-type ChatEvent = Extract<RunEvent, { kind: `chat.${string}` }>;
-
-type Body = ChatEvent extends infer Event
-  ? Event extends ChatEvent
+type Body = RunEvent extends infer Event
+  ? Event extends RunEvent
     ? Omit<Event, 'at' | 'seq' | 'source'>
     : never
   : never;
@@ -31,8 +29,61 @@ const Empty = initialChat([
 
 const said = (bodies: readonly Body[]): Chat => foldChat(Empty, timed(bodies));
 
-const entriesOf = (chat: Chat, login: string) =>
-  chat.conversations.find(conversation => conversation.login === login)?.entries;
+const conversationOf = (chat: Chat, login: string) =>
+  chat.conversations.find(conversation => conversation.login === login);
+
+const entriesOf = (chat: Chat, login: string) => conversationOf(chat, login)?.entries;
+
+type BodyOf<Kind extends Body['kind']> = Extract<Body, { kind: Kind }>;
+
+const File = 'packages/pantry/src/reorder.mts';
+
+const Rules = [
+  { id: 'typescript/custom-errors', title: 'Custom Errors' },
+  { id: 'typescript/result-pattern', title: 'Result Pattern' },
+];
+
+/**
+ * Starts an agent of Nick's, launched by the session unless another agent is named.
+ */
+const started = (id: string, parent = 'nick/orchestrator'): BodyOf<'node.started'> => ({
+  depth: 1,
+  developer: 'nick',
+  id,
+  kind: 'node.started',
+  label: 'Implement #1',
+  name: 'issue-implementer',
+  node: 'agent',
+  parent,
+});
+
+const Session = {
+  depth: 0,
+  developer: 'nick',
+  id: 'nick/orchestrator',
+  kind: 'node.started',
+  name: 'Nick',
+  node: 'session',
+  parent: null,
+} as const satisfies Body;
+
+const call = (id: string, more: Partial<BodyOf<'chat.tool'>> = {}): BodyOf<'chat.tool'> => ({
+  detail: File,
+  developer: 'nick',
+  id,
+  kind: 'chat.tool',
+  tool: 'Edit',
+  ...more,
+});
+
+const read = (id: string, rule: string, title: string): BodyOf<'chat.tool'> =>
+  call(id, { detail: `.rule-library/${rule}.md`, result: title, tool: 'Read' });
+
+const Held = { agentId: 'n3', file: File, kind: 'gate.held', rules: Rules } as const satisfies Body;
+const Released = { agentId: 'n3', file: File, kind: 'gate.released' } as const satisfies Body;
+
+const stepsOf = (bodies: readonly Body[], agent = 'n3') =>
+  conversationOf(said([Session, started('n3'), ...bodies]), 'nick')?.agents.get(agent)?.steps;
 
 describe('a conversation folded from a run', () => {
   it("keeps each developer's lines in their own conversation", () => {
@@ -46,27 +97,30 @@ describe('a conversation folded from a run', () => {
 
   it('updates a call in place when its result arrives', () => {
     const chat = said([
-      { detail: 'reorder.mts', developer: 'nick', id: 'n1:1', kind: 'chat.tool', tool: 'Edit' },
+      { detail: 'reorder.mts', developer: 'nick', id: 'c1', kind: 'chat.tool', tool: 'Edit' },
       { developer: 'nick', kind: 'chat.message', text: 'Meanwhile.' },
       {
         detail: 'reorder.mts',
         developer: 'nick',
-        id: 'n1:1',
+        id: 'c1',
         kind: 'chat.tool',
         result: '133 lines',
         tool: 'Edit',
       },
     ]);
     expect(entriesOf(chat, 'nick')).toStrictEqual([
+      { from: 0, kind: 'work', to: 1 },
+      { kind: 'message', text: 'Meanwhile.' },
+    ]);
+    expect(conversationOf(chat, 'nick')?.steps).toStrictEqual([
       {
         detail: 'reorder.mts',
-        id: 'n1:1',
-        kind: 'tool',
+        id: 'c1',
+        kind: 'call',
         result: '133 lines',
         state: 'done',
         tool: 'Edit',
       },
-      { kind: 'message', text: 'Meanwhile.' },
     ]);
   });
 
@@ -102,5 +156,132 @@ describe('a conversation folded from a run', () => {
     expect(turnOf(said([prompt, { developer: 'nick', kind: 'chat.turn', state: 'yours' }]))).toBe(
       true,
     );
+  });
+});
+
+describe("an agent's work", () => {
+  it('stands under the agent, in the conversation that launched it', () => {
+    const chat = said([Session, started('n3'), call('n3:1')]);
+    expect(entriesOf(chat, 'nick')).toStrictEqual([{ id: 'n3', kind: 'agent' }]);
+    expect(conversationOf(chat, 'nick')?.agents.get('n3')?.steps).toHaveLength(1);
+    expect(conversationOf(chat, 'nick')?.steps).toStrictEqual([]);
+  });
+
+  it('puts an agent that an agent launched under its launcher', () => {
+    const chat = said([Session, started('n3'), started('n4', 'n3')]);
+    expect(entriesOf(chat, 'nick')).toHaveLength(1);
+    expect(conversationOf(chat, 'nick')?.agents.get('n4')?.parent).toBe('n3');
+    expect(stepsOf([started('n4', 'n3')])).toStrictEqual([
+      { agent: 'n4', id: 'n4', kind: 'agent' },
+    ]);
+  });
+
+  it('ends with what it did and when', () => {
+    expect(
+      conversationOf(
+        said([
+          Session,
+          started('n3'),
+          { id: 'n3', kind: 'node.ended', state: 'done', summary: '1 PR opened' },
+        ]),
+        'nick',
+      )?.agents.get('n3'),
+    ).toMatchObject({
+      endedAt: 20,
+      startedAt: 10,
+      state: 'done',
+      summary: '1 PR opened',
+    });
+  });
+
+  it('tells rules read one after another as one step', () => {
+    expect(
+      stepsOf([
+        read('n3:1', 'typescript/exhaustiveness', 'Exhaustiveness'),
+        read('n3:2', 'typescript/signatures', 'Signatures'),
+      ]),
+    ).toMatchObject([{ kind: 'rules', titles: ['Exhaustiveness', 'Signatures'] }]);
+  });
+});
+
+describe('a write the write gate holds', () => {
+  it('names its rules, and marks each as it is read', () => {
+    expect(
+      stepsOf([call('n3:1'), Held, read('n3:2', 'typescript/custom-errors', 'Custom Errors')]),
+    ).toMatchObject([
+      {
+        file: File,
+        isReleased: false,
+        kind: 'hold',
+        rules: [
+          { isRead: true, title: 'Custom Errors' },
+          { isRead: false, title: 'Result Pattern' },
+        ],
+      },
+    ]);
+  });
+
+  it.each<[string, readonly Body[]]>([
+    ['the same call goes on', [call('n3:1'), Held, Released, call('n3:1', { result: '71 lines' })]],
+    [
+      'a second call makes it',
+      [
+        call('n3:1'),
+        Held,
+        call('n3:1', { result: 'held by the write gate', state: 'failed' }),
+        Released,
+        call('n3:2', { result: '71 lines' }),
+      ],
+    ],
+  ])('stays told as held once it is made again, where %s', (_label, bodies) => {
+    expect(stepsOf(bodies)).toMatchObject([
+      { isReleased: true, kind: 'hold' },
+      { kind: 'call', result: '71 lines', state: 'done' },
+    ]);
+  });
+});
+
+describe('a check that steps in', () => {
+  const raised = {
+    agentId: 'n3',
+    file: File,
+    id: 'f1',
+    kind: 'finding.raised',
+    line: 58,
+    message: "Expected '==='",
+    rule: 'eqeqeq',
+    severity: 'error',
+    stage: 'stop',
+    tool: 'eslint',
+  } as const satisfies Body;
+
+  const ran = (state: 'failed' | 'passed', detail?: string): BodyOf<'check.run'> => ({
+    agentId: 'n3',
+    check: 'lint',
+    ...(detail === undefined ? {} : { detail }),
+    kind: 'check.run',
+    pullRequest: null,
+    stage: 'stop',
+    state,
+  });
+
+  it('tells a finding once, with who fixed it', () => {
+    expect(
+      stepsOf([
+        raised,
+        ran('failed', '1 to fix'),
+        { agentId: 'n3', by: 'agent', id: 'f1', kind: 'finding.fixed', stage: 'stop' },
+        ran('passed'),
+      ]),
+    ).toMatchObject([
+      { fixedBy: 'agent', id: 'f1', kind: 'finding' },
+      { checks: ['lint'], kind: 'checks' },
+    ]);
+  });
+
+  it('settles a failed check that named no finding when the check passes', () => {
+    expect(stepsOf([ran('failed', '1 to fix'), ran('passed')])).toMatchObject([
+      { check: 'lint', fixedBy: 'agent', kind: 'finding' },
+    ]);
   });
 });
