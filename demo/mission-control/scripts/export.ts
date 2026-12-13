@@ -39,7 +39,8 @@ const Usage = `Films Mission Control to video frames, 30 a second.
 
 With ffmpeg on the PATH it writes <dir>/run.mp4; otherwise <dir>/run-frames/%06d.png. A cue
 sheet (cues.txt, cues.json) gives the video time of each pause, key, speed change, prompt, answer
-and the first held write.`;
+and the first held write, and of each plan, first agent, refused commit, stop, review, CI result,
+rebase and merge.`;
 
 /**
  * Defines the terminal a film shows: its cells, 9 by 17 pixels at 1080p and 18 by 34 at 2160p, fill

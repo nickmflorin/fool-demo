@@ -6,6 +6,7 @@ import type { World, WorldOptions } from '../../../sim/types.mts';
 import type { ConversationSession } from '../entry/session.ts';
 import type { EngineHost } from '../host.ts';
 import type { RunProfile } from '../profiles.ts';
+import type { Beat } from './beats.ts';
 import type { KeyCue, SpeedSpan, SpotlightSpan } from './timeline.ts';
 import type { Preset } from '../entry/presets.ts';
 import type { ProfileBadge } from '../render/context.ts';
@@ -31,6 +32,7 @@ import { NoKey } from '../keys.ts';
 import { initialForm } from '../render/action.ts';
 import { initialDesk } from '../render/context.ts';
 
+import { createBeats } from './beats.ts';
 import { frameKey, openFilm } from './film.ts';
 import { rasterize, Rasterizer } from './raster.ts';
 import { NamedKeys, speedAt, spotlightAt } from './timeline.ts';
@@ -101,7 +103,7 @@ const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(r
 interface Cue {
   at: number;
   detail: string;
-  kind: 'answer' | 'end' | 'key' | 'pause' | 'speed' | 'type' | 'write-held';
+  kind: 'answer' | 'end' | 'key' | 'pause' | 'speed' | 'type' | 'write-held' | Beat['kind'];
 }
 
 const clock = (seconds: number): string =>
@@ -184,6 +186,8 @@ export const exportRun = async (
   let keyIndex = 0;
   let holdUntil: null | number = null;
   let wroteHeld = false;
+  const beats = createBeats();
+  let told = 0;
   let speed = host.run.speed;
   let endedAt: null | number = null;
   for (;;) {
@@ -260,6 +264,9 @@ export const exportRun = async (
         );
       }
     }
+    const fresh = host.run.entries.slice(told).map(({ event }) => event);
+    told = host.run.entries.length;
+    cues.push(...beats(fresh, host.run.state).map(beat => ({ ...beat, at })));
     if (!wroteHeld) {
       const held = Object.values(host.run.state.tree.nodes).find(node =>
         node.name.startsWith('write held'),
@@ -307,7 +314,7 @@ export const exportRun = async (
   }
   const output = await sink.close();
   const sheet = cues
-    .map(cue => `${clock(cue.at)}  ${cue.kind.padEnd(10)}  ${cue.detail}`)
+    .map(cue => `${clock(cue.at)}  ${cue.kind.padEnd(14)}  ${cue.detail}`)
     .join('\n');
   writeFileSync(join(options.out, 'cues.txt'), `${sheet}\n`);
   writeFileSync(join(options.out, 'cues.json'), `${JSON.stringify(cues, null, 2)}\n`);
