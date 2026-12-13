@@ -128,7 +128,10 @@ const profileOf = ({
     '(deny mach-lookup)',
     `(allow mach-lookup ${Services.map(name => `(global-name ${quoted(name)})`).join(' ')})`,
     '(deny network*)',
-    '(allow network* (local ip "localhost:*"))',
+    /* On an outbound connection a local address matches before one is chosen, so it is allowed only
+       where this machine listens. */
+    '(allow network-bind (local ip "localhost:*"))',
+    '(allow network-inbound (local ip "localhost:*"))',
     '(allow network-outbound (remote ip "localhost:*"))',
     `(allow network* ${among(sockets)})`,
     '(deny file-write*)',

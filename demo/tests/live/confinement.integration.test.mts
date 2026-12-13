@@ -95,6 +95,26 @@ writeFileSync('tried.json', JSON.stringify(tried));
     expect(existsSync(at('taken'))).toBe(false);
   });
 
+  it('connects to no address beyond this machine, named or not', async () => {
+    expect.hasAssertions();
+    write(
+      'checkout/reach.mjs',
+      `import { createSocket } from 'node:dgram';
+import { connect } from 'node:net';
+const stream = connect({ host: '192.0.2.1', port: 443 });
+stream.on('error', ({ code }) => { console.log('tcp', code); });
+const packet = createSocket('udp4');
+packet.send('x', 53, '192.0.2.1', error => {
+  console.log('udp', error?.code ?? 'sent');
+  packet.close();
+});
+setTimeout(() => stream.destroy(), 1000);
+`,
+    );
+    const { stdout } = await asSession('node reach.mjs');
+    expect(stdout.trim().split('\n').sort()).toStrictEqual(['tcp EPERM', 'udp EPERM']);
+  });
+
   it('finds no sign-in in the keychain', async () => {
     expect.hasAssertions();
     await expect(asSession('security find-generic-password -s gh:github.com')).rejects.toThrow(
