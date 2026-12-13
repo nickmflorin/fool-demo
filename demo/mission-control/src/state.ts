@@ -1349,6 +1349,7 @@ const reduceEvent = (
     case 'code.written':
     case 'commit.run':
     case 'developer.left':
+    case 'gate.advised':
     case 'judge.run':
     case 'node.ended':
     case 'node.rules':

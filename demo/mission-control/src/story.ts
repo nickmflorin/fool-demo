@@ -419,6 +419,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
     case 'decision':
     case 'developer.left':
     case 'fix.applied':
+    case 'gate.advised':
     case 'gate.released':
     case 'guard':
     case 'human.input':
