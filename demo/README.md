@@ -140,13 +140,21 @@ short run:
   the stream.
 - **`yarn install` in a worktree**, which now runs in the confinement alone.
 - **The settings of a worktree**: a session is refused every call once a worktree holds settings
-  that differ from the checkout's. A branch that changes them would stop its session.
+  that differ from the checkout's. A branch that changes them would stop its session. Whether Claude
+  Code reads such a file between the worktree being made and the next call is not known.
+- **The memory of the `claude` process**, which holds this machine's sign-in: a confined program
+  could not attach to a stand-in for it. That was never tried on the real program, and it holds only
+  while System Integrity Protection is on.
 - **The rule judge inside a session's hooks**: it answers one question put to it directly, and no
   session has used it.
 - **A second look at a pull request** that raises nothing new.
-- **The checks at the end of a turn, on screen.**
-- **Real GitHub**: which repository an id belongs to, whether the Teammate can review, and how long
-  its CI takes.
+- **The guardrails on screen**: the events are read from the words the hooks print, and were checked
+  against the streams of two recorded runs. Neither run held a write for its prose or held a turn of
+  the main session, so those two openings come from the hooks' source alone.
+- **The `--fake` recording**: it was made before the sessions planned first, so it shows agents and
+  a flow that LIVE no longer has. Record a new one from the first good run.
+- **Real GitHub and the real tokens**: nothing has run on either. Watch which repository an id is
+  found to belong to, whether the Teammate can review, and how long its CI takes.
 
 ### Choosing a profile
 
