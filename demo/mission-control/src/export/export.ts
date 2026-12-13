@@ -298,7 +298,14 @@ export const exportRun = async (
     const pixels = raster.frame(grid);
     const strength = grid.picked === null ? 0 : spotlightAt(options.spotlights, at);
     if (grid.picked !== null && strength > 0) {
-      raster.spotlight(pixels, grid.picked, strength);
+      // Why the film stopped is read at the foot of the screen, so that line keeps its light.
+      raster.spotlight(
+        pixels,
+        host.halt === null
+          ? [grid.picked]
+          : [grid.picked, { h: 1, w: grid.cols, x: 0, y: grid.rows - 1 }],
+        strength,
+      );
     }
     await sink.write(pixels, `${frameKey(grid)}:${strength}:${JSON.stringify(grid.picked)}`);
     frame += 1;

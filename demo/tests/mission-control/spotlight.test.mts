@@ -29,10 +29,29 @@ describe('the spotlight of a film', () => {
   it('halves what lies outside the panel and leaves the panel as it was', () => {
     const raster = new Rasterizer(4, 2, 40, 40);
     const pixels = Buffer.alloc(40 * 40 * 3, 200);
-    raster.spotlight(pixels, { h: 2, w: 2, x: 0, y: 0 }, 1);
+    raster.spotlight(pixels, [{ h: 2, w: 2, x: 0, y: 0 }], 1);
     const middle = 20 * 40 * 3;
     expect(pixels[middle + 5 * 3]).toBe(200);
     expect(pixels[middle + 35 * 3]).toBe(100);
+  });
+
+  it('leaves every part it is given as it was, so a pause is read beside the panel', () => {
+    const raster = new Rasterizer(4, 4, 40, 80);
+    const pixels = Buffer.alloc(40 * 80 * 3, 200);
+    raster.spotlight(
+      pixels,
+      [
+        { h: 1, w: 2, x: 0, y: 1 },
+        { h: 1, w: 4, x: 0, y: 3 },
+      ],
+      1,
+    );
+
+    const right = (row: number): number | undefined =>
+      pixels[((row + 0.5) * raster.cellH * 40 + 25) * 3];
+
+    expect(right(1)).toBe(100);
+    expect(right(3)).toBe(200);
   });
 });
 
