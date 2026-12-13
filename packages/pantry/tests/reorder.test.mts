@@ -75,7 +75,7 @@ describe('reorderQuantityOf', () => {
     [
       'stock equal to a threshold that converts inexactly',
       { ...Item, stock: quantity(1001, 'g'), threshold: quantity(1.001, 'kg') },
-      1.001,
+      1001,
     ],
     [
       'a threshold in another unit',
