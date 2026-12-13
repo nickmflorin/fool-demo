@@ -226,6 +226,35 @@ describe('the guardrails panel', () => {
     expect(rowWith(rows, 'SKILL FLOW')).toBe('');
   });
 
+  it('shows a developer with no code yet the plan that waits for them, agents and all', () => {
+    const planning = 'nick/plan';
+    const rows = frameAfter(
+      {
+        depth: 1,
+        developer: 'nick',
+        id: planning,
+        kind: 'node.started',
+        label: '#4 Low-stock boundary',
+        name: 'issue-planning',
+        node: 'skill',
+        parent: 'nick',
+      },
+      {
+        developer: 'nick',
+        id: planning,
+        issue: 4,
+        kind: 'chat.plan',
+        lines: ['Plan for #4', 'Files', 'Tests', 'Agents', '- test-writer: pantry.test.mts'].map(
+          text => ({ isChanged: false, text }),
+        ),
+        revision: 0,
+      },
+      { id: planning, kind: 'node.state', state: 'held' },
+    );
+    expect(rowWith(rows, '■ NICK')).toContain('⏸ no code before this plan is approved');
+    expect(rowWith(rows, 'test-writer: pantry')).toContain('│ ');
+  });
+
   it('keeps the legend of the marks on screen', () => {
     expect(rowWith(frameAfter(), 'SKILL FLOW')).toContain('◉ session  ● agent  ◆ skill  § rule');
   });

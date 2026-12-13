@@ -1,5 +1,5 @@
 import type { FindingRow } from '../activity.ts';
-import type { ChangeTrail, NoteTone, Owed } from '../guardrails.ts';
+import type { ChangeTrail, Guardrails, NoteTone, Owed } from '../guardrails.ts';
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
@@ -11,6 +11,7 @@ import { CodeStages } from '../events.ts';
 import { lookup } from '../lookup.ts';
 import { tally } from '../outcome.ts';
 import { isBuilder } from '../skills.ts';
+import { waiting } from '../tree.ts';
 import { baseName, plural } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
@@ -544,6 +545,35 @@ const drawLedgers = (
 };
 
 /**
+ * Defines how many columns a plan is read in, so the whole of one fits a developer's band.
+ */
+const PlanColumns = 3;
+
+/**
+ * Draws a developer's plan in columns, read down the left one first, with what its last revision
+ * changed in green.
+ */
+const drawPlan = (
+  grid: Grid,
+  rect: Rect,
+  lines: Guardrails['plans'][string]['lines'],
+  color: string,
+): void => {
+  const w = Math.floor(rect.w / PlanColumns);
+  lines.slice(0, Math.max(0, rect.h) * PlanColumns).forEach(({ isChanged, text }, index) => {
+    grid.segments(
+      rect.x + Math.floor(index / rect.h) * w,
+      rect.y + (index % rect.h),
+      [
+        { fg: color, text: index < rect.h ? '│ ' : '  ' },
+        { fg: isChanged ? Palette.green : Palette.muted, text: fit(text, w - 4) },
+      ],
+      w,
+    );
+  });
+};
+
+/**
  * Draws one developer's band: each change under way beneath the session or the agent it belongs to,
  * then the finished ones on a row each.
  */
@@ -563,16 +593,25 @@ const drawFleet = (
       ({ developer, finished, type }) =>
         developer === fleet.login && finished === null && isBuilder(type),
     );
-    grid.segments(rect.x, rect.y, [
-      ...name,
-      {
-        fg: Palette.muted,
-        text:
-          builders.length > 0
-            ? 'the plan is approved, and each agent reads its rules before it writes'
-            : 'no code yet: the plan comes first',
-      },
-    ]);
+    const plan = lookup(ctx.state.activity.guardrails.plans, fleet.login);
+    const isWaiting = plan !== undefined && waiting(ctx.state.tree, plan.id);
+    grid.segments(
+      rect.x,
+      rect.y,
+      [
+        ...name,
+        isWaiting
+          ? { bold: true, fg: Palette.amber, text: '⏸ no code before this plan is approved' }
+          : {
+              fg: Palette.muted,
+              text:
+                builders.length > 0
+                  ? 'the plan is approved, and each agent reads its rules before it writes'
+                  : 'no code yet: the plan comes first',
+            },
+      ],
+      rect.w,
+    );
     builders.slice(0, rect.h - 1).forEach(({ id }, index) => {
       grid.segments(rect.x, rect.y + 1 + index, [
         { fg: color, text: '│ ' },
@@ -580,6 +619,10 @@ const drawFleet = (
         { bold: true, fg: Palette.amber, text: `  ${spinner(ctx.display)} reading` },
       ]);
     });
+    if (plan !== undefined) {
+      const top = 1 + builders.length;
+      drawPlan(grid, { ...rect, h: rect.h - top - 1, y: rect.y + top }, plan.lines, color);
+    }
     return;
   }
   let used = 0;

@@ -130,6 +130,10 @@ export interface Guardrails {
   notes: GuardNote[];
   owed: Record<string, Partial<Record<EventOf<'owed.changed'>['what'], Owed>>>;
   /**
+   * The plan each developer was last shown in their conversation.
+   */
+  plans: Record<string, EventOf<'chat.plan'>>;
+  /**
    * The rules met, newest first.
    */
   rules: RuleUse[];
@@ -139,7 +143,13 @@ export interface Guardrails {
   trails: Record<string, ChangeTrail>;
 }
 
-export const initialGuardrails = (): Guardrails => ({ notes: [], owed: {}, rules: [], trails: {} });
+export const initialGuardrails = (): Guardrails => ({
+  notes: [],
+  owed: {},
+  plans: {},
+  rules: [],
+  trails: {},
+});
 
 /**
  * Defines how many notes are kept, more than the panel ever has rows for.
@@ -484,7 +494,6 @@ export const reduceGuardrails = (
     case 'caption':
     case 'chat.answered':
     case 'chat.message':
-    case 'chat.plan':
     case 'chat.prompt':
     case 'chat.question':
     case 'chat.tool':
@@ -514,6 +523,8 @@ export const reduceGuardrails = (
     case 'thread.replied':
     case 'unattended':
       return guards;
+    case 'chat.plan':
+      return { ...guards, plans: { ...guards.plans, [event.developer]: event } };
     case 'check.run':
       return afterCheck(guards, event, changeOf(event.agentId ?? ''), display);
     case 'ci.run': {
