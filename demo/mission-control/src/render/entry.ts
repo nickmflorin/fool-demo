@@ -6,11 +6,18 @@ import type { ProfileBadge } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Segment, Style } from './grid.ts';
 import type { Line } from './lines.ts';
+import type { KeyHint } from './nav.ts';
 
 import { openQuestions } from '../entry/conversation.ts';
-import { isWriting, nextPrompt } from '../entry/host.ts';
+import { nextPrompt } from '../entry/host.ts';
 
-import { drawTooSmall, profileSegments, segmentsWidth, speedSegments } from './chrome.ts';
+import {
+  drawPause,
+  drawTooSmall,
+  profileSegments,
+  segmentsWidth,
+  speedSegments,
+} from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
 import { chars, clip, fit, Grid, width } from './grid.ts';
 import { Faint, inline, isContinued, Plain, wrapLine } from './lines.ts';
@@ -22,6 +29,16 @@ import { transcriptOf } from './transcript.ts';
 /**
  * Describes what one frame of the entry view is drawn from.
  */
+/**
+ * Defines why a run stands still: the word for it, its reason where it has one, and the key that
+ * carries it on.
+ */
+export interface Stop {
+  key: KeyHint;
+  label: 'HELD' | 'PAUSED';
+  reason: null | string;
+}
+
 export interface EntryFrame {
   cols: number;
   host: EntryHost;
@@ -55,9 +72,9 @@ export interface EntryFrame {
   speed: number;
   state: BoardState;
   /**
-   * Why the run stands still, where it does.
+   * Why the run stands still and the key that carries it on, where it does.
    */
-  stopped: null | string;
+  stopped: null | Stop;
 }
 
 /**
@@ -304,6 +321,12 @@ const drawTile = (
   const isBusy = conversation !== undefined && !conversation.isYourMove;
   const spinner =
     stopped === null ? (SpinnerFrames.at(Math.floor(now * 10) % SpinnerFrames.length) ?? '') : '⏸';
+  const stillness =
+    stopped === null
+      ? null
+      : [stopped.label.toLowerCase(), ...(stopped.reason === null ? [] : [stopped.reason])].join(
+          ': ',
+        );
   const asks = questions.length > 0;
   const edge: Style = { bold: isFocused, fg: isFocused ? Palette.accent : Palette.rail };
   grid.box(rect.x, rect.y, rect.w, rect.h, edge, isFocused);
@@ -388,7 +411,7 @@ const drawTile = (
           runClock,
           size,
           spinner,
-          stopped,
+          stopped: stillness,
         });
   const foot = [...running, ...asked];
   const room = Math.max(1, rows - running.length);
@@ -398,7 +421,7 @@ const drawTile = (
       ? { lines: [], promptAt: null }
       : transcriptOf(conversation, { room: isWaiting ? room - 2 : room, size, spinner });
   const thinking =
-    stopped ?? `Thinking… ${span(runClock - (conversation?.promptedAt ?? runClock))}`;
+    stillness ?? `Thinking… ${span(runClock - (conversation?.promptedAt ?? runClock))}`;
   const lines: readonly Line[] = isWaiting
     ? [...said, [], [{ fg: Palette.amber, text: `${spinner} ${thinking}` }]]
     : said;
@@ -435,13 +458,11 @@ const drawTile = (
  */
 const drawHeader = (
   grid: Grid,
-  { cols, isRealTime, previousSpeed, problem, profile, runClock, speed, stopped }: EntryFrame,
+  { cols, isRealTime, previousSpeed, problem, profile, runClock, speed }: EntryFrame,
 ): void => {
   const right: Segment[] =
     problem === null
-      ? stopped === null
-        ? []
-        : [{ bold: true, fg: Palette.amber, text: `⏸ ${stopped} ` }]
+      ? []
       : [
           {
             bold: true,
@@ -505,13 +526,12 @@ const drawLegend = (grid: Grid, y: number, from: number): void => {
   }
 };
 
-const drawFooter = (grid: Grid, y: number, resumes: boolean, isRealTime: boolean): void => {
-  const keys: readonly FooterKey[] = [
-    ...(resumes ? [{ does: 'resume', name: 'space' }] : []),
-    ...FooterKeys.filter(({ simulated }) => simulated !== true || !isRealTime),
-  ];
+const drawFooter = (grid: Grid, isRealTime: boolean): void => {
+  const y = grid.rows - 1;
   let x = 1;
-  for (const { does, flips, name } of keys) {
+  for (const { does, flips, name } of FooterKeys.filter(
+    ({ simulated }) => simulated !== true || !isRealTime,
+  )) {
     const end = grid.put(
       grid.put(x, y, name, { bold: true, fg: Palette.title }),
       y,
@@ -542,11 +562,10 @@ export const renderEntry = (frame: EntryFrame): Grid => {
     const rect = { h: frame.rows - 2, w: Math.floor((index + 1) * size) - x, x, y: 1 };
     drawTile(grid, frame, tile, rect, index === frame.host.focus);
   });
-  drawFooter(
-    grid,
-    frame.rows - 1,
-    frame.stopped !== null && !isWriting(frame.host),
-    frame.isRealTime,
-  );
+  if (frame.stopped === null) {
+    drawFooter(grid, frame.isRealTime);
+  } else {
+    drawPause(grid, frame.stopped.reason, [frame.stopped.key], frame.stopped.label);
+  }
   return grid;
 };

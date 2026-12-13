@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { ConversationSession } from '../../mission-control/src/entry/session.ts';
 
-import { stepEngine, withSpeed } from '../../mission-control/src/engine.ts';
+import { drawEngine, stepEngine, withSpeed } from '../../mission-control/src/engine.ts';
 import { isWriting, releaseWords, returnWords } from '../../mission-control/src/entry/host.ts';
 import { createEnding, createPresenter } from '../../mission-control/src/entry/presenter.ts';
 import { loadPreset } from '../../mission-control/src/entry/presets.ts';
@@ -309,11 +309,37 @@ describe('a paused run', () => {
         .cells.map(row => row.map(({ ch }) => ch).join(''))
         .join('\n');
 
-    expect(words()).toContain('paused: review posted on #11 · space resumes');
-    expect(words().trimEnd().split('\n').at(-1)).toContain('space resume');
+    const foot = (): string | undefined => words().trimEnd().split('\n').at(-1);
+
+    expect(foot()).toContain('⏸ PAUSED  review posted on #11 · space resume');
     press(session, 'fix ci');
-    expect(words()).toContain('paused: review posted on #11 · ⏎ sends and resumes');
+    expect(foot()).toContain('⏸ PAUSED  review posted on #11 · ⏎ send and resume');
     expect(words()).not.toContain('space resume');
+  });
+
+  it('says it at the foot of every view alike', () => {
+    const session = paused();
+    const profile = {
+      agents: 'scripted',
+      ci: 'simulated',
+      github: 'simulated',
+      name: 'dev',
+    } as const;
+    const { engine } = session;
+    const feet = [0, 1, 2].map(() => {
+      const foot = (
+        session.entry.isPanelView
+          ? drawEngine(engine.run, { ...engine, cols: 213, form: null, profile, rows: 63 })
+          : drawConversation(session, { cols: 213, now: 0, profile, rows: 63 })
+      )
+        .toPlain()
+        .split('\n')
+        .at(-1);
+      press(session, '', { tab: true });
+      return foot?.slice(0, 40);
+    });
+    expect(new Set(feet).size).toBe(1);
+    expect(feet.at(0)).toContain('⏸ PAUSED  review posted on #11');
   });
 });
 
@@ -452,6 +478,35 @@ describe('a question answered in a film', () => {
     }
     expect((sentAt ?? 0) - (shownAt ?? 0)).toBeGreaterThan(0.7);
     expect((sentAt ?? 0) - (shownAt ?? 0)).toBeLessThan(1.2);
+  });
+
+  it('is dropped where the run is held halfway through it, and typed again once it plays', () => {
+    const session = open('1');
+    session.engine.run = withSpeed(session.engine.run, 60);
+    const answer = vi.spyOn(session.world, 'answer');
+    const present = createPresenter(session, { answerAfter: 1 });
+    let now = 0;
+
+    const playUntil = (isThere: () => boolean): void => {
+      while (!isThere() && now < 300) {
+        present(now);
+        if (!session.engine.paused) {
+          session.engine.run = stepEngine(session.engine.run, 0.05);
+        }
+        tickConversation(session, now);
+        now += 0.05;
+      }
+    };
+
+    playUntil(() => session.entry.tiles.some(({ input }) => input === 'yes'));
+    session.engine.paused = true;
+    const until = now + 4;
+    playUntil(() => now >= until);
+    expect(session.entry.tiles.every(({ input }) => input === '')).toBe(true);
+    expect(answer).not.toHaveBeenCalled();
+    session.engine.paused = false;
+    playUntil(() => answer.mock.calls.length > 0);
+    expect(answer).toHaveBeenCalledTimes(1);
   });
 
   it('answers each question once, though the run is held at every pause point', () => {
