@@ -178,7 +178,12 @@ export const runningLines = (
     {
       bold: true,
       fg: Palette.amber,
-      text: stopped === null ? `${plural(running.length, 'agent')} running now` : `⏸ ${stopped}`,
+      text:
+        stopped === null
+          ? running.length === 0
+            ? 'in the background'
+            : `${plural(running.length, 'agent')} running now`
+          : `⏸ ${stopped}`,
     },
     { text: ' ' },
   ];
