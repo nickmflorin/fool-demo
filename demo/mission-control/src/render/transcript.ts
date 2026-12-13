@@ -193,14 +193,27 @@ const noticeLines = (
 };
 
 /**
+ * Defines the rows a plan leaves free for the prompt it answers, held at the top, and the blank
+ * line before it.
+ */
+const PlanMargin = 3;
+
+const cutShort = (lead: Segment, body: readonly Segment[], size: number): Line[] => {
+  const [first = [], ...rest] = wrapLine(lead, body, size - 2);
+  return [rest.length === 0 ? first : [...first, { ...Faint, text: ' …' }]];
+};
+
+/**
  * Lays out a plan under its first line, with the lines its last revision changed marked and each
- * agent it hands work to named as one. A plan revised since takes a line.
+ * agent it hands work to named as one. Where it is taller than its room, each line it did not
+ * change takes one row, and then only the changes, the agents and the closing line are left. A plan
+ * revised since takes a line.
  */
 const planLines = (
   { issue, lines, revision }: ProposedPlan,
   isLatest: boolean,
   mark: Segment,
-  size: number,
+  { room, size }: TranscriptFrame,
 ): Line[] => {
   if (!isLatest) {
     return [
@@ -208,31 +221,40 @@ const planLines = (
     ];
   }
   const cast = lines.findIndex(({ text }) => text === 'Agents');
-  return lines.flatMap(({ isChanged, text }, index) => {
-    if (index === 0) {
-      return wrapLine(
-        mark,
-        [{ ...Strong, text }, ...(revision === 0 ? [] : [{ ...Passed, text: ' · revised' }])],
+
+  const layOut = (wrap: typeof wrapLine, isKept: (index: number) => boolean): Line[] =>
+    lines.flatMap(({ isChanged, text }, index) => {
+      if (index === 0) {
+        return wrapLine(
+          mark,
+          [{ ...Strong, text }, ...(revision === 0 ? [] : [{ ...Passed, text: ' · revised' }])],
+          size,
+        );
+      }
+      const bullet = /^\s*(?:(?:\d+\.|[-•*])\s+)?/.exec(text)?.at(0) ?? '';
+      const said = text.slice(bullet.length);
+      if (isChanged) {
+        return wrapLine({ ...Passed, bold: true, text: `+ ${bullet}` }, inline(said, Passed), size);
+      }
+      if (!isKept(index)) {
+        return [];
+      }
+      const agent =
+        cast >= 0 && index > cast && bullet !== '' ? /^[\w-]+/.exec(said)?.at(0) : undefined;
+      const isHeading = bullet === '' && lines.at(index + 1)?.text.startsWith('- ') === true;
+      return wrap(
+        { ...Plain, text: `  ${bullet}` },
+        agent === undefined
+          ? inline(said, isHeading && !said.includes(' ') ? Strong : Plain)
+          : [...markedName('agent', agent), ...inline(said.slice(agent.length), Plain)],
         size,
       );
-    }
-    const bullet = /^\s*(?:(?:\d+\.|[-•*])\s+)?/.exec(text)?.at(0) ?? '';
-    const said = text.slice(bullet.length);
-    const agent = cast >= 0 && index > cast && bullet !== '' ? /^[\w-]+/.exec(said)?.at(0) : null;
-    const isHeading = bullet === '' && lines.at(index + 1)?.text.startsWith('- ') === true;
-    return wrapLine(
-      isChanged
-        ? { ...Passed, bold: true, text: `+ ${bullet}` }
-        : { ...Plain, text: `  ${bullet}` },
-      agent == null
-        ? inline(said, isChanged ? Passed : isHeading && !said.includes(' ') ? Strong : Plain)
-        : [
-            ...markedName('agent', agent),
-            ...inline(said.slice(agent.length), isChanged ? Passed : Plain),
-          ],
-      size,
-    );
-  });
+    });
+  return (
+    [layOut(wrapLine, () => true), layOut(cutShort, () => true)].find(
+      laid => laid.length <= room - PlanMargin,
+    ) ?? layOut(cutShort, index => cast >= 0 && index >= cast)
+  );
 };
 
 /**
@@ -850,7 +872,7 @@ const entryLines = (
         conversation.entries.findLast(other => other.kind === 'plan' && other.id === entry.id) ===
           entry,
         speaker,
-        frame.size,
+        frame,
       );
     case 'prompt':
       return wrapLine({ ...Faint, text: '> ' }, [{ ...Strong, text: entry.text }], frame.size);

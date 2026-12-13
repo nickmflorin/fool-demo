@@ -433,11 +433,11 @@ describe('a plan', () => {
   const prompt = { developer: 'nick', kind: 'chat.prompt', text: 'proceed' } as const;
   const message = { developer: 'nick', kind: 'chat.message', text: 'Meanwhile.' } as const;
 
-  const linesOf = (bodies: readonly Body[]): string[] => {
+  const linesOf = (bodies: readonly Body[], room = 40): string[] => {
     const conversation = conversationOf(said(bodies), 'nick');
     return conversation === undefined
       ? []
-      : transcriptOf(conversation, { room: 40, size: 80, spinner: '*' }).lines.map(line =>
+      : transcriptOf(conversation, { room, size: 80, spinner: '*' }).lines.map(line =>
           line.map(({ text }) => text).join(''),
         );
   };
@@ -464,6 +464,55 @@ describe('a plan', () => {
       message,
     ]);
     expect(lines.at(-1)).toContain('Meanwhile.');
+  });
+
+  it.each([20, 12])('keeps its title, its change and its end in sight in %i rows', room => {
+    const long = 'a line of the plan that is too long for one row of this tile, so it wraps';
+    const lines = linesOf(
+      [
+        { ...prompt, text: 'plan it' },
+        {
+          ...plan(1, ''),
+          lines: [
+            { isChanged: false, text: 'Plan for #1: The boundary' },
+            { isChanged: true, text: 'Changed: cover zero' },
+            ...Array.from({ length: 10 }, () => ({ isChanged: false, text: `${long} ${long}` })),
+            { isChanged: false, text: 'Agents' },
+            { isChanged: false, text: '- test-writer: the specs' },
+            { isChanged: false, text: 'Say what to change, or say proceed.' },
+          ],
+        },
+      ],
+      room,
+    );
+    // The prompt it answers is held over the first two rows.
+    const shown = lines.slice(-room).slice(2);
+    expect(shown.at(-1)).toContain('say proceed');
+    expect(shown).toContainEqual(expect.stringContaining('Plan for #1: The boundary'));
+    expect(shown).toContain('+ Changed: cover zero');
+    expect(shown).toContainEqual(expect.stringContaining('test-writer'));
+  });
+
+  it('is read from the message a live session gives it in, with what its revision changed', () => {
+    const given = (change: string): BodyOf<'chat.message' | 'chat.prompt'> => ({
+      developer: 'nick',
+      kind: 'chat.message',
+      text: `**Plan for #1: The boundary**\n\n**Tests**\n\n- \`a.test.mts\`: ${change}`,
+    });
+
+    expect(
+      entriesOf(said([given('at the bound'), prompt, given('at zero')]), 'nick')?.at(-1),
+    ).toStrictEqual({
+      id: 'message/1',
+      issue: 1,
+      kind: 'plan',
+      lines: [
+        { isChanged: false, text: 'Plan for #1: The boundary' },
+        { isChanged: false, text: 'Tests' },
+        { isChanged: true, text: '- a.test.mts: at zero' },
+      ],
+      revision: 1,
+    });
   });
 
   it('gives a revised plan in full and the one before it in a line', () => {

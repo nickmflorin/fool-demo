@@ -206,7 +206,7 @@ export const runCommit = (
   );
   const commit: StepOf<'commit'> = {
     checks: known?.checks ?? [],
-    files,
+    files: [...new Set(files)],
     id,
     kind: 'commit',
     refusal: known?.refusal ?? null,

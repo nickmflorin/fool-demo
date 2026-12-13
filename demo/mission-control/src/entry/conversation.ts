@@ -184,6 +184,35 @@ const withEntry = (chat: Chat, login: string, entry: ChatEntry): Chat =>
     entries: [...conversation.entries, entry],
   }));
 
+const PlanTitle = /^\W*Plan for #(\d+)/;
+
+/**
+ * Reads the plan a live session gives as a message, in the shape the planning skill sets. What it
+ * changed is every line the plan of the same issue before it did not have.
+ */
+const planIn = (text: string, entries: readonly ChatEntry[]): null | ProposedPlan => {
+  const issue = PlanTitle.exec(text)?.at(1);
+  if (issue === undefined) {
+    return null;
+  }
+  const id = `message/${issue}`;
+  const earlier = entries.filter(
+    (entry): entry is ProposedPlan => entry.kind === 'plan' && entry.id === id,
+  );
+  const known = earlier.at(-1)?.lines.map(line => line.text);
+  return {
+    id,
+    issue: Number(issue),
+    kind: 'plan',
+    lines: text
+      .split('\n')
+      .map(line => line.replaceAll(/\*\*|`/g, '').trimEnd())
+      .filter(line => line !== '')
+      .map(line => ({ isChanged: known !== undefined && !known.includes(line), text: line })),
+    revision: earlier.length,
+  };
+};
+
 /**
  * Finds the agent a node's work belongs to, or the session itself where no agent holds it.
  */
@@ -608,7 +637,13 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
     case 'chat.message':
       return CiReport.test(event.text)
         ? chat
-        : withEntry(chat, event.developer, { kind: 'message', text: event.text });
+        : updated(chat, event.developer, conversation => ({
+            ...conversation,
+            entries: [
+              ...conversation.entries,
+              planIn(event.text, conversation.entries) ?? { kind: 'message', text: event.text },
+            ],
+          }));
     case 'chat.plan':
       return withEntry(chat, event.developer, {
         id: event.id,
@@ -740,17 +775,17 @@ export const foldChat = (chat: Chat, events: readonly TimedEvent[]): Chat =>
 
 /**
  * Returns the plans the developer is reading now: the ones proposed since they last typed whose
- * planning skill, which shares the plan's id, has not gone on without them.
+ * planning skill, which shares the plan's id, has not gone on without them. A plan read from a live
+ * session's message shares no skill's id, and waits while the turn is the developer's.
  */
-export const plansInReview = ({ entries }: Conversation): readonly ProposedPlan[] => {
-  const settled = new Set(
-    entries
-      .filter(entry => entry.kind === 'skill' && entry.endedAt !== null)
-      .map(entry => ('id' in entry ? entry.id : '')),
-  );
+export const plansInReview = ({ entries, isYourMove }: Conversation): readonly ProposedPlan[] => {
+  const waits = ({ id }: ProposedPlan): boolean => {
+    const skill = entries.find(entry => entry.kind === 'skill' && entry.id === id);
+    return skill === undefined ? isYourMove : 'endedAt' in skill && skill.endedAt === null;
+  };
   return entries
     .slice(entries.findLastIndex(({ kind }) => kind === 'prompt') + 1)
-    .filter((entry): entry is ProposedPlan => entry.kind === 'plan' && !settled.has(entry.id));
+    .filter((entry): entry is ProposedPlan => entry.kind === 'plan' && waits(entry));
 };
 
 /**
