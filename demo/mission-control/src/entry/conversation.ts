@@ -739,12 +739,19 @@ export const foldChat = (chat: Chat, events: readonly TimedEvent[]): Chat =>
     : { ...events.slice(chat.count).reduce(told, chat), count: events.length };
 
 /**
- * Returns the plan the developer is reading now: the last one proposed since they last typed.
+ * Returns the plans the developer is reading now: the ones proposed since they last typed whose
+ * planning skill, which shares the plan's id, has not gone on without them.
  */
-export const planInReview = ({ entries }: Conversation): ProposedPlan | undefined =>
-  entries
+export const plansInReview = ({ entries }: Conversation): readonly ProposedPlan[] => {
+  const settled = new Set(
+    entries
+      .filter(entry => entry.kind === 'skill' && entry.endedAt !== null)
+      .map(entry => ('id' in entry ? entry.id : '')),
+  );
+  return entries
     .slice(entries.findLastIndex(({ kind }) => kind === 'prompt') + 1)
-    .findLast((entry): entry is ProposedPlan => entry.kind === 'plan');
+    .filter((entry): entry is ProposedPlan => entry.kind === 'plan' && !settled.has(entry.id));
+};
 
 /**
  * Returns the questions still waiting on the developer, the one to answer first at the front.

@@ -4,7 +4,7 @@ import type { CodeStage } from '../events.ts';
 import type { Segment, Style } from './grid.ts';
 import type { Line } from './lines.ts';
 
-import { planInReview } from '../entry/conversation.ts';
+import { plansInReview } from '../entry/conversation.ts';
 import { ruleCard } from '../rule-cards.ts';
 import { baseName, plural, singularCounts } from '../words.ts';
 
@@ -193,7 +193,8 @@ const noticeLines = (
 };
 
 /**
- * Lays out a plan, with the lines its last revision changed marked. One revised since takes a line.
+ * Lays out a plan under its first line, with the lines its last revision changed marked and each
+ * agent it hands work to named as one. A plan revised since takes a line.
  */
 const planLines = (
   { issue, lines, revision }: ProposedPlan,
@@ -201,28 +202,37 @@ const planLines = (
   mark: Segment,
   size: number,
 ): Line[] => {
-  const changed = lines.filter(({ isChanged }) => isChanged).length;
-  const title: Line = [mark, { ...Strong, text: `Plan for #${issue}` }];
-  return isLatest
-    ? [
-        [
-          ...title,
-          ...(revision === 0
-            ? []
-            : [{ ...Passed, text: ` · revised, ${plural(changed, 'line')} changed` }]),
-        ],
-        ...lines.flatMap(({ isChanged, text }) => {
-          const bullet = /^\s*(?:(?:\d+\.|[-•*])\s+)?/.exec(text)?.at(0) ?? '';
-          return wrapLine(
-            isChanged
-              ? { ...Passed, bold: true, text: `+ ${bullet}` }
-              : { ...Plain, text: `  ${bullet}` },
-            inline(text.slice(bullet.length), isChanged ? Passed : Plain),
-            size,
-          );
-        }),
-      ]
-    : [[...title, { ...Faint, text: ' · revised below' }]];
+  if (!isLatest) {
+    return [
+      [mark, { ...Strong, text: `Plan for #${issue}` }, { ...Faint, text: ' · revised below' }],
+    ];
+  }
+  const cast = lines.findIndex(({ text }) => text === 'Agents');
+  return lines.flatMap(({ isChanged, text }, index) => {
+    if (index === 0) {
+      return wrapLine(
+        mark,
+        [{ ...Strong, text }, ...(revision === 0 ? [] : [{ ...Passed, text: ' · revised' }])],
+        size,
+      );
+    }
+    const bullet = /^\s*(?:(?:\d+\.|[-•*])\s+)?/.exec(text)?.at(0) ?? '';
+    const said = text.slice(bullet.length);
+    const agent = cast >= 0 && index > cast && bullet !== '' ? /^[\w-]+/.exec(said)?.at(0) : null;
+    const isHeading = bullet === '' && lines.at(index + 1)?.text.startsWith('- ') === true;
+    return wrapLine(
+      isChanged
+        ? { ...Passed, bold: true, text: `+ ${bullet}` }
+        : { ...Plain, text: `  ${bullet}` },
+      agent == null
+        ? inline(said, isChanged ? Passed : isHeading && !said.includes(' ') ? Strong : Plain)
+        : [
+            ...markedName('agent', agent),
+            ...inline(said.slice(agent.length), isChanged ? Passed : Plain),
+          ],
+      size,
+    );
+  });
 };
 
 /**
@@ -897,11 +907,11 @@ export interface Transcript {
  * conversation since it began on screen. A plan being read stays last, below whatever runs.
  */
 export const transcriptOf = (conversation: Conversation, frame: TranscriptFrame): Transcript => {
-  const plan = planInReview(conversation);
-  const entries =
-    plan === undefined
-      ? conversation.entries
-      : [...conversation.entries.filter(entry => entry !== plan), plan];
+  const plans = plansInReview(conversation);
+  const entries = [
+    ...conversation.entries.filter(entry => entry.kind !== 'plan' || !plans.includes(entry)),
+    ...plans,
+  ];
 
   const height = (blocks: readonly (readonly Line[])[]): number =>
     blocks.reduce((sum, block) => sum + block.length, 0);

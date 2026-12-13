@@ -423,7 +423,10 @@ describe('a plan', () => {
     id: 'plan-1',
     issue: 1,
     kind: 'chat.plan',
-    lines: [{ isChanged: revision > 0, text }],
+    lines: [
+      { isChanged: false, text: 'Plan for #1: The boundary' },
+      { isChanged: revision > 0, text },
+    ],
     revision,
   });
 
@@ -444,11 +447,30 @@ describe('a plan', () => {
     expect(linesOf([plan(0, 'Change the bound.'), message, prompt]).at(-1)).toBe('> proceed');
   });
 
+  it('is not kept last where Claude goes on without waiting for an answer', () => {
+    const lines = linesOf([
+      Session,
+      {
+        depth: 1,
+        developer: 'nick',
+        id: 'plan-1',
+        kind: 'node.started',
+        name: 'issue-planning',
+        node: 'skill',
+        parent: 'nick/orchestrator',
+      },
+      plan(0, 'Change the bound.'),
+      { id: 'plan-1', kind: 'node.ended', state: 'done' },
+      message,
+    ]);
+    expect(lines.at(-1)).toContain('Meanwhile.');
+  });
+
   it('gives a revised plan in full and the one before it in a line', () => {
     const lines = linesOf([plan(0, 'Change the bound.'), prompt, plan(1, 'Cover zero.')]);
     expect(lines.filter(line => line.includes('Plan for #1'))).toStrictEqual([
       expect.stringContaining('revised below'),
-      expect.stringContaining('1 line changed'),
+      expect.stringContaining('The boundary · revised'),
     ]);
     expect(lines).not.toContain('  Change the bound.');
     expect(lines).toContain('+ Cover zero.');
