@@ -310,7 +310,7 @@ const cutShort = (line: Line, size: number): Line => {
   }
   return [
     ...line.slice(0, -1),
-    { ...last, text: clip(last.text, width(last.text) - over + 1).replace(/…$/, '') },
+    { ...last, text: clip(last.text, width(last.text) - over).replace(/…$/, '') },
     mark,
   ];
 };
