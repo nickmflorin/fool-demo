@@ -74,9 +74,9 @@ caller ──► pantry collection (new listing) ──► pantry's expiry logic
 
 The phase table is the one home of the phase's status, and the diagram below it draws the order:
 
-| Phase | Name                       | Issue | Depends on | Status      |
-| ----- | -------------------------- | ----- | ---------- | ----------- |
-| 1     | The expiring-items listing | #115  | none       | Not started |
+| Phase | Name                       | Issue | Depends on | Status |
+| ----- | -------------------------- | ----- | ---------- | ------ |
+| 1     | The expiring-items listing | #115  | none       | Done   |
 
 ```text
 1 expiring-items listing (#115)
@@ -96,14 +96,18 @@ This phase depends on no other phase and on no decision.
 
 ### Done When
 
-- [ ] An item expiring on the start day, 2026-03-01, is listed for a 7-day window from that day, and
-      the pantry collection's new listing returns it.
-- [ ] An item expiring on the last day of the window, 2026-03-08, is listed for that window.
-- [ ] An item expiring the day after the window, 2026-03-09, is not listed for that window.
-- [ ] An item with no expiry date is left out of the listing, whatever the start day and the number
-      of days, and listing it raises no error.
-- [ ] The listing keeps the pantry's name order, as the low-stock listing does.
-- [ ] The new listing is reachable from the pantry package's public entry.
+- [x] An item expiring on the start day, 2026-03-01, is listed for a 7-day window from that day, and
+      the pantry collection's new listing returns it. (Dec 12 2026: landed in #120)
+- [x] An item expiring on the last day of the window, 2026-03-08, is listed for that window. (Dec 12
+      2026: landed in #120)
+- [x] An item expiring the day after the window, 2026-03-09, is not listed for that window. (Dec 12
+      2026: landed in #120)
+- [x] An item with no expiry date is left out of the listing, whatever the start day and the number
+      of days, and listing it raises no error. (Dec 12 2026: landed in #120)
+- [x] The listing keeps the pantry's name order, as the low-stock listing does. (Dec 12 2026: landed
+      in #120)
+- [x] The new listing is reachable from the pantry package's public entry. (Dec 12 2026: landed in
+      #120)
 
 ## Related Plans
 
