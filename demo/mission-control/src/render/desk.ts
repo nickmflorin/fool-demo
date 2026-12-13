@@ -103,13 +103,13 @@ export const deskLayout = (
   if (!isFullSize({ cols, rows })) {
     return smallLayout(cols, rows);
   }
-  const flowH = 9;
-  const guardH = Math.round((bottom - top - flowH) * 0.54);
+  const flowH = 11;
+  const guardH = Math.round((bottom - top - flowH) * 0.55);
   const y = top + flowH + guardH;
   const h = bottom - y;
   const rulesW = Math.round(cols * 0.65);
   const side = { w: cols - rulesW, x: rulesW };
-  const pullsH = holds.pulls ? Math.round(h * 0.32) : 3;
+  const pullsH = holds.pulls ? Math.round(h * 0.3) : 3;
   const reviewsH = holds.reviews ? Math.round(h * 0.26) : 3;
   // A finished run's story counts up what everyone did, so the reviews move under the summary.
   const storyH = h - pullsH - (holds.isOver ? 0 : reviewsH);

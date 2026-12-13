@@ -85,16 +85,16 @@ stays on GitHub. Each run's log is kept in `.store/.data.local/mission-control/r
 
 ## The Grid
 
-| Panel              | Shows                                                                                           |
-| ------------------ | ----------------------------------------------------------------------------------------------- |
-| Skill flow         | The skills in order, with the work in each one now                                              |
-| Guardrails         | Every file being changed, through each moment it is checked, into the one commit the files join |
-| Rules in play      | Each rule holding a write or broken right now, with what its requirements card asks             |
-| Story              | Each developer's work as plain-English steps                                                    |
-| Pull requests & CI | One row a pull request with its stage track, or one in detail; CI opens full screen             |
-| Reviews            | Each posted review, readable: verdict, comments and how each was answered                       |
-| Work tree          | Full screen: the session growing into agents, skills and steps                                  |
-| Agent flowchart    | Full screen: the agent followed and its stages; a finished run is summed up in the grid         |
+| Panel              | Shows                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------- |
+| Skill flow         | The plan, the writing and each pull request skill, with the agents in it now by name                      |
+| Guardrails         | Every file being changed, under the agent that wrote it, through each check into its session's one commit |
+| Rules in play      | Each rule holding a write, being read or broken right now, with what its requirements card asks           |
+| Story              | Each developer's work as plain-English steps                                                              |
+| Pull requests & CI | One row a pull request with its stage track, or one in detail; CI opens full screen                       |
+| Reviews            | Each posted review, readable: verdict, comments and how each was answered                                 |
+| Work tree          | Full screen: the session growing into agents, skills and steps                                            |
+| Agent flowchart    | Full screen: the agent followed and its stages; a finished run is summed up in the grid                   |
 
 The panels open on both developers. A terminal under 190 columns or 54 rows keeps the work tree in
 the grid and shows one writer's checks in place of the guardrails.

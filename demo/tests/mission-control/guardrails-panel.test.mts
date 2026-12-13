@@ -9,7 +9,11 @@ import { foldEntries } from '../../mission-control/src/state.ts';
 
 const agentId = 'nick/code';
 
+const sessionId = 'nick/issue-4';
+
 const file = 'packages/pantry/src/reorder.mts';
+
+const specFile = 'packages/pantry/tests/reorder.test.mts';
 
 const Cast: readonly RunEventBody[] = [
   ...['nick', 'teammate'].map(
@@ -24,16 +28,26 @@ const Cast: readonly RunEventBody[] = [
       parent: null,
     }),
   ),
+  {
+    depth: 1,
+    developer: 'nick',
+    id: sessionId,
+    kind: 'node.started',
+    label: 'feat/4-low-stock',
+    name: '#4 Low-stock boundary',
+    node: 'session',
+    parent: 'nick',
+  },
   ...['planned-code-writer', 'test-writer'].map(
     (name): RunEventBody => ({
-      depth: 1,
+      depth: 2,
       developer: 'nick',
       id: name === 'test-writer' ? 'nick/tests' : agentId,
       kind: 'node.started',
       label: 'issue #4',
       name,
       node: 'agent',
-      parent: 'nick',
+      parent: sessionId,
     }),
   ),
 ];
@@ -96,14 +110,47 @@ const rowWith = (rows: readonly string[], words: string): string =>
 
 describe('the guardrails panel', () => {
   it('names each agent at work over the files it writes', () => {
-    const rows = frameAfter(
-      wrote(agentId, file),
-      wrote('nick/tests', 'packages/pantry/tests/reorder.test.mts'),
-    );
-    const nameAt = (name: string): number => rows.findIndex(row => row.includes(`● ${name} #4`));
+    const rows = frameAfter(wrote(agentId, file), wrote('nick/tests', specFile));
+
+    const nameAt = (name: string): number => rows.findIndex(row => row.includes(`│ ● ${name}`));
+    expect(rowWith(rows, '■ NICK  ◉')).toContain('#4 Low-stock boundary');
     expect(nameAt('planned-code-writer')).toBeGreaterThan(0);
     expect(rows[nameAt('planned-code-writer') + 1]).toContain('reorder.mts');
     expect(rows[nameAt('test-writer') + 1]).toContain('reorder.test.mts');
+  });
+
+  it('runs the files of every agent into the one commit of their session', () => {
+    const rows = frameAfter(wrote(agentId, file), wrote('nick/tests', specFile), {
+      agentId: sessionId,
+      files: [file, specFile],
+      findings: 0,
+      id: 'commit-1',
+      kind: 'commit.run',
+      restaged: [],
+      sha: '312d31c0',
+      state: 'committed',
+    });
+    expect(rowWith(rows, '■ NICK  ◉')).toContain('2 files ━▶ 1 commit');
+    expect(rowWith(rows, 'COMMITTED 312d31c')).not.toBe('');
+  });
+
+  it('follows the doc blocks from the agent that left them to the one that writes them', () => {
+    const owed = (writer: string, now: number): RunEventBody => ({
+      agentId: writer,
+      developer: 'nick',
+      files: 1,
+      kind: 'owed.changed',
+      now,
+      what: 'doc-blocks',
+    });
+
+    const left = [wrote(agentId, file), owed(agentId, 3)];
+    expect(rowWith(frameAfter(...left), 'doc blocks owed')).toContain(
+      '■■■ 3  left by ● planned-code-writer',
+    );
+    expect(rowWith(frameAfter(...left, owed('nick/tests', 0)), 'doc blocks owed')).toContain(
+      '□□□ 0 of 3  written by ● test-writer',
+    );
   });
 
   it('shows the rule a write waits on, and what its card asks', () => {

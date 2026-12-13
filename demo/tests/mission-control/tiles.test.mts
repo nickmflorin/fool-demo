@@ -64,7 +64,9 @@ describe('a prompt of preset 1', () => {
     const { entry } =
       startConversation(profile, preset) ??
       startLiveConversation(profile, preset, scriptedLiveWorld());
-    expect(entry.tiles.map(({ turns }) => turns.at(0)?.prompt)).toStrictEqual([
+    expect(
+      entry.tiles.map(({ turns }) => turns.map(({ prompt }) => prompt).join(' ')),
+    ).toStrictEqual([
       expect.stringContaining(`my teammate @${entry.tiles.at(1)?.login} is working on`),
       expect.stringContaining(`@${entry.tiles.at(0)?.login} is fixing`),
     ]);

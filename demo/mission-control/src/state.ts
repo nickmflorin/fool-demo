@@ -19,7 +19,7 @@ import { initialActivity, reduceActivity } from './activity.ts';
 import { reduceGuardrails } from './guardrails.ts';
 import { lookup } from './lookup.ts';
 import { initialStory, reduceStory } from './story.ts';
-import { initialTree, reduceTree } from './tree.ts';
+import { changeOwnerOf, initialTree, reduceTree } from './tree.ts';
 import { baseName, plural, singularCounts } from './words.ts';
 
 export type Tone =
@@ -186,7 +186,7 @@ export interface AgentRow {
 export type AgentKind = 'implementer' | 'resolver' | 'reviewer' | 'writer';
 
 export const agentKindOf = (type: string): AgentKind =>
-  type.includes('implement')
+  type === 'planned-code-writer'
     ? 'implementer'
     : /review|refute|refuter|triage|triager|judge|audit/.test(type)
       ? 'reviewer'
@@ -1083,12 +1083,10 @@ const withActivity = (
   const folded = reduceActivity(before, after, event, log, display);
   const activity = {
     ...folded,
-    guardrails: reduceGuardrails(
-      folded.guardrails,
-      event,
-      display,
-      'id' in event ? lookup(folded.findings, event.id ?? '') : undefined,
-    ),
+    guardrails: reduceGuardrails(folded.guardrails, event, display, {
+      changeOf: agentId => changeOwnerOf(after.tree, agentId),
+      raised: 'id' in event ? lookup(folded.findings, event.id ?? '') : undefined,
+    }),
   };
   const raised =
     activity.toasts.length > 0 &&
