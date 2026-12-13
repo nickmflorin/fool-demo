@@ -268,9 +268,11 @@ export const drawHeader = (grid: Grid, ctx: FrameContext): { w: number; x: numbe
         ];
   const long = tabBar(ctx, false);
   const short = tabBar(ctx, true);
+
   // The tab bar always shows; the header gives up its product name and time-lapse words first.
   const fits = (parts: Segment[], bar: Segment[]): boolean =>
     segmentsWidth(parts) + segmentsWidth(bar) + 1 <= ctx.cols;
+
   const lean = left.filter(
     segment =>
       !/TIME-LAPSE|^x\d|following|^ · /.test(segment.text) && segment.text !== ` repo ${product}  `,
@@ -304,6 +306,7 @@ const tabBar = (ctx: FrameContext, short: boolean): Segment[] => {
   const running = runningAgents(tree, null);
   const prs = Object.values(ctx.state.pullRequests);
   const merged = prs.filter(row => row.merged).length;
+
   const count = (value: number, word: string, plural = `${word}s`): Segment[] => [
     { bold: true, fg: Palette.text, text: String(value) },
     { fg: Palette.muted, text: ` ${value === 1 ? word : plural}   ` },
@@ -438,6 +441,18 @@ const trailBefore = (ctx: FrameContext): readonly 'Conversations'[] =>
   ctx.conversation === true ? ['Conversations'] : [];
 
 /**
+ * Tells whether the panels are showing with none of them open.
+ */
+const isOverview = ({ desk }: FrameContext): boolean => {
+  switch (desk.view) {
+    case 'agents':
+      return false;
+    case 'panels':
+      return !isOpen(desk);
+  }
+};
+
+/**
  * Draws the footer's left part on the run and live screens: where the desk is, and
  * the keys that work there. A click on the trail goes back one level.
  */
@@ -451,7 +466,7 @@ const deskFooter = (
   const trailed = deskTrail(ctx, root);
   const { crumbs } = trailed;
   const cursor =
-    ctx.desk.level === 'grid' && !shownPanels(ctx.cols, ctx.rows).includes(ctx.desk.focus)
+    isOverview(ctx) && !shownPanels(ctx.cols, ctx.rows).includes(ctx.desk.focus)
       ? `${trailed.cursor} (no room in the grid at this width; → opens it)`
       : trailed.cursor;
   const trail = [...trailBefore(ctx), ...crumbs];
@@ -540,12 +555,14 @@ export const drawFooter = (grid: Grid, ctx: FrameContext): void => {
       : [{ fg: Palette.text, text: `${shortClock(show.at)} ` }]),
   ];
   // A run with no known end (duration 0, as an engine run under way) never reads as finished.
-  if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && ctx.desk.level === 'grid') {
+  if (ctx.show.duration > 0 && ctx.show.at >= ctx.show.duration && isOverview(ctx)) {
     /* The run has played out and stays on its last frame; the footer says what can happen next.
        An engine run plays once: it has no replay to offer. */
     const trail = [...trailBefore(ctx), 'Run', 'Finished'];
     const parts = navSegments(trail, null, [
-      ...(ctx.conversation === true ? [['tab ←', 'conversations'] as const] : []),
+      ...(ctx.conversation === true
+        ? [['tab', 'agents'] as const, ['←', 'conversations'] as const]
+        : []),
       ...(ctx.mode === undefined ? [['r', 'replay'] as const] : []),
       ['→', 'look closer'],
       ['m', 'menu'],

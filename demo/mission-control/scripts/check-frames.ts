@@ -73,6 +73,7 @@ for (const [cols, rows] of Sizes) {
     seeded: false,
     timeline,
   };
+
   const still = (name: ScreenName, options: Partial<ScreenOptions>, what: string): void =>
     check(renderScreen(name, { ...base, ...options }), cols, rows, what);
 
@@ -108,11 +109,13 @@ for (const [cols, rows] of Sizes) {
     still('live-waiting', { at }, `live-waiting at ${at}`);
   }
   // The conversations, as prompts type, questions wait and work runs.
-  for (const name of ['entry', 'entry-panels', 'entry-plan'] as const) {
+  for (const name of ['entry', 'entry-agents', 'entry-panels', 'entry-plan'] as const) {
     for (const at of [0, 3, 14, 20, 60]) {
       still(name, { at }, `${name} at ${at}`);
     }
   }
+  // The agents view at its busiest, with two reviews fanned out at once.
+  still('entry-agents', { at: 214 }, 'entry-agents at 214');
 }
 
 const desks: [string, Desk][] = [

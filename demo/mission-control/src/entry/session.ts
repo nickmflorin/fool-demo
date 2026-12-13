@@ -161,22 +161,42 @@ export const startLiveConversation = (
   );
 
 /**
- * Flips between the tiles and the panels, which open on every developer at once. A developer picked
- * in the panels is the one focused back in the tiles.
+ * Goes back to the tiles from either view of the run. A developer picked in the panels is the one
+ * focused there.
  */
-export const flipView = ({
+export const showTiles = ({
   engine: { desk, run },
   entry,
 }: Pick<ConversationSession, 'engine' | 'entry'>): void => {
-  if (entry.isPanelView) {
-    const login = treeDeveloper(run.state, treeTab({ desk, state: run.state }));
-    if (login !== null) {
-      focusDeveloper(entry, login);
-    }
-  } else {
-    desk.tabs = { ...desk.tabs, tree: undefined };
+  const login = treeDeveloper(run.state, treeTab({ desk, state: run.state }));
+  if (login !== null) {
+    focusDeveloper(entry, login);
   }
-  entry.isPanelView = !entry.isPanelView;
+  entry.isPanelView = false;
+};
+
+/**
+ * Flips to the next view: the tiles, the panels, the agents, and the tiles again. Both views of the
+ * run open on every developer at once.
+ */
+export const flipView = ({
+  engine,
+  entry,
+}: Pick<ConversationSession, 'engine' | 'entry'>): void => {
+  if (!entry.isPanelView) {
+    engine.desk.tabs = { ...engine.desk.tabs, tree: undefined };
+    engine.desk.view = 'panels';
+    entry.isPanelView = true;
+    return;
+  }
+  switch (engine.desk.view) {
+    case 'agents':
+      showTiles({ engine, entry });
+      return;
+    case 'panels':
+      engine.desk.level = 'grid';
+      engine.desk.view = 'agents';
+  }
 };
 
 const carryOn = (engine: EngineHost): void => {
@@ -304,7 +324,7 @@ export const entryHelp = (isRealTime: boolean): { keys: KeyHint[]; title: string
     ...(isRealTime ? [] : [['+ -', 'run faster or slower'] as const]),
     ['esc', 'clear the input; while a prompt types itself, drop the script for your own words'],
     ['space', 'carry on, while the run is paused; sending something does too'],
-    ['tab', 'the panels: what the conversations set off'],
+    ['tab', 'the panels: what the conversations set off; again for the agents, as a flowchart'],
     ['m', 'the menu: start over, seed, reset, mode, mouse and quit'],
     ['ctrl+c', 'quit'],
   ],
