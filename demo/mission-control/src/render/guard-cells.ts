@@ -4,7 +4,7 @@ import type { ChangeTrail, CommitState, FileTrail, JudgeState, Owed } from '../g
 import type { FrameContext } from './context.ts';
 import type { GuardMark } from './marks.ts';
 
-import { latestRuns } from '../activity.ts';
+import { isFixed, latestRuns } from '../activity.ts';
 import { hasLanded } from '../guardrails.ts';
 import { changeOwnerOf } from '../tree.ts';
 import { baseName, plural } from '../words.ts';
@@ -112,8 +112,8 @@ const formatCell = ({ format }: FileTrail): Cell =>
       };
 
 /**
- * Returns what a lane's findings come to: the first still open, else the last one fixed, or
- * undefined with none.
+ * Returns what a lane's findings come to: the first still open, else the last one settled,
+ * or undefined with none.
  */
 const findingCell = (findings: readonly FindingRow[]): Cell | undefined => {
   const open = findings.find(({ fixed }) => fixed === null);
@@ -123,10 +123,11 @@ const findingCell = (findings: readonly FindingRow[]): Cell | undefined => {
   return findings
     .slice(-1)
     .map(
-      ({ fixed, message, raisedDisplay }): Cell => ({
-        at: fixed?.display ?? raisedDisplay,
-        mark: 'fixed',
-        text: `fixed: ${message}`,
+      (finding): Cell => ({
+        at: finding.fixed?.display ?? finding.raisedDisplay,
+        ...(isFixed(finding)
+          ? { mark: 'fixed', text: `fixed: ${finding.message}` }
+          : { mark: 'clean', text: `dismissed: ${finding.message}` }),
       }),
     )
     .at(0);

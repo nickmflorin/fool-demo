@@ -7,10 +7,10 @@ import type { Grid, Segment, Style } from './grid.ts';
 import type { Cell, ChangeCells, FileLane } from './guard-cells.ts';
 import type { GuardMark } from './marks.ts';
 
-import { ToolName } from '../activity.ts';
+import { isFixed, ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
 import { rootAt } from '../flow.ts';
-import { planOf } from '../live-events.ts';
+import { issueAt } from '../live-events.ts';
 import { lookup } from '../lookup.ts';
 import { tally } from '../outcome.ts';
 import { isBuilder } from '../skills.ts';
@@ -195,6 +195,19 @@ const fleetsOf = (ctx: FrameContext): Fleet[] => {
     });
 };
 
+const isAtCommit = ({ stage }: FindingRow): boolean => {
+  switch (stage) {
+    case 'after-write':
+    case 'ci':
+    case 'push':
+    case 'stop':
+    case 'write-gate':
+      return false;
+    case 'commit':
+      return true;
+  }
+};
+
 /**
  * Returns the lanes this run has anything for. A real session's log may never say when a file is
  * formatted or judged, and an empty lane for it would read as something that failed to happen. A
@@ -213,7 +226,14 @@ const lanesOf = (ctx: FrameContext): Lane[] => {
       case 'format':
         return ctx.isRealTime !== true || files.some(({ format }) => format !== null);
       case 'judge':
-        return ctx.isRealTime !== true || files.some(({ judge }) => judge !== null);
+        // Once it has judged a write the lane stays, so the lanes do not shift back and forth.
+        return (
+          ctx.isRealTime !== true ||
+          files.some(({ judge }) => judge !== null) ||
+          Object.values(ctx.state.activity.findings).some(
+            finding => isJudged(finding) && !isAtCommit(finding),
+          )
+        );
     }
   });
 };
@@ -448,13 +468,14 @@ const workName = (ctx: FrameContext, id: string, { developer, name }: TreeNode):
   if (!name.endsWith('orchestrator')) {
     return name;
   }
-  const authors = new Set(
-    lookup(ctx.state.activity.guardrails.trails, id)?.files.map(({ author }) => author),
-  );
+  const change = lookup(ctx.state.activity.guardrails.trails, id);
+  const pushedTo = change?.pushed?.pullRequest ?? null;
+  const authors = new Set(change?.files.map(({ author }) => author));
   const issue =
-    ctx.state.agents.find(agent => authors.has(agent.id) && agent.issue !== null)?.issue ??
-    planOf(ctx.state, developer)?.issue;
-  return issue === undefined
+    (pushedTo === null ? null : lookup(ctx.state.pullRequests, pushedTo)?.issue) ??
+    ctx.state.agents.findLast(agent => authors.has(agent.id) && agent.issue !== null)?.issue ??
+    issueAt(ctx.state, developer, change?.touched);
+  return issue === null
     ? 'the session itself'
     : `#${issue} ${lookup(ctx.state.issues, issue)?.title ?? ''}`.trimEnd();
 };
@@ -526,7 +547,8 @@ const drawSummary = (
  */
 const docThread = (ctx: FrameContext, { by, now, settledBy }: Owed): Segment[] => {
   const who = settledBy ?? by;
-  return who === null
+  // Nothing owed and nobody named as settling it says no more than the count does.
+  return who === null || (now === 0 && settledBy === null)
     ? []
     : [
         {
@@ -792,6 +814,7 @@ const CaughtAt = {
 const FixedBy = {
   agent: 'fixed by the agent',
   autofix: 'fixed by autofix',
+  dismissed: 'dismissed',
   formatter: 'formatted',
 } as const satisfies Record<NonNullable<FindingRow['fixed']>['by'], string>;
 
@@ -802,6 +825,7 @@ interface Catch {
   at: number;
   by: string;
   ending: string;
+  isFixed: boolean;
   isOpen: boolean;
   login: null | string;
   text: string;
@@ -824,6 +848,7 @@ const reviewCatches = (ctx: FrameContext): Catch[] =>
             at: postedDisplay,
             by: 'the review',
             ending: CommentEnding[outcome ?? 'open'],
+            isFixed: outcome !== null,
             isOpen: outcome === null,
             login: ownerOf(ctx.state, { agentId: null, pullRequest }),
             text: body,
@@ -848,6 +873,7 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
         at: finding.raisedDisplay,
         by: isJudged(finding) ? 'the judge' : ToolName[finding.tool],
         ending: finding.fixed === null ? 'being fixed' : FixedBy[finding.fixed.by],
+        isFixed: isFixed(finding),
         isOpen: finding.fixed === null,
         login: ownerOf(ctx.state, finding),
         text: finding.message,
@@ -873,12 +899,12 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
     ],
     rect.w,
   );
-  caught.slice(0, rect.h - 1).forEach(({ by, ending, isOpen: isUnfixed, login, text }, index) => {
-    const mark = GuardMarks[isUnfixed ? 'finding' : 'fixed'];
+  caught.slice(0, rect.h - 1).forEach((entry, index) => {
+    const mark = GuardMarks[entry.isOpen ? 'finding' : entry.isFixed ? 'fixed' : 'clean'];
     const parts: Segment[] = [
-      { fg: developerColor(ctx.state, login ?? ''), text: '■ ' },
+      { fg: developerColor(ctx.state, entry.login ?? ''), text: '■ ' },
       { ...mark.style, text: `${mark.icon} ` },
-      { fg: Palette.muted, text: `${by}: ` },
+      { fg: Palette.muted, text: `${entry.by}: ` },
     ];
     grid.segments(
       rect.x,
@@ -886,10 +912,13 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
       [
         ...parts,
         {
-          fg: isUnfixed ? Palette.red : Palette.muted,
-          text: fit(text, rect.w - segmentsWidth(parts) - ending.length - 2),
+          fg: entry.isOpen ? Palette.red : Palette.muted,
+          text: fit(entry.text, rect.w - segmentsWidth(parts) - entry.ending.length - 2),
         },
-        { fg: isUnfixed ? Palette.amber : Palette.green, text: `  ${ending}` },
+        {
+          fg: entry.isOpen ? Palette.amber : entry.isFixed ? Palette.green : Palette.muted,
+          text: `  ${entry.ending}`,
+        },
       ],
       rect.w,
     );

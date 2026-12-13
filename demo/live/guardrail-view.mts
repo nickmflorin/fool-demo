@@ -7,6 +7,7 @@ import {
   adviceIn,
   commitOutcomeIn,
   deferredProseIn,
+  dismissedIn,
   findingsIn,
   formattedIn,
   owedFilesIn,
@@ -19,10 +20,16 @@ interface OpenFinding {
    * What it says and where, so one reported again is told once.
    */
   claim: string;
+  file: string;
+  /**
+   * Whether the session set it aside as wrong, so it ends without being fixed.
+   */
+  isDismissed: boolean;
   /**
    * Whether the headless judge found it, which is what waits unseen until a stop or a commit.
    */
   isJudged: boolean;
+  rule: string;
   stage: 'after-write' | 'commit' | 'stop';
 }
 
@@ -51,6 +58,7 @@ const IsJudged = {
   rules: true,
   tests: false,
   typescript: false,
+  validators: false,
 } as const satisfies Record<ReportedFinding['tool'], boolean>;
 
 /**
@@ -102,6 +110,7 @@ export class GuardrailView {
    */
   readonly #owed = new Map<string, number>();
   readonly #tell: (body: RunEventBody) => void;
+  #validatorCount = 0;
   /**
    * The files written since the last commit, each with who wrote it last.
    */
@@ -216,6 +225,19 @@ export class GuardrailView {
   }
 
   /**
+   * Notes the findings a command dismissed. Each is told once its check lets the work through.
+   */
+  public dismissed(text: string): void {
+    for (const { file, rule } of dismissedIn(text)) {
+      for (const finding of this.#findings.values()) {
+        if (finding.isJudged && finding.file === file && finding.rule === rule) {
+          finding.isDismissed = true;
+        }
+      }
+    }
+  }
+
+  /**
    * Tells what the formatter did after a write, which it says only where it changed the file.
    */
   public formatted(text: string): void {
@@ -305,6 +327,26 @@ export class GuardrailView {
     return held === undefined ? null : `released: ${basename(file)}`;
   }
 
+  /**
+   * Returns the id of a new finding. A validator's are numbered apart, so that a session recorded
+   * before they were told keeps every other id when it is told again.
+   */
+  #findingIdOf(tool: ReportedFinding['tool']): string {
+    switch (tool) {
+      case 'cspell':
+      case 'eslint':
+      case 'jsdoc':
+      case 'prettier':
+      case 'rules':
+      case 'tests':
+      case 'typescript':
+        return this.#nextId('finding');
+      case 'validators':
+        this.#validatorCount += 1;
+        return `${this.#developer}-validator-${String(this.#validatorCount)}`;
+    }
+  }
+
   #holds(agentId: string, scope: 'agent' | 'turn', text: string): boolean {
     const hold = stopHoldIn(text);
     if (hold === null) {
@@ -388,9 +430,17 @@ export class GuardrailView {
         }
         continue;
       }
-      const id = this.#nextId('finding');
+      const id = this.#findingIdOf(tool);
       const stage = isJudged ? JudgedStage[at] : at;
-      this.#findings.set(id, { agentId, claim, isJudged, stage });
+      this.#findings.set(id, {
+        agentId,
+        claim,
+        file,
+        isDismissed: false,
+        isJudged,
+        rule,
+        stage,
+      });
       this.#tell({
         agentId,
         ...(isJudged ? { by: 'judge' as const } : {}),
@@ -417,24 +467,26 @@ export class GuardrailView {
   }
 
   /**
-   * Tells the findings of an agent as fixed, or every one where none is named: what held its stop
-   * or its commit holds it no longer.
+   * Ends the findings of an agent, or every one where none is named: what held its stop or its
+   * commit holds it no longer. One that was dismissed is told as that, and any other as fixed.
    */
   #settle(agentId: null | string): void {
-    const fixed = [...this.#findings].filter(
+    const ended = [...this.#findings].filter(
       ([, finding]) => agentId === null || finding.agentId === agentId,
     );
-    for (const [id, finding] of fixed) {
+    for (const [id, finding] of ended) {
       this.#findings.delete(id);
+      // The command that dismisses a finding takes no reason.
       this.#tell({
         agentId: finding.agentId,
-        by: 'agent',
         id,
-        kind: 'finding.fixed',
         stage: finding.stage,
+        ...(finding.isDismissed
+          ? { kind: 'finding.dismissed', reason: null }
+          : { by: 'agent', kind: 'finding.fixed' }),
       });
     }
-    const [, judged] = fixed.find(([, { isJudged }]) => isJudged) ?? [];
+    const [, judged] = ended.find(([, { isJudged }]) => isJudged) ?? [];
     if (judged !== undefined) {
       this.#tellOwed(judged.agentId, 'findings');
     }

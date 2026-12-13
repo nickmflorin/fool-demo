@@ -147,6 +147,7 @@ const ToolCheck = {
   rules: 'rules',
   tests: 'tests',
   typescript: 'types',
+  validators: 'lint',
 } as const satisfies Record<FindingTool, CheckName>;
 
 const ProblemNounOf = {

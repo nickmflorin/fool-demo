@@ -61,6 +61,7 @@ describe('withoutMachine', () => {
     ['a scratch folder', 'ls /private/tmp/claude/review-107/', 'ls review-107/'],
     ['a scratch file of no run', 'cat /tmp/pr-109-body.md', 'cat pr-109-body.md'],
     ['a scratch path cut short', 'ls /tmp/fool-demo-5xLi…', 'ls …'],
+    ['a scratch path cut later', 'cat /tmp/fool-demo-5xLiwZ/claude-5…', 'cat …'],
     ['a folder of sessions', 'ls ~/.claude/projects/-Users-someone-repos', 'ls ~'],
   ])('leaves no folder of the machine in %s', (_case, text, expected) => {
     expect(withoutMachine(text)).toBe(expected);

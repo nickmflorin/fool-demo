@@ -1190,6 +1190,14 @@ export const runningAgents = (tree: WorkTree, developer: null | string): number 
   ).length;
 
 /**
+ * Tells whether a node is a live session itself, which is named for its developer and not its work.
+ */
+export const isLiveSession = (tree: WorkTree, id: null | string): boolean => {
+  const node = id === null ? undefined : lookup(tree.nodes, id);
+  return node?.parent === null && node.name.endsWith('orchestrator');
+};
+
+/**
  * Returns whose commit an agent's writes go into: the session it works for, or its own where a pull
  * request skill launched it, as each fix on a pull request is a commit of its own.
  */
@@ -1203,7 +1211,10 @@ export const changeOwnerOf = (tree: WorkTree, agentId: string): string => {
       case 'session':
         return node.id;
       case 'skill':
-        return node.name.startsWith('pr-') ? agentId : ownerAt(node.parent);
+        // A live session commits all that its agents write, whichever of its skills launched them.
+        return node.name.startsWith('pr-') && !isLiveSession(tree, node.parent)
+          ? agentId
+          : ownerAt(node.parent);
       case undefined:
         return agentId;
     }

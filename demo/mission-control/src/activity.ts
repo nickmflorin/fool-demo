@@ -131,7 +131,15 @@ export interface FindingRow {
   by?: 'judge';
   defect: null | string;
   file: string;
-  fixed: null | { by: 'agent' | 'autofix' | 'formatter'; display: number; stage: CodeStage };
+  /**
+   * How it was settled, or null while it is open. One the session dismissed is settled and not
+   * fixed.
+   */
+  fixed: null | {
+    by: 'agent' | 'autofix' | 'dismissed' | 'formatter';
+    display: number;
+    stage: CodeStage;
+  };
   id: string;
   /**
    * Planted by the trouble injector, not made by the agent.
@@ -296,6 +304,29 @@ export const initialActivity = (): Activity => ({
 });
 
 /**
+ * Returns what failed in CI by the words of its stage, for a run whose jobs the log does not tell.
+ */
+const failedOn = ({ pullRequests }: BoardState, pullRequest: number): string => {
+  const told = /^CI failed: (.+)$/.exec(lookup(pullRequests, pullRequest)?.text ?? '')?.at(1);
+  return told?.split(' (').at(0) ?? 'a step failed';
+};
+
+/**
+ * Tells whether a finding was put right, rather than being open or dismissed.
+ */
+export const isFixed = ({ fixed }: Pick<FindingRow, 'fixed'>): boolean => {
+  switch (fixed?.by) {
+    case 'agent':
+    case 'autofix':
+    case 'formatter':
+      return true;
+    case 'dismissed':
+    case undefined:
+      return false;
+  }
+};
+
+/**
  * Defines how many of an agent's last calls are kept.
  */
 const MostCalls = 12;
@@ -312,9 +343,10 @@ const CallWords = {
 } as const;
 
 /**
- * Defines a file of rules a review cuts its corpus into for its readers, such as `rules-12.md`.
+ * Defines a file of rules a review cuts its corpus into for its readers, such as `rules-12.md` or
+ * `focus-2.md`.
  */
-const RuleFile = /(?:^|\/)rules-\d+\.md$/;
+const RuleFile = /(?:^|\/)(?:focus|rules)-\d+\.md$/;
 
 const callOf = (
   { detail, id, state = 'done', tool }: Extract<RunEvent, { kind: 'chat.tool' }>,
@@ -436,6 +468,7 @@ export const ToolName: Record<FindingTool, string> = {
   rules: 'the rule check',
   tests: 'the tests',
   typescript: 'TypeScript',
+  validators: 'the documentation check',
 };
 
 export const StageName: Record<CodeStage, string> = {
@@ -802,7 +835,7 @@ export const reduceActivity = (
         activity = toast(activity, {
           display,
           pullRequest: event.pullRequest,
-          text: first === undefined ? 'a step failed' : failureLine(first),
+          text: first === undefined ? failedOn(after, event.pullRequest) : failureLine(first),
           title: `CI failed on #${event.pullRequest}`,
           tone: 'bad',
         });
@@ -906,6 +939,34 @@ export const reduceActivity = (
         text: `autopilot chose "${event.chosen}" for ${event.question}`,
         tone: 'info',
       });
+    case 'finding.dismissed': {
+      const row = lookup(activity.findings, event.id);
+      if (row === undefined) {
+        return activity;
+      }
+      return line(
+        touch(
+          {
+            ...activity,
+            findings: {
+              ...activity.findings,
+              [event.id]: { ...row, fixed: { by: 'dismissed', display, stage: event.stage } },
+            },
+          },
+          'code',
+          display,
+        ),
+        {
+          agentId: row.agentId,
+          display,
+          kind: 'code',
+          log,
+          pullRequest: pullRequestOf(row.agentId),
+          text: `${ToolName[row.tool]} ${row.rule} in ${baseName(row.file)} dismissed`,
+          tone: 'info',
+        },
+      );
+    }
     case 'finding.fixed': {
       const row = lookup(activity.findings, event.id);
       if (row === undefined) {

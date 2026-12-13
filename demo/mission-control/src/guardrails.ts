@@ -84,6 +84,10 @@ export interface ChangeTrail {
   commit: null | {
     display: number;
     /**
+     * Whether the log tells each try of it, so the words of a step add nothing to how it went.
+     */
+    isTold: boolean;
+    /**
      * Why it was refused, in the words of the hook that did, where no finding says it.
      */
     reason: null | string;
@@ -306,19 +310,25 @@ const commitTo = (
   changeId: string,
   display: number,
   state: CommitState,
-  { reason, restaged, sha }: { reason?: string; restaged?: string[]; sha?: null | string } = {},
+  {
+    isTold = false,
+    reason,
+    restaged,
+    sha,
+  }: { isTold?: boolean; reason?: string; restaged?: string[]; sha?: null | string } = {},
 ): Guardrails =>
   changeTrail(guards, changeId, display, trail => {
     // Checks that run again after a commit landed are the next commit's, which has no hash yet.
     const under =
       hasLanded(trail) &&
-      !hasLanded({ ...trail, commit: { display, reason: null, restaged: [], state } })
+      !hasLanded({ ...trail, commit: { display, isTold, reason: null, restaged: [], state } })
         ? { ...trail, commit: null, judge: null, pushed: null, sha: null, types: null }
         : trail;
     return {
       ...under,
       commit: {
         display,
+        isTold: isTold || under.commit?.isTold === true,
         reason: reason ?? (state === under.commit?.state ? under.commit.reason : null),
         restaged: restaged ?? under.commit?.restaged ?? [],
         state,
@@ -345,7 +355,7 @@ const afterStep = (
     return commitTo(guards, changeId, display, 'refused');
   }
   if (text.startsWith('committed')) {
-    return hasLanded(trail)
+    return hasLanded(trail) || trail.commit?.isTold === true
       ? guards
       : note(commitTo(guards, changeId, display, 'committed'), {
           agentId: id,
@@ -538,6 +548,7 @@ const afterCommit = (
   }[state];
   return note(
     commitTo(guards, changeId, display, state, {
+      isTold: true,
       reason: text === undefined ? undefined : plainReason(text),
       restaged: restaged.length > 0 ? restaged : undefined,
       sha,
@@ -681,6 +692,16 @@ export const reduceGuardrails = (
         display,
       );
     }
+    case 'finding.dismissed':
+      return raised === undefined
+        ? guards
+        : note(guards, {
+            agentId: raised.agentId,
+            display,
+            pullRequest: raised.pullRequest,
+            text: `${baseName(raised.file)}, finding dismissed: ${raised.message}`,
+            tone: 'info',
+          });
     case 'finding.fixed': {
       if (raised === undefined) {
         return guards;
