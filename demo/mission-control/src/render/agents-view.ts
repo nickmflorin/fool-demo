@@ -19,11 +19,12 @@ import {
   tierOf,
   titleOf,
   trailOf,
+  workOf,
 } from '../agents-view/boxes.ts';
 import { fillChart } from '../agents-view/fill.ts';
 import { isQuiet, itemOf, startedBy } from '../agents-view/items.ts';
 import { FoldedId, layoutChart } from '../agents-view/layout.ts';
-import { crossingsIn, numberOf } from '../agents-view/links.ts';
+import { crossingsIn, isPeerReview, numberOf } from '../agents-view/links.ts';
 import { cellsOn, routeBetween } from '../agents-view/route.ts';
 import { boxToward } from '../agents-view/select.ts';
 import { nodeAt, rootAt } from '../flow.ts';
@@ -432,7 +433,7 @@ const writerOf = (
       case 'session':
         return numberOf(node) === issue;
       case 'skill':
-        return node.name !== 'pr-reviewing' && numberOf(node) === pullRequest;
+        return !isPeerReview(node) && numberOf(node) === pullRequest;
     }
   });
   return (
@@ -468,7 +469,9 @@ const drawDetail = (
   ];
 
   const started = startedBy(ctx.state.tree, node, ctx.display);
-  const steps = started.steps.map(lineOf);
+  const steps = workOf(ctx, node)
+    .reverse()
+    .map(({ mark, text }): Segment[] => [mark, { fg: Palette.text, text: ` ${text}` }]);
   const findings = started.steps
     .filter(({ name }) => ` ${plainStep(name)}`.includes(' found '))
     .map(lineOf);

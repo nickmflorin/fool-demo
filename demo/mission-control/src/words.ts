@@ -78,6 +78,15 @@ export const plainStep = (text: string): string =>
     .replace(/\bJSDoc\b/g, 'doc comment');
 
 /**
+ * Returns the one line an agent's report opens with, or null where it tells a viewer nothing: the
+ * commit it read, the top of a table, or the words it was launched with.
+ */
+export const plainResult = (summary: string, label: null | string): null | string =>
+  summary === '' || summary === label || /^(?:Head: [0-9a-f]{7,40}$|\|)/.test(summary)
+    ? null
+    : summary;
+
+/**
  * Returns the name of the rule a check found broken. The formatter has one rule, named as the tool
  * itself, which says nothing beside the tool's name.
  */
