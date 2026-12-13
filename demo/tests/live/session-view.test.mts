@@ -13,7 +13,7 @@ import { SessionView, withoutPaths } from '../../live/session-view.mts';
 type BodyOf<Kind extends RunEventBody['kind']> = Extract<RunEventBody, { kind: Kind }>;
 
 const Recordings = {
-  issue: '../../live/recordings/issue.jsonl',
+  issue: 'fixtures/issue.jsonl',
   nested: 'fixtures/nested.jsonl',
 } as const satisfies Record<string, string>;
 

@@ -53,6 +53,8 @@ describe('withoutMachine', () => {
     ['a file of a checkout', `reads ${checkout}/src/a.mts`, 'reads src/a.mts'],
     ['a file outside one', 'reads /home/someone/notes/a.md, b.md', 'reads a.md, b.md'],
     ['a home folder', 'ls /Users/someone', 'ls ~'],
+    ['a sandbox', 'cat /tmp/fool-demo-5xLiwZ/claude-501/review-1/a.txt', 'cat /tmp/review-1/a.txt'],
+    ['a sandbox cut short', 'cat /tmp/fool-demo-5xLiwZ/claude-5…', 'cat /tmp/…'],
     ['a folder of sessions', 'ls ~/.claude/projects/-Users-someone-repos', 'ls ~'],
   ])('leaves no folder of the machine in %s', (_case, text, expected) => {
     expect(withoutMachine(text)).toBe(expected);

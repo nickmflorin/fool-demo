@@ -253,7 +253,9 @@ const draftPlanIn = (text: string, entries: readonly ChatEntry[]): null | Propos
   const asked = entries.slice(entries.findLastIndex(({ kind }) => kind === 'prompt'));
   const skill = asked.findLast(entry => entry.kind === 'skill');
   const said = text.split('\n').filter(line => line.trim() !== '');
-  const pullRequest = /\b(?:PR|pull request)\b[^\n]*?#(\d+)/i.exec(text)?.at(1);
+  const pullRequest = [/\b(?:PR|pull request) #?(\d+)/i, /\b(?:PR|pull request)\b[^\n]*?#(\d+)/i]
+    .map(pattern => pattern.exec(text)?.at(1))
+    .find(number => number !== undefined);
   if (
     skill?.kind !== 'skill' ||
     !DraftPlanSkills.has(skill.name) ||
@@ -464,6 +466,28 @@ const endNode = (chat: Chat, { id, state, summary }: EventOf<'node.ended'>, at: 
 const CommitCall = /^git (?:-C \S+ )?commit\b/;
 
 /**
+ * Returns whether a call is the one that made a commit the run tells step by step, where it goes by
+ * what it is for and not by its command. Its commit starts just before it, so it is never begun.
+ */
+const isTellingCommit = (
+  steps: readonly WorkStep[],
+  { detail, id, state, tool }: Pick<StepOf<'call'>, 'detail' | 'id' | 'state' | 'tool'>,
+): boolean => {
+  if (tool !== 'Bash' || !/\bcommit\b/i.test(detail) || steps.some(step => step.id === id)) {
+    return false;
+  }
+  const commit = steps.findLast((step): step is StepOf<'commit'> => step.kind === 'commit');
+  switch (state) {
+    case 'done':
+    case 'failed':
+    case 'held':
+      return commit !== undefined;
+    case 'running':
+      return commit?.sha === null && commit.refusal === null;
+  }
+};
+
+/**
  * Defines the calls the run tells another way too: a skill and an agent as nodes, and a hook or a
  * review stage as a check, a finding or a step.
  */
@@ -525,15 +549,17 @@ const called = (
     }
   }
   return withSteps(chat, owner, steps =>
-    withCall(steps, {
-      change: null,
-      detail: tool === 'Bash' ? withoutMachine(detail) : detail,
-      id,
-      kind: 'call',
-      result: result === undefined ? null : withoutMachine(readable(result)),
-      state,
-      tool,
-    }),
+    isTellingCommit(steps, { detail, id, state, tool })
+      ? steps
+      : withCall(steps, {
+          change: null,
+          detail: tool === 'Bash' ? withoutMachine(detail) : detail,
+          id,
+          kind: 'call',
+          result: result === undefined ? null : withoutMachine(readable(result)),
+          state,
+          tool,
+        }),
   );
 };
 

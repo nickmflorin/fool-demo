@@ -84,12 +84,19 @@ export const plainStep = (text: string): string =>
 const CheckoutPath = /^.*\/(?:worktrees\/[^/]+|live\/[^/]+\/[^/]+)\/(?=.)/;
 
 /**
+ * Defines the folder a live session's sandbox keeps its temporary files in, which a log may cut
+ * short.
+ */
+const SandboxFolder = /\/tmp\/fool-[^\s/…]*(?:\/(?:claude-?[^\s/…]*\/?)?)?/g;
+
+/**
  * Returns text with no folder of this machine in it: a path under a home folder is told from the
  * repository's root, or by its last name outside one, and a git command without the folder it ran
  * in. A film is seen by people who should not learn where its machine keeps things.
  */
 export const withoutMachine = (text: string): string =>
   text
+    .replaceAll(SandboxFolder, '/tmp/')
     .replaceAll(/\bgit -C \S+\s+/g, 'git ')
     .replaceAll(/\bgit -C \S+$/gm, 'git…')
     .replaceAll(
