@@ -723,6 +723,74 @@ describe('a plan', () => {
     expect(given('The plan for issue #7 is on draft pull request #11.')).toStrictEqual(['message']);
   });
 
+  describe('on a draft pull request', () => {
+    const asked = (text: string): Body => ({ developer: 'nick', kind: 'chat.prompt', text });
+    const report = (text: string): Body => ({ developer: 'nick', kind: 'chat.message', text });
+
+    const skill = (name: string): Body => ({
+      depth: 1,
+      developer: 'nick',
+      id: name,
+      kind: 'node.started',
+      name,
+      node: 'skill',
+      parent: Session.id,
+    });
+
+    const link = 'https://github.com/larder/larder/pull/8';
+    const opened = report(
+      `The draft PR for issue 3 is open: ${link}\n\n- **Change:** a query\n- **Phase:** one`,
+    );
+
+    const plans = (bodies: readonly Body[]) =>
+      entriesOf(said([Session, ...bodies]), 'nick')?.flatMap(entry =>
+        entry.kind === 'plan'
+          ? [[entry.issue, entry.revision, ...entry.lines.map(line => line.text)]]
+          : [],
+      );
+
+    it('is read from the report the planning skill closes with', () => {
+      expect(
+        plans([asked('open a draft PR with a plan'), skill('docs-writing-plan'), opened]),
+      ).toStrictEqual([
+        [
+          3,
+          0,
+          'Plan for #3 on draft PR #8',
+          'The draft PR for issue 3 is open: #8',
+          '- **Change:** a query',
+          '- **Phase:** one',
+        ],
+      ]);
+    });
+
+    it('stays in full above the report of its revision', () => {
+      const revised = report('I added it and pushed to PR #8.\n\nThe Design says so.\n\nDone.');
+      const bodies = [
+        asked('open a draft PR with a plan'),
+        skill('docs-writing-plan'),
+        opened,
+        asked('cover an item with no date'),
+        skill('docs-revising-plan'),
+        revised,
+      ];
+      expect(plans(bodies)?.map(told => told.slice(0, 3))).toStrictEqual([
+        [3, 0, 'Plan for #3 on draft PR #8'],
+        [3, 1, 'Plan for #3 on draft PR #8'],
+      ]);
+      const lines = linesOf([Session, ...bodies]);
+      expect(lines).toContainEqual(expect.stringContaining('Change: a query'));
+      expect(lines).toContainEqual(expect.stringContaining('draft PR #8 · revised'));
+    });
+
+    it('is not read from a report of other work', () => {
+      expect(plans([asked('fix issue 3'), skill('pr-addressing'), opened])).toStrictEqual([]);
+      expect(
+        plans([asked('plan it'), skill('docs-writing-plan'), asked('start'), opened]),
+      ).toStrictEqual([]);
+    });
+  });
+
   it('waits on nobody once the session that gave it has worked on', () => {
     const given: readonly Body[] = [
       { developer: 'nick', kind: 'chat.message', text: 'Plan for #1: The boundary\n- One\n- Two' },

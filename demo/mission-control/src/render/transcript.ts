@@ -266,7 +266,7 @@ const planLines = (
   return (
     [layOut(wrapLine, () => true), layOut(cutShort, () => true)].find(
       laid => laid.length <= room - PlanMargin,
-    ) ?? layOut(cutShort, index => cast >= 0 && index >= cast)
+    ) ?? layOut(cutShort, index => index >= cast)
   );
 };
 
