@@ -161,30 +161,22 @@ export const startLiveConversation = (
   );
 
 /**
- * Flips between the tiles and the panels, with the developer focused in one focused in the other.
+ * Flips between the tiles and the panels, which open on every developer at once. A developer picked
+ * in the panels is the one focused back in the tiles.
  */
 export const flipView = ({
   engine: { desk, run },
   entry,
 }: Pick<ConversationSession, 'engine' | 'entry'>): void => {
   if (entry.isPanelView) {
-    const login =
-      (desk.tabs.tree ?? null) === entry.panelTab
-        ? null
-        : treeDeveloper(run.state, treeTab({ desk, state: run.state }));
+    const login = treeDeveloper(run.state, treeTab({ desk, state: run.state }));
     if (login !== null) {
       focusDeveloper(entry, login);
     }
-    entry.isPanelView = false;
-    return;
+  } else {
+    desk.tabs = { ...desk.tabs, tree: undefined };
   }
-  const login = entry.tiles.at(entry.focus)?.login;
-  const tab = run.state.tree.developers.findIndex(developer => developer.login === login);
-  if (tab >= 0) {
-    desk.tabs = { ...desk.tabs, tree: tab };
-  }
-  entry.panelTab = desk.tabs.tree ?? null;
-  entry.isPanelView = true;
+  entry.isPanelView = !entry.isPanelView;
 };
 
 const carryOn = (engine: EngineHost): void => {

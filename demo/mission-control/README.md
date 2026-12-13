@@ -85,21 +85,33 @@ stays on GitHub. Each run's log is kept in `.store/.data.local/mission-control/r
 
 ## The Grid
 
-| Panel              | Shows                                                                                         |
-| ------------------ | --------------------------------------------------------------------------------------------- |
-| Work tree          | One tab a developer: the orchestrator session growing into sessions, agents, skills and steps |
-| Story              | Each developer's work as plain-English steps                                                  |
-| Pull requests & CI | One row a pull request with its stage track, or one in detail; CI opens full screen           |
-| Rules loaded       | The rules agents read across the run, by topic, as bars that only grow                        |
-| Code checks        | An agent's writes through the write gate, Prettier, stop, the commit hook, push and CI        |
-| Reviews            | Each posted review, readable: verdict, comments and how each was answered                     |
+| Panel              | Shows                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------- |
+| Skill flow         | The skills in order, with the work in each one now                                              |
+| Guardrails         | Every file being changed, through each moment it is checked, into the one commit the files join |
+| Rules in play      | Each rule holding a write or broken right now, with what its requirements card asks             |
+| Story              | Each developer's work as plain-English steps                                                    |
+| Pull requests & CI | One row a pull request with its stage track, or one in detail; CI opens full screen             |
+| Reviews            | Each posted review, readable: verdict, comments and how each was answered                       |
+| Work tree          | Full screen: the session growing into agents, skills and steps                                  |
+| Agent flowchart    | Full screen: the agent followed and its stages; a finished run is summed up in the grid         |
 
-The tree marks a session ◉, an agent ●, an agent another agent launched ○, a skill ◆, a step ▪ and
-the rules a node read ≡. A new node is lit for a second, a finished subtree folds to one line five
-seconds after it ends, and the panel follows the most active node until the presenter scrolls. A log
-with `node.*` events builds the tree as it says; an older log has its tree derived from its agent,
-rule, gate, pull request, review and CI events. A finding the trouble injector planted carries ⚑.
-Toasts appear at the foot of the story.
+The panels open on both developers. A terminal under 190 columns or 54 rows keeps the work tree in
+the grid and shows one writer's checks in place of the guardrails.
+
+### The Marks
+
+Every view names a thing after the same mark, from `src/render/marks.ts`: a session ◉ in its
+developer's color, an agent ●, a skill ◆, a rule § and a step ▪. A guardrail holds ⏸, finds ✗, or
+passes ✓, green where something was fixed on the way. A ○ is a moment still to come. A finding the
+trouble injector planted carries ⚑.
+
+### The Work Tree
+
+A new node is lit for a second, a finished subtree folds to one line five seconds after it ends, and
+the panel follows the most active node until the presenter scrolls. A log with `node.*` events
+builds the tree as it says. An older log has its tree derived from its agent, rule, gate, pull
+request, review and CI events.
 
 ## Commands for Building It
 
