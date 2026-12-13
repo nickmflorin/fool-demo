@@ -43,8 +43,8 @@ Ask these in order, and hand the request to the skill of the first that is answe
 | 3     | Does it change what an existing plan intends for work not yet landed?                        | `docs-revising-plan` |
 | 4     | Is it one decision already made, with authority beyond one change?                           | `docs-writing-adr`   |
 | 5     | Is it a question that only measuring or trying can answer, or research?                      | `docs-writing-spike` |
-| 6     | Is it the shape and trade-offs of one change, with no sequencing?                            | `docs-writing-spec`  |
-| 7     | Is it work that will land in more than one step, in an order?                                | `docs-writing-plan`  |
+| 6     | Is it the shape and trade-offs of one change, with no sequencing and no plan asked for?      | `docs-writing-spec`  |
+| 7     | Is it work that will land in ordered steps, or a plan on a draft pull request?               | `docs-writing-plan`  |
 
 A change to an existing spec, ADR or spike is a correction before anyone acted on it, or a new
 document that supersedes it, so it goes to the skill that writes that kind. A research page inside a

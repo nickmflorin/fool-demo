@@ -4,9 +4,10 @@ description:
 paths:
   - '**/*seed*.*'
   - '**/*fixture*.*'
+  - '**/fixtures/**'
 select:
   acts: ['design-document']
-  anticipates: ['**/seed/**', '**/fixtures/**']
+  anticipates: ['**/seed/**']
 enforcement:
   - type: 'review'
     reviewers: ['claude']

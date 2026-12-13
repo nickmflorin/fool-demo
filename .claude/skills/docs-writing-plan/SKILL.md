@@ -5,10 +5,12 @@ description: >-
   with the design-writer agent writing the pages from the decisions the session settles: the goal,
   the baseline, the phases and their order, the issues, the design calls and the optional parts
   (decisions, open items, roadmap, research, architecture, components). Use when the developer says
-  "write a plan", "scaffold a plan", "plan this work", "break this into phases", or invokes
-  /docs-writing-plan. The design stays with the session. It never changes an existing plan, which is
-  docs-revising-plan, never reports progress, which is docs-plan-status, never ticks an item, which
-  is docs-syncing-plan, and never writes a spec, an ADR or a spike.
+  "write a plan", "scaffold a plan", "plan this work", "break this into phases", "open a draft PR
+  with a plan for issue 7", or invokes /docs-writing-plan. Asked for that draft, it opens it holding
+  the plan alone. A plan given only in the conversation is issue-planning. The design stays with the
+  session. It never changes an existing plan, which is docs-revising-plan, never reports progress,
+  which is docs-plan-status, never ticks an item, which is docs-syncing-plan, and never writes a
+  spec, an ADR or a spike.
 argument-hint: '<subject> [--issue <number>]'
 ---
 
@@ -62,9 +64,9 @@ Then complete the folder by hand:
    on the spike template.
 4. **Add the plan to `plans/index.md`.**
 
-A plan of one or two phases may be one page instead of a folder. The scaffold does not create that
-form: write it at the name `naming.md` sets, with the sections of `templates/plan/index.md` and one
-section per phase carrying its own `Done When` list.
+A plan of one or two phases may be one page instead of a folder, and a plan for one small issue is.
+The scaffold does not create that form: write it at the name `naming.md` sets, with the sections of
+`templates/plan/index.md` and one section per phase carrying its own `Done When` list.
 
 ## 4. Brief the Writer
 
@@ -76,6 +78,8 @@ five pages. The brief names:
   page rests on
 - **The baseline**: each observation and where it was observed
 - **The issues**: each number, and which phases have none
+- **The packages**: the files each agent that builds the plan will own, and which agent, per
+  `.rule-library/workflow/subagent-dispatch.md`
 - **The references**: `code-blocks.md`, `task-lists.md`, `issues-and-sequencing.md` and
   `decisions.md`, by path, for the agent to read before its first write
 
@@ -99,15 +103,30 @@ Read each page against the brief, and send a defect back to the same agent:
 Name each page written, the open decisions with their recommendations, and each phase with no issue.
 Offer to file those issues, and file none without the developer's word.
 
+## 7. Put the Plan on a Draft Pull Request, Where Asked
+
+Where the developer asked for a draft pull request with the plan:
+
+1. **Open it with the plan alone**: commit the plan as a `docs` commit, push the branch, and open a
+   draft from `.github/pull_request_template.md` with `Closes #<issue> (<what it is>)`, per
+   `.rule-library/workflow/pr-descriptions.md`. End the turn on its link.
+2. **Iterate on it**: a change the developer asks for goes through `docs-revising-plan`, which
+   pushes it to the same branch.
+3. **Build it there once the developer says the plan is settled and to start**, never before: follow
+   steps 2 to 5 of "Carry the Plan Out" in `.claude/skills/issue-planning/SKILL.md` on this branch.
+   The commits tick the `Done When` items they complete, and the push is followed by a title and a
+   body that describe the code.
+
 ## What This Skill Refuses
 
 Each neighboring request belongs to another skill:
 
-| Request                                     | Skill                |
-| ------------------------------------------- | -------------------- |
-| A change to what an existing plan intends   | `docs-revising-plan` |
-| What a plan has left, or where it stands    | `docs-plan-status`   |
-| Ticking an item or rewriting a status       | `docs-syncing-plan`  |
-| The design of one change with no sequencing | `docs-writing-spec`  |
-| One decision with authority beyond the plan | `docs-writing-adr`   |
-| A research page or a spike                  | `docs-writing-spike` |
+| Request                                                                  | Skill                |
+| ------------------------------------------------------------------------ | -------------------- |
+| A change to what an existing plan intends                                | `docs-revising-plan` |
+| What a plan has left, or where it stands                                 | `docs-plan-status`   |
+| Ticking an item or rewriting a status                                    | `docs-syncing-plan`  |
+| The design of one change with no sequencing, where no plan was asked for | `docs-writing-spec`  |
+| A plan of one issue given in the conversation                            | `issue-planning`     |
+| One decision with authority beyond the plan                              | `docs-writing-adr`   |
+| A research page or a spike                                               | `docs-writing-spike` |

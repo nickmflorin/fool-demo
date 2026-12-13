@@ -23,7 +23,7 @@ rather than waiting for the developer.
 - **Autopilot is active for a session while its state file exists**, at
   `<main checkout>/.store/.data.local/autopilot/<session id>.json`.
 - **A session starts it only where the request names `--autopilot`**, through a skill such as
-  `backlog-working` or `issues-implementing`:
+  `backlog-working`:
 
   ```bash
   yarn workspace @tooling/agents autopilot start --session "$CLAUDE_CODE_SESSION_ID" [--takeover <pull request>]...

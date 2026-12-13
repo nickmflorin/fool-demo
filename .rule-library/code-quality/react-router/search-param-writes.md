@@ -6,9 +6,9 @@ description:
   same write'
 paths:
   - '**/*.tsx'
-  - '**/routes/**/*.<typescript-non-jsx>'
 select:
   acts: ['design-document']
+  anticipates: ['**/routes/**/*.<typescript-non-jsx>']
   exclude: ['<spec-file>']
 enforcement:
   - type: 'review'

@@ -1,10 +1,10 @@
 ---
 description: 'A context publishes values that change at different rates through separate contexts'
 paths:
-  - '<react-workspace>/**/*.<typescript>'
   - '**/*.tsx'
 select:
   acts: ['fence', 'design-document']
+  anticipates: ['<react-workspace>/**/*.<typescript>']
   exclude: ['<spec-file>']
 enforcement:
   - type: 'review'
