@@ -8,7 +8,7 @@ import type { CheckName, RunEventBody, Source } from '../mission-control/src/eve
 import { topicOf } from '../mission-control/src/tree.ts';
 
 import { changeOf, GuardrailView } from './guardrail-view.mts';
-import { heldWriteIn } from './hook-notices.mts';
+import { heldWriteIn, turnedBackIn } from './hook-notices.mts';
 import { readStreamMessage } from './stream.mts';
 import { plain, shortHashes } from './text.mts';
 
@@ -610,7 +610,12 @@ export class SessionView {
       if (line.file !== null) {
         this.#guardrails.wasDeferred(line.node, line.file, text);
       }
-      this.#show(line, 'failed', reasonOf(text));
+      const turnedBack = turnedBackIn(text);
+      if (turnedBack === null) {
+        this.#show(line, 'failed', reasonOf(text));
+      } else {
+        this.#show(line, 'held', turnedBack);
+      }
       return;
     }
     for (const rule of held.rules) {
@@ -620,14 +625,15 @@ export class SessionView {
     const count = this.#guardrails.holdsWrite(line.node, line.file, held, titleOf);
     this.#step('gate', `write held: ${basename(line.file)} → ${count}`, line.node, 'held');
     this.#state(line.node, 'held', `write gate · ${count}`);
-    this.#show(line, 'failed', `held by the write gate: ${count} to meet first`);
+    this.#guardrails.advised(line.node, line.file, text, titleOf);
+    this.#show(line, 'held', `held by the write gate: ${count} to meet first`);
   }
 
   #say(text: string): void {
     this.#tell({ developer: this.#developer, kind: 'chat.message', text });
   }
 
-  #show(line: Line, state: 'done' | 'failed' | 'running', result?: string): void {
+  #show(line: Line, state: 'done' | 'failed' | 'held' | 'running', result?: string): void {
     this.#tell({
       detail: line.detail,
       developer: this.#developer,

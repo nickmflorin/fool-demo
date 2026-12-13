@@ -49,8 +49,30 @@ export interface CommitOutcome {
 
 const Held = /WRITE GATE: this write to \S+ is held on (\d+) rule\(s\)[^.]*\./;
 const CarriedCard = /^Card: \.rule-library\/(\S+)\.md$/gm;
-const ListedRule = /^- \.rule-(?:library|cards)\/(\S+)\.md$/gm;
-const ReadInFull = /\bread in full:\n((?:- \S+\n?)+)/g;
+const ListedRule = /^- \.rule-(?:library|cards)\/(\S+)\.md(?: \(full rule: \S+\))?$/gm;
+const ReadInFull = /\bread in full(?: instead)?:\n((?:- .+\n?)+)/g;
+const NotHolding = /^(?:WRITE (?:ADVISORY|CARDS AHEAD|SCOPE)|SCOPE):/m;
+/**
+ * Defines how a hook opens that turned a call back until something is met, after which the call is
+ * to be made again. One that bars a call for good opens on other words.
+ */
+const TurnedBack =
+  /^PreToolUse:\w+ hook error: (DOC DEBT|PROSE DEFERRED|WRITE GATE|rule-reminder):/;
+
+/**
+ * Defines what each of them wants first, in a few words.
+ */
+const WantedBy = new Map([
+  ['DOC DEBT', 'held for the doc blocks it still owes'],
+  ['PROSE DEFERRED', 'held for the prose in it'],
+  ['WRITE GATE', 'held by the write gate'],
+]);
+
+const ReminderRules = /rule-reminder: this call is governed by (.+?), shown once/;
+const AdviceOpening =
+  /^WRITE (?:ADVISORY|SCOPE): \d+ (?:further )?rule\(s\) attach on write for [^\s,]+/;
+const AdviceSection =
+  /^WRITE (?:ADVISORY|SCOPE): [\s\S]*?(?=\n\n(?:SCOPE|WRITE [A-Z ]+): |$(?![\s\S]))/gm;
 const Deferred = /PROSE DEFERRED: this write to \S+ adds a comment or a JSDoc block/;
 const StopHold = /check-runner \((at-(?:subagent-)?stop)\) (?:still )?holds the turn on[^.\n]*\./;
 const CommitRefusal = /check-runner \(at-commit\) refuses the commit on[^.\n]*\./;
@@ -75,8 +97,8 @@ const filesUnder = (opening: RegExp, text: string): string[] => {
  * Reads the write gate's refusal of a write, or null where a text is none.
  */
 export const heldWriteIn = (refusal: string): HeldWrite | null => {
-  // The rules named past this attach to the write and do not hold it.
-  const text = refusal.split('WRITE SCOPE:', 1).join('');
+  // The rules named past the first of these hold nothing of this write.
+  const text = refusal.slice(refusal.indexOf('WRITE GATE:')).split(NotHolding, 1).join('');
   const held = Held.exec(text);
   if (held === null) {
     return null;
@@ -92,6 +114,37 @@ export const heldWriteIn = (refusal: string): HeldWrite | null => {
     rules: [...new Set([...listed(CarriedCard, text), ...listed(ListedRule, text)])],
     text: held[0],
   };
+};
+
+/**
+ * Describes rules a write was told of that do not hold it.
+ */
+export interface Advice {
+  /**
+   * The rules it names, as the library's paths. One kind of notice gives only their number.
+   */
+  rules: string[];
+  text: string;
+}
+
+/**
+ * Lists what a write was told of beside what holds it.
+ */
+export const adviceIn = (text: string): Advice[] =>
+  [...text.matchAll(AdviceSection)].map(([section]) => ({
+    rules: listed(ListedRule, section),
+    text: AdviceOpening.exec(section)?.[0] ?? section.split('\n', 1).join(''),
+  }));
+
+/**
+ * Returns why a hook turned a call back for now, in a few words, or null where none did.
+ */
+export const turnedBackIn = (text: string): null | string => {
+  const turned = TurnedBack.exec(text);
+  return turned === null
+    ? null
+    : (WantedBy.get(turned[1]) ??
+        `held to meet ${ReminderRules.exec(text)?.at(1) ?? 'a rule'} first`);
 };
 
 /**

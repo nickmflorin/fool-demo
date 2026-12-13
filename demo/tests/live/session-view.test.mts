@@ -156,11 +156,11 @@ describe('the conversation of a live session', () => {
     expect(details.filter(detail => detail.includes('/checkout'))).toStrictEqual([]);
   });
 
-  it('says why a call failed', () => {
-    const failed = of(played('issue'), 'chat.tool').filter(({ state }) => state === 'failed');
-    expect(failed.map(({ result }) => result)).toStrictEqual([
+  it('says what a call is held for, where it is to be made again', () => {
+    const held = of(played('issue'), 'chat.tool').filter(({ state }) => state === 'held');
+    expect(held.map(({ result }) => result)).toStrictEqual([
       'held by the write gate: 29 rules to meet first',
-      expect.stringMatching(/^rule-reminder: this call is governed by/),
+      expect.stringMatching(/^held to meet \S+\.md.* first$/),
     ]);
   });
 

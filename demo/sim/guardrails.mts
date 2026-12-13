@@ -53,6 +53,17 @@ const StopTriggers = {
   turn: 'at-stop',
 } as const satisfies Record<'agent' | 'turn', string>;
 
+/**
+ * Defines the rules that apply to only some writes, which the gate names and never holds one on.
+ */
+const AdvisoryRules = {
+  source: [
+    { id: 'code-quality/reuse-before-creating', title: 'Reuse Before Creating' },
+    { id: 'workflow/docs-follow-the-change', title: 'Docs Follow the Change' },
+  ],
+  spec: [{ id: 'code-quality/personal-references', title: 'Personal References' }],
+} as const satisfies Record<string, readonly { id: string; title: string }[]>;
+
 const WorksByAgents = { agents: true, hand: false } as const;
 
 interface JudgeRun {
@@ -110,6 +121,25 @@ export class Guardrails {
 
   public static of(sim: Sim, seed: number): Guardrails {
     return new Guardrails(sim, Rng.of(seed + 1));
+  }
+
+  /**
+   * Tells the rules a write is told of that hold nothing, as a writer is left to judge whether they
+   * apply.
+   */
+  public advises(agentId: string, file: string): void {
+    const rules = AdvisoryRules[isSpec(file) ? 'spec' : 'source'];
+    if (isPage(file)) {
+      return;
+    }
+    this.#sim.emit('hook', {
+      agentId,
+      file,
+      id: this.#nextId('advice'),
+      kind: 'gate.advised',
+      rules: [...rules],
+      text: `WRITE ADVISORY: ${String(rules.length)} rule(s) attach on write for ${file}`,
+    });
   }
 
   /**
@@ -253,6 +283,28 @@ export class Guardrails {
   }
 
   /**
+   * Holds a stop on what its checks left and on what the judge found, where there is any.
+   */
+  public stopHeld(agentId: string, problems: number, scope: 'agent' | 'turn' = 'agent'): void {
+    const findings =
+      problems + this.#stoppedRuns(agentId, scope).filter(({ finding }) => finding !== null).length;
+    if (findings > 0) {
+      this.#sim.emit('hook', {
+        agentId,
+        findings,
+        id: `${agentId}-stop`,
+        kind: 'stop.run',
+        scope,
+        state: 'held',
+        text:
+          `check-runner (${StopTriggers[scope]}) holds the turn on ` +
+          `${String(findings)} finding(s).`,
+      });
+      this.#sim.nodeState(agentId, 'held', `at stop · ${counted(findings, 'finding')}`);
+    }
+  }
+
+  /**
    * Ends a stop: what held it is fixed. A turn's stop covers what every agent of the session wrote.
    */
   public stopped(agentId: string, scope: 'agent' | 'turn' = 'agent'): void {
@@ -270,33 +322,15 @@ export class Guardrails {
     });
   }
 
-  /**
-   * Starts a stop, which the problems of its checks and the judge's findings hold.
-   */
-  public stopping(agentId: string, problems: number, scope: 'agent' | 'turn' = 'agent'): void {
-    const tell = (state: 'held' | 'started', findings: number, text?: string): void => {
-      this.#sim.emit('hook', {
-        agentId,
-        findings,
-        id: `${agentId}-stop`,
-        kind: 'stop.run',
-        scope,
-        state,
-        ...(text === undefined ? {} : { text }),
-      });
-    };
-
-    tell('started', 0);
-    const findings =
-      problems + this.#stoppedRuns(agentId, scope).filter(({ finding }) => finding !== null).length;
-    if (findings > 0) {
-      tell(
-        'held',
-        findings,
-        `check-runner (${StopTriggers[scope]}) holds the turn on ${String(findings)} finding(s).`,
-      );
-      this.#sim.nodeState(agentId, 'held', `at stop · ${counted(findings, 'finding')}`);
-    }
+  public stopping(agentId: string, scope: 'agent' | 'turn' = 'agent'): void {
+    this.#sim.emit('hook', {
+      agentId,
+      findings: 0,
+      id: `${agentId}-stop`,
+      kind: 'stop.run',
+      scope,
+      state: 'started',
+    });
   }
 
   /**

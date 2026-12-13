@@ -385,7 +385,8 @@ export function* rebase(
             tool: 'Edit',
           });
         }
-        sim.guards.stopping(id, 0);
+        sim.guards.stopping(id);
+        sim.guards.stopHeld(id, 0);
         sim.guards.stopped(id);
         progress(sim, id, 'conflict resolved', steps, steps);
         return `${counted(pr.conflictFiles.length, 'file')} resolved`;

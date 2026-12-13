@@ -360,7 +360,7 @@ const tellStart = (sim: Sim, { developer, issue }: SessionPlan): void => {
 function* planOnPr(sim: Sim, plan: SessionPlan, work: WorkSpec): Process {
   const { developer, issue } = plan;
   const session = startSession(sim, plan);
-  yield* writePlanPage(sim, { developer, issue, session, work });
+  const skill = yield* writePlanPage(sim, { developer, issue, session, work });
   yield* commit(sim, session, null, [planPageOf(work)], false);
   const pr = openPr(sim, { ...plan, options: [...plan.options, 'draft'] }, session, {
     busy: true,
@@ -373,8 +373,7 @@ function* planOnPr(sim: Sim, plan: SessionPlan, work: WorkSpec): Process {
   sim.nodeState(session, 'running', `${name} open, plan only`);
   sim.tell(
     developer,
-    `Opened ${name} as a draft that holds only the plan for #${String(issue.number)}: ` +
-      `${planPageOf(work)}. Say what to change, or say it is settled.`,
+    `Opened ${name} as a draft that holds only the plan for #${String(issue.number)}.`,
   );
   const asked = yield* settlePlanPage(sim, {
     action: plan.action,
@@ -382,6 +381,7 @@ function* planOnPr(sim: Sim, plan: SessionPlan, work: WorkSpec): Process {
     issue,
     pr,
     session,
+    skill,
     work,
   });
   if (asked === null) {

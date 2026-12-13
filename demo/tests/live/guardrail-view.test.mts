@@ -120,6 +120,52 @@ describe('the guardrails of a live session, in the words its hooks print', () =>
     ]);
   });
 
+  it('names the rules whose cards the refusal has no room for, and counts them as read', () => {
+    const { edit } = opened();
+    const crowded = Gate.replace('is held on 2 rule(s)', 'is held on 3 rule(s)').replace(
+      '\n\nWRITE SCOPE:',
+      "\n\nThese cards do not fit this denial's size budget, so the full rule is read in full " +
+        'instead:\n- .rule-cards/code-quality/typescript/indexed-access.md (full rule: ' +
+        '.rule-library/code-quality/typescript/indexed-access.md)\n\nWRITE SCOPE:',
+    );
+    expect(of(edit(crowded, true), 'gate.held')[0]?.rules.map(({ id }) => id)).toStrictEqual([
+      'code-quality/data-transformations',
+      'code-quality/typescript/type-widening',
+      'code-quality/typescript/indexed-access',
+    ]);
+    expect(of(edit('ok'), 'gate.released')).toMatchObject([{ cards: 2, reads: 1 }]);
+  });
+
+  it('tells the rules that came with a held write and hold nothing', () => {
+    const { edit } = opened();
+    const advised =
+      `${Gate}\n\nWRITE ADVISORY: 1 rule(s) attach on write for ${File} and apply to only some ` +
+      'writes.\n- .rule-library/workflow/docs-follow-the-change.md\n    Applies when: renaming';
+    expect(
+      of(edit(advised, true), 'gate.advised').map(({ rules, text }) => [
+        text,
+        rules.map(({ id }) => id),
+      ]),
+    ).toStrictEqual([
+      ['WRITE SCOPE: 1 further rule(s) attach on write', ['code-quality/unrelated']],
+      [
+        `WRITE ADVISORY: 1 rule(s) attach on write for ${File}`,
+        ['workflow/docs-follow-the-change'],
+      ],
+    ]);
+  });
+
+  it('holds a call a hook wants made again, and fails one it bars for good', () => {
+    const { commit, edit } = opened();
+    const stateOf = (events: RunEventBody[]) => of(events, 'chat.tool').at(-1)?.state;
+    expect([
+      stateOf(edit(Gate, true)),
+      stateOf(commit('PreToolUse:Bash hook error: DOC DEBT: this commit carries 1 file(s)', true)),
+      stateOf(edit('PreToolUse:Edit hook error: worktree-isolation: this call reaches out', true)),
+      stateOf(edit('Not in this demo: it is outside the folders. Carry on another way.', true)),
+    ]).toStrictEqual(['held', 'held', 'failed', 'failed']);
+  });
+
   it('tells a write refused for its prose', () => {
     const { edit } = opened();
     const refusal = `PROSE DEFERRED: this write to ${File} adds a comment or a JSDoc block`;
