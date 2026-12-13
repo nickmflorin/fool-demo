@@ -1,5 +1,5 @@
 import type { ChatEntry, Conversation } from '../entry/conversation.ts';
-import type { AgentWork, StepOf, WorkStep } from '../entry/work.ts';
+import type { AgentWork, FixedBy, StepOf, WorkStep } from '../entry/work.ts';
 import type { CodeStage } from '../events.ts';
 import type { Segment, Style } from './grid.ts';
 import type { Line } from './lines.ts';
@@ -58,47 +58,97 @@ export const callText = ({ detail, tool }: StepOf<'call'>): string =>
   `${tool}(${/^\S*\/\S+$/.test(detail) ? baseName(detail) : detail})`;
 
 /**
- * Defines what each moment's checks say as they step in, in the words the hooks print.
+ * Defines what each moment's checks say where a finding is left for the agent, in the hooks' words.
  */
-const CheckWords = {
-  'after-write': 'check-runner rewrote 1 file:',
-  ci: 'CI failed on 1 finding:',
-  commit: 'check-runner (at-commit) refuses the commit on 1 finding',
-  push: 'check-runner (at-push) refuses the push on 1 finding',
-  stop: 'check-runner (at-stop) holds the turn on 1 finding',
-  'write-gate': 'WRITE GATE: this write is held on 1 finding',
+const HoldWords = {
+  'after-write': 'check-runner (after-write) reports',
+  ci: 'CI fails on',
+  commit: 'check-runner (at-commit) refuses the commit on',
+  push: 'check-runner (at-push) refuses the push on',
+  stop: 'check-runner (at-stop) holds the turn on',
+  'write-gate': 'WRITE GATE: this write is held on',
 } as const satisfies Record<CodeStage, string>;
+
+/**
+ * Defines what each moment's checks say where they fixed the files themselves.
+ */
+const RewriteWords = {
+  'after-write': 'check-runner rewrote',
+  ci: 'check-runner rewrote',
+  commit: 'check-runner rewrote and re-staged',
+  push: 'check-runner rewrote',
+  stop: 'check-runner rewrote',
+  'write-gate': 'check-runner rewrote',
+} as const satisfies Record<CodeStage, string>;
+
+type Notice = (typeof HoldWords | typeof RewriteWords)[CodeStage];
 
 const FixedWords = {
   agent: 'fixed by the agent',
   autofix: 'fixed automatically',
   formatter: 'fixed by the formatter',
-} as const;
+} as const satisfies Record<FixedBy, string>;
 
-const findingLines = (
-  { file, fixedBy, line, message, stage, tool }: StepOf<'finding'>,
+/**
+ * Returns the words a hook opens its notice on a finding with, up to the count.
+ */
+const noticeOf = ({ fixedBy, stage }: StepOf<'finding'>): Notice => {
+  switch (fixedBy) {
+    case 'agent':
+    case null:
+      return HoldWords[stage];
+    case 'autofix':
+    case 'formatter':
+      return RewriteWords[stage];
+  }
+};
+
+/**
+ * Lays out what one hook found at one moment as the one notice it prints, with a line to each
+ * finding.
+ */
+const noticeLines = (
+  notice: Notice,
+  findings: readonly StepOf<'finding'>[],
   lead: string,
   size: number,
 ): Line[] => {
-  const isOpen = fixedBy === null;
-  const under = ' '.repeat(width(lead) + 2);
-  const place = file === null ? '' : `${baseName(file)}${line === null ? '' : `:${String(line)}`} `;
+  const isOpen = findings.some(({ fixedBy }) => fixedBy === null);
+  const { size: files } = new Set(findings.map(({ file }) => file));
   return [
     ...wrapLine(
       { ...(isOpen ? Failed : Held), text: `${lead}${isOpen ? '✗' : '▲'} ` },
-      [{ ...(isOpen ? Failed : Held), text: CheckWords[stage] }],
-      size,
-    ),
-    ...wrapLine(
-      { text: under },
       [
-        { ...Plain, text: `${tool === null ? '' : `${tool} `}${place}` },
-        { ...Faint, text: message },
-        ...(fixedBy === null
-          ? [{ ...Faint, text: ' · being fixed' }]
-          : [{ ...Passed, text: ` ✓ ${FixedWords[fixedBy]}` }]),
+        {
+          ...(isOpen ? Failed : Held),
+          text: notice.includes(' rewrote')
+            ? `${notice} ${files} file(s):`
+            : `${notice} ${findings.length} finding(s).`,
+        },
       ],
       size,
+    ),
+    ...findings.flatMap(({ file, fixedBy, line, message, tool }) =>
+      wrapLine(
+        { text: ' '.repeat(width(lead) + 2) },
+        [
+          {
+            ...Plain,
+            text: [
+              tool,
+              file === null ? null : `${baseName(file)}${line === null ? '' : `:${line}`}`,
+            ]
+              .filter(part => part !== null)
+              .map(part => `${part} `)
+              .join(''),
+          },
+          { ...Faint, text: message },
+          fixedBy === null
+            ? { ...Faint, text: ' · being fixed' }
+            : { ...Passed, text: ` ✓ ${FixedWords[fixedBy]}` },
+        ],
+        size,
+      ),
     ),
   ];
 };
@@ -120,7 +170,7 @@ const holdLines = (
       [
         { ...Held, text: 'WRITE GATE:' },
         { ...Plain, text: ` this write to ${file} is held on ` },
-        { ...Held, text: plural(rules.length, 'rule') },
+        { ...Held, text: `${rules.length} rule(s)` },
       ],
       size,
     ),
@@ -200,7 +250,7 @@ const stepLines = (
     case 'checks':
       return dim(`checks passed: ${step.checks.join(', ')}`);
     case 'finding':
-      return findingLines(step, lead, frame.size);
+      return noticeLines(noticeOf(step), [step], lead, frame.size);
     case 'hold':
       return holdLines(step, lead, frame.size);
     case 'note':
@@ -211,6 +261,33 @@ const stepLines = (
       return dim(`read ${plural(step.titles.length, 'rule')}: ${step.titles.join(' · ')}`);
   }
 };
+
+/**
+ * Lays out steps in order, with findings one after another that a hook told together as one notice.
+ */
+const stepsLines = (
+  steps: readonly WorkStep[],
+  lead: string,
+  agents: Conversation['agents'],
+  frame: TranscriptFrame,
+): Line[] =>
+  steps
+    .reduce<(readonly WorkStep[])[]>((groups, step) => {
+      const group = groups.at(-1) ?? [];
+      const last = group.at(-1);
+      return last?.kind === 'finding' &&
+        step.kind === 'finding' &&
+        noticeOf(last) === noticeOf(step)
+        ? [...groups.slice(0, -1), [...group, step]]
+        : [...groups, [step]];
+    }, [])
+    .flatMap(group => {
+      const findings = group.filter(step => step.kind === 'finding');
+      const first = findings.at(0);
+      return first === undefined
+        ? group.flatMap(step => stepLines(step, lead, agents, frame))
+        : noticeLines(noticeOf(first), findings, lead, frame.size);
+    });
 
 /**
  * Says how an agent's work went, beside what it reported.
@@ -237,7 +314,7 @@ const recentLines = (
     ...(hidden === 0
       ? []
       : [[{ ...Faint, text: `     +${plural(hidden, 'earlier step')}` }] satisfies Line]),
-    ...steps.slice(hidden).flatMap(step => stepLines(step, '     ', agents, frame)),
+    ...stepsLines(steps.slice(hidden), '     ', agents, frame),
   ];
   // The mark takes the place of the first line's indent.
   return lines.map((line, index) =>
@@ -358,8 +435,7 @@ const workLines = (
   { agents }: Conversation,
   frame: TranscriptFrame,
 ): Line[] => {
-  const each = (shown: readonly WorkStep[]): Line[] =>
-    shown.flatMap(step => stepLines(step, '', agents, frame));
+  const each = (shown: readonly WorkStep[]): Line[] => stepsLines(shown, '', agents, frame);
 
   if (isCurrent) {
     const hidden = Math.max(0, steps.length - limit);
