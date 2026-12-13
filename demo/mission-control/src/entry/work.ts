@@ -14,20 +14,72 @@ export interface HeldRule {
 }
 
 /**
+ * Defines what a write changed, as the few lines of it a log keeps.
+ */
+export interface WriteChange {
+  added: number;
+  excerpt: readonly string[];
+  removed: number;
+}
+
+/**
  * Defines one thing an agent, or the session itself, did or was stopped on.
  */
 export type WorkStep =
+  | {
+      /**
+       * How many of its rules a requirements card released, or null where the log does not say.
+       */
+      cards: null | number;
+      file: string;
+      id: string;
+      isReleased: boolean;
+      kind: 'hold';
+      rules: readonly HeldRule[];
+      tool: string;
+    }
+  | {
+      /**
+       * The checks that passed on it.
+       */
+      checks: readonly string[];
+      files: readonly string[];
+      id: string;
+      kind: 'commit';
+      /**
+       * The words the commit hook refused it with, or null where it never did.
+       */
+      refusal: null | string;
+      /**
+       * The files the commit hook rewrote and staged again.
+       */
+      restaged: readonly string[];
+      sha: null | string;
+      state: CallState;
+    }
   | {
       /**
        * The check that failed, where its tool named no file and line; a later pass settles it.
        */
       check: null | string;
       file: null | string;
+      /**
+       * What was done about it, in a few words, where the log says.
+       */
+      fix: null | string;
       fixedBy: FixedBy | null;
       id: string;
+      /**
+       * Whether the background judge found it, which the agent hears of only once it stops.
+       */
+      isJudged: boolean;
       kind: 'finding';
       line: null | number;
       message: string;
+      /**
+       * The stop or the commit it is handed back by, or null where the log names none.
+       */
+      notice: null | string;
       /**
        * The run's second it was raised at, which the findings of one hook's run share.
        */
@@ -36,8 +88,8 @@ export type WorkStep =
       tool: FindingTool | null;
     }
   | { agent: string; id: string; kind: 'agent' }
-  | { checks: readonly string[]; id: string; kind: 'checks' }
   | {
+      change: null | WriteChange;
       detail: string;
       id: string;
       kind: 'call';
@@ -45,14 +97,9 @@ export type WorkStep =
       state: CallState;
       tool: string;
     }
-  | {
-      file: string;
-      id: string;
-      isReleased: boolean;
-      kind: 'hold';
-      rules: readonly HeldRule[];
-      tool: string;
-    }
+  | { checks: readonly string[]; id: string; kind: 'checks' }
+  | { id: string; isSettled: boolean; kind: 'stop'; text: string }
+  | { id: string; kind: 'deferred'; text: string }
   | { id: string; kind: 'note'; state: 'failed' | 'ok'; step: NodeStepKind; text: string }
   | { id: string; kind: 'rules'; titles: readonly string[] };
 
@@ -104,6 +151,110 @@ export const openFindings = (steps: readonly WorkStep[]): readonly StepOf<'findi
   steps.filter(
     (step): step is StepOf<'finding'> => step.kind === 'finding' && step.fixedBy === null,
   );
+
+/**
+ * Returns the stop or the refused commit that still holds its agent, which a finding raised at that
+ * moment is handed back by.
+ */
+export const openNotice = (steps: readonly WorkStep[], stage: CodeStage): null | string => {
+  switch (stage) {
+    case 'after-write':
+    case 'ci':
+    case 'push':
+    case 'write-gate':
+      return null;
+    case 'commit':
+      return (
+        steps.findLast(
+          step => step.kind === 'commit' && step.refusal !== null && step.state !== 'done',
+        )?.id ?? null
+      );
+    case 'stop':
+      return steps.findLast(step => step.kind === 'stop' && !step.isSettled)?.id ?? null;
+  }
+};
+
+/**
+ * Tells what the check runner said as an agent stopped. A stop that held nothing says nothing.
+ */
+export const runStop = (
+  steps: readonly WorkStep[],
+  { id, seq, state, text }: Omit<Extract<RunEvent, { kind: 'stop.run' }>, 'agentId'>,
+): readonly WorkStep[] => {
+  switch (state) {
+    case 'held':
+      return openNotice(steps, 'stop') === null && text !== undefined
+        ? [...steps, { id: `${id}/${seq}`, isSettled: false, kind: 'stop', text }]
+        : steps;
+    case 'passed':
+      return steps.map(step => (step.kind === 'stop' ? { ...step, isSettled: true } : step));
+    case 'started':
+      return steps;
+  }
+};
+
+/**
+ * Brings a commit's one line up to date with what its hook did, and hands it the findings that
+ * refuse it.
+ */
+export const runCommit = (
+  steps: readonly WorkStep[],
+  { files, id, restaged, sha, state, text }: Extract<RunEvent, { kind: 'commit.run' }>,
+): readonly WorkStep[] => {
+  const known = steps.find(
+    (step): step is StepOf<'commit'> => step.kind === 'commit' && step.id === id,
+  );
+  const commit: StepOf<'commit'> = {
+    checks: known?.checks ?? [],
+    files,
+    id,
+    kind: 'commit',
+    refusal: known?.refusal ?? null,
+    restaged: [...new Set([...(known?.restaged ?? []), ...restaged])],
+    sha,
+    state: 'running',
+  };
+  switch (state) {
+    case 'committed':
+      return withStep(steps, { ...commit, state: 'done' });
+    case 'refused':
+      return withStep(
+        steps.map(step =>
+          step.kind === 'finding' && step.stage === 'commit' && step.fixedBy === null
+            ? { ...step, notice: id }
+            : step,
+        ),
+        {
+          ...commit,
+          refusal: text ?? 'check-runner (at-commit) refuses the commit',
+          state: 'failed',
+        },
+      );
+    case 'restaged':
+    case 'started':
+      return withStep(steps, commit);
+  }
+};
+
+/**
+ * Adds what a write changed to the call that made it. A write that is held has changed nothing yet.
+ */
+export const changeFile = (
+  steps: readonly WorkStep[],
+  {
+    added,
+    excerpt = [],
+    file,
+    removed = 0,
+  }: Omit<Extract<RunEvent, { kind: 'code.written' }>, 'agentId'>,
+): readonly WorkStep[] => {
+  const write = steps.findLast(
+    (step): step is StepOf<'call'> => step.kind === 'call' && step.detail === file,
+  );
+  return write === undefined || added === undefined
+    ? steps
+    : withStep(steps, { ...write, change: { added, excerpt, removed } });
+};
 
 const RuleFile = /\.rule-(?:library|cards)\/(.+)\.md$/;
 
@@ -158,6 +309,7 @@ export const holdWrite = (
       step.kind === 'call' && step.state === 'running' && step.detail === file,
   );
   return withStep(steps, {
+    cards: null,
     file,
     id: write?.id ?? id,
     isReleased: false,
@@ -167,12 +319,16 @@ export const holdWrite = (
   });
 };
 
-export const releaseWrite = (steps: readonly WorkStep[], file: string): readonly WorkStep[] => {
+export const releaseWrite = (
+  steps: readonly WorkStep[],
+  { cards, file }: Omit<Extract<RunEvent, { kind: 'gate.released' }>, 'agentId'>,
+): readonly WorkStep[] => {
   const hold = openHold(steps, file);
   return hold === undefined
     ? steps
     : withStep(steps, {
         ...hold,
+        cards: cards ?? null,
         isReleased: true,
         rules: hold.rules.map(rule => ({ ...rule, isRead: true })),
       });
@@ -187,21 +343,47 @@ export const withCall = (steps: readonly WorkStep[], call: StepOf<'call'>): read
   switch (known?.kind) {
     case 'agent':
     case 'checks':
+    case 'commit':
+    case 'deferred':
     case 'finding':
     case 'note':
     case 'rules':
+    case 'stop':
     case undefined:
       return withStep(steps, call);
     case 'call':
-      return withStep(steps, { ...call, result: call.result ?? known.result });
+      return withStep(steps, {
+        ...call,
+        change: call.change ?? known.change,
+        result: call.result ?? known.result,
+      });
     case 'hold':
-      return known.isReleased ? withStep(steps, { ...call, id: `${call.id}/again` }) : steps;
+      // The write made again is a call of its own, and keeps what it changed as any call does.
+      return known.isReleased ? withCall(steps, { ...call, id: `${call.id}/again` }) : steps;
   }
 };
 
 /**
- * Adds a check that passed to the ones that passed just before it, or settles the finding it was
- * run again for.
+ * Returns the step a check that passed adds its name to: the commit it ran for, or the last one.
+ */
+const checkedStep = (steps: readonly WorkStep[], stage: CodeStage): undefined | WorkStep => {
+  switch (stage) {
+    case 'after-write':
+    case 'ci':
+    case 'push':
+    case 'stop':
+    case 'write-gate':
+      return steps.at(-1);
+    case 'commit':
+      return (
+        steps.findLast(step => step.kind === 'commit' && step.state !== 'done') ?? steps.at(-1)
+      );
+  }
+};
+
+/**
+ * Adds a check that passed to the commit it ran for or to the ones that passed just before it, or
+ * settles the finding it was run again for.
  */
 export const passCheck = (
   steps: readonly WorkStep[],
@@ -213,11 +395,8 @@ export const passCheck = (
   if (found !== undefined) {
     return withStep(steps, { ...found, fixedBy: 'agent' });
   }
-  const last = steps.at(-1);
-  return last?.kind === 'checks'
-    ? withStep(steps, {
-        ...last,
-        checks: last.checks.includes(check) ? last.checks : [...last.checks, check],
-      })
+  const last = checkedStep(steps, stage);
+  return last !== undefined && 'checks' in last
+    ? withStep(steps, { ...last, checks: [...new Set([...last.checks, check])] })
     : [...steps, { checks: [check], id, kind: 'checks' }];
 };

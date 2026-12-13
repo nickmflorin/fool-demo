@@ -114,6 +114,7 @@ describe('a conversation folded from a run', () => {
     ]);
     expect(conversationOf(chat, 'nick')?.steps).toStrictEqual([
       {
+        change: null,
         detail: 'reorder.mts',
         id: 'c1',
         kind: 'call',
@@ -286,9 +287,131 @@ describe('a check that steps in', () => {
     ]);
   });
 
+  const stop = (state: BodyOf<'stop.run'>['state'], text?: string): BodyOf<'stop.run'> => ({
+    agentId: 'n3',
+    findings: 1,
+    id: 'n3-stop',
+    kind: 'stop.run',
+    scope: 'agent',
+    state,
+    ...(text === undefined ? {} : { text }),
+  });
+
+  it('hands a finding back by the stop that holds the turn, and each stop only its own', () => {
+    const steps = stepsOf([
+      stop('started'),
+      stop('held', 'holds the turn on 1 finding(s).'),
+      raised,
+      stop('passed'),
+      stop('held', 'holds the turn on 1 finding(s).'),
+      { ...raised, id: 'f2' },
+    ]);
+    const stops = steps?.filter(({ kind }) => kind === 'stop');
+    expect(stops).toMatchObject([{ isSettled: true }, { isSettled: false }]);
+    expect(steps?.filter(({ kind }) => kind === 'finding')).toMatchObject(
+      stops?.map(({ id }) => ({ notice: id })) ?? [],
+    );
+  });
+
+  const commit = (
+    state: BodyOf<'commit.run'>['state'],
+    more: Partial<BodyOf<'commit.run'>> = {},
+  ): BodyOf<'commit.run'> => ({
+    agentId: 'n3',
+    files: [File],
+    findings: 0,
+    id: 'k1',
+    kind: 'commit.run',
+    restaged: [],
+    sha: null,
+    state,
+    ...more,
+  });
+
+  it('tells a refused commit and the one that lands as one commit', () => {
+    expect(
+      stepsOf([
+        commit('started'),
+        { ...raised, stage: 'commit' },
+        commit('refused', { text: 'refuses the commit on 1 finding(s).' }),
+        { agentId: 'n3', by: 'agent', id: 'f1', kind: 'finding.fixed', stage: 'commit' },
+        { ...ran('passed'), stage: 'commit' },
+        commit('restaged', { restaged: [File] }),
+        commit('committed', { sha: '82e67de' }),
+      ]),
+    ).toMatchObject([
+      {
+        checks: ['lint'],
+        kind: 'commit',
+        refusal: 'refuses the commit on 1 finding(s).',
+        restaged: [File],
+        sha: '82e67de',
+        state: 'done',
+      },
+      { fixedBy: 'agent', kind: 'finding', notice: 'k1' },
+    ]);
+  });
+
   it('settles a failed check that named no finding when the check passes', () => {
     expect(stepsOf([ran('failed', '1 to fix'), ran('passed')])).toMatchObject([
       { check: 'lint', fixedBy: 'agent', kind: 'finding' },
     ]);
+  });
+});
+
+describe('what runs and runs up beside the agents', () => {
+  const judge = (state: BodyOf<'judge.run'>['state'], id = 'j1'): BodyOf<'judge.run'> => ({
+    agentId: 'n3',
+    file: File,
+    findings: [],
+    id,
+    kind: 'judge.run',
+    rules: 5,
+    stage: 'after-write',
+    state,
+  });
+
+  const beside = (bodies: readonly Body[]) =>
+    conversationOf(said([Session, started('n3'), ...bodies]), 'nick');
+
+  it('holds a file the judge reads until its verdict, and takes one that never started', () => {
+    expect(beside([judge('started'), judge('passed', 'j2')])?.judges.size).toBe(1);
+    expect(beside([judge('started'), judge('failed')])?.judges.size).toBe(0);
+  });
+
+  it('keeps the last total of what is owed', () => {
+    const owed = (now: number): BodyOf<'owed.changed'> => ({
+      agentId: 'n3',
+      developer: 'nick',
+      files: 1,
+      kind: 'owed.changed',
+      now,
+      what: 'doc-blocks',
+    });
+
+    expect(beside([owed(3), owed(1)])?.owed).toMatchObject({
+      'doc-blocks': { files: 1, now: 1 },
+      findings: { now: 0 },
+    });
+  });
+
+  it('keeps what a write changed on its line', () => {
+    expect(
+      stepsOf([
+        call('n3:1'),
+        {
+          added: 2,
+          agentId: 'n3',
+          excerpt: ['+ a', '- b'],
+          file: File,
+          kind: 'code.written',
+          lines: 3,
+          removed: 1,
+          stage: 'written',
+          tool: 'Edit',
+        },
+        call('n3:1', { result: '3 lines' }),
+      ]),
+    ).toMatchObject([{ change: { added: 2, removed: 1 }, kind: 'call', state: 'done' }]);
   });
 });

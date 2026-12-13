@@ -1,5 +1,5 @@
 import type { ChatEntry, Conversation } from '../entry/conversation.ts';
-import type { AgentWork, FixedBy, StepOf, WorkStep } from '../entry/work.ts';
+import type { AgentWork, FixedBy, StepOf, WorkStep, WriteChange } from '../entry/work.ts';
 import type { CodeStage } from '../events.ts';
 import type { Segment, Style } from './grid.ts';
 import type { Line } from './lines.ts';
@@ -9,7 +9,8 @@ import { baseName, plural, singularCounts } from '../words.ts';
 import { segmentsWidth } from './chrome.ts';
 import { clip, width } from './grid.ts';
 import { Faint, inline, Plain, wrapLine } from './lines.ts';
-import { Palette, span } from './theme.ts';
+import { GuardMarks, KindMarks, markedName } from './marks.ts';
+import { DeveloperColors, Palette, span } from './theme.ts';
 
 const Strong: Style = { ...Plain, bold: true };
 const Held: Style = { bold: true, fg: Palette.amber };
@@ -17,10 +18,32 @@ const Failed: Style = { bold: true, fg: Palette.red };
 const Passed: Style = { fg: Palette.green };
 
 /**
- * Defines how many of its last steps work under way shows, the first that leaves the conversation
- * since that work began on screen.
+ * Defines how much of the work under way is told: its last steps, and how many of the last writes
+ * among them show the lines they changed.
  */
-const RecentSteps = [40, 26, 18, 12, 9, 7, 5, 4, 3] as const;
+interface Depth {
+  details: number;
+  steps: number;
+}
+
+/**
+ * Defines the depths to try, the first that leaves the conversation since that work began on
+ * screen.
+ */
+const Depths = [
+  { details: 40, steps: 40 },
+  { details: 4, steps: 40 },
+  { details: 2, steps: 40 },
+  { details: 1, steps: 40 },
+  { details: 1, steps: 26 },
+  { details: 1, steps: 18 },
+  { details: 0, steps: 12 },
+  { details: 0, steps: 9 },
+  { details: 0, steps: 7 },
+  { details: 0, steps: 5 },
+  { details: 0, steps: 4 },
+  { details: 0, steps: 3 },
+] as const satisfies readonly Depth[];
 
 /**
  * Defines what a conversation's lines are laid out in.
@@ -37,15 +60,15 @@ export interface TranscriptFrame {
 /**
  * Lays out a message's own lines, each wrapped under its text, so a numbered plan keeps its shape.
  */
-const messageLines = (text: string, size: number): Line[] =>
+const messageLines = (text: string, mark: Segment, size: number): Line[] =>
   text.split('\n').flatMap((line, index) => {
     const heading = /^#{1,6}\s+(.+)$/.exec(line)?.at(1);
-    const mark = /^\s*(?:(?:\d+\.|[-•*])\s+)?/.exec(line)?.at(0) ?? '';
-    const lead: Segment = { ...Plain, text: `${index === 0 ? '⏺' : ' '} ${mark}` };
+    const bullet = /^\s*(?:(?:\d+\.|[-•*])\s+)?/.exec(line)?.at(0) ?? '';
+    const lead: Segment = index === 0 && bullet === '' ? mark : { ...Plain, text: `  ${bullet}` };
     return wrapLine(
       lead,
       heading === undefined
-        ? inline(line.slice(mark.length), Plain)
+        ? inline(line.slice(bullet.length), Plain)
         : [{ ...Strong, text: heading.replaceAll(/[`*]/g, '') }],
       size,
     );
@@ -104,6 +127,42 @@ const noticeOf = ({ fixedBy, stage }: StepOf<'finding'>): Notice => {
   }
 };
 
+const withMark = (mark: 'finding' | 'fixed' | 'held', lead: string): Segment => ({
+  ...GuardMarks[mark].style,
+  text: `${lead}${GuardMarks[mark].icon} `,
+});
+
+/**
+ * Lays out one finding: where it is, what is wrong, and who settled it.
+ */
+const findingLines = (
+  { file, fix, fixedBy, isJudged, line, message, tool }: StepOf<'finding'>,
+  lead: string,
+  size: number,
+): Line[] =>
+  wrapLine(
+    withMark(fixedBy === null ? 'finding' : 'fixed', lead),
+    [
+      {
+        ...Plain,
+        text: [
+          isJudged ? 'rule judge' : tool,
+          file === null ? null : `${baseName(file)}${line === null ? '' : `:${line}`}`,
+        ]
+          .filter(part => part !== null)
+          .map(part => `${part} `)
+          .join(''),
+      },
+      ...inline(message, Faint),
+      fixedBy === null
+        ? { ...Faint, text: isJudged ? ' · found in the background' : ' · being fixed' }
+        : { ...Passed, text: ` · ${fix ?? FixedWords[fixedBy]}` },
+    ],
+    size,
+  );
+
+const under = (lead: string): string => ' '.repeat(width(lead) + 2);
+
 /**
  * Lays out what one hook found at one moment as the one notice it prints, with a line to each
  * finding.
@@ -114,43 +173,20 @@ const noticeLines = (
   lead: string,
   size: number,
 ): Line[] => {
-  const isOpen = findings.some(({ fixedBy }) => fixedBy === null);
   const { size: files } = new Set(findings.map(({ file }) => file));
   return [
-    ...wrapLine(
-      { ...(isOpen ? Failed : Held), text: `${lead}${isOpen ? '✗' : '▲'} ` },
-      [
-        {
-          ...(isOpen ? Failed : Held),
-          text: notice.includes(' rewrote')
-            ? `${notice} ${files} file(s):`
-            : `${notice} ${findings.length} finding(s).`,
-        },
-      ],
-      size,
-    ),
-    ...findings.flatMap(({ file, fixedBy, line, message, tool }) =>
-      wrapLine(
-        { text: ' '.repeat(width(lead) + 2) },
-        [
-          {
-            ...Plain,
-            text: [
-              tool,
-              file === null ? null : `${baseName(file)}${line === null ? '' : `:${line}`}`,
-            ]
-              .filter(part => part !== null)
-              .map(part => `${part} `)
-              .join(''),
-          },
-          { ...Faint, text: message },
-          fixedBy === null
-            ? { ...Faint, text: ' · being fixed' }
-            : { ...Passed, text: ` ✓ ${FixedWords[fixedBy]}` },
-        ],
-        size,
-      ),
-    ),
+    ...(notice.includes(' rewrote')
+      ? wrapLine(
+          withMark('fixed', lead),
+          [{ ...Passed, text: `${notice} ${files} file(s):` }],
+          size,
+        )
+      : wrapLine(
+          withMark('held', lead),
+          [{ ...Held, text: `${notice} ${findings.length} finding(s).` }],
+          size,
+        )),
+    ...findings.flatMap(finding => findingLines(finding, under(lead), size)),
   ];
 };
 
@@ -160,46 +196,146 @@ const noticeLines = (
 const HeldRulesShown = 6;
 
 const holdLines = (
-  { file, isReleased, rules }: StepOf<'hold'>,
+  { cards, file, isReleased, rules }: StepOf<'hold'>,
   lead: string,
   size: number,
-): Line[] => {
-  const under = ' '.repeat(width(lead) + 2);
-  return [
-    ...wrapLine(
-      { ...Held, text: `${lead}⏸ ` },
-      [
-        { ...Held, text: 'WRITE GATE:' },
-        { ...Plain, text: ` this write to ${file} is held on ` },
-        { ...Held, text: `${rules.length} rule(s)` },
-      ],
-      size,
-    ),
-    ...wrapLine(
-      { text: under },
-      [
-        { ...Faint, text: 'read first: ' },
-        ...rules
-          .slice(0, HeldRulesShown)
-          .flatMap(({ isRead, title }, index): Segment[] => [
-            ...(index === 0 ? [] : [{ ...Faint, text: ' · ' }]),
-            isRead ? { ...Passed, text: `✓ ${title}` } : { ...Plain, text: title },
-          ]),
-        ...(rules.length > HeldRulesShown
-          ? [{ ...Faint, text: ` · +${rules.length - HeldRulesShown} more` }]
-          : []),
-        ...(isReleased ? [{ ...Faint, text: ' · write made again' }] : []),
-      ],
-      size,
-    ),
-  ];
-};
+): Line[] => [
+  ...wrapLine(
+    withMark('held', lead),
+    [
+      { ...Held, text: 'WRITE GATE:' },
+      { ...Plain, text: ` this write to ${file} is held on ` },
+      { ...Held, text: `${rules.length} rule(s)` },
+    ],
+    size,
+  ),
+  ...wrapLine(
+    { text: under(lead) },
+    [
+      ...rules.slice(0, HeldRulesShown).flatMap(({ isRead, title }, index): Segment[] => [
+        ...(index === 0 ? [] : [{ ...Faint, text: '  ' }]),
+        // Spaces that do not break keep a rule's name and its tick on one line.
+        ...markedName('rule', title.replaceAll(' ', '\u00a0')),
+        ...(isRead ? [{ ...Passed, text: '\u00a0✓' }] : []),
+      ]),
+      ...(rules.length > HeldRulesShown
+        ? [{ ...Faint, text: `  +${rules.length - HeldRulesShown} more` }]
+        : []),
+      ...(isReleased
+        ? [
+            {
+              ...Faint,
+              text:
+                cards === null || cards === 0
+                  ? ' · read, write made again'
+                  : [
+                      ` · ${plural(cards, 'card')} handed over`,
+                      `${rules.length - cards} read in full`,
+                      'write made again',
+                    ].join(', '),
+            },
+          ]
+        : []),
+    ],
+    size,
+  ),
+];
 
 const dimLines = (text: string, lead: string, size: number): Line[] =>
   wrapLine({ ...Faint, text: `${lead}✓ ` }, inline(text, Faint), size);
 
+/**
+ * Lays out what a write changed, as Claude Code prints it under the call.
+ */
+const changeLines = (
+  { detail, tool }: StepOf<'call'>,
+  { added, excerpt, removed }: WriteChange,
+  lead: string,
+  size: number,
+): Line[] => [
+  ...wrapLine(
+    { ...Faint, text: `${under(lead)}⎿  ` },
+    [
+      {
+        ...Faint,
+        text:
+          tool === 'Write' && removed === 0
+            ? `Wrote ${plural(added, 'line')} to ${baseName(detail)}`
+            : [
+                `Updated ${baseName(detail)} with ${plural(added, 'addition')}`,
+                plural(removed, 'removal'),
+              ].join(' and '),
+      },
+    ],
+    size,
+  ),
+  ...excerpt.map(
+    (line): Line => [
+      { text: `${under(lead)}   ` },
+      {
+        fg: line.startsWith('+')
+          ? Palette.green
+          : line.startsWith('-')
+            ? Palette.red
+            : Palette.muted,
+        text: clip(line, size - width(under(lead)) - 3),
+      },
+    ],
+  ),
+];
+
+/**
+ * Lays out a commit: what its hook rewrote, the findings that refused it, and the hash it landed
+ * as.
+ */
+const commitLines = (
+  { checks, files, refusal, restaged, sha, state }: StepOf<'commit'>,
+  findings: readonly StepOf<'finding'>[],
+  lead: string,
+  { size, spinner }: TranscriptFrame,
+): Line[] => [
+  ...(refusal === null ? [] : wrapLine(withMark('held', lead), [{ ...Held, text: refusal }], size)),
+  ...findings.flatMap(finding => findingLines(finding, under(lead), size)),
+  ...(restaged.length === 0
+    ? []
+    : wrapLine(
+        withMark('fixed', lead),
+        [
+          {
+            ...Passed,
+            text: `check-runner rewrote and re-staged ${restaged.length} file(s): `,
+          },
+          { ...Faint, text: restaged.map(baseName).join(', ') },
+        ],
+        size,
+      )),
+  ...{
+    done: () =>
+      wrapLine(
+        withMark('fixed', lead),
+        [
+          { ...Passed, bold: true, text: `Committed ${plural(files.length, 'file')}` },
+          { ...Plain, text: sha === null ? '' : ` as ${sha}` },
+          { ...Faint, text: checks.length === 0 ? '' : ` · ${checks.join(', ')} passed` },
+        ],
+        size,
+      ),
+    failed: () => [],
+    running: () =>
+      wrapLine(
+        { fg: Palette.amber, text: `${lead}${spinner} ` },
+        [
+          { ...Plain, text: `Committing ${plural(files.length, 'file')}` },
+          { ...Faint, text: checks.length === 0 ? '' : ` · ${checks.join(', ')} passed` },
+        ],
+        size,
+      ),
+  }[state](),
+];
+
 const callLines = (
   step: StepOf<'call'>,
+  isDetailed: boolean,
   lead: string,
   { size, spinner }: TranscriptFrame,
 ): Line[] => {
@@ -207,7 +343,18 @@ const callLines = (
   const result = step.result === null ? '' : ` · ${step.result}`;
   switch (step.state) {
     case 'done':
-      return dimLines(`${callText(step)}${result}`, lead, size);
+      return step.change === null
+        ? dimLines(`${callText(step)}${result}`, lead, size)
+        : isDetailed
+          ? [
+              ...wrapLine({ ...Faint, text: `${lead}✓ ` }, [name], size),
+              ...changeLines(step, step.change, lead, size),
+            ]
+          : dimLines(
+              `${callText(step)} · +${step.change.added} −${step.change.removed}`,
+              lead,
+              size,
+            );
     case 'failed':
       return wrapLine(
         { ...Failed, text: `${lead}✗ ` },
@@ -224,11 +371,38 @@ const callLines = (
 };
 
 /**
+ * Lays out an agent that another agent launched, by name: at work, or back with what it found.
+ */
+const launchedLines = (
+  { endedAt, startedAt, summary, task, type }: AgentWork,
+  lead: string,
+  { size, spinner }: TranscriptFrame,
+): Line[] =>
+  wrapLine(
+    endedAt === null
+      ? { fg: Palette.amber, text: `${lead}${spinner} ` }
+      : { ...Faint, text: `${lead}✓ ` },
+    [
+      ...markedName('agent', type, endedAt === null ? {} : Faint),
+      {
+        ...(endedAt === null ? Plain : Faint),
+        text: [
+          ` ${task}`,
+          ...(summary === null ? [] : [summary]),
+          ...(endedAt === null ? [] : [span(endedAt - startedAt)]),
+        ].join(' · '),
+      },
+    ],
+    size,
+  );
+
+/**
  * Lays out one step after `lead`, which puts it under the agent it belongs to. Ordinary steps are
  * dim, so what held or failed stands out.
  */
 const stepLines = (
   step: WorkStep,
+  isDetailed: boolean,
   lead: string,
   agents: Conversation['agents'],
   frame: TranscriptFrame,
@@ -238,20 +412,30 @@ const stepLines = (
   switch (step.kind) {
     case 'agent': {
       const agent = agents.get(step.agent);
-      return agent === undefined || agent.endedAt === null
-        ? []
-        : dim(
-            [agent.task, agent.summary, span(agent.endedAt - agent.startedAt)]
-              .filter(part => part !== null && part !== '')
-              .join(' · '),
-          );
+      return agent === undefined ? [] : launchedLines(agent, lead, frame);
     }
     case 'call':
-      return callLines(step, lead, frame);
+      return callLines(step, isDetailed, lead, frame);
     case 'checks':
       return dim(`checks passed: ${step.checks.join(', ')}`);
+    case 'commit':
+      return commitLines(step, [], lead, frame);
+    case 'deferred': {
+      const [opener = '', ...rest] = step.text.split(':');
+      return wrapLine(
+        withMark('held', lead),
+        [
+          { ...Held, text: `${opener}:` },
+          { ...Plain, text: rest.join(':') },
+          { ...Faint, text: ' · left for the prose-writer' },
+        ],
+        frame.size,
+      );
+    }
     case 'finding':
-      return noticeLines(noticeOf(step), [step], lead, frame.size);
+      return step.isJudged
+        ? findingLines(step, lead, frame.size)
+        : noticeLines(noticeOf(step), [step], lead, frame.size);
     case 'hold':
       return holdLines(step, lead, frame.size);
     case 'note':
@@ -259,37 +443,86 @@ const stepLines = (
         ? wrapLine({ ...Failed, text: `${lead}✗ ` }, inline(step.text, Plain), frame.size)
         : dim(singularCounts(step.text));
     case 'rules':
-      return dim(`read ${plural(step.titles.length, 'rule')}: ${step.titles.join(' · ')}`);
+      return wrapLine(
+        { ...Faint, text: `${lead}✓ ` },
+        [
+          { ...Faint, text: `read ${plural(step.titles.length, 'rule')}:` },
+          ...step.titles.flatMap((title): Segment[] => [
+            { text: ' ' },
+            { ...KindMarks.rule.style, text: KindMarks.rule.icon },
+            { ...Faint, text: ` ${title}` },
+          ]),
+        ],
+        frame.size,
+      );
+    case 'stop':
+      return wrapLine(withMark('held', lead), [{ ...Held, text: step.text }], frame.size);
   }
 };
 
 /**
- * Lays out steps in order, with the findings one run of a hook raised as one notice.
+ * Lays out steps in order, with the findings one run of a hook raised as one notice: under the stop
+ * or the commit that hands them back, or together where the log names neither.
  */
 const stepsLines = (
   steps: readonly WorkStep[],
+  details: number,
   lead: string,
   agents: Conversation['agents'],
   frame: TranscriptFrame,
-): Line[] =>
-  steps
+): Line[] => {
+  const notices = new Set(
+    steps.filter(step => 'isSettled' in step || 'refusal' in step).map(({ id }) => id),
+  );
+  const detailed = new Set(
+    steps
+      .filter(step => step.kind === 'call' && step.change !== null)
+      .slice(-Math.max(1, details))
+      .map(({ id }) => (details === 0 ? '' : id)),
+  );
+
+  const findingsOf = (notice: string): readonly StepOf<'finding'>[] =>
+    steps.filter(
+      (step): step is StepOf<'finding'> => step.kind === 'finding' && step.notice === notice,
+    );
+  return steps
+    .filter(step => step.kind !== 'finding' || step.notice === null || !notices.has(step.notice))
     .reduce<(readonly WorkStep[])[]>((groups, step) => {
       const group = groups.at(-1) ?? [];
       const last = group.at(-1);
       return last?.kind === 'finding' &&
         step.kind === 'finding' &&
+        !last.isJudged &&
+        !step.isJudged &&
         last.raisedAt === step.raisedAt &&
         noticeOf(last) === noticeOf(step)
         ? [...groups.slice(0, -1), [...group, step]]
         : [...groups, [step]];
     }, [])
     .flatMap(group => {
-      const findings = group.filter(step => step.kind === 'finding');
+      const findings = group.filter(step => step.kind === 'finding' && !step.isJudged);
       const first = findings.at(0);
-      return first === undefined
-        ? group.flatMap(step => stepLines(step, lead, agents, frame))
-        : noticeLines(noticeOf(first), findings, lead, frame.size);
+      return first?.kind === 'finding'
+        ? noticeLines(
+            noticeOf(first),
+            findings.filter(step => step.kind === 'finding'),
+            lead,
+            frame.size,
+          )
+        : group.flatMap(step =>
+            step.kind === 'commit'
+              ? commitLines(step, findingsOf(step.id), lead, frame)
+              : [
+                  ...stepLines(step, detailed.has(step.id), lead, agents, frame),
+                  ...(step.kind === 'stop'
+                    ? findingsOf(step.id).flatMap(finding =>
+                        findingLines(finding, under(lead), frame.size),
+                      )
+                    : []),
+                ],
+          );
     });
+};
 
 /**
  * Says how an agent's work went, beside what it reported.
@@ -307,16 +540,16 @@ const tallyOf = ({ endedAt, startedAt, steps }: AgentWork): string => {
 
 const recentLines = (
   steps: readonly WorkStep[],
-  limit: number,
+  depth: Depth,
   agents: Conversation['agents'],
   frame: TranscriptFrame,
 ): Line[] => {
-  const hidden = Math.max(0, steps.length - limit);
+  const hidden = Math.max(0, steps.length - depth.steps);
   const lines: Line[] = [
     ...(hidden === 0
       ? []
       : [[{ ...Faint, text: `     +${plural(hidden, 'earlier step')}` }] satisfies Line]),
-    ...stepsLines(steps.slice(hidden), '     ', agents, frame),
+    ...stepsLines(steps.slice(hidden), depth.details, '     ', agents, frame),
   ];
   // The mark takes the place of the first line's indent.
   return lines.map((line, index) =>
@@ -333,13 +566,15 @@ const ProblemsFixed = / · \d+ problems? fixed/;
 
 const agentLines = (
   agent: AgentWork,
-  limit: number,
+  depth: Depth,
   { agents }: Conversation,
   frame: TranscriptFrame,
 ): Line[] => {
+  const mark: Segment = { ...KindMarks.agent.style, text: `${KindMarks.agent.icon} ` };
   const name: Line = [
-    { ...Strong, text: 'Agent' },
-    { ...Plain, text: `(${agent.type}) ` },
+    { ...Plain, text: 'Agent(' },
+    { ...KindMarks.agent.style, text: agent.type },
+    { ...Plain, text: ') ' },
   ];
   switch (agent.state) {
     case 'done':
@@ -351,49 +586,34 @@ const agentLines = (
         { ...(isDone ? Plain : Failed), text: ` · ${clip(summary, Math.floor(frame.size / 3))}` },
         { ...Faint, text: ` (${tallyOf(agent)})` },
       ];
-      const room = frame.size - 2 - segmentsWidth(name) - segmentsWidth(tail);
+      const room = frame.size - 4 - segmentsWidth(name) - segmentsWidth(tail);
       const task = width(agent.task) > room ? agent.task.replace(/:.*$/, '') : agent.task;
       return wrapLine(
-        { fg: isDone ? Palette.green : Palette.red, text: '⏺ ' },
-        [...name, { ...Faint, text: task }, ...tail],
+        mark,
+        [
+          ...name,
+          isDone ? { ...Passed, text: '✓ ' } : { ...Failed, text: '✗ ' },
+          { ...Faint, text: task },
+          ...tail,
+        ],
         frame.size,
       );
     }
     case 'running': {
-      const launched = agent.steps.flatMap(step =>
-        step.kind === 'agent' ? (agents.get(step.agent) ?? []) : [],
-      );
-      const running = launched.filter(({ endedAt }) => endedAt === null).length;
-      const steps = recentLines(
-        agent.steps.filter(
-          step => step.kind !== 'agent' || agents.get(step.agent)?.endedAt !== null,
-        ),
-        limit,
-        agents,
-        frame,
-      );
+      const steps = recentLines(agent.steps, depth, agents, frame);
       return [
         ...wrapLine(
-          { fg: Palette.amber, text: '⏺ ' },
-          [...name, { ...Plain, text: agent.task }],
+          mark,
+          [
+            ...name,
+            { fg: Palette.amber, text: `${frame.spinner} ` },
+            { ...Plain, text: agent.task },
+          ],
           frame.size,
         ),
-        ...(steps.length === 0 && running === 0
+        ...(steps.length === 0
           ? [[{ ...Faint, text: `  ⎿  ${agent.status ?? 'starting'}` }] satisfies Line]
           : steps),
-        ...(running === 0
-          ? []
-          : [
-              [
-                { fg: Palette.amber, text: `     ${frame.spinner} ` },
-                {
-                  ...Plain,
-                  text:
-                    `${plural(running, 'agent')} at work` +
-                    (running === launched.length ? '' : `, ${launched.length - running} back`),
-                },
-              ] satisfies Line,
-            ]),
       ];
     }
   }
@@ -433,14 +653,15 @@ const KeptSteps = 3;
 const workLines = (
   steps: readonly WorkStep[],
   isCurrent: boolean,
-  limit: number,
+  depth: Depth,
   { agents }: Conversation,
   frame: TranscriptFrame,
 ): Line[] => {
-  const each = (shown: readonly WorkStep[]): Line[] => stepsLines(shown, '', agents, frame);
+  const each = (shown: readonly WorkStep[]): Line[] =>
+    stepsLines(shown, isCurrent ? depth.details : 0, '', agents, frame);
 
   if (isCurrent) {
-    const hidden = Math.max(0, steps.length - limit);
+    const hidden = Math.max(0, steps.length - depth.steps);
     return [
       ...(hidden === 0
         ? []
@@ -452,11 +673,23 @@ const workLines = (
     return each(steps);
   }
 
-  const isTold = (step: WorkStep): boolean =>
-    step.kind === 'hold' ||
-    step.kind === 'finding' ||
-    step.kind === 'note' ||
-    (step.kind === 'call' && step.state !== 'done');
+  const isTold = (step: WorkStep): boolean => {
+    switch (step.kind) {
+      case 'agent':
+      case 'checks':
+      case 'rules':
+        return false;
+      case 'call':
+        return step.state !== 'done';
+      case 'commit':
+      case 'deferred':
+      case 'finding':
+      case 'hold':
+      case 'note':
+      case 'stop':
+        return true;
+    }
+  };
 
   const summary = workSummary(steps.filter(step => !isTold(step)));
   return [
@@ -494,13 +727,19 @@ const ciLines = (
 
 const skillLines = (
   { detail, endedAt, name, startedAt, state, summary }: Extract<ChatEntry, { kind: 'skill' }>,
-  size: number,
+  { size, spinner }: TranscriptFrame,
 ): Line[] =>
   wrapLine(
-    { fg: { done: Palette.green, failed: Palette.red, running: Palette.amber }[state], text: '⏺ ' },
+    { ...KindMarks.skill.style, text: `${KindMarks.skill.icon} ` },
     [
-      { ...Strong, text: 'Skill' },
-      { ...Plain, text: `(${name})` },
+      { ...Plain, text: 'Skill(' },
+      { ...KindMarks.skill.style, text: name },
+      { ...Plain, text: ')' },
+      {
+        done: { ...Passed, text: ' ✓' },
+        failed: { ...Failed, text: ' ✗' },
+        running: { fg: Palette.amber, text: ` ${spinner}` },
+      }[state],
       { ...Faint, text: detail === null ? '' : ` ${detail}` },
       { ...Plain, text: summary === null ? '' : ` · ${singularCounts(summary)}` },
       { ...Faint, text: endedAt === null ? '' : ` (${span(endedAt - startedAt)})` },
@@ -512,18 +751,26 @@ const entryLines = (
   entry: ChatEntry,
   conversation: Conversation,
   isLast: boolean,
-  limit: number,
+  depth: Depth,
   frame: TranscriptFrame,
 ): Line[] => {
   switch (entry.kind) {
     case 'agent': {
       const agent = conversation.agents.get(entry.id);
-      return agent === undefined ? [] : agentLines(agent, limit, conversation, frame);
+      return agent === undefined ? [] : agentLines(agent, depth, conversation, frame);
     }
     case 'ci':
       return ciLines(entry, frame.size);
     case 'message':
-      return messageLines(entry.text, frame.size);
+      return messageLines(
+        entry.text,
+        {
+          ...KindMarks.session.style,
+          fg: DeveloperColors.at(conversation.mark % DeveloperColors.length),
+          text: `${KindMarks.session.icon} `,
+        },
+        frame.size,
+      );
     case 'prompt':
       return wrapLine({ ...Faint, text: '> ' }, [{ ...Strong, text: entry.text }], frame.size);
     case 'question':
@@ -535,12 +782,12 @@ const entryLines = (
             ...wrapLine({ ...Faint, text: '  ⎿  ' }, inline(entry.answer, Strong), frame.size),
           ];
     case 'skill':
-      return skillLines(entry, frame.size);
+      return skillLines(entry, frame);
     case 'work':
       return workLines(
         conversation.steps.slice(entry.from, entry.to),
         isLast && !conversation.isYourMove,
-        limit,
+        depth,
         conversation,
         frame,
       );
@@ -581,13 +828,13 @@ export const transcriptOf = (conversation: Conversation, frame: TranscriptFrame)
   const height = (blocks: readonly (readonly Line[])[]): number =>
     blocks.reduce((sum, block) => sum + block.length, 0);
 
-  const layOut = (limit: number): readonly (readonly Line[])[] =>
+  const layOut = (depth: Depth): readonly (readonly Line[])[] =>
     conversation.entries.map((entry, index) => {
       const lines = entryLines(
         entry,
         conversation,
         index === conversation.entries.length - 1,
-        limit,
+        depth,
         frame,
       );
       const before = index === 0 ? undefined : conversation.entries.at(index - 1);
@@ -603,11 +850,10 @@ export const transcriptOf = (conversation: Conversation, frame: TranscriptFrame)
   const lastSaid = conversation.entries.findLastIndex(isSaid);
   const firstRunning = conversation.entries.findIndex(entry => isRunning(entry, conversation));
   const liveFrom = Math.max(0, firstRunning < 0 ? lastSaid : Math.min(firstRunning, lastSaid));
-  const least = RecentSteps[RecentSteps.length - 1];
-  const limit = RecentSteps.find(
-    steps => steps === least || height(layOut(steps).slice(liveFrom)) <= frame.room,
+  const least = Depths[Depths.length - 1];
+  const blocks = layOut(
+    Depths.find(depth => height(layOut(depth).slice(liveFrom)) <= frame.room) ?? least,
   );
-  const blocks = layOut(limit ?? least);
   const prompt = conversation.entries.findLastIndex(({ kind }) => kind === 'prompt');
   return {
     lines: blocks.flat(),

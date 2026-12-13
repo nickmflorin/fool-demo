@@ -3,12 +3,16 @@ import type { TimedEvent } from '../player.ts';
 import type { AgentWork, CallState, StepOf, WorkStep } from './work.ts';
 
 import {
+  changeFile,
   holdWrite,
   openFindings,
+  openNotice,
   passCheck,
   readRule,
   releaseWrite,
   ruleAt,
+  runCommit,
+  runStop,
   withCall,
   withStep,
 } from './work.ts';
@@ -46,6 +50,23 @@ export type ChatEntry =
   | { id: string; kind: 'agent' }
   | { kind: 'message' | 'prompt'; text: string };
 
+/**
+ * Defines a file the background judge is reading now, beside whatever its agent does.
+ */
+export interface JudgeRun {
+  file: string;
+  rules: number;
+  startedAt: number;
+}
+
+/**
+ * Defines what a developer's work has run up and not settled, over how many files.
+ */
+export interface Owed {
+  files: number;
+  now: number;
+}
+
 export type OpenQuestion = Extract<ChatEntry, { kind: 'question' }>;
 
 /**
@@ -58,6 +79,7 @@ export interface Conversation {
    * Whether nothing of this developer's runs, so the next words are theirs.
    */
   isYourMove: boolean;
+  judges: ReadonlyMap<string, JudgeRun>;
   login: string;
   /**
    * The place of the developer's color in the palette.
@@ -68,6 +90,7 @@ export interface Conversation {
    */
   model: null | string;
   name: string;
+  owed: Readonly<Record<EventOf<'owed.changed'>['what'], Owed>>;
   /**
    * The run second of the last prompt, which the working line counts from.
    */
@@ -110,10 +133,12 @@ export const initialChat = (
     agents: new Map(),
     entries: [],
     isYourMove: true,
+    judges: new Map(),
     login: id,
     mark,
     model: null,
     name,
+    owed: { 'doc-blocks': { files: 0, now: 0 }, findings: { files: 0, now: 0 } },
     promptedAt: null,
     steps: [],
   })),
@@ -368,7 +393,15 @@ const called = (
     }
   }
   return withSteps(chat, owner, steps =>
-    withCall(steps, { detail, id, kind: 'call', result: result ?? null, state, tool }),
+    withCall(steps, {
+      change: null,
+      detail,
+      id,
+      kind: 'call',
+      result: result ?? null,
+      state,
+      tool,
+    }),
   );
 };
 
@@ -399,11 +432,14 @@ const checked = (
           : withStep(steps, {
               check,
               file: file ?? null,
+              fix: null,
               fixedBy: null,
               id: `check:${seq}`,
+              isJudged: false,
               kind: 'finding',
               line: null,
               message: `${check}: ${detail ?? 'failed'}`,
+              notice: openNotice(steps, stage),
               raisedAt,
               stage,
               tool: null,
@@ -442,10 +478,12 @@ const stepped = (chat: Chat, { id, seq, state, step, text }: EventOf<'node.step'
     case 'rebase':
     case 'review':
   }
-  return withSteps(chat, ownerOf(chat, id), steps => [
-    ...steps,
-    { id: `step:${seq}`, kind: 'note', state: NoteStates[state], step, text },
-  ]);
+  return withSteps(chat, ownerOf(chat, id), steps =>
+    // A commit the run tells step by step has a line of its own.
+    text.startsWith('committed') && steps.some(({ kind }) => kind === 'commit')
+      ? steps
+      : [...steps, { id: `step:${seq}`, kind: 'note', state: NoteStates[state], step, text }],
+  );
 };
 
 /**
@@ -520,7 +558,6 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
     case 'agent.said':
     case 'caption':
     case 'ci.job':
-    case 'code.written':
     case 'decision':
     case 'developer.joined':
     case 'developer.left':
@@ -602,10 +639,16 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
         failures: [...known, ...raised.map(failureText)],
       });
     }
+    case 'code.written':
+      return withSteps(chat, ownerOf(chat, event.agentId), steps => changeFile(steps, event));
+    case 'commit.run':
+      return withSteps(chat, ownerOf(chat, event.agentId), steps => runCommit(steps, event));
     case 'finding.fixed':
       return withSteps(chat, ownerOf(chat, event.agentId), steps =>
         steps.map(step =>
-          step.kind === 'finding' && step.id === event.id ? { ...step, fixedBy: event.by } : step,
+          step.kind === 'finding' && step.id === event.id
+            ? { ...step, fix: event.fix ?? null, fixedBy: event.by }
+            : step,
         ),
       );
     case 'finding.raised':
@@ -613,11 +656,14 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
         withStep(steps, {
           check: null,
           file: event.file,
+          fix: null,
           fixedBy: null,
           id: event.id,
+          isJudged: event.by === 'judge',
           kind: 'finding',
           line: event.line,
           message: event.message,
+          notice: openNotice(steps, event.stage),
           raisedAt: logAt,
           stage: event.stage,
           tool: event.tool,
@@ -628,17 +674,43 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
         holdWrite(steps, { file: event.file, id: `hold:${event.seq}`, rules: event.rules }),
       );
     case 'gate.released':
-      return withSteps(chat, ownerOf(chat, event.agentId), steps =>
-        releaseWrite(steps, event.file),
-      );
+      return withSteps(chat, ownerOf(chat, event.agentId), steps => releaseWrite(steps, event));
+    case 'judge.run': {
+      const owner = ownerOf(chat, event.agentId);
+      return owner === null
+        ? chat
+        : updated(chat, owner.login, conversation => ({
+            ...conversation,
+            judges: new Map(
+              event.state === 'started'
+                ? [
+                    ...conversation.judges,
+                    [event.id, { file: event.file, rules: event.rules, startedAt: logAt }],
+                  ]
+                : [...conversation.judges].filter(([id]) => id !== event.id),
+            ),
+          }));
+    }
     case 'node.ended':
       return endNode(chat, event, logAt);
     case 'node.started':
       return startNode(chat, event, logAt);
     case 'node.step':
       return stepped(chat, event);
+    case 'owed.changed':
+      return updated(chat, event.developer, conversation => ({
+        ...conversation,
+        owed: { ...conversation.owed, [event.what]: { files: event.files, now: event.now } },
+      }));
     case 'pr.state':
       return judged(chat, event);
+    case 'prose.deferred':
+      return withSteps(chat, ownerOf(chat, event.agentId), steps => [
+        ...steps,
+        { id: event.id, kind: 'deferred', text: event.text },
+      ]);
+    case 'stop.run':
+      return withSteps(chat, ownerOf(chat, event.agentId), steps => runStop(steps, event));
   }
 };
 
