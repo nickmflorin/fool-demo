@@ -94,7 +94,10 @@ export type WorkStep =
       id: string;
       kind: 'call';
       result: null | string;
-      state: CallState;
+      /**
+       * A `held` call was denied by a hook, and the one made again after it is a call of its own.
+       */
+      state: 'held' | CallState;
       tool: string;
     }
   | { checks: readonly string[]; id: string; kind: 'checks' }
