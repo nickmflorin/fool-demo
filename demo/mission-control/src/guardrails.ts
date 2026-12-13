@@ -49,7 +49,14 @@ export interface FileTrail {
      */
     read: string[];
     released: null | number;
+    /**
+     * The rules the log lists. A live gate can name fewer than it counts.
+     */
     rules: HeldRule[];
+    /**
+     * How many rules the write was held on, by the gate's own count.
+     */
+    total: number;
   };
   judge: null | { display: number; rules: number; state: JudgeState };
   stop: null | { display: number; isRunning: boolean };
@@ -581,6 +588,9 @@ export const reduceGuardrails = (
         tone: 'bad',
       });
     case 'gate.held': {
+      const total = Number(
+        /held on (\d+) rule/.exec(event.text ?? '')?.at(1) ?? event.rules.length,
+      );
       const met = event.rules.map(
         (rule): RuleUse => ({
           ...rule,
@@ -599,14 +609,14 @@ export const reduceGuardrails = (
           entry => ({
             ...entry,
             by: event.agentId,
-            hold: { cards: 0, display, read: [], released: null, rules: event.rules },
+            hold: { cards: 0, display, read: [], released: null, rules: event.rules, total },
           }),
         ),
         {
           agentId: event.agentId,
           display,
           pullRequest: null,
-          text: `write gate held ${baseName(event.file)} on ${plural(event.rules.length, 'rule')}`,
+          text: `write gate held ${baseName(event.file)} on ${plural(total, 'rule')}`,
           tone: 'warn',
         },
       );

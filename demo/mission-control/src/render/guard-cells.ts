@@ -82,9 +82,9 @@ const gateCell = ({ hold, written }: FileTrail): Cell => {
     ? {
         at: hold.display,
         mark: 'held',
-        text: `HELD ${hold.read.length} of ${hold.rules.length} read: ${titles}`,
+        text: `HELD ${hold.read.length} of ${hold.total} read: ${titles}`,
       }
-    : { at: hold.released, mark: 'clean', text: `${plural(hold.rules.length, 'rule')}: ${titles}` };
+    : { at: hold.released, mark: 'clean', text: `${plural(hold.total, 'rule')}: ${titles}` };
 };
 
 const linesOf = ({ added, lines, removed }: NonNullable<FileTrail['written']>): string => {
