@@ -4,6 +4,7 @@ import type { Rect } from './effects.ts';
 import type { Grid, Segment } from './grid.ts';
 import type { ShownState, TreeNode, WorkTree } from '../tree.ts';
 
+import { numberOf } from '../agents-view/links.ts';
 import { nodeAt, rootAt } from '../flow.ts';
 import { isSettled } from '../outcome.ts';
 import { agentCount, busy, lastTouched, runningAgents, shownState, waiting } from '../tree.ts';
@@ -517,6 +518,53 @@ const endOf = (
 };
 
 /**
+ * Returns a label in plain words. A skill's can be the arguments it was typed with, of which only
+ * the number says anything to a viewer.
+ */
+const labelOf = (node: TreeNode, label: string): string => {
+  switch (node.kind) {
+    case 'agent':
+    case 'session':
+    case 'step':
+      return plainStep(label);
+    case 'skill': {
+      const number = label.includes('#') ? null : numberOf({ label, name: '' });
+      return number === null
+        ? /[0-9a-f]{7,}\.{2,3}[0-9a-f]{7,}/.test(label)
+          ? ''
+          : plainStep(label)
+        : `#${number}`;
+    }
+  }
+};
+
+/**
+ * Returns what a node works on, in plain words, or nothing where the log does not say.
+ */
+export const targetOf = (tree: WorkTree, node: TreeNode): string => {
+  if (node.label !== null && !node.name.endsWith(node.label)) {
+    const label = labelOf(node, node.label);
+    if (label !== '') {
+      return label;
+    }
+  }
+  switch (node.kind) {
+    case 'agent':
+    case 'skill': {
+      // An agent given no label works on what the session or the skill around it does.
+      const around = ancestry(tree, node)
+        .slice(0, -1)
+        .map(numberOf)
+        .findLast(number => number !== null);
+      return around === undefined ? '' : `#${around}`;
+    }
+    case 'session':
+    case 'step':
+      return '';
+  }
+};
+
+/**
  * Returns one line of the tree: its words as segments, what a finished node came to, and the time
  * it took, which is drawn flush right.
  */
@@ -578,7 +626,10 @@ const lineSegments = (
        twice. */
     !node.name.endsWith(node.label)
   ) {
-    left.push({ fg: Palette.muted, text: ` · ${node.label}` });
+    const target = targetOf(tree, node);
+    if (target !== '') {
+      left.push({ fg: Palette.muted, text: ` · ${target}` });
+    }
   }
   if (!finished && node.detail !== null && node.kind !== 'step') {
     left.push({ fg: Palette.muted, text: ` · ${node.detail}` });

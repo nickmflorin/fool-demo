@@ -78,13 +78,39 @@ export const plainStep = (text: string): string =>
     .replace(/\bJSDoc\b/g, 'doc comment');
 
 /**
+ * Defines what stands before a path of the repository in a full one: a worktree, or the checkout
+ * a live session works in.
+ */
+const CheckoutPath = /^.*\/(?:worktrees\/[^/]+|live\/[^/]+\/[^/]+)\/(?=.)/;
+
+/**
+ * Returns text with no folder of this machine in it: a path under a home folder is told from the
+ * repository's root, or by its last name outside one, and a git command without the folder it ran
+ * in. A film is seen by people who should not learn where its machine keeps things.
+ */
+export const withoutMachine = (text: string): string =>
+  text
+    .replaceAll(/\bgit -C \S+\s+/g, 'git ')
+    .replaceAll(/\bgit -C \S+$/gm, 'git…')
+    .replaceAll(
+      /(?<![\w./-])(?:~|\/(?:Users|home)\/[^\s/`'"(),:;]+)(?:\/[^\s`'"(),:;]*)?/g,
+      path => {
+        const inCheckout = path.replace(CheckoutPath, '');
+        const name = inCheckout === path ? baseName(path.replace(/\/$/, '')) : inCheckout;
+        return path.split('/').length < (path.startsWith('~') ? 2 : 4) || name.startsWith('-Users-')
+          ? '~'
+          : name;
+      },
+    );
+
+/**
  * Returns the one line an agent's report opens with, or null where it tells a viewer nothing: the
- * commit it read, the top of a table or of data, or the words it was launched with.
+ * commit it read, the top of a table or of a numbered list, or the words it was launched with.
  */
 export const plainResult = (summary: string, label: null | string): null | string =>
-  summary === '' || summary === label || /^(?:Head: [0-9a-f]{7,40}$|\||[[{]$)/.test(summary)
+  summary === '' || summary === label || /^(?:Head: [0-9a-f]{7,40}$|\||\d+\. |[[{]$)/.test(summary)
     ? null
-    : summary;
+    : summary.replaceAll('`', '');
 
 /**
  * Returns the name of the rule a check found broken. The formatter has one rule, named as the tool
@@ -122,13 +148,3 @@ export const readable = (markdown: string): string =>
         .replaceAll(/\p{Emoji_Presentation}\uFE0F?\s?/gu, ''),
     )
     .join('\n');
-
-/**
- * Returns what a session ran with no path of the machine it ran on: a file by its place in the
- * repository, and the checkout a git command names left out.
- */
-export const withoutMachine = (text: string): string =>
-  text
-    .replaceAll(/\bgit -C \S+(?: |$)/g, 'git ')
-    .replaceAll(/\/(?:Users|home)\/\S*\/fool-demo\/(?:\.claude\/worktrees\/[^/\s]+\/)?/g, '')
-    .replaceAll(/\/(?:Users|home)\/[^/\s]+/g, '~');

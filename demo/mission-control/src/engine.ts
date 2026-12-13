@@ -14,7 +14,7 @@ import { actionRect, drawActionPanel, promptSegments } from './render/action.ts'
 import { renderShow, tooSmall } from './render/frame.ts';
 import { fit } from './render/grid.ts';
 import { Palette } from './render/theme.ts';
-import { initialState, reduce } from './state.ts';
+import { initialState, reduce, withoutMachineIn } from './state.ts';
 
 export type EngineScenario = WorldOptions['scenario'];
 export type EngineMode = WorldOptions['mode'];
@@ -143,7 +143,7 @@ export const stepEngine = (run: EngineRun, seconds: number): EngineRun => {
   }
   const fromLog = run.world.time;
   const fromClock = run.clock;
-  const events = run.world.tick(seconds * run.speed) as RunEvent[];
+  const events = (run.world.tick(seconds * run.speed) as RunEvent[]).map(withoutMachineIn);
   const clock = fromClock + seconds;
   if (events.length === 0) {
     return { ...run, clock };

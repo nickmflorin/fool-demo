@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { withoutMachineIn } from '../../mission-control/src/state.ts';
 import { readable, withoutMachine } from '../../mission-control/src/words.ts';
 
 describe('readable', () => {
@@ -38,15 +39,54 @@ describe('readable', () => {
 });
 
 describe('withoutMachine', () => {
-  const checkout = '/Users/someone/.local/share/fool-demo/live/someone/fool-demo';
+  const liveCheckout = '/Users/someone/.local/share/fool-demo/live/someone/fool-demo';
+  const checkout = '/Users/someone/.local/share/demo/live/nick/larder';
 
   it.each([
-    [`git -C ${checkout}/.claude/worktrees/97-reorder diff a...b`, 'git diff a...b'],
-    [`cat ${checkout}/packages/pantry/a.mts`, 'cat packages/pantry/a.mts'],
-    [`cat ${checkout}/.claude/worktrees/97-reorder/a.mts`, 'cat a.mts'],
-    ['ls /Users/someone/Downloads', 'ls ~/Downloads'],
+    ['a git command', `git -C ${checkout}/.claude/worktrees/97-fix diff a...b`, 'git diff a...b'],
+    ['a git command cut short', 'Running git -C /Users/someone/.local/sha…', 'Running git…'],
+    [
+      'a file of a worktree',
+      `I changed \`${checkout}/.claude/worktrees/97-fix/src/a.mts\`.`,
+      'I changed `src/a.mts`.',
+    ],
+    ['a file of a checkout', `reads ${checkout}/src/a.mts`, 'reads src/a.mts'],
+    ['a file outside one', 'reads /home/someone/notes/a.md, b.md', 'reads a.md, b.md'],
+    ['a home folder', 'ls /Users/someone', 'ls ~'],
+    ['a folder of sessions', 'ls ~/.claude/projects/-Users-someone-repos', 'ls ~'],
+  ])('leaves no folder of the machine in %s', (_case, text, expected) => {
+    expect(withoutMachine(text)).toBe(expected);
+  });
+
+  it.each(['packages/pantry/src/a.mts', '/code-review', 'https://example.com/home/a', '1/2 done'])(
+    'leaves "%s" as it is',
+    text => {
+      expect(withoutMachine(text)).toBe(text);
+    },
+  );
+
+  it.each([
+    [`git -C ${liveCheckout}/.claude/worktrees/97-reorder diff a...b`, 'git diff a...b'],
+    [`cat ${liveCheckout}/packages/pantry/a.mts`, 'cat packages/pantry/a.mts'],
+    [`cat ${liveCheckout}/.claude/worktrees/97-reorder/a.mts`, 'cat a.mts'],
+    ['ls /Users/someone/Downloads', 'ls Downloads'],
     ['git diff -- packages/pantry', 'git diff -- packages/pantry'],
   ])('tells "%s" as "%s"', (given, shown) => {
     expect(withoutMachine(given)).toBe(shown);
+  });
+});
+
+describe('withoutMachineIn', () => {
+  it("leaves no folder of the machine in an agent's report", () => {
+    const told = withoutMachineIn({
+      at: '2026-12-12T20:00:00.000Z',
+      id: 'writer',
+      kind: 'node.ended',
+      seq: 1,
+      source: 'sessions',
+      state: 'done',
+      summary: 'I changed `/Users/someone/larder/.claude/worktrees/97-fix/src/a.mts`.',
+    });
+    expect(told).toHaveProperty('summary', 'I changed `src/a.mts`.');
   });
 });

@@ -25,6 +25,12 @@ const PeerReviews: ReadonlySet<string> = new Set(['pr-peer-reviewing', 'pr-revie
 export const isPeerReview = ({ name }: Pick<TreeNode, 'name'>): boolean => PeerReviews.has(name);
 
 /**
+ * Tells whether a node reviews a pull request, its own author's or a colleague's.
+ */
+export const isReview = (node: Pick<TreeNode, 'name'>): boolean =>
+  node.name === 'pr-self-reviewing' || isPeerReview(node);
+
+/**
  * Defines the ways a label names an issue or a pull request, the surest first. A live session hands
  * a skill the bare number, with or without flags around it.
  */
@@ -32,7 +38,7 @@ const Numbers = [
   /#(\d+)/,
   /\/(?:pull|issues)\/(\d+)/,
   /\b(?:PR|pull request|issue)\s+(\d+)/i,
-  /^(?:--\S+\s+)*(\d+)(?:\s|$)/,
+  /^(?:(?:--\S+|low|medium|high|xhigh|max)\s+)*(\d+)(?:\s|$)/,
 ] as const;
 
 /**

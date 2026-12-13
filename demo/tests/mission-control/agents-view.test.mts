@@ -135,6 +135,22 @@ describe('layoutChart', () => {
     expect(boxes.filter(({ id }) => /^(?:lens|rules)-/.test(id))).toHaveLength(8);
   });
 
+  it('keeps a row in the order its forks started, whichever of them forked', () => {
+    const review = item('review', {
+      stages: [
+        [
+          item('lead'),
+          item('rules-0'),
+          item('rules-1'),
+          item('rules-2'),
+          item('built-in', { stages: [[item('x')]] }),
+        ],
+      ],
+    });
+    const { boxes } = layoutChart(item('root', { stages: [[review]] }), { ...Half, w: 130 });
+    expect(boxOf(boxes, 'lead').x).toBeLessThan(boxOf(boxes, 'built-in').x);
+  });
+
   it('starts each connector at the box it leaves, where columns are of unequal height', () => {
     const closed = ['a', 'b', 'c', 'd', 'e'].map(id => item(id, { isClosed: true }));
     const review = item('review', { keepsForks: true, stages: [closed, [item('refuter')]] });
@@ -459,6 +475,7 @@ describe('numberOf', () => {
   it.each([
     ['#12 · refute findings', 12],
     ['11', 11],
+    ['low 107', 107],
     ['--self 12', 12],
     ['expiry window --issue 7', 7],
     ['Lead review of PR 11', 11],
@@ -475,7 +492,11 @@ describe('plainResult', () => {
     expect(plainResult('2 findings fixed', 'Fix PR 12')).toBe('2 findings fixed');
   });
 
-  it.each(['', 'Head: c32ab78', '| Row | Verdict |', '{', 'Review PR 12'])(
+  it('shows no code quotes', () => {
+    expect(plainResult('I changed `reorder.mts`', null)).toBe('I changed reorder.mts');
+  });
+
+  it.each(['', '1. Specs changed', 'Head: c32ab78', '| Row | Verdict |', '{', 'Review PR 12'])(
     'drops "%s"',
     summary => {
       expect(plainResult(summary, 'Review PR 12')).toBeNull();
@@ -507,6 +528,22 @@ describe('the calls a node made', () => {
     ].reduce((state, event) => reduce(state, event, 0, 0), initialState());
     expect(dossiers['agent-1'].calls.map(({ text }) => text)).toStrictEqual(['reads reorder.mts']);
     expect(dossiers['nick'].calls.map(({ text }) => text)).toStrictEqual(['Open the pull request']);
+  });
+
+  it('tells the rule files a reviewer reads as one, however many, beside its other calls', () => {
+    const {
+      activity: { dossiers },
+    } = [
+      call('reader:diff', { detail: 'git diff a...b', tool: 'Bash' }),
+      ...Array.from({ length: 14 }, (_file, index) =>
+        call(`reader:${index}`, { detail: `review-107/rules-${index}.md`, tool: 'Read' }),
+      ),
+      call('reader:again', { detail: 'review-107/rules-3.md', tool: 'Read' }),
+    ].reduce((state, event) => reduce(state, event, 0, 0), initialState());
+    expect(dossiers['reader'].calls.map(({ text }) => text)).toStrictEqual([
+      'git diff a...b',
+      'reads 14 rule files',
+    ]);
   });
 });
 

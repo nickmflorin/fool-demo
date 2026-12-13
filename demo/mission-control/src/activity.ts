@@ -172,9 +172,15 @@ export interface CallRow {
    */
   file: null | string;
   id: string;
-  state: 'done' | 'failed' | 'running';
+  /**
+   * The rule files a reviewer was handed and has read, by path, or null for any other call.
+   */
+  ruleFiles: null | Readonly<Record<string, CallState>>;
+  state: CallState;
   text: string;
 }
+
+type CallState = 'done' | 'failed' | 'running';
 
 /**
  * Everything under the hood of one agent, for the inspector and the code pipeline.
@@ -305,6 +311,11 @@ const CallWords = {
   Write: { isFile: true, words: 'writes ' },
 } as const;
 
+/**
+ * Defines a file of rules a review cuts its corpus into for its readers, such as `rules-12.md`.
+ */
+const RuleFile = /(?:^|\/)rules-\d+\.md$/;
+
 const callOf = (
   { detail, id, state = 'done', tool }: Extract<RunEvent, { kind: 'chat.tool' }>,
   display: number,
@@ -319,17 +330,40 @@ const callOf = (
     case 'done':
     case 'failed':
     case 'running':
-      return { display, file, id, state, text: `${told.words}${file ?? detail}` };
+      return tool === 'Read' && RuleFile.test(detail)
+        ? ruleReads({ [detail]: state }, display)
+        : { display, file, id, ruleFiles: null, state, text: `${told.words}${file ?? detail}` };
     case 'held':
       // It is told by the guardrail that held it.
       return null;
   }
 };
 
-const withCall = (calls: readonly CallRow[], row: CallRow): CallRow[] =>
-  calls.some(({ id }) => id === row.id)
+/**
+ * Returns the one row that tells every rule file a reviewer reads, since their names say nothing to
+ * a viewer and would push its other calls out.
+ */
+const ruleReads = (ruleFiles: Readonly<Record<string, CallState>>, display: number): CallRow => ({
+  display,
+  file: null,
+  id: 'rule-files',
+  ruleFiles,
+  state: Object.values(ruleFiles).includes('running') ? 'running' : 'done',
+  text: `reads ${plural(Object.keys(ruleFiles).length, 'rule file')}`,
+});
+
+const withCall = (calls: readonly CallRow[], row: CallRow): CallRow[] => {
+  if (row.ruleFiles !== null) {
+    const before = calls.find(({ ruleFiles }) => ruleFiles !== null);
+    return [
+      ...calls.filter(call => call !== before),
+      ruleReads({ ...before?.ruleFiles, ...row.ruleFiles }, row.display),
+    ].slice(-MostCalls);
+  }
+  return calls.some(({ id }) => id === row.id)
     ? calls.map(call => (call.id === row.id ? { ...row, display: call.display } : call))
     : [...calls, row].slice(-MostCalls);
+};
 
 const dossier = (
   activity: Activity,

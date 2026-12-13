@@ -21,7 +21,7 @@ import { completed } from './live-events.ts';
 import { lookup } from './lookup.ts';
 import { initialStory, reduceStory } from './story.ts';
 import { changeOwnerOf, initialTree, reduceTree } from './tree.ts';
-import { baseName, plural, singularCounts } from './words.ts';
+import { baseName, plural, singularCounts, withoutMachine } from './words.ts';
 
 export type Tone =
   | 'accent'
@@ -1124,24 +1124,32 @@ const ConflictFile = /^[^\s]*[./][^\s]*$/;
  * about a file that does not exist.
  */
 const readable = (raw: RunEvent): RunEvent => {
-  const event = inSingular(raw) as RunEvent;
+  const event = withWords(raw, singularCounts) as RunEvent;
   return event.kind === 'pr.state' && event.conflict !== '' && !ConflictFile.test(event.conflict)
     ? { ...event, conflict: '' }
     : event;
 };
 
 /**
- * Returns a value with every string in it read through `singularCounts`, so no source's
- * `1 reviews posted` reaches the screen.
+ * Returns a value with every string in it read through `read`.
  */
-const inSingular = (value: unknown): unknown =>
+const withWords = (value: unknown, read: (text: string) => string): unknown =>
   typeof value === 'string'
-    ? singularCounts(value)
+    ? read(value)
     : Array.isArray(value)
-      ? value.map(inSingular)
+      ? value.map(item => withWords(item, read))
       : value !== null && typeof value === 'object'
-        ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, inSingular(item)]))
+        ? Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [key, withWords(item, read)]),
+          )
         : value;
+
+/**
+ * Returns an event with no folder of this machine in any of its words, which is how a run takes it
+ * in, so no view of the run can show one.
+ */
+export const withoutMachineIn = (event: RunEvent): RunEvent =>
+  withWords(event, withoutMachine) as RunEvent;
 
 export const reduce = (
   state: BoardState,

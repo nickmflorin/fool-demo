@@ -7,20 +7,20 @@ import type { FrameContext } from '../render/context.ts';
 import type { Rect } from '../render/effects.ts';
 import type { Grid, Segment, Style } from '../render/grid.ts';
 import type { MarkedKind } from '../render/marks.ts';
-import type { TreeKind, TreeNode, WorkTree } from '../tree.ts';
+import type { TreeKind, TreeNode } from '../tree.ts';
 
 import { nodeAt } from '../flow.ts';
 import { lookup } from '../lookup.ts';
 import { clip, fit, width, wrap } from '../render/grid.ts';
 import { GuardMarks, KindMarks, markedName } from '../render/marks.ts';
 import { developerColor, Palette, span } from '../render/theme.ts';
-import { ancestry, readsOnly, rulesLoaded, spinner } from '../render/tree.ts';
+import { readsOnly, rulesLoaded, spinner, targetOf } from '../render/tree.ts';
 import { ruleCard } from '../rule-cards.ts';
 import { shownState } from '../tree.ts';
 import { plainStep, plural } from '../words.ts';
 
 import { isQuiet, startedBy } from './items.ts';
-import { numberOf } from './links.ts';
+import { isReview, numberOf } from './links.ts';
 
 /**
  * Defines what the boxes depend on: the run, the moment and the size of the screen.
@@ -46,53 +46,6 @@ export const titleOf = (node: TreeNode): string => {
       return node.name;
     case 'session':
       return node.parent === null ? (node.name.split(' · ')[0] ?? node.name) : node.name;
-  }
-};
-
-/**
- * Returns a label in plain words. A skill's can be the arguments it was typed with, of which only
- * the number says anything to a viewer.
- */
-const labelOf = (node: TreeNode, label: string): string => {
-  switch (node.kind) {
-    case 'agent':
-    case 'session':
-    case 'step':
-      return plainStep(label);
-    case 'skill': {
-      const number = label.includes('#') ? null : numberOf({ label, name: '' });
-      return number === null
-        ? /[0-9a-f]{7,}\.{2,3}[0-9a-f]{7,}/.test(label)
-          ? ''
-          : plainStep(label)
-        : `#${number}`;
-    }
-  }
-};
-
-/**
- * Returns what a node works on, in plain words, or nothing where the log does not say.
- */
-export const targetOf = (tree: WorkTree, node: TreeNode): string => {
-  if (node.label !== null && !node.name.endsWith(node.label)) {
-    const label = labelOf(node, node.label);
-    if (label !== '') {
-      return label;
-    }
-  }
-  switch (node.kind) {
-    case 'agent':
-    case 'skill': {
-      // An agent given no label works on what the session or the skill around it does.
-      const around = ancestry(tree, node)
-        .slice(0, -1)
-        .map(numberOf)
-        .findLast(number => number !== null);
-      return around === undefined ? '' : `#${around}`;
-    }
-    case 'session':
-    case 'step':
-      return '';
   }
 };
 
@@ -297,22 +250,24 @@ export interface Deed {
 }
 
 /**
+ * Returns the last calls a node made. A developer's own session is not named by its calls, so they
+ * are kept under the developer.
+ */
+const callsOf = (ctx: ChartContext, node: TreeNode): readonly CallRow[] =>
+  lookup(ctx.state.activity.dossiers, node.parent === null ? node.developer : node.id)?.calls ?? [];
+
+/**
  * Lists what a node did itself, newest first: its steps, and the calls it made that no step tells.
  */
 export const workOf = (ctx: ChartContext, node: TreeNode): Deed[] => {
   const { steps } = startedBy(ctx.state.tree, node, ctx.display);
-  // A developer's own session is not named by the calls it makes.
-  const { calls } = lookup(
-    ctx.state.activity.dossiers,
-    node.parent === null ? node.developer : node.id,
-  ) ?? { calls: [] };
   return [
     ...steps.map(step => ({
       at: step.started,
       mark: stateMark(ctx, step),
       text: plainStep(step.name),
     })),
-    ...calls
+    ...callsOf(ctx, node)
       .filter(({ file }) => file === null || !steps.some(({ name }) => name.includes(file)))
       .map(({ display, state, text }) => ({
         at: display,
@@ -362,8 +317,11 @@ export const linesOf = (
   }
   const held = heldBy(ctx, node);
   const { read } = rulesOf(ctx, node);
-  // The rules are counted only where they are not named below.
-  const loaded = read.length > 0 ? 0 : rulesLoaded(node);
+  // The rules are counted only where they are neither named nor counted below.
+  const loaded =
+    read.length > 0 || callsOf(ctx, node).some(({ ruleFiles }) => ruleFiles !== null)
+      ? 0
+      : rulesLoaded(node);
   return [
     [
       mark,
@@ -405,9 +363,10 @@ const roomFor = (node: TreeNode): Pick<Item, 'keepsForks' | 'lines'> => {
         lines: node.name === 'pr-reviewer' ? 4 : readsOnly(node) ? 3 : 6,
       };
     case 'session':
-    case 'skill':
     case 'step':
       return { keepsForks: false, lines: 2 };
+    case 'skill':
+      return { keepsForks: isReview(node), lines: 2 };
   }
 };
 
