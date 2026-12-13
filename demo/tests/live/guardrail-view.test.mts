@@ -91,6 +91,7 @@ const opened = () => {
         message: { content: [{ text, type: 'text' }] },
         type: 'user',
       }),
+    write: (path: string) => call('Write', { content: 'a', file_path: path }, 'ok'),
   };
 };
 
@@ -108,8 +109,8 @@ describe('the guardrails of a live session, in the words its hooks print', () =>
       agentId: Agent,
       file: File,
       rules: [
-        { id: 'code-quality/data-transformations', title: 'data transformations' },
-        { id: 'code-quality/typescript/type-widening', title: 'type widening' },
+        { id: 'code-quality/data-transformations', title: 'Data Transformations' },
+        { id: 'code-quality/typescript/type-widening', title: 'Type Widening' },
       ],
     });
     expect(held.text).toMatch(/^WRITE GATE: this write to \S+ is held on 2 rule\(s\)/);
@@ -200,6 +201,37 @@ describe('the guardrails of a live session, in the words its hooks print', () =>
       sha: '147877e',
       state: 'committed',
     });
+  });
+
+  it('finds the doc block a commit is refused for, once, and fixes it at the commit', () => {
+    const { commit, edit } = opened();
+    edit('ok');
+    const refusal =
+      'PreToolUse:Bash hook error: DOC DEBT: this commit carries 1 file(s) that code agents left ' +
+      `owing prose: ${File}. Read the ledger with: yarn rules:doc-debt --session x.`;
+    const [first, second] = [commit(refusal, true), commit(refusal, true)];
+    expect(of(first, 'finding.raised')).toMatchObject([
+      { file: File, message: 'a new declaration still owes its doc block', tool: 'jsdoc' },
+    ]);
+    expect(of(second, 'finding.raised')).toStrictEqual([]);
+    expect(of(first, 'commit.run').at(-1)).toMatchObject({
+      findings: 1,
+      state: 'refused',
+      text: 'DOC DEBT: this commit carries 1 file(s) that code agents left owing prose',
+    });
+    expect(of(commit(Committed), 'finding.fixed').map(({ id }) => id)).toStrictEqual(
+      of(first, 'finding.raised').map(({ id }) => id),
+    );
+  });
+
+  it('tells nothing of a note a session writes outside the repository', () => {
+    const { commit, write } = opened();
+    expect(of(write('/tmp/claude/pr-97-body.md'), 'code.written')).toStrictEqual([]);
+    expect(of(write('/c/.store/notes.json'), 'code.written')).toStrictEqual([]);
+    write('/c/docs/page.md');
+    const done = commit(Committed);
+    expect(of(done, 'commit.run').at(-1)?.files).toStrictEqual(['docs/page.md']);
+    expect(of(done, 'judge.run')).toStrictEqual([]);
   });
 
   it('tells a finding reported again once', () => {

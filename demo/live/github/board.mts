@@ -1,3 +1,5 @@
+import { basename } from 'node:path';
+
 import { z } from 'zod';
 
 import type {
@@ -51,6 +53,60 @@ const ReviewsQuery = [
   `comments(first: 20) { nodes { ${CommentFields} } } } }`,
   '} } }',
 ].join(' ');
+
+const FailureQuery = [
+  'query($owner: String!, $repo: String!, $number: Int!)',
+  '{ repository(owner: $owner, name: $repo) { pullRequest(number: $number) {',
+  'commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 20) { nodes {',
+  '... on StatusContext { context state description } } } } } } }',
+  '} } }',
+].join(' ');
+
+const FailureSchema = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequest: z.object({
+        commits: z.object({
+          nodes: z.array(
+            z.object({
+              commit: z.object({
+                statusCheckRollup: z
+                  .object({
+                    contexts: z.object({
+                      nodes: z.array(
+                        z.object({
+                          context: z.string().optional(),
+                          description: z.string().nullish(),
+                          state: z.string().optional(),
+                        }),
+                      ),
+                    }),
+                  })
+                  .nullable(),
+              }),
+            }),
+          ),
+        }),
+      }),
+    }),
+  }),
+});
+
+const FailureLength = 100;
+
+/**
+ * Returns what failed from what a check says of itself: the compiler's error by its file and line,
+ * and anything else in the check's own words, without the colors of a terminal.
+ */
+export const failureIn = (description: string): string => {
+  const text = plain(description.replaceAll(/(?:\^\[|\u001B)\[\d*m/g, ''))
+    .replace(/\s*\(simulated CI\)\s*$/, '')
+    .trim();
+  const error = /(\S+?\.\w+):(\d+):\d+ - error (TS\d+)/.exec(text);
+  return error === null
+    ? text.slice(0, FailureLength)
+    : `typecheck, ${basename(error[1])}:${error[2]}, ${error[3]}`;
+};
 
 const CommentSchema = z.object({
   author: z.object({ login: z.string() }).nullable(),
@@ -250,7 +306,7 @@ export class LiveBoard {
     this.#surroundings = next;
     const changes = events.map(({ body }) => body as RunEventBody);
     for (const pr of snapshot.pullRequests) {
-      changes.push(...this.#stageOf(pr), ...(await this.#reviewsOf(pr)));
+      changes.push(...(await this.#stageOf(pr)), ...(await this.#reviewsOf(pr)));
     }
     return { changes, snapshot };
   }
@@ -270,6 +326,25 @@ export class LiveBoard {
       throw new Error(`GitHub answered ${String(answer.status)}`);
     }
     return answer.json();
+  }
+
+  /**
+   * Tells the step a pull request has reached, where that has changed.
+   */
+  /**
+   * Returns what failed in a pull request's checks, or null where GitHub does not say.
+   */
+  async #failureOf(number: number): Promise<null | string> {
+    try {
+      const { data } = FailureSchema.parse(await this.#ask(FailureQuery, { number }));
+      const failed = data.repository.pullRequest.commits.nodes
+        .flatMap(({ commit }) => commit.statusCheckRollup?.contexts.nodes ?? [])
+        .find(({ state }) => state === 'ERROR' || state === 'FAILURE');
+      return failed?.description == null ? null : failureIn(failed.description);
+    } catch {
+      // The stage is told without it.
+      return null;
+    }
   }
 
   #isNew(id: string): boolean {
@@ -378,17 +453,19 @@ export class LiveBoard {
     ];
   }
 
-  /**
-   * Tells the step a pull request has reached, where that has changed.
-   */
-  #stageOf(pr: PullRequest): RunEventBody[] {
+  async #stageOf(pr: PullRequest): Promise<RunEventBody[]> {
     const checks = found(Checks, pr.checks);
     const { operation, progress, status, text } = StepOf[pr.state](pr.number, checks);
     const before = this.#stages.get(pr.number);
     if (before === text || (before === undefined && pr.state in Settled)) {
       return [];
     }
+    // A push leaves a pull request without checks for a moment, and opens it no second time.
+    if (before !== undefined && IsOpen[pr.state] && checks === null) {
+      return [];
+    }
     this.#stages.set(pr.number, text);
+    const failure = checks === CheckSteps.failed ? await this.#failureOf(pr.number) : null;
     return [
       {
         actor: 'agent',
@@ -399,7 +476,7 @@ export class LiveBoard {
         queuePosition: null,
         status,
         step: operation,
-        text,
+        text: failure === null ? text : `${text}: ${failure}`,
         writer: null,
       },
     ];

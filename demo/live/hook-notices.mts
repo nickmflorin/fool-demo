@@ -76,7 +76,8 @@ const AdviceSection =
 const Deferred = /PROSE DEFERRED: this write to \S+ adds a comment or a JSDoc block/;
 const StopHold = /check-runner \((at-(?:subagent-)?stop)\) (?:still )?holds the turn on[^.\n]*\./;
 const CommitRefusal = /check-runner \(at-commit\) refuses the commit on[^.\n]*\./;
-const DebtRefusal = /DOC DEBT: this commit carries \d+ file\(s\) that code agents left owing prose/;
+const DebtRefusal =
+  /(DOC DEBT: this commit carries \d+ file\(s\) that code agents left owing prose): (.+?)\. (?:Read|Leave)/;
 const OwedLine = /^- (\S+): .+ \(.+\)$/gm;
 const Committed = /^\[[^\]\n]*?\b([0-9a-f]{7,40})\] /m;
 const Located = /^(\S+?\.\w+):(\d+)(?::\d+)? (?:- )?(.+?) \(([^()]+)\)$/gm;
@@ -202,8 +203,17 @@ export const findingsIn = (text: string): ReportedFinding[] => [
  * Reads what a `git commit` came to from what it printed, or from what refused to run it.
  */
 export const commitOutcomeIn = (text: string): CommitOutcome => ({
-  findings: CommitRefusal.test(text) ? findingsIn(text) : [],
-  refusal: CommitRefusal.exec(text)?.[0] ?? DebtRefusal.exec(text)?.[0] ?? null,
+  findings: [
+    ...(CommitRefusal.test(text) ? findingsIn(text) : []),
+    ...(DebtRefusal.exec(text)?.at(2)?.split(', ') ?? []).map(file => ({
+      file,
+      line: null,
+      message: 'a new declaration still owes its doc block',
+      rule: 'code-quality/style/commenting/jsdoc/content',
+      tool: 'jsdoc' as const,
+    })),
+  ],
+  refusal: CommitRefusal.exec(text)?.[0] ?? DebtRefusal.exec(text)?.at(1) ?? null,
   restaged: filesUnder(
     /check-runner rewrote and re-staged \d+ file\(s\):\n((?:[\w-]+: \S+\n?)+)/,
     text,

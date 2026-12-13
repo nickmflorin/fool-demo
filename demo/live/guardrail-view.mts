@@ -31,6 +31,11 @@ type Body<K extends RunEventBody['kind']> = Extract<RunEventBody, { kind: K }>;
 const ExcerptLines = 4;
 
 /**
+ * Checks whether a file is code, which is all the judge reads.
+ */
+const isCode = (file: string): boolean => /\.[cm]?[jt]sx?$/.test(file);
+
+/**
  * Defines how many rules the judge holds a file to.
  */
 const JudgedRules = 5;
@@ -191,7 +196,7 @@ export class GuardrailView {
         });
         return;
       }
-      for (const file of /^rule-diff: /m.test(text) ? files : []) {
+      for (const file of /^rule-diff: /m.test(text) ? files.filter(isCode) : []) {
         this.#judged(agentId, file, 'commit', []);
       }
       this.#settle(isRoot ? null : agentId);
