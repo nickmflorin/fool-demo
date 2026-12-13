@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +10,7 @@ import type { CheckName, RunEventBody, Source } from '../mission-control/src/eve
 
 import { topicOf } from '../mission-control/src/tree.ts';
 
+import { LiveDirectory } from './checkout.mts';
 import { changeOf, GuardrailView } from './guardrail-view.mts';
 import { heldWriteIn, turnedBackIn } from './hook-notices.mts';
 import { readStreamMessage } from './stream.mts';
@@ -121,6 +123,25 @@ const textAt = (path: string): null | string => {
   }
 };
 
+/**
+ * Defines where a session's clone and its worktrees are on this machine, which no one else has.
+ */
+const Checkouts = new RegExp(
+  `${LiveDirectory.replaceAll('.', '\\.')}/[\\w-]+/[\\w-]+(?:/\\.claude/worktrees/[\\w.-]+)?`,
+  'g',
+);
+
+/**
+ * Returns a text with the paths in it as the repository names them, and the home directory as a
+ * shell does. A git command on the checkout is one on the repository, which is where it runs.
+ */
+export const withoutPaths = (text: string): string =>
+  text
+    .replaceAll(new RegExp(`\\bgit -C (["']?)${Checkouts.source}\\1(?=\\s)`, 'g'), 'git')
+    .replaceAll(new RegExp(`${Checkouts.source}/`, 'g'), '')
+    .replaceAll(Checkouts, 'the repository')
+    .replaceAll(homedir(), '~');
+
 const DetailLength = 160;
 const RuleFile = /\.rule-(?:library|cards)\/(.+)\.md$/;
 
@@ -146,7 +167,7 @@ const DetailKeys = {
 const hasLine = (tool: string): tool is keyof typeof DetailKeys => Object.hasOwn(DetailKeys, tool);
 
 const shortened = (text: string): string => {
-  const line = plain(text).split('\n', 1).join('').trim();
+  const line = plain(withoutPaths(text)).split('\n', 1).join('').trim();
   return line.length > DetailLength ? `${line.slice(0, DetailLength - 1)}…` : line;
 };
 
@@ -477,9 +498,7 @@ export class SessionView {
       this.#lines.delete(call);
       this.#show(line, state);
     }
-    if (agent.hasWritten) {
-      this.#guardrails.agentEnded(id);
-    }
+    this.#guardrails.agentEnded(id, agent.hasWritten);
     this.#tell({
       agentId: id,
       kind: 'agent.finished',
@@ -920,7 +939,12 @@ export class SessionView {
   }
 
   #tell(body: RunEventBody): void {
-    this.#told.push({ body, source: 'sessions' });
+    // A path can be in anything a session or a hook says, so each event is looked over as it goes.
+    const text = JSON.stringify(body);
+    this.#told.push({
+      body: text.includes(homedir()) ? (JSON.parse(withoutPaths(text)) as RunEventBody) : body,
+      source: 'sessions',
+    });
   }
 
   /**

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -6,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import type { StreamMessage } from '../../live/stream.mts';
 import type { RunEventBody } from '../../mission-control/src/events.ts';
 
-import { SessionView } from '../../live/session-view.mts';
+import { LiveDirectory } from '../../live/checkout.mts';
+import { SessionView, withoutPaths } from '../../live/session-view.mts';
 
 type BodyOf<Kind extends RunEventBody['kind']> = Extract<RunEventBody, { kind: Kind }>;
 
@@ -126,6 +128,26 @@ describe('the work tree of a live session', () => {
     expect(of(body, 'node.ended').map(({ id }) => id)).toStrictEqual([
       'skill:issue-planning',
       'skill:ai-sweeping-doc-debt',
+    ]);
+  });
+
+  it('has no path of this machine in anything it tells', () => {
+    const clone = join(LiveDirectory, 'nickmflorin', 'fool-demo');
+    const worktree = join(clone, '.claude', 'worktrees', 'one');
+    expect(
+      [
+        `git -C ${worktree} status --short`,
+        `git -C "${clone}" log`,
+        `changed ${worktree}/packages/units/src/money.mts and ${clone}/README.md`,
+        `this session works in ${clone}, and reaches ${worktree}`,
+        `cat ${homedir()}/notes.md`,
+      ].map(withoutPaths),
+    ).toStrictEqual([
+      'git status --short',
+      'git log',
+      'changed packages/units/src/money.mts and README.md',
+      'this session works in the repository, and reaches the repository',
+      'cat ~/notes.md',
     ]);
   });
 
