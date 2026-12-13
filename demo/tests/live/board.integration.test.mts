@@ -90,4 +90,25 @@ describe('the board of a live run', () => {
     await changes('pr.state');
     expect(board.answered.has(number)).toBe(true);
   });
+
+  it('leaves out a pull request that was over before the run opened', async () => {
+    expect.hasAssertions();
+    fixture.commit('fix/old', { 'src/old.mts': 'export const b = 1;\n' }, 'fix: old');
+    const { number } = fixture.github.createPullRequest(Presenter, {
+      head: 'fix/old',
+      title: 'fix: old',
+    });
+    fixture.github.createReview(Teammate, number, { body: 'From before.', event: 'COMMENT' });
+    fixture.github.updateIssue(Presenter, number, { state: 'closed' });
+    const later = LiveBoard.of({
+      api: server.address,
+      repository: 'nickmflorin/fool-demo',
+      surroundings: RunSurroundings.starting(DateTime.utc()),
+      token: fakeTokenOf(Presenter),
+    });
+    const { changes: told } = await later.read('2026-12-11T14:00:00.000Z');
+    expect(
+      told.flatMap(change => (change.kind === 'review.posted' ? [change.pullRequest] : [])),
+    ).not.toContain(number);
+  });
 });
