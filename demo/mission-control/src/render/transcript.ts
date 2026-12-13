@@ -248,11 +248,12 @@ const planLines = (
       }
       const agent =
         cast >= 0 && index > cast && bullet !== '' ? /^[\w-]+/.exec(said)?.at(0) : undefined;
-      const isHeading = bullet === '' && lines.at(index + 1)?.text.startsWith('- ') === true;
+      const isHeading =
+        /^[A-Z]\w*( [A-Z]\w*)*$/.test(text) && lines.at(index + 1)?.text.startsWith('- ') === true;
       return wrap(
         { ...Plain, text: `  ${bullet}` },
         agent === undefined
-          ? inline(said, isHeading && !said.includes(' ') ? Strong : Plain)
+          ? inline(said, isHeading ? Strong : Plain)
           : [...markedName('agent', agent), ...inline(said.slice(agent.length), Plain)],
         size,
       );
