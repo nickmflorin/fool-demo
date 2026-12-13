@@ -178,6 +178,7 @@ const opening = (sim: Sim, repo: null | string, talks: boolean): void => {
       developer: developer.id,
       kind: 'session',
       label: talks ? TalkLabel : titles.label,
+      ...(talks ? { model: 'sonnet' } : {}),
       name: `${developer.name} · ${titles.role}`,
       parent: null,
     });

@@ -240,6 +240,7 @@ export class Conversation {
       developer: developer.id,
       kind: 'session',
       label: TalkLabel,
+      model: 'sonnet',
       name: `${developer.name} · orchestrator`,
       parent: null,
     });

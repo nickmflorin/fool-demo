@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+
+import type { RunEventBody } from '../../mission-control/src/events.ts';
+
+import { SessionView } from '../../live/session-view.mts';
+
+const Agent = 'agent-1';
+const File = 'packages/pantry/src/pantry.mts';
+
+const Gate =
+  `PreToolUse:Edit hook error: WRITE GATE: this write to ${File} is held on 2 rule(s) whose ` +
+  'requirements cards follow. Repeat the same write in line with them.\n\n' +
+  'Card: .rule-library/code-quality/data-transformations.md\n# Data Transformations\n\n' +
+  'Card: .rule-library/code-quality/typescript/type-widening.md\n# Type Widening\n\n' +
+  'WRITE SCOPE: 1 further rule(s) attach on write\n- .rule-library/code-quality/unrelated.md';
+
+const JudgeFinding =
+  `${File}: code-quality/typescript/type-widening: The added expiringWithin method is annotated ` +
+  'to return readonly PantryItem[], but its body returns PantryItem[]. (requirement: **Annotate ' +
+  'the return with what the body produces.**)';
+
+const RefusedCommit = `Exit code 1
+rule-diff: 5 rules over 2 files (0 judged), 0.0s, 0 tokens
+check-runner timings: eslint-typed 2.0s, prettier 1.2s, rule-diff 0.2s.
+check-runner rewrote and re-staged 1 file(s):
+eslint-typed: ${File}
+eslint-typed: 1 finding(s).
+${File}:24:39 Unsafe call of a type that could not be resolved. (@typescript-eslint/no-unsafe-call)
+rule-diff: 1 finding(s).
+${JudgeFinding}
+check-runner (at-commit) refuses the commit on 2 finding(s). Resolve them.
+pre-commit: 7s`;
+
+const Committed = `rule-diff: 5 rules over 2 files (1 judged), 3.0s, 900 tokens
+check-runner timings: eslint-typed 2.0s, rule-diff 3.0s.
+pre-commit: 7s
+[feat/7-expiry 147877e12] feat(pantry): list what expires
+ 2 files changed, 12 insertions(+), 1 deletion(-)`;
+
+/**
+ * Opens a session with one agent in it, and returns what takes the stream's messages.
+ */
+const opened = () => {
+  const view = SessionView.of({ id: 'nick', name: 'Nick' }, { checkout: '/c', model: 'sonnet' });
+  view.open();
+  view.take({
+    description: 'Implement issue 7',
+    subagent_type: 'planned-code-writer',
+    subtype: 'task_started',
+    task_id: Agent,
+    type: 'system',
+  });
+  let count = 0;
+
+  const bodies = (message: unknown): RunEventBody[] => view.take(message).map(({ body }) => body);
+
+  const call = (name: string, input: Record<string, unknown>, result: string, isError = false) => {
+    count += 1;
+    const id = `call-${String(count)}`;
+    return [
+      ...bodies({
+        agent_id: Agent,
+        message: { content: [{ id, input, name, type: 'tool_use' }] },
+        type: 'assistant',
+      }),
+      ...bodies({
+        agent_id: Agent,
+        message: {
+          content: [{ content: result, is_error: isError, tool_use_id: id, type: 'tool_result' }],
+        },
+        type: 'user',
+      }),
+    ];
+  };
+
+  const edit = (result: string, isError = false) =>
+    call(
+      'Edit',
+      { file_path: `/c/${File}`, new_string: 'a\nc', old_string: 'a\nb' },
+      result,
+      isError,
+    );
+  return {
+    bodies,
+    commit: (result: string, isError = false) =>
+      call('Bash', { command: 'git commit -m "feat: x"' }, result, isError),
+    edit,
+    tells: (text: string) =>
+      bodies({
+        agent_id: Agent,
+        message: { content: [{ text, type: 'text' }] },
+        type: 'user',
+      }),
+  };
+};
+
+const of = <K extends RunEventBody['kind']>(
+  events: readonly RunEventBody[],
+  kind: K,
+): Extract<RunEventBody, { kind: K }>[] =>
+  events.filter((event): event is Extract<RunEventBody, { kind: K }> => event.kind === kind);
+
+describe('the guardrails of a live session, in the words its hooks print', () => {
+  it('tells a held write with the rules that hold it, and what released it', () => {
+    const { edit } = opened();
+    const [held] = of(edit(Gate, true), 'gate.held');
+    expect(held).toMatchObject({
+      agentId: Agent,
+      file: File,
+      rules: [
+        { id: 'code-quality/data-transformations', title: 'data transformations' },
+        { id: 'code-quality/typescript/type-widening', title: 'type widening' },
+      ],
+    });
+    expect(held.text).toMatch(/^WRITE GATE: this write to \S+ is held on 2 rule\(s\)/);
+    const landed = edit('ok');
+    expect(of(landed, 'gate.released')).toMatchObject([{ cards: 2, id: held.id, reads: 0 }]);
+    expect(of(landed, 'code.written')).toMatchObject([
+      { added: 1, excerpt: ['-b', '+c'], removed: 1, stage: 'written' },
+    ]);
+  });
+
+  it('tells a write refused for its prose', () => {
+    const { edit } = opened();
+    const refusal = `PROSE DEFERRED: this write to ${File} adds a comment or a JSDoc block`;
+    expect(of(edit(refusal, true), 'prose.deferred')).toMatchObject([
+      { agentId: Agent, file: File, text: expect.stringMatching(/^PROSE DEFERRED: /) as string },
+    ]);
+  });
+
+  it('tells what a commit was refused on, and settles it with the one that goes through', () => {
+    const { commit, edit } = opened();
+    edit('ok');
+    const refused = commit(RefusedCommit, true);
+    expect(of(refused, 'commit.run').map(({ state }) => state)).toStrictEqual([
+      'started',
+      'restaged',
+      'refused',
+    ]);
+    expect(
+      of(refused, 'finding.raised').map(({ by, line, rule, tool }) => [by, line, rule, tool]),
+    ).toStrictEqual([
+      [undefined, 24, '@typescript-eslint/no-unsafe-call', 'eslint'],
+      ['judge', 1, 'code-quality/typescript/type-widening', 'rules'],
+    ]);
+    expect(of(refused, 'owed.changed')).toMatchObject([{ now: 1, what: 'findings' }]);
+
+    const done = commit(Committed);
+    expect(of(done, 'finding.fixed').map(({ id }) => id)).toStrictEqual(
+      of(refused, 'finding.raised').map(({ id }) => id),
+    );
+    expect(of(done, 'commit.run').at(-1)).toMatchObject({
+      files: [File],
+      sha: '147877e',
+      state: 'committed',
+    });
+  });
+
+  it('tells a finding reported again once', () => {
+    const { commit, edit, tells } = opened();
+    edit('ok');
+    commit(RefusedCommit, true);
+    const told = tells(
+      `check-runner (at-subagent-stop) holds the turn on 1 finding(s).\n\n${JudgeFinding}`,
+    );
+    expect(of(told, 'finding.raised')).toStrictEqual([]);
+    expect(of(told, 'stop.run')).toMatchObject([{ findings: 1, scope: 'agent', state: 'held' }]);
+  });
+
+  it('counts the prose an agent leaves owing until the commit that carries its file', () => {
+    const { commit, edit, tells } = opened();
+    edit('ok');
+    const told = tells(
+      'DOC DEBT: your writes left these declarations owing prose, which the dispatching session ' +
+        `writes afterwards.\n\n- ${File}: expiringWithin (method, no block)\n` +
+        `- ${File}: daysLeft (const, no block)\n`,
+    );
+    expect(of(told, 'owed.changed')).toMatchObject([{ files: 1, now: 2, what: 'doc-blocks' }]);
+    expect(of(commit(Committed), 'owed.changed').at(-1)).toMatchObject({ files: 0, now: 0 });
+  });
+
+  it('tells the file the formatter rewrote, under the agent that wrote it', () => {
+    const { bodies, edit } = opened();
+    edit('ok');
+    const stdout = JSON.stringify({
+      hookSpecificOutput: {
+        additionalContext: `check-runner rewrote 1 file(s):\nprettier: ${File}`,
+        hookEventName: 'PostToolUse',
+      },
+    });
+    expect(
+      of(
+        bodies({ hook_event: 'PostToolUse', stdout, subtype: 'hook_response', type: 'system' }),
+        'check.run',
+      ),
+    ).toMatchObject([{ agentId: Agent, check: 'format', file: File, stage: 'after-write' }]);
+  });
+});

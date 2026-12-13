@@ -1,10 +1,14 @@
 import { basename, isAbsolute, relative } from 'node:path';
 
+import { z } from 'zod';
+
 import type { SpokenMessage, StreamMessage, ToolResult, ToolUse } from './stream.mts';
 import type { CheckName, RunEventBody, Source } from '../mission-control/src/events.ts';
 
 import { topicOf } from '../mission-control/src/tree.ts';
 
+import { changeOf, GuardrailView } from './guardrail-view.mts';
+import { heldWriteIn } from './hook-notices.mts';
 import { readStreamMessage } from './stream.mts';
 import { plain, shortHashes } from './text.mts';
 
@@ -19,6 +23,14 @@ export interface Told {
 type Model = 'haiku' | 'opus' | 'sonnet';
 
 interface Line {
+  /**
+   * What an edit changes, where the line is a write.
+   */
+  change?: ReturnType<typeof changeOf>;
+  /**
+   * Tells how a commit ended, where the line is one.
+   */
+  committed?: (text: string) => void;
   detail: string;
   /**
    * The file a write is to, where the line is one.
@@ -38,6 +50,10 @@ interface Line {
 
 interface RunningAgent {
   /**
+   * True once it has written a file, so its stop checks something.
+   */
+  hasWritten: boolean;
+  /**
    * Its line in the conversation, or null for an agent another agent launched.
    */
   line: Line | null;
@@ -52,14 +68,27 @@ interface Skill {
   line: Line;
 }
 
+const AnswerSchema = z.object({
+  hookSpecificOutput: z.object({ additionalContext: z.string().optional() }).optional(),
+  reason: z.string().optional(),
+  systemMessage: z.string().optional(),
+});
+
+const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
 const DetailLength = 160;
 const RuleFile = /\.rule-(?:library|cards)\/(.+)\.md$/;
 
 /**
- * Defines how the write gate's refusal of a write opens, and how it lists the card of each rule.
+ * Defines what makes a command a commit.
  */
-const HeldWrite = /WRITE GATE: this write to \S+ is held on (\d+) rule/;
-const HeldCard = /^Card: \.rule-library\/(\S+)\.md$/gm;
+const CommitCommand = /\bgit\s+(?:-\S+\s+)*commit\b/;
 
 /**
  * Defines the line of a conversation each of Claude's tools is told on, by the input that says
@@ -94,6 +123,8 @@ const WriteTools = { Edit: 'new_string', Write: 'content' } as const;
 
 const isWriteTool = (tool: string): tool is keyof typeof WriteTools =>
   Object.hasOwn(WriteTools, tool);
+
+const textIn = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 const linesOf = (input: Readonly<Record<string, unknown>>): number => {
   const text = Object.values(WriteTools)
@@ -135,6 +166,23 @@ const reasonOf = (text: string): string =>
       .find(line => /[a-z]/i.test(line) && !/^Exit code \d+$/.test(line.trim())) ?? '',
   );
 
+/**
+ * Returns the words of a hook's answer, which is JSON with the text in it, or the text alone.
+ */
+const wordsOf = (stdout: string): string => {
+  const { data } = AnswerSchema.safeParse(parsed(stdout));
+  return data === undefined
+    ? stdout
+    : [data.reason, data.systemMessage, data.hookSpecificOutput?.additionalContext]
+        .filter(text => text !== undefined)
+        .join('\n');
+};
+
+/**
+ * Defines which side of an agent's stream its hooks speak on.
+ */
+const IsHarness = { assistant: false, user: true } as const;
+
 const FinishedAs = { done: 'completed', failed: 'failed' } as const;
 
 /**
@@ -166,8 +214,6 @@ const StopChecks = [
   ['lint', 'eslint'],
   ['spelling', 'cspell'],
 ] as const satisfies readonly (readonly [CheckName, string])[];
-
-const Written = { written: true } as const;
 
 const isHookCheck = (tool: string): tool is keyof typeof HookChecks =>
   Object.hasOwn(HookChecks, tool);
@@ -204,10 +250,7 @@ export class SessionView {
   readonly #checkout: string;
   #depths = new Map<string, number>();
   readonly #developer: string;
-  /**
-   * The writes the write gate holds, by node and file.
-   */
-  readonly #held = new Set<string>();
+  readonly #guardrails: GuardrailView;
   /**
    * Who wrote code since the last end of a turn, or null where nobody did.
    */
@@ -244,6 +287,9 @@ export class SessionView {
     this.#developer = developer.id;
     this.#name = developer.name;
     this.#root = `${developer.id}/orchestrator`;
+    this.#guardrails = GuardrailView.of(developer.id, body => {
+      this.#tell(body);
+    });
   }
 
   public static of(
@@ -270,6 +316,7 @@ export class SessionView {
   public open(): Told[] {
     this.#startNode(this.#root, null, 'session', `${this.#name} · orchestrator`, {
       label: 'talks to Claude',
+      model: this.#model,
     });
     this.#move();
     return this.#flush();
@@ -320,15 +367,25 @@ export class SessionView {
     if (rule !== undefined) {
       this.#readRule(agentId ?? this.#root, rule);
     }
-    if (agentId !== undefined && (this.#agents.get(agentId)?.line ?? null) === null) {
-      return;
-    }
-    const line = {
+    const node = agentId ?? this.#root;
+    const command = call.name === 'Bash' ? call.input.command : undefined;
+    const line: Line = {
+      ...(isWriteTool(call.name)
+        ? {
+            change: changeOf(
+              textIn(call.input.old_string),
+              textIn(call.input[WriteTools[call.name]]),
+            ),
+          }
+        : {}),
+      ...(typeof command === 'string' && CommitCommand.test(command)
+        ? { committed: this.#guardrails.commits(node, node === this.#root) }
+        : {}),
       detail: this.#within(shortened(value)),
       file: isWriteTool(call.name) ? this.#within(value) : null,
       id: agentId === undefined ? call.id : `${agentId}:${call.id}`,
       lines: linesOf(call.input),
-      node: agentId ?? this.#root,
+      node,
       tool: call.name,
     };
     this.#lines.set(call.id, line);
@@ -358,6 +415,14 @@ export class SessionView {
       return;
     }
     this.#agents.delete(id);
+    // The stream can leave out what a call of an agent under an agent came to.
+    for (const [call, line] of [...this.#lines].filter(([, { node }]) => node === id)) {
+      this.#lines.delete(call);
+      this.#show(line, state);
+    }
+    if (agent.hasWritten) {
+      this.#guardrails.agentEnded(id);
+    }
     this.#tell({
       agentId: id,
       kind: 'agent.finished',
@@ -393,6 +458,25 @@ export class SessionView {
     const told = this.#told;
     this.#told = [];
     return told;
+  }
+
+  /**
+   * Tells what a hook of the repository answered. What it says to an agent that stops reaches that
+   * agent by name, and is told from there.
+   */
+  #hooked(event: 'PostToolUse' | 'Stop' | 'SubagentStop', stdout: string): void {
+    const said = wordsOf(stdout);
+    switch (event) {
+      case 'PostToolUse':
+        this.#guardrails.formatted(said);
+        break;
+      case 'Stop':
+        this.#guardrails.turnEnded(this.#root, said);
+        this.#stopped(said);
+        break;
+      case 'SubagentStop':
+        this.#stopped(said);
+    }
   }
 
   /**
@@ -466,7 +550,7 @@ export class SessionView {
         this.#step('note', `${message.action} pull request #${message.identifier}`);
         break;
       case 'hook_response':
-        this.#stopped(message.stdout ?? '');
+        this.#hooked(message.hook_event, message.stdout ?? '');
         break;
       case 'task_notification':
         this.#endAgent(
@@ -508,35 +592,34 @@ export class SessionView {
       return;
     }
     this.#lines.delete(result.tool_use_id);
-    this.#checked(line, textOf(result.content));
+    const text = textOf(result.content);
+    this.#checked(line, text);
+    line.committed?.(text);
     if (result.is_error !== true) {
-      if (line.file !== null && this.#held.delete(`${line.node}:${line.file}`)) {
-        this.#step('gate', `released: ${basename(line.file)}`, line.node);
-        this.#tell({ agentId: line.node, file: line.file, kind: 'gate.released' });
+      const released = line.file === null ? null : this.#guardrails.wrote(line.node, line.file);
+      if (released !== null) {
+        this.#step('gate', released, line.node);
+        this.#state(line.node, 'running');
       }
       this.#wrote(line, 'written');
       this.#show(line, 'done');
       return;
     }
-    const text = textOf(result.content);
-    const held = line.file === null ? undefined : HeldWrite.exec(text)?.at(1);
-    if (line.file === null || held === undefined) {
+    const held = line.file === null ? null : heldWriteIn(text);
+    if (line.file === null || held === null) {
+      if (line.file !== null) {
+        this.#guardrails.wasDeferred(line.node, line.file, text);
+      }
       this.#show(line, 'failed', reasonOf(text));
       return;
     }
-    for (const [, rule] of text.matchAll(HeldCard)) {
+    for (const rule of held.rules) {
       this.#readRule(line.node, rule);
     }
     this.#wrote(line, 'held');
-    this.#tell({
-      agentId: line.node,
-      file: line.file,
-      kind: 'gate.held',
-      rules: [...text.matchAll(HeldCard)].map(([, id]) => ({ id, title: titleOf(id) })),
-    });
-    const count = `${held} ${held === '1' ? 'rule' : 'rules'}`;
-    this.#held.add(`${line.node}:${line.file}`);
+    const count = this.#guardrails.holdsWrite(line.node, line.file, held, titleOf);
     this.#step('gate', `write held: ${basename(line.file)} → ${count}`, line.node, 'held');
+    this.#state(line.node, 'held', `write gate · ${count}`);
     this.#show(line, 'failed', `held by the write gate: ${count} to meet first`);
   }
 
@@ -574,7 +657,11 @@ export class SessionView {
     for (const block of blocks) {
       switch (block.type) {
         case 'other':
+          break;
         case 'text':
+          if (IsHarness[type] && agent_id !== undefined) {
+            this.#guardrails.agentTold(agent_id, block.text);
+          }
           break;
         case 'tool_result':
           this.#returned(block);
@@ -620,7 +707,7 @@ export class SessionView {
             tool: 'Agent',
           }
         : null;
-    this.#agents.set(task.task_id, { line, skill: forked ?? null });
+    this.#agents.set(task.task_id, { hasWritten: false, line, skill: forked ?? null });
     if (line !== null) {
       this.#show(line, 'running');
     }
@@ -671,7 +758,7 @@ export class SessionView {
     this.#show(line, 'running');
   }
 
-  #state(id: string, state: 'queued' | 'running', detail?: string): void {
+  #state(id: string, state: 'held' | 'queued' | 'running', detail?: string): void {
     this.#tell({ id, kind: 'node.state', state, ...(detail === undefined ? {} : { detail }) });
   }
 
@@ -723,12 +810,21 @@ export class SessionView {
     return path.startsWith('..') ? text : path.replace(/^\.claude\/worktrees\/[^/]+\//, '');
   }
 
-  #wrote({ file, lines, node, tool }: Line, stage: 'held' | 'written'): void {
-    if (stage in Written) {
-      this.#lastWriter = node;
+  #wrote({ change, file, lines, node, tool }: Line, stage: 'held' | 'written'): void {
+    if (file === null || !isWriteTool(tool)) {
+      return;
     }
-    if (file !== null && isWriteTool(tool)) {
-      this.#tell({ agentId: node, file, kind: 'code.written', lines, stage, tool });
+    const agent = this.#agents.get(node);
+    switch (stage) {
+      case 'held':
+        this.#tell({ agentId: node, file, kind: 'code.written', lines, stage, tool });
+        break;
+      case 'written':
+        this.#lastWriter = node;
+        if (agent !== undefined) {
+          agent.hasWritten = true;
+        }
+        this.#tell({ agentId: node, file, kind: 'code.written', lines, stage, tool, ...change });
     }
   }
 }

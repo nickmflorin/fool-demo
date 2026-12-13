@@ -131,13 +131,23 @@ describe('the work tree of a live session', () => {
 });
 
 describe('the conversation of a live session', () => {
-  it('ends every line it opens, and gives a nested agent none', () => {
+  it('ends every line it opens, and gives a nested agent none of its own', () => {
     for (const name of ['issue', 'nested'] as const) {
       const lines = of(played(name), 'chat.tool');
       const last = new Map(lines.map(({ id, state }) => [id, state]));
       expect([...last.values()]).not.toContain('running');
       expect(lines.some(({ detail }) => detail.startsWith('Explore'))).toBe(false);
     }
+  });
+
+  it('shows what an agent under an agent does, under the id of that agent', () => {
+    const agents = of(played('nested'), 'agent.launched').map(({ agentId }) => agentId);
+    const nested = of(played('nested'), 'node.started').filter(
+      ({ id, parent }) => agents.includes(id) && agents.includes(parent ?? ''),
+    );
+    const calls = of(played('nested'), 'chat.tool').map(({ id }) => id.split(':', 1).join(''));
+    expect(nested.length).toBeGreaterThan(0);
+    expect(nested.filter(({ id }) => !calls.includes(id))).toStrictEqual([]);
   });
 
   it('names files as the repository does, not where this machine keeps them', () => {

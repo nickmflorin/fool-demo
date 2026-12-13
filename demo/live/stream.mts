@@ -79,7 +79,7 @@ const PublishedSchema = z.object({
  * Defines what the repository's hooks answer at the end of a turn: nothing where they are content.
  */
 const StopHookSchema = z.object({
-  hook_event: z.enum(['Stop', 'SubagentStop']),
+  hook_event: z.enum(['PostToolUse', 'Stop', 'SubagentStop']),
   stdout: z.string().optional(),
   subtype: z.literal('hook_response'),
   type: z.literal('system'),
