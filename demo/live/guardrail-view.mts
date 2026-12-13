@@ -4,6 +4,7 @@ import type { HeldWrite, ReportedFinding } from './hook-notices.mts';
 import type { RunEventBody } from '../mission-control/src/events.ts';
 
 import {
+  adviceIn,
   commitOutcomeIn,
   deferredProseIn,
   findingsIn,
@@ -105,6 +106,27 @@ export class GuardrailView {
 
   public static of(developer: string, tell: (body: RunEventBody) => void): GuardrailView {
     return new GuardrailView(developer, tell);
+  }
+
+  /**
+   * Tells the rules a write was told of that hold nothing.
+   */
+  public advised(
+    agentId: string,
+    file: string,
+    refusal: string,
+    titleOf: (rule: string) => string,
+  ): void {
+    for (const { rules, text } of adviceIn(refusal)) {
+      this.#tell({
+        agentId,
+        file,
+        id: this.#nextId('advice'),
+        kind: 'gate.advised',
+        rules: rules.map(rule => ({ id: rule, title: titleOf(rule) })),
+        text,
+      });
+    }
   }
 
   /**

@@ -53,6 +53,17 @@ const StopTriggers = {
   turn: 'at-stop',
 } as const satisfies Record<'agent' | 'turn', string>;
 
+/**
+ * Defines the rules that apply to only some writes, which the gate names and never holds one on.
+ */
+const AdvisoryRules = {
+  source: [
+    { id: 'code-quality/reuse-before-creating', title: 'Reuse Before Creating' },
+    { id: 'workflow/docs-follow-the-change', title: 'Docs Follow the Change' },
+  ],
+  spec: [{ id: 'code-quality/personal-references', title: 'Personal References' }],
+} as const satisfies Record<string, readonly { id: string; title: string }[]>;
+
 const WorksByAgents = { agents: true, hand: false } as const;
 
 interface JudgeRun {
@@ -110,6 +121,25 @@ export class Guardrails {
 
   public static of(sim: Sim, seed: number): Guardrails {
     return new Guardrails(sim, Rng.of(seed + 1));
+  }
+
+  /**
+   * Tells the rules a write is told of that hold nothing, as a writer is left to judge whether they
+   * apply.
+   */
+  public advises(agentId: string, file: string): void {
+    const rules = AdvisoryRules[isSpec(file) ? 'spec' : 'source'];
+    if (isPage(file)) {
+      return;
+    }
+    this.#sim.emit('hook', {
+      agentId,
+      file,
+      id: this.#nextId('advice'),
+      kind: 'gate.advised',
+      rules: [...rules],
+      text: `WRITE ADVISORY: ${String(rules.length)} rule(s) attach on write for ${file}`,
+    });
   }
 
   /**
