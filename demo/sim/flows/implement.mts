@@ -4,6 +4,7 @@ import type { IssueState, Origin, PrState, Sim } from '../state.mts';
 import type { DeveloperId, Option, WorkOption } from '../types.mts';
 
 import { WriteFindings } from '../catalogue.mts';
+import { IssueExcerpts } from '../excerpts.mts';
 import { until, wait } from '../scheduler.mts';
 
 import {
@@ -255,6 +256,7 @@ function* write(
         progress(sim, id, `writing ${baseName(file)}`, index + 2, steps);
         const topic = isSpec(file) ? 'Testing' : gateTopicOf(topics, index);
         yield* writeFile(sim, id, null, file, {
+          change: IssueExcerpts[issue.key ?? '']?.[file],
           gate: index === 0 || sim.rng.chance(0.6) ? topic : null,
           tool: isSpec(file) ? 'Write' : 'Edit',
         });

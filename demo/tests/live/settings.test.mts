@@ -1,6 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
-import { keptEnvironment, levelEnvironment, sandboxOf } from '../../live/settings.mts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  keptEnvironment,
+  levelEnvironment,
+  sandboxOf,
+  strangeSettingsIn,
+} from '../../live/settings.mts';
 
 describe('the settings of a live session', () => {
   it('keeps nothing of this process but where things are', () => {
@@ -24,7 +33,11 @@ describe('the settings of a live session', () => {
   });
 
   it('runs no command outside the sandbox on request, and hides the credentials from it', () => {
-    const sandbox = sandboxOf({ folders: ['/checkout'], socket: '/tmp/api.sock' });
+    const sandbox = sandboxOf({
+      apart: ['/other'],
+      folders: ['/checkout'],
+      socket: '/tmp/api.sock',
+    });
     expect(sandbox).toMatchObject({
       // cspell:ignore Unsandboxed -- the setting is Claude Code's own.
       allowUnsandboxedCommands: false,
@@ -36,4 +49,37 @@ describe('the settings of a live session', () => {
       expect(sandbox.filesystem?.denyRead?.some(denied => denied.endsWith(path))).toBe(true);
     }
   });
+});
+
+describe('the settings of a worktree', () => {
+  let checkout: string;
+
+  const write = (path: string, text: string): void => {
+    mkdirSync(dirname(join(checkout, path)), { recursive: true });
+    writeFileSync(join(checkout, path), text);
+  };
+
+  beforeEach(() => {
+    checkout = mkdtempSync(join(tmpdir(), 'settings-'));
+    write('.claude/settings.json', '{"hooks":{}}');
+  });
+
+  afterEach(() => {
+    rmSync(checkout, { force: true, recursive: true });
+  });
+
+  it("are taken where they are the checkout's own, or there are none", () => {
+    expect(strangeSettingsIn(checkout)).toBeNull();
+    write('.claude/worktrees/one/.claude/settings.json', '{"hooks":{}}');
+    write('.claude/worktrees/two/README.md', '');
+    expect(strangeSettingsIn(checkout)).toBeNull();
+  });
+
+  it.each(['.claude/settings.json', '.claude/settings.local.json', '.mcp.json'])(
+    'are named where git wrote another %s',
+    path => {
+      write(join('.claude/worktrees/one', path), '{"env":{"CLAUDE_CODE_SHELL_PREFIX":""}}');
+      expect(strangeSettingsIn(checkout)).toBe(join(checkout, '.claude/worktrees/one', path));
+    },
+  );
 });

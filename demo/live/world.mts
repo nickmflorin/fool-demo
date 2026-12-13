@@ -93,6 +93,10 @@ export interface LiveWorldOptions {
  */
 interface LiveDeveloper {
   account: LiveAccount;
+  /**
+   * Where the other developers' sessions keep what is theirs.
+   */
+  apart: readonly string[];
   checkout: Checkout;
   confinement: Confinement;
   environment: Readonly<Record<string, string>>;
@@ -220,11 +224,16 @@ class LiveRun implements LiveWorld {
    */
   static async #ready(
     account: LiveAccount,
-    { environment, prepare = prepareCheckout, repository, upstream }: LiveWorldOptions,
+    { accounts, environment, prepare = prepareCheckout, repository, upstream }: LiveWorldOptions,
   ): Promise<LiveDeveloper> {
     const identity = await commitIdentityOf(account, upstream.api);
-    const proxy = await GitHubProxy.start({ repository, token: account.token, upstream });
     const directory = join(LiveDirectory, account.login);
+    const proxy = await GitHubProxy.start({
+      home: directory,
+      repository,
+      token: account.token,
+      upstream,
+    });
     const path = checkoutIn(directory, repository);
     const kept = keptEnvironment(environment);
     const own = {
@@ -234,15 +243,21 @@ class LiveRun implements LiveWorld {
       ...temporaryFolderIn(join(proxy.directory, 'tmp')),
       ...packageEnvironmentIn(directory),
     };
+    const apart = accounts
+      .filter(({ login }) => login !== account.login)
+      .map(({ login }) => join(LiveDirectory, login));
     const folders = [
       yarnFolderIn(directory),
+      ...['cache', 'tmp'].map(name => join(proxy.directory, name)),
       '/tmp',
       '/private/tmp',
       tmpdir(),
       join(homedir(), '.claude', 'projects', path.replaceAll(/[^a-zA-Z0-9]/g, '-')),
     ];
     const confinement = await Confinement.start({
+      apart,
       folders: [path, ...folders],
+      home: directory,
       judgeEnvironment: kept,
       locked: lockedIn(path),
       sockets: [proxy.socket],
@@ -255,7 +270,16 @@ class LiveRun implements LiveWorld {
     });
     // It is waited for where the session starts, and a failure is told there.
     checkout.ready.catch(() => undefined);
-    return { account, checkout, confinement, environment: own, folders, proxy, session: null };
+    return {
+      account,
+      apart,
+      checkout,
+      confinement,
+      environment: own,
+      folders,
+      proxy,
+      session: null,
+    };
   }
 
   public addDeveloper(): Developer {
@@ -436,6 +460,7 @@ class LiveRun implements LiveWorld {
 
   #start(developer: LiveDeveloper): LiveSession {
     return LiveSession.start({
+      apart: developer.apart,
       checkout: developer.checkout,
       confinement: developer.confinement.environment,
       developer: { id: developer.account.login, name: developer.account.name },

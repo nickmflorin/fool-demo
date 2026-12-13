@@ -48,7 +48,9 @@ describe.runIf(existsSync('/usr/bin/sandbox-exec'))('what a live session starts'
     write('checkout/.claude/settings.json', '{}');
     write('judge', '#!/bin/sh\necho "judged: $(cat)"\n', 0o755);
     confinement = await Confinement.start({
+      apart: [at('other')],
       folders: [at('checkout')],
+      home: at('run'),
       judge: at('judge'),
       judgeEnvironment: { PATH: process.env.PATH ?? '' },
       locked: [at('checkout/.claude/settings.json')],
@@ -113,6 +115,14 @@ setTimeout(() => stream.destroy(), 1000);
     );
     const { stdout } = await asSession('node reach.mjs');
     expect(stdout.trim().split('\n').sort()).toStrictEqual(['tcp EPERM', 'udp EPERM']);
+  });
+
+  it('reads nothing of another session', async () => {
+    expect.hasAssertions();
+    write('other/proxy/git-config', Secret);
+    await expect(asSession(`cat ${at('other/proxy/git-config')}`)).rejects.toThrow(
+      'Operation not permitted',
+    );
   });
 
   it('finds no sign-in in the keychain', async () => {

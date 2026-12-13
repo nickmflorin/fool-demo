@@ -730,12 +730,14 @@ const workLabel = (path: readonly TreeNode[]): string => {
  */
 const ShortName = {
   'code-fixer': 'fixes',
-  'issue-implementer': 'implements',
+  'planned-code-writer': 'writes code',
   'pr-fixing-ci': 'fixes CI',
   'pr-merging': 'merges',
   'pr-rebasing': 'rebases',
   'pr-reviewer': 'reviews',
   'pr-watching-ci': 'watches CI',
+  'prose-writer': 'writes docs',
+  'test-writer': 'writes specs',
 } as const satisfies Record<string, string>;
 
 /**

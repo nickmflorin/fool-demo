@@ -7,7 +7,17 @@
       "name": "Nick",
       "turns": [
         {
-          "prompt": "pick up issue {{low-stock-boundary}} and get a PR open and self reviewed, then stack issue {{reorder-case-size}} on top of it and get both self reviewed and ready to go. Meanwhile my teammate {{teammate}} is working on issue {{expiry-window}}, listing the items that expire within a number of days. Once their PR is open and in the review queue, please review it"
+          "prompt": "read issue {{low-stock-boundary}} and plan the implementation"
+        },
+        {
+          "when": "your move",
+          "delay": 6,
+          "prompt": "also cover a threshold of zero, and keep the boundary test in reorder.test.mts"
+        },
+        {
+          "when": "your move",
+          "delay": 6,
+          "prompt": "looks good, proceed. Open a PR and self review it, then plan issue {{reorder-case-size}}, stack it on top and proceed without waiting for me. Meanwhile my teammate {{teammate}} is working on issue {{expiry-window}}, listing the items that expire within a number of days. Once their PR is open and in the review queue, please review it"
         }
       ]
     },
@@ -15,7 +25,17 @@
       "name": "Teammate",
       "turns": [
         {
-          "prompt": "pick up issue {{expiry-window}}, get a draft PR open and do a self review. {{presenter}} is fixing the low-stock boundary in issue {{low-stock-boundary}} and rounding reorders up to whole cases in issue {{reorder-case-size}}. Once his PRs are open and ready for review, please review them"
+          "prompt": "open a draft PR with a plan for issue {{expiry-window}}"
+        },
+        {
+          "when": "your move",
+          "delay": 6,
+          "prompt": "also say what happens to an item with no expiry date"
+        },
+        {
+          "when": "your move",
+          "delay": 6,
+          "prompt": "the plan is settled, start. Do a self review when the code is in. {{presenter}} is fixing the low-stock boundary in issue {{low-stock-boundary}} and stacking issue {{reorder-case-size}} on it. Once his PRs are open and ready for review, please review them"
         }
       ]
     }

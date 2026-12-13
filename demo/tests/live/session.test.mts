@@ -26,6 +26,7 @@ const started = () => {
   };
 
   const session = LiveSession.start({
+    apart: ['/other'],
     checkout: { path: '/checkout', ready: Promise.resolve() },
     confinement: {},
     developer: { id: 'nick', name: 'Nick' },

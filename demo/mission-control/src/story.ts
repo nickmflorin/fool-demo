@@ -449,7 +449,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
           [event.agentId]: { developer, issue: event.issue, pullRequest: event.pullRequest },
         },
       };
-      if (event.agentType !== 'issue-implementer' || event.issue === null) {
+      if (event.agentType !== 'planned-code-writer' || event.issue === null) {
         return next;
       }
       const issue = event.issue;

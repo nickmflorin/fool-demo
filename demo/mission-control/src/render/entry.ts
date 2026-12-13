@@ -1,19 +1,22 @@
-import type { ChatEntry, Conversation, OpenQuestion } from '../entry/conversation.ts';
+import type { OpenQuestion } from '../entry/conversation.ts';
 import type { EntryHost, Tile } from '../entry/host.ts';
 import type { ChatChoice } from '../events.ts';
 import type { BoardState, PullRequestRow } from '../state.ts';
 import type { ProfileBadge } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Segment, Style } from './grid.ts';
+import type { Line } from './lines.ts';
 
 import { openQuestions } from '../entry/conversation.ts';
 import { isWriting } from '../entry/host.ts';
-import { runningAgents } from '../tree.ts';
 
 import { drawTooSmall, profileSegments, segmentsWidth, speedSegments } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
 import { chars, fit, Grid, width } from './grid.ts';
+import { Faint, inline, Plain, wrapLine } from './lines.ts';
+import { runningLines } from './running.ts';
 import { clock, DeveloperColors, Palette, span, SpinnerFrames } from './theme.ts';
+import { transcriptOf } from './transcript.ts';
 
 /**
  * Describes what one frame of the entry view is drawn from.
@@ -51,135 +54,25 @@ export interface EntryFrame {
   stopped: null | string;
 }
 
-type Line = Segment[];
-
 /**
  * Defines the most pull requests a tile sums up under its title.
  */
 const PullRequestRows = 3;
 
 /**
+ * Defines the most agents running now that a tile lists.
+ */
+const RunningRows = 9;
+
+/**
+ * Defines the rows a tile keeps for the conversation before the agents running are cut short.
+ */
+const LeastTranscriptRows = 8;
+
+/**
  * Defines the most rows an input grows to before it scrolls.
  */
 const InputRows = 6;
-
-const Plain: Style = { fg: Palette.text };
-const Faint: Style = { fg: Palette.muted };
-
-/**
- * Sets text with its `code` in bold and the marks dropped, as Claude Code prints it.
- */
-const inline = (text: string, style: Style): Segment[] =>
-  text
-    .split('`')
-    .map(
-      (part, index): Segment =>
-        index % 2 === 1 ? { ...style, bold: true, text: part } : { ...style, text: part },
-    )
-    .filter(part => part.text !== '');
-
-/**
- * Breaks styled text into lines at spaces, the first beginning with `lead` and the rest under its
- * text.
- */
-const wrapLine = (lead: Segment, body: readonly Segment[], size: number): Line[] => {
-  const indent = width(lead.text);
-  const room = Math.max(1, size - indent);
-  const cells = body.flatMap(({ text, ...style }) =>
-    chars(text).map(character => ({ character, style })),
-  );
-  const lines: Line[] = [];
-  let from = 0;
-  do {
-    let to = Math.min(cells.length, from + room);
-    if (to < cells.length) {
-      const space = cells.slice(from, to + 1).findLastIndex(cell => cell.character === ' ');
-      to = space > 0 ? from + space : to;
-    }
-    const parts = cells.slice(from, to).reduce<Segment[]>((line, { character, style }) => {
-      const last = line.at(-1);
-      return last !== undefined && last.bold === style.bold && last.fg === style.fg
-        ? [...line.slice(0, -1), { ...last, text: last.text + character }]
-        : [...line, { ...style, text: character }];
-    }, []);
-    lines.push([lines.length === 0 ? lead : { text: ' '.repeat(indent) }, ...parts]);
-    from = to;
-    while (cells[from]?.character === ' ') {
-      from += 1;
-    }
-  } while (from < cells.length);
-  return lines;
-};
-
-/**
- * Lays out a message's own lines, each wrapped under its text, so a numbered plan keeps its shape.
- */
-const messageLines = (text: string, size: number): Line[] =>
-  text.split('\n').flatMap((line, index) => {
-    const [mark = '', item = ''] =
-      /^\s*(?:(?:\d+\.|[-•])\s+)?/.exec(line)?.slice(0, 1).concat('') ?? [];
-    const lead: Segment =
-      index === 0 ? { ...Plain, text: `⏺ ${mark}${item}` } : { ...Plain, text: `  ${mark}${item}` };
-    return wrapLine(lead, inline(line.slice(mark.length), Plain), size);
-  });
-
-const toolColor = (state: 'done' | 'failed' | 'running'): string => {
-  switch (state) {
-    case 'done':
-      return Palette.green;
-    case 'failed':
-      return Palette.red;
-    case 'running':
-      return Palette.amber;
-  }
-};
-
-const resultLines = (text: string, size: number, style: Style): Line[] =>
-  wrapLine({ ...Faint, text: '  ⎿  ' }, inline(text, style), size);
-
-const entryLines = (entry: ChatEntry, size: number): Line[] => {
-  switch (entry.kind) {
-    case 'message':
-      return messageLines(entry.text, size);
-    case 'prompt':
-      return wrapLine({ ...Faint, text: '> ' }, [{ ...Plain, bold: true, text: entry.text }], size);
-    case 'question':
-      // A question still open is asked above the input, where it cannot scroll away.
-      return entry.answer === null
-        ? []
-        : [
-            ...wrapLine({ fg: Palette.amber, text: '⏸ ' }, inline(entry.prompt, Plain), size),
-            ...resultLines(entry.answer, size, { ...Plain, bold: true }),
-          ];
-    case 'tool':
-      return [
-        ...wrapLine(
-          { fg: toolColor(entry.state), text: '⏺ ' },
-          [
-            { ...Plain, bold: true, text: entry.tool },
-            { ...Plain, text: `(${entry.detail})` },
-          ],
-          size,
-        ),
-        ...(entry.result === null
-          ? []
-          : resultLines(
-              entry.result,
-              size,
-              entry.state === 'failed' ? { fg: Palette.red } : Faint,
-            )),
-      ];
-  }
-};
-
-/**
- * Lays out a conversation as lines, with a blank one between what was said and what was done.
- */
-const conversationLines = (entries: readonly ChatEntry[], size: number): Line[] =>
-  entries.flatMap(entry => {
-    const lines = entryLines(entry, size);
-    return lines.length === 0 ? [] : [[], ...lines];
-  });
 
 const ChoiceWords: Readonly<Record<ChatChoice, string>> = { a: 'always', n: 'no', y: 'yes' };
 
@@ -360,79 +253,16 @@ const inputLines = (
     .slice(top, top + InputRows);
 };
 
-interface Work {
-  /**
-   * What Claude is on now, the newest call that has not returned.
-   */
-  activity: null | string;
-  agents: number;
-  busy: boolean;
-}
-
-/**
- * Defines what the status line says Claude is doing with a tool; any other tool goes by its own
- * name.
- */
-const ToolWords: ReadonlyMap<string, string> = new Map([
-  ['Agent', 'Running'],
-  ['Edit', 'Editing'],
-  ['Read', 'Reading'],
-  ['Review', 'Reviewing'],
-  ['Skill', 'Following'],
-  ['Write', 'Writing'],
-]);
-
-const workOf = (conversation: Conversation, state: BoardState): Work => {
-  const agents = runningAgents(state.tree, conversation.login);
-  const call = conversation.entries.findLast(
-    entry => entry.kind === 'tool' && entry.state === 'running',
-  );
-  return {
-    activity:
-      call?.kind === 'tool' ? `${ToolWords.get(call.tool) ?? call.tool} ${call.detail}` : null,
-    agents,
-    busy: !conversation.isYourMove,
-  };
-};
-
-/**
- * Writes Claude's own status line: what it is on, for how long, and how many agents are at work.
- */
-const workingLine = (
-  conversation: Conversation,
-  work: Work,
-  spinner: string,
-  stopped: null | string,
-  runClock: number,
-): Line => [
-  {
-    fg: Palette.amber,
-    text: stopped === null ? `${spinner} ${work.activity ?? 'Working'}… ` : `⏸ ${stopped} `,
-  },
-  {
-    ...Faint,
-    text: `(${[
-      ...(conversation.promptedAt === null ? [] : [span(runClock - conversation.promptedAt)]),
-      ...(work.agents === 0
-        ? []
-        : [`${work.agents} ${work.agents === 1 ? 'agent' : 'agents'} running`]),
-    ].join(' · ')})`,
-  },
-];
-
 const drawTile = (
   grid: Grid,
-  { host, now, runClock, state, stopped }: EntryFrame,
+  { host, isRealTime, now, runClock, state, stopped }: EntryFrame,
   tile: Tile,
   rect: Rect,
   isFocused: boolean,
 ): void => {
   const conversation = host.chat.conversations.find(entry => entry.login === tile.login);
   const questions = conversation === undefined ? [] : openQuestions(conversation);
-  const work =
-    conversation === undefined
-      ? { activity: null, agents: 0, busy: false }
-      : workOf(conversation, state);
+  const isBusy = conversation !== undefined && !conversation.isYourMove;
   const spinner =
     stopped === null ? (SpinnerFrames.at(Math.floor(now * 10) % SpinnerFrames.length) ?? '') : '⏸';
   const asks = questions.length > 0;
@@ -461,7 +291,7 @@ const drawTile = (
   );
   const status: Segment[] = asks
     ? [{ bold: true, fg: Palette.amber, text: ' ⏸ NEEDS AN ANSWER ' }]
-    : work.busy
+    : isBusy
       ? [{ fg: Palette.amber, text: ` ${spinner} ${stopped === null ? 'working' : 'paused'} ` }]
       : conversation?.promptedAt == null
         ? [{ ...Faint, text: ' idle ' }]
@@ -482,11 +312,17 @@ const drawTile = (
   });
   grid.put(x, boxY + 1 + input.length, `╰${'─'.repeat(size - 2)}╯`, boxEdge);
 
+  // A real session and its agents run on one model, so any agent names it.
+  const model =
+    conversation?.model ?? (isRealTime ? conversation?.agents.values().next().value?.model : null);
   const head: Line[] = [
     [
       { fg: Palette.amber, text: '✻ ' },
       { bold: true, ...Plain, text: 'Claude Code' },
-      { ...Faint, text: ` · ${state.run?.product ?? 'larder'} · opus` },
+      {
+        ...Faint,
+        text: ['', state.run?.product ?? 'larder', ...(model == null ? [] : [model])].join(' · '),
+      },
     ],
     ...pullRequestLines(tile.login, state),
   ];
@@ -495,22 +331,47 @@ const drawTile = (
   const from = top + head.length;
   grid.put(x, from, '─'.repeat(size), { fg: Palette.rail });
 
-  const foot = asks
-    ? questionLines(questions, size)
-    : work.busy && conversation !== undefined
-      ? [workingLine(conversation, work, spinner, stopped, runClock)]
-      : [];
-  const lines = conversation === undefined ? [] : conversationLines(conversation.entries, size);
-  const room = Math.max(1, boxY - foot.length - 1 - (from + 1));
+  // What waits on the developer is laid out first, then what runs now, and the conversation last.
+  const asked = questionLines(questions, size);
+  const rows = boxY - from - 1 - asked.length;
+  const running =
+    conversation === undefined
+      ? []
+      : runningLines(conversation, {
+          limit: Math.max(2, Math.min(RunningRows, rows - LeastTranscriptRows)),
+          runClock,
+          size,
+          spinner,
+          stopped,
+        });
+  const foot = [...running, ...asked];
+  const room = Math.max(1, rows - running.length);
+  const isWaiting = isBusy && !asks && running.length === 0;
+  const { lines: said, promptAt } =
+    conversation === undefined
+      ? { lines: [], promptAt: null }
+      : transcriptOf(conversation, { room: isWaiting ? room - 2 : room, size, spinner });
+  const thinking =
+    stopped ?? `Thinking… ${span(runClock - (conversation?.promptedAt ?? runClock))}`;
+  const lines: readonly Line[] = isWaiting
+    ? [...said, [], [{ fg: Palette.amber, text: `${spinner} ${thinking}` }]]
+    : said;
   // Scrolling past the first line stops there, so the keys back down act at once.
   tile.scroll = Math.min(tile.scroll, Math.max(0, lines.length - room));
   const end = lines.length - tile.scroll;
-  const shown = lines.slice(Math.max(0, end - room), end);
+  const start = Math.max(0, end - room);
   // A conversation starts at the top and grows down to the input, as in Claude Code.
-  shown.forEach((line, index) => grid.segments(x, from + 1 + index, line, size));
-  // Claude's status line follows what it last said; a question stays on the input that answers it.
-  const footY = asks ? boxY - foot.length : from + 1 + shown.length + 1;
-  foot.forEach((line, index) => grid.segments(x, footY + index, line, size));
+  lines.slice(start, end).forEach((line, index) => grid.segments(x, from + 1 + index, line, size));
+  const prompt = promptAt === null ? undefined : lines[promptAt];
+  if (prompt !== undefined && promptAt !== null && promptAt < start && tile.scroll === 0) {
+    /* What was asked stays in sight while its answer grows past the top, apart from the line cut
+       short under it. */
+    grid.put(x, from + 1, ' '.repeat(size), Plain);
+    grid.put(x, from + 2, ' '.repeat(size), Plain);
+    const isCut = (lines[promptAt + 1]?.length ?? 0) > 0;
+    grid.segments(x, from + 1, isCut ? [...prompt, { ...Faint, text: ' …' }] : prompt, size);
+  }
+  foot.forEach((line, index) => grid.segments(x, boxY - foot.length + index, line, size));
   if (tile.scroll > 0) {
     const note = ` ▼ ${tile.scroll} more below `;
     grid.put(x + size - width(note) - 2, boxY, note, { fg: Palette.amber });

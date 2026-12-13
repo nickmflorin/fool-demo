@@ -1,6 +1,6 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 import type { SandboxSettings } from '@anthropic-ai/claude-agent-sdk';
 
@@ -150,6 +150,14 @@ const RunOutside = [
   'tooling',
 ] as const satisfies readonly string[];
 
+const textOf = (path: string): null | string => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Returns the files Claude Code itself reads from a checkout, which would change what a session may
  * do.
@@ -160,13 +168,40 @@ export const lockedIn = (checkout: string): string[] =>
   );
 
 /**
+ * Returns a settings file of a worktree that is not as the checkout has it, or null where none is.
+ * The checkout's own are locked, and git can write others in a worktree.
+ */
+export const strangeSettingsIn = (checkout: string): null | string => {
+  const trees = join(checkout, '.claude', 'worktrees');
+  const expected = lockedIn(checkout).map(path => ({
+    path: relative(checkout, path),
+    text: textOf(path),
+  }));
+  for (const tree of existsSync(trees) ? readdirSync(trees) : []) {
+    const strange = expected.find(({ path, text }) => {
+      const found = textOf(join(trees, tree, path));
+      return found !== null && found !== text;
+    });
+    if (strange !== undefined) {
+      return join(trees, tree, strange.path);
+    }
+  }
+  return null;
+};
+
+/**
  * Returns the sandbox every command of a session runs in: it writes to the session's own folders,
  * reads no credentials, and reaches the proxy and the package registry alone.
  */
 export const sandboxOf = ({
+  apart,
   folders,
   socket,
 }: {
+  /**
+   * The folders of other sessions, which no command may read.
+   */
+  apart: readonly string[];
   folders: readonly string[];
   /**
    * The socket \`gh\` reaches the proxy on.
@@ -181,7 +216,7 @@ export const sandboxOf = ({
   failIfUnavailable: true,
   filesystem: {
     allowWrite: [...folders],
-    denyRead: Credentials.map(path => join(homedir(), path)),
+    denyRead: [...Credentials.map(path => join(homedir(), path)), ...apart],
     denyWrite: folders
       .slice(0, 1)
       .flatMap(checkout =>

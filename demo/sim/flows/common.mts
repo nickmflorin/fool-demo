@@ -269,7 +269,15 @@ export function* writeFile(
   agentId: string,
   pr: null | number,
   file: string,
-  options: { gate: null | string; pace?: 'codeWrite' | 'fix'; tool: 'Edit' | 'Write' },
+  options: {
+    /**
+     * A few of the lines it changes, where what it is written for says which.
+     */
+    change?: readonly string[] | undefined;
+    gate: null | string;
+    pace?: 'codeWrite' | 'fix';
+    tool: 'Edit' | 'Write';
+  },
 ): Generator<ReturnType<typeof wait>, number, void> {
   const lines = sim.rng.int(18, 140);
   if (options.gate !== null) {
@@ -332,7 +340,11 @@ export function* writeFile(
     lines,
     stage: 'written',
     tool: options.tool,
-    ...sim.guards.written(agentId, pr, file, { lines, tool: options.tool }),
+    ...sim.guards.written(agentId, pr, file, {
+      change: options.change,
+      lines,
+      tool: options.tool,
+    }),
   });
   return lines;
 }
@@ -458,19 +470,22 @@ export function* commit(
   files: readonly string[],
   refuse: boolean,
 ): Generator<Wait, number, void> {
-  let fixed = 0;
-  if (refuse) {
-    const shape = WriteFindings.find(entry => entry.stage === 'commit');
-    const file = files.find(entry => entry.includes('/tests/')) ?? files.at(0);
-    if (shape !== undefined && file !== undefined) {
-      sim.nodeStep(agentId, 'check', 'commit refused by the commit hook', 'failed');
-      yield* finding(sim, agentId, pr, file, shape);
-      fixed += 1;
-    }
-  }
-  yield* sim.guards.commit(agentId, pr, files, sim.rng.around(sim.pace.gitOp));
+  const shape = WriteFindings.find(entry => entry.stage === 'commit');
+  const file = files.find(entry => entry.includes('/tests/')) ?? files.at(0);
+  const isRefused = refuse && shape !== undefined && file !== undefined;
+  yield* sim.guards.commit(
+    agentId,
+    pr,
+    [...new Set(files)],
+    isRefused
+      ? function* refusal() {
+          sim.nodeStep(agentId, 'check', 'commit refused by the commit hook', 'failed');
+          yield* finding(sim, agentId, pr, file, shape);
+        }
+      : null,
+  );
   sim.nodeStep(agentId, 'check', 'committed: format, lint, spelling and JSDoc pass', 'done');
-  return fixed;
+  return isRefused ? 1 : 0;
 }
 
 /**

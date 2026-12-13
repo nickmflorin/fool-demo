@@ -211,12 +211,14 @@ export const emptyDossier = (): Dossier => ({
 export const SkillOfType: Record<string, string> = {
   'code-fixer': 'pr-addressing',
   'conflict-resolver': 'pr-rebasing',
-  'issue-implementer': 'issues-implementing',
+  'design-writer': 'docs-writing-plan',
+  'planned-code-writer': 'issue-planning',
   'pr-finding-refuter': 'pr-reviewing',
   'pr-lens-reviewer': 'pr-reviewing',
   'pr-reviewer': 'pr-reviewing',
   'pr-rule-reviewer': 'pr-reviewing',
   'pr-writer': 'pr-addressing',
+  'prose-writer': 'ai-sweeping-doc-debt',
   'test-writer': 'pr-fixing-ci',
 };
 
@@ -227,8 +229,8 @@ export const SkillOfStation: Record<string, string> = {
   ci: 'pr-watching-ci',
   draft: 'pr-self-reviewing',
   fix: 'pr-addressing',
-  implement: 'issues-implementing',
-  issues: 'backlog-working',
+  implement: 'issue-planning',
+  issues: 'issue-planning',
   merged: 'pr-merging',
   rebase: 'pr-rebasing',
   review: 'pr-reviewing',

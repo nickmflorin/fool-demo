@@ -4,7 +4,7 @@ import type { Sim } from './state.mts';
 import type { DeveloperId } from './types.mts';
 
 import { RuleBook } from './catalogue.mts';
-import { Excerpts, OtherExcerpts } from './excerpts.mts';
+import { OtherExcerpts } from './excerpts.mts';
 import { agent, baseName, counted, labelOf, progress } from './flows/common.mts';
 import { Rng } from './rng.mts';
 import { wait } from './scheduler.mts';
@@ -111,14 +111,15 @@ export class Guardrails {
   }
 
   /**
-   * Commits an agent's work over a span of time: the checks fix and re-stage, the judge's verdict
-   * on what changed since it last looked comes in, and nothing that owes prose goes through.
+   * Commits an agent's work, after what refuses it where that is given. The checks fix and
+   * re-stage, the judge's verdict on what changed since it last looked comes in, and nothing that
+   * owes prose goes through.
    */
   public *commit(
     agentId: string,
     pullRequest: null | number,
     files: readonly string[],
-    span: number,
+    refusal: (() => Process) | null,
   ): Process {
     const work = this.#workOf(agentId);
     const id = this.#nextId('commit');
@@ -129,7 +130,7 @@ export class Guardrails {
     ): void => {
       this.#sim.emit('hook', {
         agentId,
-        files: [...files],
+        files: [...new Set(files)],
         findings: more.findings ?? 0,
         id,
         kind: 'commit.run',
@@ -141,6 +142,14 @@ export class Guardrails {
     };
 
     tell('started');
+    if (refusal !== null) {
+      tell('refused', {
+        findings: 1,
+        text: 'check-runner (at-commit) refuses the commit on 1 finding(s).',
+      });
+      yield* refusal();
+    }
+    const span = this.#sim.rng.around(this.#sim.pace.gitOp);
     this.#checks(agentId, pullRequest, 'started');
     const judging = this.#judgeAgain(agentId, work, files);
     yield wait(span * 0.35);
@@ -330,7 +339,11 @@ export class Guardrails {
     agentId: string,
     pullRequest: null | number,
     file: string,
-    { lines, tool }: { lines: number; tool: 'Edit' | 'Write' },
+    {
+      change = OtherExcerpts[isPage(file) ? 'page' : isSpec(file) ? 'spec' : 'source'],
+      lines,
+      tool,
+    }: { change?: readonly string[] | undefined; lines: number; tool: 'Edit' | 'Write' },
   ): { added: number; excerpt: string[]; removed: number } {
     const work = this.#workOf(agentId);
     // Markdown is formatted at the commit alone, and the judge reads code.
@@ -349,10 +362,7 @@ export class Guardrails {
     const removed = { Edit: this.#rng.int(1, Math.max(1, Math.floor(lines / 4))), Write: 0 }[tool];
     return {
       added: lines - removed,
-      excerpt: [
-        ...(Excerpts[file] ??
-          OtherExcerpts[isPage(file) ? 'page' : isSpec(file) ? 'spec' : 'source']),
-      ],
+      excerpt: [...change],
       removed,
     };
   }
