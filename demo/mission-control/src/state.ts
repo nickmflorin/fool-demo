@@ -1330,6 +1330,7 @@ const reduceEvent = (
       return { ...state, caption: { display, text: event.text, tone: event.tone } };
     case 'chat.answered':
     case 'chat.message':
+    case 'chat.plan':
     case 'chat.prompt':
     case 'chat.question':
     case 'chat.tool':

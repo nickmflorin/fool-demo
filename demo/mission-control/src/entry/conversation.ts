@@ -83,6 +83,9 @@ const withEntry = (entries: readonly ChatEntry[], event: ChatEvent): readonly Ch
       );
     case 'chat.message':
       return [...entries, { kind: 'message', text: event.text }];
+    case 'chat.plan':
+    case 'chat.turn':
+      return entries;
     case 'chat.prompt':
       return [...entries, { kind: 'prompt', text: event.text }];
     case 'chat.question':
@@ -110,8 +113,6 @@ const withEntry = (entries: readonly ChatEntry[], event: ChatEvent): readonly Ch
       };
       return index < 0 ? [...entries, call] : entries.with(index, call);
     }
-    case 'chat.turn':
-      return entries;
   }
 };
 
@@ -125,6 +126,7 @@ const turned = (
   switch (event.kind) {
     case 'chat.answered':
     case 'chat.message':
+    case 'chat.plan':
     case 'chat.question':
     case 'chat.tool':
       return {};
