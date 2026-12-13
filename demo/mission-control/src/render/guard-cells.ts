@@ -6,6 +6,7 @@ import type { GuardMark } from './marks.ts';
 
 import { latestRuns } from '../activity.ts';
 import { hasLanded } from '../guardrails.ts';
+import { changeOwnerOf } from '../tree.ts';
 import { baseName, plural } from '../words.ts';
 
 /**
@@ -29,7 +30,7 @@ export type FileLane = (typeof FileLanes)[number];
  */
 export interface ChangeCells {
   commit: Cell[];
-  files: { cells: Record<FileLane, Cell>; name: string }[];
+  files: { cells: Record<FileLane, Cell>; name: string; trail: FileTrail }[];
   push: Cell[];
 }
 
@@ -153,11 +154,7 @@ const judgeCell = ({ judge }: FileTrail, findings: readonly FindingRow[]): Cell 
   };
 };
 
-const stopCell = (
-  { written }: FileTrail,
-  { stop }: ChangeTrail,
-  findings: readonly FindingRow[],
-): Cell => {
+const stopCell = ({ stop, written }: FileTrail, findings: readonly FindingRow[]): Cell => {
   const found = findingCell(findings);
   if (found !== undefined) {
     return found;
@@ -328,29 +325,38 @@ export const isJudged = ({ by }: FindingRow): boolean => {
 };
 
 /**
- * Returns the findings on the files of one change, raised since it began.
+ * Tells whether a file is a page of prose, which the formatter and the code checks pass over.
+ */
+const isPage = (file: string): boolean => file.endsWith('.md');
+
+/**
+ * Returns the findings on the files of one change, raised since it began, whichever of its agents
+ * they were raised against.
  */
 export const findingsOn = (
   ctx: FrameContext,
   { files, started }: ChangeTrail,
-  writerId: string,
+  changeId: string,
 ): FindingRow[] =>
   Object.values(ctx.state.activity.findings).filter(
     ({ agentId, file, raisedDisplay }) =>
-      agentId === writerId && raisedDisplay >= started && files.some(entry => entry.file === file),
+      agentId !== null &&
+      raisedDisplay >= started &&
+      files.some(entry => entry.file === file) &&
+      changeOwnerOf(ctx.state.tree, agentId) === changeId,
   );
 
 /**
- * Returns everything the panel says of one change. `docs` is what its developer owes in doc blocks,
- * which its commit settles.
+ * Returns everything the panel says of one change. `docs` is what it owes in doc blocks, which its
+ * commit waits for.
  */
 export const cellsOf = (
   ctx: FrameContext,
   change: ChangeTrail,
-  writerId: string,
+  changeId: string,
   docs?: Owed,
 ): ChangeCells => {
-  const found = findingsOn(ctx, change, writerId);
+  const found = findingsOn(ctx, change, changeId);
   const checked = Map.groupBy(
     found.filter(finding => !isJudged(finding)),
     ({ stage }) => stage,
@@ -363,19 +369,23 @@ export const cellsOf = (
     commit: commitCells(change, checked.get('commit') ?? [], docs),
     files: change.files.map(trail => ({
       cells: {
-        format: past(findingCell(onFile(trail.file, 'after-write')) ?? formatCell(trail), landed),
+        format: past(
+          findingCell(onFile(trail.file, 'after-write')) ?? formatCell(trail),
+          landed || isPage(trail.file),
+        ),
         gate: gateCell(trail),
         judge: past(
           judgeCell(
             trail,
             found.filter(finding => isJudged(finding) && finding.file === trail.file),
           ),
-          landed,
+          landed || isPage(trail.file),
         ),
-        stop: past(stopCell(trail, change, onFile(trail.file, 'stop')), landed),
+        stop: past(stopCell(trail, onFile(trail.file, 'stop')), landed || isPage(trail.file)),
         written: writtenCell(trail),
       },
       name: baseName(trail.file),
+      trail,
     })),
     push: pushCells(ctx, change, checked.get('push') ?? []),
   };

@@ -1,26 +1,9 @@
-import type { AgentKind, BoardState } from './state.ts';
+import type { SkillId } from './skills.ts';
+import type { BoardState } from './state.ts';
 import type { TreeNode, WorkTree } from './tree.ts';
 
 import { lookup } from './lookup.ts';
-import { agentKindOf } from './state.ts';
-
-/**
- * Defines the skills a piece of work passes through, in order, with the agents each one runs.
- */
-export const SkillNodes = [
-  { agents: 'picks the issues', id: 'backlog-working' },
-  { agents: 'issue-implementer', id: 'issues-implementing' },
-  { agents: 'pr-reviewer and its lenses', id: 'pr-self-reviewing' },
-  { agents: 'pr-reviewer and its lenses', id: 'pr-reviewing' },
-  { agents: 'code-fixer', id: 'pr-addressing' },
-  { agents: 'watches the checks run', id: 'pr-watching-ci' },
-  { agents: 'code-fixer', id: 'pr-fixing-ci' },
-  { agents: 'conflict-resolver', id: 'pr-rebasing' },
-  { agents: 'drives it to merged', id: 'pr-landing' },
-  { agents: 'the merge gate', id: 'pr-merging' },
-] as const;
-
-export type SkillId = (typeof SkillNodes)[number]['id'];
+import { isBuilder, stageOf } from './skills.ts';
 
 /**
  * Describes one piece of work in one skill: a pull request or an issue, whose it is, the agents on
@@ -28,12 +11,14 @@ export type SkillId = (typeof SkillNodes)[number]['id'];
  */
 export interface SkillVisit {
   /**
-   * The agents running there now, the one the skill launched first and those it launched after.
+   * The agents there now, one held at the write gate included, in the order they started.
    */
-  agents: { hollow: boolean; id: string; kind: AgentKind }[];
+  agents: TreeNode[];
   arrived: number;
+  arrivedLog: number;
   developer: string;
   ended: null | number;
+  endedLog: null | number;
   from: null | SkillId;
   id: string;
   label: string;
@@ -41,29 +26,17 @@ export interface SkillVisit {
    * Whether the work has gone to no other skill since.
    */
   latest: boolean;
+  /**
+   * Every agent and session the work started there, in the order they started.
+   */
+  launched: TreeNode[];
   skill: SkillId;
 }
-
-const skillIdOf = (name: string): SkillId | undefined =>
-  SkillNodes.find(skill => skill.id === name)?.id;
 
 export const nodeAt = (tree: WorkTree, id: string): TreeNode | undefined => lookup(tree.nodes, id);
 
 export const rootAt = (tree: WorkTree, login: string): string | undefined =>
   lookup(tree.roots, login);
-
-const SkillOrigin = {
-  'backlog-working': null,
-  'issues-implementing': 'backlog-working',
-  'pr-addressing': null,
-  'pr-fixing-ci': null,
-  'pr-landing': null,
-  'pr-merging': null,
-  'pr-rebasing': null,
-  'pr-reviewing': null,
-  'pr-self-reviewing': null,
-  'pr-watching-ci': null,
-} as const satisfies Record<SkillId, null | SkillId>;
 
 /**
  * Tells whether an agent stands waiting for an answer, which the header does not count as running.
@@ -82,43 +55,79 @@ export const isHeld = ({ state }: TreeNode): boolean => {
 };
 
 /**
- * Collects the agents under a node that run at a moment, outermost first.
+ * Lists what a node launched for the stage it is at, in the order it started: its agents, theirs,
+ * and those of a skill that is no stage of its own, such as the sweep that writes the doc blocks. A
+ * session started there is listed itself, since what it runs are visits of its own.
  */
-const runningUnder = (tree: WorkTree, node: TreeNode, display: number): SkillVisit['agents'] =>
-  node.children.flatMap(id => {
-    const child = nodeAt(tree, id);
-    if (child === undefined || child.started > display) {
-      return [];
-    }
-    switch (child.kind) {
-      case 'agent':
-        return [
-          ...((child.ended === null || child.ended > display) && !isHeld(child)
-            ? [{ hollow: child.hollow, id: child.id, kind: agentKindOf(child.name) }]
-            : []),
-          ...runningUnder(tree, child, display),
-        ];
-      // A session started under a skill runs skills of its own, which are visits of their own.
-      case 'session':
-      case 'skill':
-        return [];
-      case 'step':
-        return runningUnder(tree, child, display);
-    }
-  });
+const launchedUnder = (tree: WorkTree, node: TreeNode, display: number): TreeNode[] =>
+  node.children
+    .flatMap(id => {
+      const child = nodeAt(tree, id);
+      return child === undefined || child.started > display ? [] : [child];
+    })
+    .flatMap(child => {
+      switch (child.kind) {
+        case 'agent':
+          return [child, ...launchedUnder(tree, child, display)];
+        case 'session':
+          return [child];
+        case 'skill':
+          return stageOf(child.name) === undefined ? launchedUnder(tree, child, display) : [];
+        case 'step':
+          return [];
+      }
+    });
+
+const isAgent = ({ kind }: TreeNode): boolean => {
+  switch (kind) {
+    case 'agent':
+      return true;
+    case 'session':
+    case 'skill':
+    case 'step':
+      return false;
+  }
+};
+
+const presentAt = (nodes: readonly TreeNode[], display: number): TreeNode[] =>
+  nodes.filter(node => isAgent(node) && (node.ended === null || node.ended > display));
+
+type Visit = Omit<SkillVisit, 'from' | 'latest'> & { work: string };
 
 /**
- * Tells whether an implementer has started anywhere under a node by a moment.
+ * Describes when something started or ended, by the viewer's clock and the log's.
  */
-const launchedImplementer = (tree: WorkTree, node: TreeNode, display: number): boolean =>
-  node.children.some(id => {
-    const child = nodeAt(tree, id);
-    return (
-      child !== undefined &&
-      child.started <= display &&
-      (child.name === 'issue-implementer' || launchedImplementer(tree, child, display))
-    );
-  });
+interface Instant {
+  display: number;
+  log: number;
+}
+
+/**
+ * Returns the end of a node as far as a moment knows of it.
+ */
+const endOf = ({ ended, endedLog }: TreeNode, display: number): Instant | null =>
+  ended === null || endedLog === null || ended > display ? null : { display: ended, log: endedLog };
+
+/**
+ * Returns when the writing under a node was done: the push or the pull request skill that came
+ * first after it began, or the node's own end.
+ */
+const writtenAt = (
+  tree: WorkTree,
+  node: TreeNode,
+  began: number,
+  display: number,
+): Instant | null =>
+  node.children
+    .flatMap(id => nodeAt(tree, id) ?? [])
+    .filter(
+      ({ name, started }) =>
+        started > began &&
+        started <= display &&
+        (name.startsWith('pushed') || name.startsWith('pr-')),
+    )
+    .map(({ started, startedLog }): Instant => ({ display: started, log: startedLog }))
+    .at(0) ?? endOf(node, display);
 
 /**
  * Resolves every visit of a piece of work to a skill up to a moment, oldest first. An agent lives
@@ -126,98 +135,83 @@ const launchedImplementer = (tree: WorkTree, node: TreeNode, display: number): b
  * before.
  */
 export const skillVisits = (
-  state: Pick<BoardState, 'agents' | 'tree'>,
+  { pullRequests, tree }: Pick<BoardState, 'pullRequests' | 'tree'>,
   display: number,
 ): SkillVisit[] => {
-  const rows = new Map(state.agents.map(agent => [agent.id, agent]));
   // An issue and the pull request it became are one piece of work.
   const issueOf = new Map(
-    state.agents.flatMap(agent =>
-      agent.pullRequest !== null && agent.issue !== null
-        ? [[agent.pullRequest, agent.issue] as const]
-        : [],
+    Object.entries(pullRequests).flatMap(([number, { issue }]) =>
+      issue === null ? [] : [[Number(number), issue] as const],
     ),
   );
   const nameOf = new Map(
-    state.tree.developers.map(developer => [developer.login, developer.name.split(' ')[0] ?? '']),
+    tree.developers.map(developer => [developer.login, developer.name.split(' ')[0] ?? '']),
   );
 
-  const workOf = (label: string, developer: string): string => {
-    const number = /#(\d+)/.exec(label)?.[1];
-    if (number === undefined) {
-      return developer;
-    }
-    const issue = issueOf.get(Number(number));
-    return issue === undefined ? `#${number}` : `issue ${issue}`;
+  const about = (node: TreeNode, words: readonly (null | string)[]) => {
+    const label = words.flatMap(text => /#\d+/.exec(text ?? '')?.[0] ?? []).at(0);
+    const number = Number(label?.slice(1));
+    return {
+      developer: node.developer,
+      label: label ?? nameOf.get(node.developer) ?? '',
+      work: label === undefined ? node.developer : `issue ${issueOf.get(number) ?? number}`,
+    };
   };
 
-  const found = Object.values(state.tree.nodes)
-    .filter(node => node.started <= display)
-    .flatMap((node): (Omit<SkillVisit, 'from' | 'latest'> & { work: string })[] => {
-      const common = {
-        arrived: node.started,
-        developer: node.developer,
-        ended: node.ended !== null && node.ended <= display ? node.ended : null,
-        id: node.id,
-      };
-      switch (node.kind) {
-        case 'session':
-        case 'step':
-          return [];
-        case 'skill': {
-          const skill = skillIdOf(node.name);
-          /* An implementer is a visit to issues-implementing by itself, so the skill that launched
-             it is not counted beside it. */
-          if (
-            skill === undefined ||
-            (node.name === 'issues-implementing' && launchedImplementer(state.tree, node, display))
-          ) {
-            return [];
-          }
-          const label = node.label ?? '';
-          return [
+  const visitOf = (node: TreeNode): Visit[] => {
+    const launched = isAgent(node) ? [] : launchedUnder(tree, node, display);
+    // What a pull request's own skills write is that stage's work, whichever agent they launch.
+    const first = node.name.startsWith('pr-')
+      ? undefined
+      : launched.find(({ name }) => isBuilder(name));
+    const skill = isAgent(node) ? undefined : stageOf(node.name);
+    const written = first === undefined ? null : writtenAt(tree, node, first.started, display);
+    const ended =
+      first === undefined
+        ? endOf(node, display)
+        : { display: first.started, log: first.startedLog };
+    return [
+      ...(skill === undefined
+        ? []
+        : [
             {
-              ...common,
-              agents: runningUnder(state.tree, node, display).filter(
-                agent => agent.kind !== 'implementer',
-              ),
-              label: /#\d+/.exec(label)?.[0] ?? nameOf.get(node.developer) ?? '',
+              ...about(node, [node.label]),
+              agents: first === undefined ? presentAt(launched, display) : [],
+              arrived: node.started,
+              arrivedLog: node.startedLog,
+              ended: ended?.display ?? null,
+              endedLog: ended?.log ?? null,
+              id: node.id,
+              launched: first === undefined ? launched : [],
               skill,
-              work: workOf(label, node.developer),
             },
-          ];
-        }
-        case 'agent':
-          switch (agentKindOf(node.name)) {
-            case 'implementer': {
-              const issue = rows.get(node.id)?.issue ?? null;
-              return [
-                {
-                  ...common,
-                  agents:
-                    common.ended === null && !isHeld(node)
-                      ? [{ hollow: false, id: node.id, kind: 'implementer' }]
-                      : [],
-                  label: issue === null ? '' : `#${issue}`,
-                  skill: 'issues-implementing',
-                  work: issue === null ? node.developer : `issue ${issue}`,
-                },
-              ];
-            }
-            case 'resolver':
-            case 'reviewer':
-            case 'writer':
-              return [];
-          }
-      }
-    })
+          ]),
+      ...(first === undefined
+        ? []
+        : [
+            {
+              ...about(node, [first.label, node.name, node.label]),
+              agents: written === null ? presentAt(launched, display) : [],
+              arrived: first.started,
+              arrivedLog: first.startedLog,
+              ended: written?.display ?? null,
+              endedLog: written?.log ?? null,
+              id: `${node.id}:implementation`,
+              launched,
+              skill: 'implementation' as const,
+            },
+          ]),
+    ];
+  };
+
+  const found = Object.values(tree.nodes)
+    .filter(node => node.started <= display)
+    .flatMap(visitOf)
     .sort((a, b) => a.arrived - b.arrived);
   const last = new Map<string, SkillId>();
   const newest = new Map(found.map(visit => [visit.work, visit.id]));
   return found.map(({ work, ...visit }) => {
-    const origin = SkillOrigin[visit.skill];
-    // Work asked for in a conversation was picked from no backlog, so it comes from nowhere.
-    const before = last.get(work) ?? (found.some(other => other.skill === origin) ? origin : null);
+    const before = last.get(work) ?? null;
     last.set(work, visit.skill);
     return {
       ...visit,

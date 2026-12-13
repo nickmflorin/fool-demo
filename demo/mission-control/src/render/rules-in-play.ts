@@ -31,6 +31,15 @@ interface Play {
 }
 
 /**
+ * Defines how long a rule read with no write waiting on it counts as being read, in display
+ * seconds, as the log says only that it was.
+ */
+const ReadSeconds = 4;
+
+const isBeingRead = ({ file, met }: Pick<RuleUse, 'file' | 'met'>, display: number): boolean =>
+  file === null && display - met < ReadSeconds;
+
+/**
  * Defines the fewest columns a card takes, so a requirement reads as a sentence.
  */
 const CardColumns = 42;
@@ -41,6 +50,16 @@ const CardColumns = 42;
 const CardRows = 9;
 
 /**
+ * Defines the most rows a card takes, past which a requirement is only further apart.
+ */
+const CardRowLimit = 14;
+
+/**
+ * Defines the fewest columns a rule that let go takes on its one line.
+ */
+const LineColumns = 64;
+
+/**
  * Defines how many requirements of a rule are shown.
  */
 const BulletLimit = 5;
@@ -49,7 +68,10 @@ const BulletLimit = 5;
  * Returns what a rule is doing to the write it met: holding it, read in full, or let past on the
  * short card the gate delivered.
  */
-const useState = ({ file, read, released }: RuleUse, display: number): Segment => {
+const useState = ({ file, met, read, released }: RuleUse, display: number): Segment => {
+  if (isBeingRead({ file, met }, display)) {
+    return { bold: true, fg: Palette.amber, text: `${spinner(display)} reading it now` };
+  }
   const on = file === null ? '' : baseName(file);
   if (released === null) {
     return {
@@ -78,7 +100,7 @@ const playsOf = (ctx: FrameContext): Play[] => {
   const met = ctx.state.activity.guardrails.rules.map(use => ({
     ...use,
     at: use.released ?? use.met,
-    isActive: use.released === null,
+    isActive: use.released === null || isBeingRead(use, ctx.display),
     state: useState(use, ctx.display),
   }));
   const broken = Object.values(ctx.state.activity.findings)
@@ -152,7 +174,7 @@ const drawCard = (grid: Grid, ctx: FrameContext, rect: Rect, play: Play): void =
   const last = rect.y + rect.h - 1;
   for (const bullet of (card?.bullets ?? []).slice(0, BulletLimit)) {
     const lines = wrap(bullet, w - 2);
-    const room = Math.min(2, last - y);
+    const room = Math.min(rect.h > CardRows ? 3 : 2, last - y);
     if (room <= 0) {
       break;
     }
@@ -168,8 +190,34 @@ const drawCard = (grid: Grid, ctx: FrameContext, rect: Rect, play: Play): void =
 };
 
 /**
- * Draws the rules holding a write or being read right now, each with what it requires. One that let
- * go stays, dimmed, until another needs its place.
+ * Draws a rule that let go on one line: its name, who met it, and whether a card did or it was read
+ * in full.
+ */
+const drawLine = (
+  grid: Grid,
+  ctx: FrameContext,
+  { w, x, y }: Pick<Rect, 'w' | 'x' | 'y'>,
+  play: Play,
+): void => {
+  const writer = writerOf(ctx.state, play.agentId);
+  const quiet: Style = { bold: false, fg: Palette.muted };
+  grid.segments(
+    x,
+    y,
+    [
+      ...markedName('rule', play.title, quiet),
+      { fg: developerColor(ctx.state, play.login), text: '  ■ ' },
+      ...(writer === undefined ? [] : writerName(ctx.state, writer, quiet)),
+      { fg: Palette.faint, text: `  ${play.state.text.split(' · ')[0] ?? ''}` },
+    ],
+    w,
+  );
+};
+
+/**
+ * Draws the rules holding a write or being read right now as cards, each with what it requires, the
+ * wider the fewer there are. Those that let go keep a line each under them. With none holding, the
+ * last one that did stays as the card, so what a rule asks is always on the panel.
  */
 export const drawRulesInPlay = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
   const plays = playsOf(ctx);
@@ -185,11 +233,15 @@ export const drawRulesInPlay = (grid: Grid, ctx: FrameContext, rect: Rect): void
     );
     return;
   }
-  const columns = Math.max(1, Math.floor(rect.w / CardColumns));
-  const rows = Math.max(1, Math.floor(rect.h / CardRows));
+  const widest = Math.max(1, Math.floor(rect.w / CardColumns));
+  const holding = Math.max(1, plays.filter(({ isActive }) => isActive).length);
+  const deepest = Math.max(1, Math.floor(rect.h / CardRows));
+  const columns = Math.min(widest, Math.max(holding, Math.min(2, plays.length)));
+  const rows = Math.min(deepest, Math.ceil(holding / columns));
   const w = Math.floor(rect.w / columns);
-  const h = Math.floor(rect.h / rows);
-  plays.slice(0, columns * rows).forEach((play, index) => {
+  const h = Math.min(CardRowLimit, Math.floor(rect.h / rows));
+  const cards = plays.slice(0, columns * rows);
+  cards.forEach((play, index) => {
     drawCard(
       grid,
       ctx,
@@ -198,6 +250,21 @@ export const drawRulesInPlay = (grid: Grid, ctx: FrameContext, rect: Rect): void
         w: w - 2,
         x: rect.x + (index % columns) * w,
         y: rect.y + Math.floor(index / columns) * h,
+      },
+      play,
+    );
+  });
+  const across = Math.max(1, Math.floor(rect.w / LineColumns));
+  const lineW = Math.floor(rect.w / across);
+  const left = rect.h - rows * h;
+  plays.slice(cards.length, cards.length + across * left).forEach((play, index) => {
+    drawLine(
+      grid,
+      ctx,
+      {
+        w: lineW - 2,
+        x: rect.x + (index % across) * lineW,
+        y: rect.y + rows * h + Math.floor(index / across),
       },
       play,
     );

@@ -4,22 +4,12 @@ import type { Grid, Segment } from './grid.ts';
 import type { Dossier, FindingRow } from '../activity.ts';
 import type { AgentRow } from '../state.ts';
 
-import { frontierOf, StageName, ToolName } from '../activity.ts';
+import { frontierOf, SkillOfStation, StageName, ToolName } from '../activity.ts';
+import { lookup } from '../lookup.ts';
 import { baseName, plainRule, plural } from '../words.ts';
 
 import { fit, width } from './grid.ts';
 import { developerColor, developerName, KindGlyph, ModelColor, Palette, span } from './theme.ts';
-
-const StationSkill: Record<string, string> = {
-  ci: 'pr-watching-ci',
-  draft: 'pr-self-reviewing',
-  fix: 'pr-addressing',
-  implement: 'issues-implementing',
-  issues: 'backlog-working',
-  merged: 'pr-merging',
-  rebase: 'pr-rebasing',
-  review: 'pr-reviewing',
-};
 
 const dossierOf = (ctx: FrameContext, id: string): Dossier | undefined =>
   ctx.state.activity.dossiers[id];
@@ -31,7 +21,7 @@ const nodeOf = (agent: AgentRow): string =>
   agent.station === 'fix' &&
   (agent.type === 'test-writer' || /\bCI\b|failing|red check/i.test(agent.description))
     ? 'pr-fixing-ci'
-    : (StationSkill[agent.station] ?? 'backlog-working');
+    : (lookup(SkillOfStation, agent.station) ?? 'issue-planning');
 
 /**
  * Finds the pull request an agent works on. An agent on an issue goes by its pull request once one

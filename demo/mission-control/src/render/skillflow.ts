@@ -1,15 +1,18 @@
-import type { SkillId, SkillVisit } from '../flow.ts';
+import type { SkillVisit } from '../flow.ts';
+import type { SkillId } from '../skills.ts';
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
-import type { TreeNode, WorkTree } from '../tree.ts';
+import type { MarkedKind } from './marks.ts';
 
-import { nodeAt, SkillNodes, skillVisits } from '../flow.ts';
+import { skillVisits } from '../flow.ts';
 import { lookup } from '../lookup.ts';
 import { isSettled } from '../outcome.ts';
-import { plainTitle, plural } from '../words.ts';
+import { SkillNodes } from '../skills.ts';
+import { plainTitle } from '../words.ts';
 
 import { fit, width } from './grid.ts';
+import { KindMarks, markedName } from './marks.ts';
 import { developerColor, easeInOut, Palette, span } from './theme.ts';
 import { shownName } from './tree.ts';
 
@@ -26,10 +29,26 @@ const LingerSeconds = 1.5;
 const PerRow = SkillNodes.length / 2;
 
 /**
- * Defines the fewest rows of a skill's box: its name set into the frame, over one row for the work
- * there now, or who works there while nothing is.
+ * Defines the rows of a stage's box in the grid: its name set into the frame, over two rows for the
+ * work there now and the agents on it, or for who works there and what they do while nothing is.
  */
-const BoxRows = 3;
+const BoxRows = 4;
+
+/**
+ * Defines what each stage is, for its mark: a skill, or the session working with its agents.
+ */
+const StageKind = {
+  'docs-writing-plan': 'skill',
+  implementation: 'session',
+  'issue-planning': 'skill',
+  'pr-addressing': 'skill',
+  'pr-fixing-ci': 'skill',
+  'pr-merging': 'skill',
+  'pr-rebasing': 'skill',
+  'pr-reviewing': 'skill',
+  'pr-self-reviewing': 'skill',
+  'pr-watching-ci': 'skill',
+} as const satisfies Record<SkillId, MarkedKind>;
 
 interface Point {
   x: number;
@@ -156,39 +175,69 @@ const arrivedAt = (ctx: FrameContext, visit: SkillVisit): number =>
   visit.from === null || isSettled(ctx.state) ? visit.arrived : visit.arrived + TravelSeconds;
 
 /**
- * Builds the marks one piece of work shows in a box: a dot in its developer's color and its number.
+ * Builds the mark and the number one piece of work goes by in a box.
  */
-const visitMarks = (ctx: FrameContext, visit: SkillVisit): Segment[] => {
-  const over = visit.ended !== null;
-  return [
-    {
-      bold: true,
-      fg: over ? Palette.faint : developerColor(ctx.state, visit.developer),
-      text: '●',
-    },
-    { fg: over ? Palette.faint : Palette.text, text: visit.label === '' ? '' : ` ${visit.label}` },
-    { text: '  ' },
-  ];
-};
-
-/**
- * Builds the line of a skill's live agents: a ring each in their developer's color, then the count.
- */
-const agentMarks = (ctx: FrameContext, visits: readonly SkillVisit[], room: number): Segment[] => {
-  const rings = visits.flatMap(visit =>
-    visit.agents.map(
-      (): Segment => ({
-        fg: developerColor(ctx.state, visit.developer),
-        text: '◎',
-      }),
-    ),
-  );
-  const count = ` ${plural(rings.length, 'agent')}`;
-  return [...rings.slice(0, room - count.length), { fg: Palette.text, text: count }];
-};
+const visitMarks = (ctx: FrameContext, { developer, ended, label }: SkillVisit): Segment[] => [
+  {
+    bold: true,
+    fg: ended === null ? developerColor(ctx.state, developer) : Palette.faint,
+    text: '■',
+  },
+  { fg: ended === null ? Palette.text : Palette.faint, text: label === '' ? '' : ` ${label}` },
+  { text: '  ' },
+];
 
 const segmentsWidth = (parts: readonly Segment[]): number =>
   parts.reduce((sum, part) => sum + width(part.text), 0);
+
+/**
+ * Builds the names of the agents on a visit, the first one and how many more there are, or the
+ * session that works there alone.
+ */
+const agentNames = (
+  { agents, ended }: Pick<SkillVisit, 'agents' | 'ended'>,
+  room: number,
+): Segment[] => {
+  const more = agents.length > 1 ? ` +${agents.length - 1}` : '';
+  return agents.length === 0
+    ? ended === null
+      ? markedName('session', fit('the session', room - 2).trimEnd(), { bold: false })
+      : []
+    : [
+        ...agents.slice(0, 1).flatMap((agent): Segment[] => [
+          { ...KindMarks.agent.style, text: `${KindMarks.agent.icon} ` },
+          { fg: Palette.text, text: fit(shownName(agent), room - 2 - more.length).trimEnd() },
+        ]),
+        { fg: Palette.muted, text: more },
+      ];
+};
+
+/**
+ * Draws one piece of work in a box with the agents on it. Alone there it has both rows, so a second
+ * agent is named rather than counted.
+ */
+const drawVisit = (
+  grid: Grid,
+  ctx: FrameContext,
+  { w, x, y }: Pick<Rect, 'w' | 'x' | 'y'>,
+  visit: SkillVisit,
+  isAlone: boolean,
+): void => {
+  const marks = visitMarks(ctx, visit);
+  const lead = segmentsWidth(marks);
+  grid.segments(x, y, marks, w);
+  (isAlone && visit.agents.length === 2
+    ? visit.agents.map(agent => [agent])
+    : [visit.agents]
+  ).forEach((agents, row) => {
+    grid.segments(
+      x + lead,
+      y + row,
+      agentNames({ agents, ended: visit.ended }, w - lead),
+      w - lead,
+    );
+  });
+};
 
 /**
  * Lists what has gone through a skill, newest first, each with the agents that did it and how long
@@ -202,35 +251,42 @@ const drawPassed = (
 ): void => {
   const w = box.w - 4;
 
-  const line = (node: TreeNode | undefined, indent: string, name: Segment, about: string) => ({
+  const line = (
+    { ended, started }: { ended: null | number; started: number },
+    indent: string,
+    name: Segment,
+    about: string,
+  ) => ({
     about,
     indent,
     name,
-    over: node?.ended !== null,
-    took: node === undefined ? '' : span((node.endedLog ?? ctx.runClock) - node.startedLog),
+    over: ended !== null,
+    took: span((ended ?? ctx.runClock) - started),
   });
 
   const lines = [...visits]
     .sort((a, b) => b.arrived - a.arrived)
-    .flatMap(visit => {
-      const node = nodeAt(ctx.state.tree, visit.id);
-      return [
+    .flatMap(visit => [
+      line(
+        { ended: visit.endedLog, started: visit.arrivedLog },
+        '',
+        { bold: true, fg: developerColor(ctx.state, visit.developer), text: visit.label },
+        titleOf(ctx, visit.label),
+      ),
+      ...visit.launched.map(agent =>
         line(
-          node,
-          '',
-          { bold: true, fg: developerColor(ctx.state, visit.developer), text: visit.label },
-          titleOf(ctx, visit.label),
+          { ended: agent.endedLog, started: agent.startedLog },
+          '  ',
+          { fg: Palette.text, text: shownName(agent) },
+          agent.summary ?? '',
         ),
-        ...agentsOf(ctx.state.tree, visit).map(agent =>
-          line(agent, '  ', { fg: Palette.text, text: shownName(agent) }, agent.summary ?? ''),
-        ),
-      ];
-    });
-  const room = box.h - 4;
+      ),
+    ]);
+  const room = box.h - 5;
   lines
     .slice(0, lines.length > room ? room - 1 : room)
     .forEach(({ about, indent, name, over, took }, index) => {
-      const y = box.y + 3 + index;
+      const y = box.y + 4 + index;
       const lead = width(indent) + 2;
       const label = fit(name.text, w - lead - width(took) - 1).trimEnd();
       const left = w - lead - width(label) - width(took) - 2;
@@ -254,33 +310,6 @@ const drawPassed = (
 };
 
 /**
- * Lists the agents launched for a skill, in the order they started, and each session it started in
- * their place, since a session's own skills say what it launched.
- */
-const launchedUnder = (tree: WorkTree, node: TreeNode): TreeNode[] =>
-  node.children.flatMap(id => {
-    const child = nodeAt(tree, id);
-    switch (child?.kind) {
-      case 'agent':
-        return [child, ...launchedUnder(tree, child)];
-      case 'session':
-        return [child];
-      case 'skill':
-      case 'step':
-      case undefined:
-        return [];
-    }
-  });
-
-/**
- * Lists the agents and sessions a piece of work started in its skill.
- */
-const agentsOf = (tree: WorkTree, visit: SkillVisit): TreeNode[] => {
-  const node = nodeAt(tree, visit.id);
-  return node === undefined ? [] : launchedUnder(tree, node);
-};
-
-/**
  * Finds the title of the issue or pull request a label names, or nothing for a developer's own.
  */
 const titleOf = (ctx: FrameContext, label: string): string => {
@@ -301,13 +330,13 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
   const visits = skillVisits(ctx.state, ctx.display);
 
   const wantedBy = (nodes: readonly { id: SkillId }[]): number =>
-    4 +
+    5 +
     Math.max(
       1,
       ...nodes.map(({ id }) =>
         visits
           .filter(visit => visit.skill === id)
-          .reduce((rows, visit) => rows + 1 + agentsOf(ctx.state.tree, visit).length, 0),
+          .reduce((rows, visit) => rows + 1 + visit.launched.length, 0),
       ),
     );
 
@@ -364,13 +393,17 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
     grid.box(box.x, box.y, box.w, box.h, { fg: lit ? Palette.accent : Palette.rail });
     const through = visits.filter(visit => visit.skill === node.id).length;
     const count = through === 0 ? '' : ` ${through} ${isSettled(ctx.state) ? 'in all' : 'so far'} `;
+    const mark = KindMarks[StageKind[node.id]];
     grid.segments(
       box.x + 1,
       box.y,
-      [{ bold: lit, fg: lit ? Palette.title : Palette.muted, text: ` ${node.id} ` }],
+      [
+        { fg: lit ? mark.style.fg : Palette.muted, text: ` ${mark.icon} ` },
+        { bold: lit, fg: lit ? Palette.title : Palette.muted, text: `${node.id} ` },
+      ],
       box.w - 2,
     );
-    if (node.id.length + count.length + 5 <= box.w) {
+    if (node.id.length + count.length + 7 <= box.w) {
       grid.put(box.x + box.w - 1 - count.length, box.y, count, { fg: Palette.faint });
     }
     const here = live.filter(
@@ -390,30 +423,29 @@ export const drawSkillFlow = (grid: Grid, ctx: FrameContext, rect: Rect): void =
     const ordered = [...leaving, ...here].sort(
       (a, b) => Number(a.ended !== null) - Number(b.ended !== null),
     );
+    const w = box.w - 4;
     if (ordered.length === 0) {
-      grid.put(box.x + 2, box.y + 1, fit(node.agents, box.w - 4), { fg: Palette.faint });
+      grid.put(box.x + 2, box.y + 1, fit(node.cast, w), { fg: Palette.faint });
+      grid.put(box.x + 2, box.y + 2, fit(node.does, w), { fg: Palette.faint });
       return;
     }
-    // The agents at work sit at the right, as many rings as leave the work itself its room.
-    const agents = here.some(visit => visit.agents.length > 0)
-      ? agentMarks(ctx, here, Math.floor((box.w - 4) / 2))
-      : [];
-    const agentsX = box.x + box.w - 2 - segmentsWidth(agents);
-    grid.segments(agentsX, box.y + 1, agents);
-    let x = box.x + 2;
-    for (const [at, visit] of ordered.entries()) {
-      const marks = visitMarks(ctx, visit);
-      if (x + segmentsWidth(marks) > agentsX - (at < ordered.length - 1 ? 3 : 0)) {
-        grid.put(x, box.y + 1, `+${ordered.length - at}`, { fg: Palette.muted });
-        break;
-      }
-      x = grid.segments(x, box.y + 1, marks);
+    const rows = ordered.length > 2 ? 1 : 2;
+    ordered.slice(0, rows).forEach((visit, row) => {
+      drawVisit(grid, ctx, { w, x: box.x + 2, y: box.y + 1 + row }, visit, ordered.length === 1);
+    });
+    if (ordered.length > rows) {
+      grid.segments(
+        box.x + 2,
+        box.y + 2,
+        ordered.slice(rows).flatMap(visit => visitMarks(ctx, visit)),
+        w,
+      );
     }
   });
   for (const { at, visit } of moving) {
     if (at !== undefined) {
       grid.segments(at.x, at.y, [
-        { bold: true, fg: developerColor(ctx.state, visit.developer), text: '●' },
+        { bold: true, fg: developerColor(ctx.state, visit.developer), text: '■' },
         { fg: Palette.text, text: visit.label === '' ? ' ' : ` ${visit.label} ` },
       ]);
     }

@@ -29,6 +29,15 @@ export interface RuleUse {
  * Describes one file of a change and what each guardrail did to it.
  */
 export interface FileTrail {
+  /**
+   * The agent that wrote it first, whose name it stays under when a fixer or the prose writer
+   * takes it over.
+   */
+  author: string;
+  /**
+   * The agent that wrote it last, or waits to.
+   */
+  by: string;
   excerpt: string[];
   file: string;
   format: null | { display: number; isRunning: boolean };
@@ -43,6 +52,7 @@ export interface FileTrail {
     rules: HeldRule[];
   };
   judge: null | { display: number; rules: number; state: JudgeState };
+  stop: null | { display: number; isRunning: boolean };
   written: null | {
     added: null | number;
     display: number;
@@ -56,7 +66,8 @@ export type JudgeState = EventOf<'judge.run'>['state'];
 export type CommitState = EventOf<'commit.run'>['state'];
 
 /**
- * Describes the change a writer has under way, from its first write to its push.
+ * Describes one change under way, from its first write to its push: the files every agent on it
+ * writes, and the one commit its session makes of them.
  */
 export interface ChangeTrail {
   commit: null | { display: number; restaged: string[]; state: CommitState };
@@ -71,7 +82,6 @@ export interface ChangeTrail {
   pushed: null | { display: number; pullRequest: null | number };
   sha: null | string;
   started: number;
-  stop: null | { display: number; isRunning: boolean };
   touched: number;
   types: null | { display: number; isRunning: boolean };
 }
@@ -81,10 +91,19 @@ export interface ChangeTrail {
  * since nothing was owed.
  */
 export interface Owed {
+  /**
+   * The agent that last added to what is owed, and the one that last settled some of it.
+   */
+  by: null | string;
+  /**
+   * The change it holds up, as `Guardrails.trails` names it.
+   */
+  change: string;
   display: number;
   files: number;
   now: number;
   peak: number;
+  settledBy: null | string;
 }
 
 export type NoteTone = 'bad' | 'good' | 'info' | 'warn';
@@ -107,6 +126,9 @@ export interface Guardrails {
    * The rules met, newest first.
    */
   rules: RuleUse[];
+  /**
+   * The changes, each under the session whose commit it becomes, or the agent that commits its own.
+   */
   trails: Record<string, ChangeTrail>;
 }
 
@@ -134,47 +156,81 @@ const emptyTrail = (display: number): ChangeTrail => ({
   pushed: null,
   sha: null,
   started: display,
-  stop: null,
   touched: display,
   types: null,
 });
 
 const changeTrail = (
   guards: Guardrails,
-  agentId: string,
+  changeId: string,
   display: number,
   change: (trail: ChangeTrail) => ChangeTrail,
 ): Guardrails => ({
   ...guards,
   trails: {
     ...guards.trails,
-    [agentId]: {
-      ...change(lookup(guards.trails, agentId) ?? emptyTrail(display)),
+    [changeId]: {
+      ...change(lookup(guards.trails, changeId) ?? emptyTrail(display)),
       touched: display,
     },
   },
 });
 
 /**
- * Returns the guardrails with one file of a writer's change updated. A write after a commit landed
- * begins the writer's next change.
+ * Describes one file of a change as an event names it: the change, the file and who is on it.
+ */
+interface Touch {
+  agentId: string;
+  changeId: string;
+  file: string;
+}
+
+/**
+ * Returns the guardrails with one file of a change updated. A write after a commit landed begins
+ * the next change.
  */
 const changeFile = (
   guards: Guardrails,
-  { agentId, file }: { agentId: string; file: string },
+  { agentId, changeId, file }: Touch,
   display: number,
   change: (trail: FileTrail) => FileTrail,
 ): Guardrails =>
-  changeTrail(guards, agentId, display, trail => {
+  changeTrail(guards, changeId, display, trail => {
     const under = hasLanded(trail) ? emptyTrail(display) : trail;
     const files = under.files.some(entry => entry.file === file)
       ? under.files
       : [
           ...under.files,
-          { excerpt: [], file, format: null, hold: null, judge: null, written: null },
+          {
+            author: agentId,
+            by: agentId,
+            excerpt: [],
+            file,
+            format: null,
+            hold: null,
+            judge: null,
+            stop: null,
+            written: null,
+          },
         ];
     return { ...under, files: files.map(entry => (entry.file === file ? change(entry) : entry)) };
   });
+
+/**
+ * Returns the guardrails after a stop, which checks what one agent wrote, or at the end of a turn
+ * what every agent on the change did.
+ */
+const stopFiles = (
+  guards: Guardrails,
+  { agentId, changeId }: Omit<Touch, 'file'>,
+  stop: NonNullable<FileTrail['stop']>,
+): Guardrails =>
+  changeTrail(guards, changeId, stop.display, trail => ({
+    ...trail,
+    files: trail.files.map(entry =>
+      agentId === changeId || entry.by === agentId ? { ...entry, stop } : entry,
+    ),
+  }));
 
 export const hasLanded = ({ commit }: ChangeTrail): boolean => {
   switch (commit?.state) {
@@ -190,12 +246,12 @@ export const hasLanded = ({ commit }: ChangeTrail): boolean => {
 
 const commitTo = (
   guards: Guardrails,
-  agentId: string,
+  changeId: string,
   display: number,
   state: CommitState,
   { restaged, sha }: { restaged?: string[]; sha?: null | string } = {},
 ): Guardrails =>
-  changeTrail(guards, agentId, display, trail => {
+  changeTrail(guards, changeId, display, trail => {
     // Checks that run again after a commit landed are the next commit's, which has no hash yet.
     const under =
       hasLanded(trail) && !hasLanded({ ...trail, commit: { display, restaged: [], state } })
@@ -215,19 +271,20 @@ const commitTo = (
 const afterStep = (
   guards: Guardrails,
   { id, text }: EventOf<'node.step'>,
+  changeId: string,
   display: number,
 ): Guardrails => {
-  const trail = lookup(guards.trails, id);
+  const trail = lookup(guards.trails, changeId);
   if (trail === undefined) {
     return guards;
   }
   if (text.startsWith('commit refused')) {
-    return commitTo(guards, id, display, 'refused');
+    return commitTo(guards, changeId, display, 'refused');
   }
   if (text.startsWith('committed')) {
     return hasLanded(trail)
       ? guards
-      : note(commitTo(guards, id, display, 'committed'), {
+      : note(commitTo(guards, changeId, display, 'committed'), {
           agentId: id,
           display,
           pullRequest: null,
@@ -241,7 +298,7 @@ const afterStep = (
   const sha = /^pushed ([0-9a-f]{7,40})\b/.exec(text)?.at(1) ?? null;
   const number = /#(\d+)/.exec(text)?.at(1);
   return note(
-    changeTrail(guards, id, display, entry => ({
+    changeTrail(guards, changeId, display, entry => ({
       ...entry,
       pushed: { display, pullRequest: number === undefined ? null : Number(number) },
       sha: entry.sha ?? sha,
@@ -272,9 +329,10 @@ const IsFormatter = {
 const afterCheck = (
   guards: Guardrails,
   { agentId, check, file, stage, state }: EventOf<'check.run'>,
+  changeId: string,
   display: number,
 ): Guardrails => {
-  if (agentId === null || lookup(guards.trails, agentId) === undefined) {
+  if (agentId === null || lookup(guards.trails, changeId) === undefined) {
     return guards;
   }
   const begins = { failed: false, passed: false, started: true }[state];
@@ -284,7 +342,7 @@ const afterCheck = (
     case 'after-write':
       return file === undefined || !IsFormatter[check]
         ? guards
-        : changeFile(guards, { agentId, file }, display, entry => ({
+        : changeFile(guards, { agentId, changeId, file }, display, entry => ({
             ...entry,
             format: { display, isRunning: begins },
           }));
@@ -293,24 +351,21 @@ const afterCheck = (
     case 'write-gate':
       return guards;
     case 'commit': {
-      const under = lookup(guards.trails, agentId);
+      const under = lookup(guards.trails, changeId);
       const isFirst = under === undefined || under.commit === null || hasLanded(under);
       return {
-        failed: () => commitTo(guards, agentId, display, 'refused'),
+        failed: () => commitTo(guards, changeId, display, 'refused'),
         passed: () => guards,
-        started: () => (isFirst ? commitTo(guards, agentId, display, 'started') : guards),
+        started: () => (isFirst ? commitTo(guards, changeId, display, 'started') : guards),
       }[state]();
     }
     case 'push':
-      return changeTrail(guards, agentId, display, trail => ({
+      return changeTrail(guards, changeId, display, trail => ({
         ...trail,
         types: { display, isRunning: begins },
       }));
     case 'stop':
-      return changeTrail(guards, agentId, display, trail => ({
-        ...trail,
-        stop: { display, isRunning },
-      }));
+      return stopFiles(guards, { agentId, changeId }, { display, isRunning });
   }
 };
 
@@ -321,6 +376,7 @@ const afterCheck = (
 const afterRead = (
   guards: Guardrails,
   { agentId, rule, title }: EventOf<'rule.read'>,
+  changeId: string,
   display: number,
 ): Guardrails => {
   const held = guards.rules.find(
@@ -348,7 +404,7 @@ const afterRead = (
       ...guards,
       rules: guards.rules.map(use => (use === held ? { ...use, read: display } : use)),
     },
-    { agentId, file: held.file },
+    { agentId, changeId, file: held.file },
     display,
     entry => ({
       ...entry,
@@ -370,16 +426,17 @@ const CommitNote = {
 const afterCommit = (
   guards: Guardrails,
   { agentId, files, findings, restaged, sha, state }: EventOf<'commit.run'>,
+  changeId: string,
   display: number,
 ): Guardrails => {
   const about = {
     committed: sha === null ? '' : ` as ${sha.slice(0, 7)}`,
     refused: ` on ${plural(findings, 'finding')}`,
     restaged: ` ${plural(restaged.length, 'file')}`,
-    started: ` ${plural(files.length, 'file')}`,
+    started: ` ${plural(new Set(files).size, 'file')}`,
   }[state];
   return note(
-    commitTo(guards, agentId, display, state, {
+    commitTo(guards, changeId, display, state, {
       restaged: restaged.length > 0 ? restaged : undefined,
       sha,
     }),
@@ -401,13 +458,14 @@ const JudgeNote = {
 
 /**
  * Folds one event into what the guardrails did. `raised` is the finding an event closes, which
- * names the file where the event itself does not.
+ * names the file where the event itself does not, and `changeOf` tells which change an agent's work
+ * goes into.
  */
 export const reduceGuardrails = (
   guards: Guardrails,
   event: RunEvent,
   display: number,
-  raised: FindingRow | undefined,
+  { changeOf, raised }: { changeOf: (agentId: string) => string; raised: FindingRow | undefined },
 ): Guardrails => {
   switch (event.kind) {
     case 'agent.activity':
@@ -451,7 +509,7 @@ export const reduceGuardrails = (
     case 'unattended':
       return guards;
     case 'check.run':
-      return afterCheck(guards, event, display);
+      return afterCheck(guards, event, changeOf(event.agentId ?? ''), display);
     case 'ci.run': {
       const said = {
         cancelled: null,
@@ -469,16 +527,19 @@ export const reduceGuardrails = (
       if (event.file.startsWith('/')) {
         return guards;
       }
+      const touch = { ...event, changeId: changeOf(event.agentId) };
       switch (event.stage) {
         case 'held':
-          return changeFile(guards, event, display, entry => entry);
+          return changeFile(guards, touch, display, entry => ({ ...entry, by: event.agentId }));
         case 'written':
           return note(
-            changeFile(guards, event, display, entry => ({
+            changeFile(guards, touch, display, entry => ({
               ...entry,
+              by: event.agentId,
               excerpt: event.excerpt ?? [],
               format: null,
               judge: null,
+              stop: null,
               written: {
                 added: event.added ?? null,
                 display,
@@ -497,7 +558,7 @@ export const reduceGuardrails = (
       }
     }
     case 'commit.run':
-      return afterCommit(guards, event, display);
+      return afterCommit(guards, event, changeOf(event.agentId), display);
     case 'finding.fixed': {
       if (raised === undefined) {
         return guards;
@@ -533,10 +594,11 @@ export const reduceGuardrails = (
       return note(
         changeFile(
           { ...guards, rules: [...met, ...guards.rules].slice(0, RuleLimit) },
-          event,
+          { ...event, changeId: changeOf(event.agentId) },
           display,
           entry => ({
             ...entry,
+            by: event.agentId,
             hold: { cards: 0, display, read: [], released: null, rules: event.rules },
           }),
         ),
@@ -560,7 +622,7 @@ export const reduceGuardrails = (
                 : use,
             ),
           },
-          event,
+          { ...event, changeId: changeOf(event.agentId) },
           display,
           entry => ({
             ...entry,
@@ -579,14 +641,15 @@ export const reduceGuardrails = (
         },
       );
     case 'judge.run': {
+      const changeId = changeOf(event.agentId);
       const judged = {
         'after-write': () =>
-          changeFile(guards, event, display, entry => ({
+          changeFile(guards, { ...event, changeId }, display, entry => ({
             ...entry,
             judge: { display, rules: event.rules, state: event.state },
           })),
         commit: () =>
-          changeTrail(guards, event.agentId, display, trail => ({
+          changeTrail(guards, changeId, display, trail => ({
             ...trail,
             judge: { display, state: event.state },
           })),
@@ -600,10 +663,11 @@ export const reduceGuardrails = (
       });
     }
     case 'node.step':
-      return afterStep(guards, event, display);
+      return afterStep(guards, event, changeOf(event.id), display);
     case 'owed.changed': {
       const before = lookup(guards.owed, event.developer)?.[event.what];
       const grown = before === undefined || before.now === 0 ? 0 : before.peak;
+      const isSettling = event.now < (before?.now ?? 0);
       return {
         ...guards,
         owed: {
@@ -611,25 +675,30 @@ export const reduceGuardrails = (
           [event.developer]: {
             ...lookup(guards.owed, event.developer),
             [event.what]: {
+              by: isSettling ? (before?.by ?? null) : event.agentId,
+              change: isSettling && before !== undefined ? before.change : changeOf(event.agentId),
               display,
               files: event.files,
               now: event.now,
               // The most there was stays up once all is settled, so what was paid off still shows.
               peak: event.now === 0 ? (before?.peak ?? 0) : Math.max(grown, event.now),
+              settledBy: isSettling
+                ? event.agentId
+                : grown === 0
+                  ? null
+                  : (before?.settledBy ?? null),
             },
           },
         },
       };
     }
     case 'rule.read':
-      return afterRead(guards, event, display);
+      return afterRead(guards, event, changeOf(event.agentId), display);
     case 'stop.run':
-      return changeTrail(guards, event.agentId, display, trail => ({
-        ...trail,
-        stop: {
-          display,
-          isRunning: { held: true, passed: false, started: true }[event.state],
-        },
-      }));
+      return stopFiles(
+        guards,
+        { agentId: event.agentId, changeId: changeOf(event.agentId) },
+        { display, isRunning: { held: true, passed: false, started: true }[event.state] },
+      );
   }
 };
