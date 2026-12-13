@@ -142,6 +142,7 @@ describe('layoutChart', () => {
           item('lead'),
           item('rules-0'),
           item('rules-1'),
+          item('rules-2'),
           item('built-in', { stages: [[item('x')]] }),
         ],
       ],
