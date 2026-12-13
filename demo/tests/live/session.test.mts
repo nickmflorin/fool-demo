@@ -37,6 +37,7 @@ const started = () => {
     masker: Masker.of([Token]),
     onTold: events => told.push(...events.map(({ body }) => body)),
     repository: 'nickmflorin/fool-demo',
+    reviews: 'small',
     socket: '/tmp/api.sock',
   });
 

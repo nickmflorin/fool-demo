@@ -8,7 +8,7 @@ import type { LiveAccount } from './accounts.mts';
 import type { Checkout } from './checkout.mts';
 import type { Launch, SessionUsage } from './session.mts';
 import type { SessionLevel } from './settings.mts';
-import type { RunEventBody, Source } from '../mission-control/src/events.ts';
+import type { RunEventBody, RunLabel, RunReality, Source } from '../mission-control/src/events.ts';
 import type { RunGitHubSnapshot } from '../recorder/model/index.mts';
 import type { SimEvent } from '../sim/events.mts';
 import type {
@@ -80,12 +80,29 @@ export interface LiveWorldOptions {
    * Starts making a developer's checkout ready.
    */
   prepare?: typeof prepareCheckout;
+  /**
+   * What of the run is real, which its log opens on.
+   */
+  reality: RunReality;
   repository: string;
   /**
    * GitHub's addresses, or those of the simulated one.
    */
   upstream: { api: string; git: string };
 }
+
+/**
+ * Returns what a run is called by what of it is real. Only one with real sessions on real GitHub is
+ * called live.
+ */
+export const runLabelOf = ({ agents, github }: RunReality): RunLabel => {
+  const byAgents = {
+    live: { real: 'LIVE RUN', simulated: 'REHEARSAL' },
+    recorded: { real: 'SIMULATED RUN', simulated: 'SIMULATED RUN' },
+    scripted: { real: 'SIMULATED RUN', simulated: 'SIMULATED RUN' },
+  } as const satisfies Record<RunReality['agents'], Record<RunReality['github'], RunLabel>>;
+  return byAgents[agents][github];
+};
 
 /**
  * Defines one developer of the run, from the moment it opens: the proxy their session reaches
@@ -405,8 +422,9 @@ class LiveRun implements LiveWorld {
       agentCap: 24,
       developers: this.#options.accounts.map(({ login, name }) => ({ login, name })),
       kind: 'run.started',
-      label: 'SIMULATED RUN',
+      label: runLabelOf(this.#options.reality),
       product: 'larder',
+      reality: this.#options.reality,
       repo: this.#options.repository,
       runDate: DateTime.local().toISODate(),
       scenario: 'live',
@@ -475,6 +493,9 @@ class LiveRun implements LiveWorld {
         }
       },
       repository: this.#options.repository,
+      // The presenter's own first review is the one a viewer follows into every reader.
+      reviews:
+        developer.account.login === this.#options.accounts[0].login ? 'first in full' : 'small',
       socket: developer.proxy.socket,
     });
   }

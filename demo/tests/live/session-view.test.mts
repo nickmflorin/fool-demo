@@ -77,11 +77,82 @@ describe('the work tree of a live session', () => {
       [1, 'pr-self-reviewing', 'Nick · orchestrator'],
       [2, 'pr-reviewer', 'pr-self-reviewing'],
       [2, 'pr-rule-reviewer', 'pr-self-reviewing'],
-      [1, 'code-review', 'Nick · orchestrator'],
-      [2, 'general-purpose', 'code-review'],
+      [2, 'code-review', 'pr-self-reviewing'],
+      [3, 'general-purpose', 'code-review'],
       [2, 'feedback-triager', 'pr-self-reviewing'],
       [2, 'feedback-triager', 'pr-self-reviewing'],
     ]);
+  });
+
+  it('puts the writers of a plan under the session, though it is all one turn', () => {
+    const { body, view } = open();
+
+    const skill = (name: string) => ({
+      message: { content: [{ id: name, input: { skill: name }, name: 'Skill', type: 'tool_use' }] },
+      type: 'assistant',
+    });
+
+    const agent = (name: string) => ({
+      description: 'Work on issue 2',
+      subagent_type: name,
+      subtype: 'task_started',
+      task_id: name,
+      type: 'system',
+    });
+
+    for (const message of [
+      skill('issue-planning'),
+      agent('planned-code-writer'),
+      agent('test-writer'),
+      skill('ai-sweeping-doc-debt'),
+      agent('prose-writer'),
+      agent('code-fixer'),
+      skill('docs-writing-plan'),
+      agent('design-writer'),
+    ]) {
+      body.push(...view.take(message).map(told => told.body));
+    }
+    expect(of(body, 'node.started').map(({ name, parent }) => [name, parent])).toStrictEqual([
+      ['Nick · orchestrator', null],
+      ['issue-planning', 'nick/orchestrator'],
+      ['planned-code-writer', 'nick/orchestrator'],
+      ['test-writer', 'nick/orchestrator'],
+      ['ai-sweeping-doc-debt', 'nick/orchestrator'],
+      ['prose-writer', 'skill:ai-sweeping-doc-debt'],
+      ['code-fixer', 'nick/orchestrator'],
+      ['docs-writing-plan', 'nick/orchestrator'],
+      ['design-writer', 'skill:docs-writing-plan'],
+    ]);
+    expect(of(body, 'node.ended').map(({ id }) => id)).toStrictEqual([
+      'skill:issue-planning',
+      'skill:ai-sweeping-doc-debt',
+    ]);
+  });
+
+  it('names a file whole, however deep the checkout is', () => {
+    const view = SessionView.of(
+      { id: 'nick', name: 'Nick' },
+      { checkout: `/${'deep/'.repeat(30)}checkout`, model: 'sonnet' },
+    );
+    const path = '.rule-cards/code-quality/typescript/exhaustiveness/validated-finite-dispatch.md';
+    const bodies = view
+      .take({
+        message: {
+          content: [
+            {
+              id: 'a',
+              input: {
+                file_path: `/${'deep/'.repeat(30)}checkout/.claude/worktrees/one/${path}`,
+              },
+              name: 'Read',
+              type: 'tool_use',
+            },
+          ],
+        },
+        type: 'assistant',
+      })
+      .map(({ body }) => body);
+    expect(of(bodies, 'chat.tool').map(({ detail }) => detail)).toStrictEqual([path]);
   });
 
   it('puts an agent another agent launched under that agent', () => {

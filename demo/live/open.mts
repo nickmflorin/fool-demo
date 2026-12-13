@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+import type { Launch } from './session.mts';
 import type { LiveWorld } from './world.mts';
 import type { ChildProcess } from 'node:child_process';
 
@@ -20,6 +21,12 @@ export interface OpenLiveWorldOptions {
    */
   environment: Readonly<Record<string, string | undefined>>;
   /**
+   * Starts each session, where something is to see its stream as well.
+   *
+   * @default the Agent SDK's own function
+   */
+  launch?: Launch;
+  /**
    * A run profile whose agents are live.
    */
   profile: string;
@@ -34,6 +41,7 @@ const CiCommand = fileURLToPath(new URL('../ci/command/exec.mts', import.meta.ur
  */
 export const openLiveWorld = async ({
   environment,
+  launch,
   profile: name,
 }: OpenLiveWorldOptions): Promise<LiveWorld> => {
   const profile = RunProfiles.at().read(name);
@@ -50,11 +58,13 @@ export const openLiveWorld = async ({
   const world = await openLiveRun({
     accounts,
     environment,
+    ...(launch === undefined ? {} : { launch }),
     level: profile.live,
     onStop: () => {
       process.off('exit', endCi);
       endCi();
     },
+    reality: { agents: 'live', ci: profile.ci, github: profile.github, profile: name },
     repository: `${FakeOwner}/${FakeRepositoryName}`,
     upstream: { api: 'https://api.github.com', git: 'https://github.com' },
   });

@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  instructionsFor,
   keptEnvironment,
   levelEnvironment,
   sandboxOf,
@@ -22,6 +23,14 @@ describe('the settings of a live session', () => {
         SOME_OTHER_TOKEN: 'secret',
       }),
     ).toStrictEqual({ HOME: '/home/nick', PATH: '/usr/bin' });
+  });
+
+  it('runs one review in full where it is told to, and every other one small', () => {
+    const small = instructionsFor('small');
+    const full = instructionsFor('first in full');
+    expect(small).not.toContain('--refute');
+    expect(full.startsWith(small)).toBe(true);
+    expect(full).toContain('--lenses=agents --tests all --refute');
   });
 
   it('puts every agent on the level of its session', () => {

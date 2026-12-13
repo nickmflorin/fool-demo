@@ -6,7 +6,7 @@ import type { Checkout } from './checkout.mts';
 import type { Verdict } from './guard.mts';
 import type { Masker } from './mask.mts';
 import type { Told } from './session-view.mts';
-import type { SessionLevel } from './settings.mts';
+import type { ReviewSize, SessionLevel } from './settings.mts';
 import type {
   Options,
   PermissionResult,
@@ -17,7 +17,7 @@ import type { ChildProcess } from 'node:child_process';
 
 import { judgeCall } from './guard.mts';
 import { SessionView } from './session-view.mts';
-import { levelEnvironment, LiveInstructions, sandboxOf, strangeSettingsIn } from './settings.mts';
+import { instructionsFor, levelEnvironment, sandboxOf, strangeSettingsIn } from './settings.mts';
 
 export type Launch = typeof startQuery;
 
@@ -51,6 +51,7 @@ export interface LiveSessionOptions {
    */
   onTold: (told: readonly Told[]) => void;
   repository: string;
+  reviews: ReviewSize;
   socket: string;
 }
 
@@ -422,7 +423,11 @@ export class LiveSession {
         return child;
       },
       strictMcpConfig: true,
-      systemPrompt: { append: LiveInstructions, preset: 'claude_code', type: 'preset' },
+      systemPrompt: {
+        append: instructionsFor(this.#options.reviews),
+        preset: 'claude_code',
+        type: 'preset',
+      },
     };
   }
 

@@ -48,6 +48,9 @@ This session is a live demo, and the developer wants it quick and light on usage
 
 ## Reviews
 
+Every review in this session is a small one, as this section sets out, unless the section after it
+names one that is not.
+
 Run a self-review with the pr-self-reviewing skill, with --tests none and --no-verify. Two reviewers
 read it at once: one pr-reviewer agent, told to read the diff against the rules it was given, run no
 lens agents and return at most three findings, and the built-in code-review at low effort.
@@ -95,6 +98,40 @@ gh api -X POST repos/{owner}/{repo}/pulls/<n>/requested_reviewers -f "reviewers[
 Merge with the pr-landing skill, which answers what the merge gate still holds on before it merges.
 A review's summary counts as feedback there, an approval's included: answer it in one line.
 `.trim();
+
+/**
+ * Defines what the session is told where its first self-review is run in full: the repository's own
+ * review, with every reader it has.
+ */
+const FullFirstReview = `
+## The One Review in Full
+
+The first self-review of this session, of the first pull request you open, is run in full and not
+small. Run it with the pr-self-reviewing skill as that skill sets out, with
+--lenses=agents --tests all --refute --no-verify, and follow the skill's own steps for it: the lens
+reviewers, the rule and test readers it plans, its feedback-triager, and a refuter for each
+correctness finding. Let the skill compose and post the review, and do not write requested.json for
+it. Put at most five findings in it, the most serious first. The ban above on reviewers and the
+commands above are for the small reviews alone.
+
+Every later review in this session is small again, a second self-review and one of the other
+developer's pull requests included.
+`.trim();
+
+/**
+ * Defines how large a session's reviews are: all of them small, or its first self-review in full.
+ */
+export type ReviewSize = 'first in full' | 'small';
+
+const ReviewInstructions = {
+  'first in full': [LiveInstructions, FullFirstReview].join('\n\n'),
+  small: LiveInstructions,
+} as const satisfies Record<ReviewSize, string>;
+
+/**
+ * Returns what a live session is told beside the developer's words, for the reviews it is to run.
+ */
+export const instructionsFor = (reviews: ReviewSize): string => ReviewInstructions[reviews];
 
 /**
  * Defines the settings a live checkout gives the repository's own workflow: a light review, and a

@@ -66,6 +66,7 @@ interface RunningAgent {
 interface Skill {
   id: string;
   line: Line;
+  name: string;
 }
 
 const AnswerSchema = z.object({
@@ -81,6 +82,29 @@ const parsed = (text: string): unknown => {
     return null;
   }
 };
+
+/**
+ * Defines the agents one skill alone launches, by the skill.
+ */
+const AgentHomes = new Map([
+  ['design-writer', 'docs-writing-plan'],
+  ['prose-writer', 'ai-sweeping-doc-debt'],
+]);
+
+/**
+ * Defines the skills that are each one step of an issue's work, over once the next step starts.
+ */
+const WorkSkills = new Set([
+  'ai-sweeping-doc-debt',
+  'docs-revising-plan',
+  'docs-writing-plan',
+  'issue-planning',
+]);
+
+/**
+ * Defines the review Claude Code has built in.
+ */
+const BuiltInReview = 'code-review';
 
 const DetailLength = 160;
 const RuleFile = /\.rule-(?:library|cards)\/(.+)\.md$/;
@@ -381,7 +405,7 @@ export class SessionView {
       ...(typeof command === 'string' && CommitCommand.test(command)
         ? { committed: this.#guardrails.commits(node, node === this.#root) }
         : {}),
-      detail: this.#within(shortened(value)),
+      detail: shortened(this.#within(value)),
       file: isWriteTool(call.name) ? this.#within(value) : null,
       id: agentId === undefined ? call.id : `${agentId}:${call.id}`,
       lines: linesOf(call.input),
@@ -454,6 +478,15 @@ export class SessionView {
     this.#show(skill.line, state);
   }
 
+  /**
+   * Ends the skills of one step of the work, which the next step follows.
+   */
+  #endWorkSkills(): void {
+    for (const skill of this.#skills.filter(({ name }) => WorkSkills.has(name))) {
+      this.#endSkill(skill, 'done');
+    }
+  }
+
   #flush(): Told[] {
     const told = this.#told;
     this.#told = [];
@@ -464,6 +497,22 @@ export class SessionView {
    * Tells what a hook of the repository answered. What it says to an agent that stops reaches that
    * agent by name, and is told from there.
    */
+  /**
+   * Returns the node an agent of the session's own works under. A skill that has agents of its own
+   * has them. Whoever writes or fixes by a plan works for the session, and the plan is over then.
+   */
+  #homeOf(agent: string): string {
+    const skill = AgentHomes.get(agent);
+    if (skill !== undefined) {
+      return this.#skills.findLast(({ name }) => name === skill)?.id ?? this.#root;
+    }
+    const review = this.#skills.findLast(({ name }) => name.startsWith('pr-'));
+    if (review === undefined) {
+      this.#endWorkSkills();
+    }
+    return review?.id ?? this.#root;
+  }
+
   #hooked(event: 'PostToolUse' | 'Stop' | 'SubagentStop', stdout: string): void {
     const said = wordsOf(stdout);
     switch (event) {
@@ -686,7 +735,7 @@ export class SessionView {
     tool_use_id?: string | undefined;
   }): void {
     const forked = this.#skills.find(skill => skill.line.id === task.tool_use_id);
-    const parent = task.parent_task_id ?? forked?.id ?? this.#skills.at(-1)?.id ?? this.#root;
+    const parent = task.parent_task_id ?? forked?.id ?? this.#homeOf(task.subagent_type);
     this.#startNode(task.task_id, parent, 'agent', task.subagent_type, {
       label: task.description,
       model: this.#model,
@@ -752,14 +801,28 @@ export class SessionView {
       tool: 'Skill',
     };
     const id = `skill:${call.id}`;
+    // The built-in review is one of the readers of the review that asks for it.
+    const asking =
+      name === BuiltInReview
+        ? this.#skills.findLast(skill => skill.name.startsWith('pr-'))
+        : undefined;
+    if (asking === undefined) {
+      this.#endWorkSkills();
+    }
     if (name.startsWith('pr-')) {
       // One step of a pull request follows another: the one before is over.
-      for (const skill of this.#skills.filter(({ line: { detail } }) => detail.startsWith('pr-'))) {
+      for (const skill of this.#skills.filter(entry => entry.name.startsWith('pr-'))) {
         this.#endSkill(skill, 'done');
       }
     }
-    this.#skills.push({ id, line });
-    this.#startNode(id, this.#root, 'skill', name, args === '' ? {} : { label: args });
+    this.#skills.push({ id, line, name });
+    this.#startNode(
+      id,
+      asking?.id ?? this.#root,
+      'skill',
+      name,
+      args === '' ? {} : { label: args },
+    );
     this.#state(id, 'running');
     this.#show(line, 'running');
   }

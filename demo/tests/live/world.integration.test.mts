@@ -6,6 +6,7 @@ import type { LiveWorld } from '../../live/world.mts';
 import type { SimEvent } from '../../sim/events.mts';
 
 import { openStandIn } from '../../live/stand-in.mts';
+import { runLabelOf } from '../../live/world.mts';
 import { eventsOf } from '../sim/helpers.mts';
 
 const Nick = 'nickmflorin';
@@ -52,10 +53,33 @@ describe('a live run', () => {
       1,
       'low-stock-boundary',
     ]);
-    expect(turnsOf(events, Nick)).toStrictEqual(['yours']);
-    expect(turnsOf(events, Teammate)).toStrictEqual(['yours']);
+    expect([Nick, Teammate].map(developer => turnsOf(events, developer))).toStrictEqual([
+      ['yours'],
+      ['yours'],
+    ]);
     expect(live.usage).toStrictEqual({});
     expect(live.problem).toBeNull();
+  });
+
+  it('says first what of it is real, and a recording is no live run', async () => {
+    expect.hasAssertions();
+    const { gather } = await opened();
+    const [first] = await gather(events => events.length > 0);
+    expect(first).toMatchObject({
+      kind: 'run.started',
+      label: 'SIMULATED RUN',
+      reality: { agents: 'recorded', ci: 'simulated', github: 'simulated', profile: 'fake' },
+    });
+  });
+
+  it('is called live only where real sessions work on real GitHub', () => {
+    const run = { ci: 'simulated', profile: 'live' } as const;
+    expect([
+      runLabelOf({ ...run, agents: 'live', github: 'real' }),
+      runLabelOf({ ...run, agents: 'live', github: 'simulated' }),
+      runLabelOf({ ...run, agents: 'recorded', github: 'real' }),
+      runLabelOf({ ...run, agents: 'scripted', github: 'real' }),
+    ]).toStrictEqual(['LIVE RUN', 'REHEARSAL', 'SIMULATED RUN', 'SIMULATED RUN']);
   });
 
   it('tells a session from plan to pull request, one turn for each thing said', async () => {
