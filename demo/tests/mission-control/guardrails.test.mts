@@ -137,8 +137,30 @@ describe('rules that attach to a write without holding it', () => {
       rules,
       text,
     });
-    expect(notes[0].text).toBe(`write gate advises ${count} on reorder.mts, holding nothing`);
+    expect(notes[0].text).toBe(`write gate advises ${count} on reorder.mts`);
     expect(trails[agentId].files[0].hold).toBeNull();
+  });
+
+  it('join the line of the write they came with, every notice of them', () => {
+    const advised = (count: number): RunEventBody => ({
+      agentId,
+      file,
+      id: `advice-${count}`,
+      kind: 'gate.advised',
+      rules: [],
+      text: `WRITE SCOPE: ${count} further rule(s) attach on write`,
+    });
+
+    const held: RunEventBody = {
+      agentId,
+      file,
+      id: 'hold-1',
+      kind: 'gate.held',
+      rules: [{ id: 'code-quality/error-handling/custom-errors', title: 'Custom Errors' }],
+    };
+    expect(guardsAfter(held, advised(3), advised(1)).notes.map(({ text }) => text)).toStrictEqual([
+      'write gate held reorder.mts on 1 rule, 4 advised',
+    ]);
   });
 });
 

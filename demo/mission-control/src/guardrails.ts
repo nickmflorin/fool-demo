@@ -121,9 +121,22 @@ export type NoteTone = 'bad' | 'good' | 'info' | 'warn';
 export interface GuardNote {
   agentId: null | string;
   display: number;
+  /**
+   * The hold it tells, on a note of one.
+   */
+  hold?: NotedHold;
   pullRequest: null | number;
   text: string;
   tone: NoteTone;
+}
+
+/**
+ * Defines a write the gate held: on how many rules, and how many more only advise on it.
+ */
+interface NotedHold {
+  advised: number;
+  file: string;
+  total: number;
 }
 
 export interface Guardrails {
@@ -164,6 +177,20 @@ const RuleLimit = 40;
 const note = (guards: Guardrails, value: GuardNote): Guardrails => ({
   ...guards,
   notes: [value, ...guards.notes].slice(0, NoteLimit),
+});
+
+const holdNote = (
+  { agentId, display, pullRequest }: Pick<GuardNote, 'agentId' | 'display' | 'pullRequest'>,
+  hold: NotedHold,
+): GuardNote => ({
+  agentId,
+  display,
+  hold,
+  pullRequest,
+  text:
+    `write gate held ${baseName(hold.file)} on ${plural(hold.total, 'rule')}` +
+    (hold.advised === 0 ? '' : `, ${hold.advised} advised`),
+  tone: 'warn',
 });
 
 const emptyTrail = (display: number): ChangeTrail => ({
@@ -599,15 +626,27 @@ export const reduceGuardrails = (
       });
     case 'gate.advised': {
       const count = Number(/(\d+) (?:\w+ )?rule/.exec(event.text)?.at(1) ?? event.rules.length);
-      return note(guards, {
-        agentId: event.agentId,
-        display,
-        pullRequest: null,
-        text: `write gate advises ${plural(count, 'rule')} on ${baseName(
-          event.file,
-        )}, holding nothing`,
-        tone: 'info',
-      });
+      const held = guards.notes.find(
+        (entry): entry is GuardNote & { hold: NotedHold } =>
+          entry.agentId === event.agentId && entry.hold?.file === event.file,
+      );
+      // The gate advises as it holds, so the line that tells the hold tells the advice too.
+      return held === undefined
+        ? note(guards, {
+            agentId: event.agentId,
+            display,
+            pullRequest: null,
+            text: `write gate advises ${plural(count, 'rule')} on ${baseName(event.file)}`,
+            tone: 'info',
+          })
+        : {
+            ...guards,
+            notes: guards.notes.map(entry =>
+              entry === held
+                ? holdNote(held, { ...held.hold, advised: held.hold.advised + count })
+                : entry,
+            ),
+          };
     }
     case 'gate.held': {
       const total = Number(
@@ -634,13 +673,10 @@ export const reduceGuardrails = (
             hold: { cards: 0, display, read: [], released: null, rules: event.rules, total },
           }),
         ),
-        {
-          agentId: event.agentId,
-          display,
-          pullRequest: null,
-          text: `write gate held ${baseName(event.file)} on ${plural(total, 'rule')}`,
-          tone: 'warn',
-        },
+        holdNote(
+          { agentId: event.agentId, display, pullRequest: null },
+          { advised: 0, file: event.file, total },
+        ),
       );
     }
     case 'gate.released':
