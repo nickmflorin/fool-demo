@@ -288,7 +288,7 @@ const requirementLines = ({ rules }: StepOf<'hold'>, lead: string, size: number)
 const HeldRulesShown = 6;
 
 const holdLines = (
-  { cards, file, isReleased, rules }: StepOf<'hold'>,
+  { cards, count, file, isReleased, rules }: StepOf<'hold'>,
   lead: string,
   size: number,
 ): Line[] => [
@@ -297,7 +297,7 @@ const holdLines = (
     [
       { ...Held, text: 'WRITE GATE:' },
       { ...Plain, text: ` this write to ${file} is held on ` },
-      { ...Held, text: `${rules.length} rule(s)` },
+      { ...Held, text: `${count} rule(s)` },
     ],
     size,
   ),
@@ -313,8 +313,13 @@ const holdLines = (
         })),
         ...(isRead ? [{ ...Passed, text: '\u00a0✓' }] : []),
       ]),
-      ...(rules.length > HeldRulesShown
-        ? [{ ...Faint, text: `  +${rules.length - HeldRulesShown} more` }]
+      ...(count > Math.min(rules.length, HeldRulesShown)
+        ? [
+            {
+              ...Faint,
+              text: `  +${count - Math.min(rules.length, HeldRulesShown)} more`,
+            },
+          ]
         : []),
       ...(isReleased
         ? [
@@ -325,7 +330,7 @@ const holdLines = (
                   ? ' · read, write made again'
                   : [
                       ` · ${plural(cards, 'card')} handed over`,
-                      `${rules.length - cards} read in full`,
+                      ...(count > cards ? [`${count - cards} read in full`] : []),
                       'write made again',
                     ].join(', '),
             },

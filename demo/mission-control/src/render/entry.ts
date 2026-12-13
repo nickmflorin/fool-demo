@@ -12,8 +12,9 @@ import { isWriting } from '../entry/host.ts';
 
 import { drawTooSmall, profileSegments, segmentsWidth, speedSegments } from './chrome.ts';
 import { MinColumns, MinRows } from './context.ts';
-import { chars, fit, Grid, width } from './grid.ts';
+import { chars, clip, fit, Grid, width } from './grid.ts';
 import { Faint, inline, Plain, wrapLine } from './lines.ts';
+import { GuardMarks, kindLegend } from './marks.ts';
 import { runningLines } from './running.ts';
 import { clock, DeveloperColors, Palette, span, SpinnerFrames } from './theme.ts';
 import { transcriptOf } from './transcript.ts';
@@ -253,6 +254,23 @@ const inputLines = (
     .slice(top, top + InputRows);
 };
 
+/**
+ * Ends a line that goes on below it in a mark that says so, at a word.
+ */
+const cutShort = (line: Line, size: number): Line => {
+  const mark: Segment = { ...Faint, text: ' …' };
+  const last = line.at(-1);
+  const over = segmentsWidth(line) + width(mark.text) - size;
+  if (last === undefined || over <= 0) {
+    return [...line, mark];
+  }
+  return [
+    ...line.slice(0, -1),
+    { ...last, text: clip(last.text, width(last.text) - over + 1).replace(/…$/, '') },
+    mark,
+  ];
+};
+
 const drawTile = (
   grid: Grid,
   { host, isRealTime, now, runClock, state, stopped }: EntryFrame,
@@ -365,11 +383,13 @@ const drawTile = (
   const prompt = promptAt === null ? undefined : lines[promptAt];
   if (prompt !== undefined && promptAt !== null && promptAt < start && tile.scroll === 0) {
     /* What was asked stays in sight while its answer grows past the top, apart from the line cut
-       short under it. */
-    grid.put(x, from + 1, ' '.repeat(size), Plain);
-    grid.put(x, from + 2, ' '.repeat(size), Plain);
-    const isCut = (lines[promptAt + 1]?.length ?? 0) > 0;
-    grid.segments(x, from + 1, isCut ? [...prompt, { ...Faint, text: ' …' }] : prompt, size);
+       short under it, and in place of what is left of itself there. */
+    const after = lines.findIndex((line, index) => index > promptAt && line.length === 0);
+    const covered = Math.min(room, Math.max(2, after - start));
+    for (let row = 1; row <= covered; row += 1) {
+      grid.put(x, from + row, ' '.repeat(size), Plain);
+    }
+    grid.segments(x, from + 1, after === promptAt + 1 ? prompt : cutShort(prompt, size), size);
   }
   foot.forEach((line, index) => grid.segments(x, boxY - foot.length + index, line, size));
   if (tile.scroll > 0) {
@@ -432,6 +452,26 @@ const FooterKeys: readonly FooterKey[] = [
   { does: 'keys', name: '?' },
 ];
 
+/**
+ * Draws what each mark in the conversations stands for at the right of the footer, as much of it as
+ * fits past the keys.
+ */
+const drawLegend = (grid: Grid, y: number, from: number): void => {
+  const kinds = kindLegend();
+  const guards = (['held', 'finding', 'fixed'] as const).map(
+    (mark): Segment => ({
+      ...GuardMarks[mark].style,
+      text: `  ${GuardMarks[mark].icon} ${mark}`,
+    }),
+  );
+  const legend = [[...kinds, ...guards], kinds].find(
+    segments => from + segmentsWidth(segments) < grid.cols,
+  );
+  if (legend !== undefined) {
+    grid.segments(grid.cols - segmentsWidth(legend) - 1, y, legend);
+  }
+};
+
 const drawFooter = (grid: Grid, y: number, resumes: boolean, isRealTime: boolean): void => {
   const keys: readonly FooterKey[] = [
     ...(resumes ? [{ does: 'resume', name: 'space' }] : []),
@@ -450,6 +490,7 @@ const drawFooter = (grid: Grid, y: number, resumes: boolean, isRealTime: boolean
     }
     x = end + 3;
   }
+  drawLegend(grid, y, x);
 };
 
 /**
