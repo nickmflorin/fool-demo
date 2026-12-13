@@ -114,12 +114,20 @@ export const levelEnvironment = ({ effort, model }: SessionLevel) => ({
 });
 
 /**
- * Defines the commands that run outside the sandbox, since git's own files are closed inside it and
- * the repository's commit hook makes a worktree. They hold no token either, the guard still judges
- * them, and Claude Code keeps a call inside that has anything else in it: another command, a
+ * Defines the commands that run outside Claude Code's sandbox and inside the confinement alone.
+ * Git's own files are closed in the sandbox, the repository's commit hook makes a worktree, and an
+ * install writes beside the tooling. They reach no credential either, the guard still judges them,
+ * and Claude Code keeps a call inside that has anything else in it: another command, a
  * substitution, a redirection.
  */
-const OutsideSandbox = ['git add *', 'git commit *', 'git push *', 'git worktree *'];
+const OutsideSandbox = [
+  'git add *',
+  'git commit *',
+  'git push *',
+  'git worktree *',
+  'yarn install',
+  'yarn install *',
+];
 
 /**
  * Defines what of a checkout runs outside the sandbox, on a commit, a push or a hook of Claude
