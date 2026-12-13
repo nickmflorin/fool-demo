@@ -17,11 +17,15 @@ import type { ChildProcess } from 'node:child_process';
 
 import { judgeCall } from './guard.mts';
 import { SessionView } from './session-view.mts';
-import { levelEnvironment, LiveInstructions, sandboxOf } from './settings.mts';
+import { levelEnvironment, LiveInstructions, sandboxOf, strangeSettingsIn } from './settings.mts';
 
 export type Launch = typeof startQuery;
 
 export interface LiveSessionOptions {
+  /**
+   * The folders of other sessions.
+   */
+  apart: readonly string[];
   /**
    * The session's own clone of the repository. The session starts once it is ready.
    */
@@ -340,12 +344,16 @@ export class LiveSession {
   #queryOptions(): Options {
     const folders = [this.#options.checkout.path, ...this.#options.folders];
 
-    const judge = (tool: string, input: Readonly<Record<string, unknown>>) =>
-      judgeCall(tool, input, {
-        agents: this.#view.agents,
-        folders,
-        repository: this.#options.repository,
-      });
+    const judge = (tool: string, input: Readonly<Record<string, unknown>>) => {
+      const strange = strangeSettingsIn(this.#options.checkout.path);
+      return strange === null
+        ? judgeCall(tool, input, {
+            agents: this.#view.agents,
+            folders,
+            repository: this.#options.repository,
+          })
+        : { allowed: false as const, reason: `${strange} is not as the repository has it` };
+    };
     return {
       abortController: this.#abort,
       canUseTool: async (tool, input) => {
@@ -394,7 +402,11 @@ export class LiveSession {
       mcpServers: {},
       model: this.#options.level.model,
       permissionMode: 'default',
-      sandbox: sandboxOf({ folders, socket: this.#options.socket }),
+      sandbox: sandboxOf({
+        apart: this.#options.apart,
+        folders,
+        socket: this.#options.socket,
+      }),
       // Given here too, where no settings file of the checkout can change it.
       settings: { env: { ...this.#options.confinement } },
       settingSources: ['project', 'local'],

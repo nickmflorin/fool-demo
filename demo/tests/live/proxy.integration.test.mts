@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -40,6 +41,7 @@ describe('a session behind the proxy', () => {
     fixture = FakeFixture.create();
     github = await HttpGitHub.start(fixture.root, process.env.PATH ?? '');
     proxy = await GitHubProxy.start({
+      home: tmpdir(),
       onRefused: (request, reason) => refusals.push(`${request}: ${reason}`),
       repository: 'nickmflorin/fool-demo',
       token: Token,
@@ -56,6 +58,26 @@ describe('a session behind the proxy', () => {
   it('holds no token a session could read', () => {
     expect.hasAssertions();
     expect(JSON.stringify(proxy.environment)).not.toContain(Token);
+  });
+
+  it('keeps how it signs in to GitHub out of the environment, which others can read', () => {
+    expect.hasAssertions();
+    const [, key = 'none'] =
+      /session:([0-9a-f]+)@/.exec(readFileSync(join(proxy.directory, 'git-config'), 'utf8')) ?? [];
+    expect(key).toMatch(/^[0-9a-f]{32}$/);
+    expect(JSON.stringify(proxy.environment)).not.toContain(key);
+  });
+
+  it('signs yarn in to packages alone', async () => {
+    expect.hasAssertions();
+    await expect(
+      inSession('git', [
+        '-c',
+        `http.https://github.com.proxy=${String(proxy.environment.YARN_HTTPS_PROXY)}`,
+        'ls-remote',
+        'https://github.com/nickmflorin/fool-demo.git',
+      ]),
+    ).rejects.toThrow('403');
   });
 
   it('clones, pushes a branch and opens a pull request as the account of the token', async () => {
