@@ -65,22 +65,32 @@ describe('needsReorder', () => {
 describe('reorderQuantityOf', () => {
   it.each<[string, PantryItem, number]>([
     ['stock above the threshold', Item, 0],
-    ['stock below the threshold', { ...Item, stock: quantity(0.5, 'kg') }, 1.5],
-    ['no stock', { ...Item, stock: quantity(0, 'kg') }, 2],
+    ['stock below the threshold', { ...Item, stock: quantity(0.5, 'kg') }, 12],
+    ['no stock', { ...Item, stock: quantity(0, 'kg') }, 12],
     [
       'stock equal to a threshold in another unit',
       { ...Item, stock: quantity(0.5, 'kg'), threshold: HalfKilo },
-      0.5,
+      12,
     ],
     [
       'stock equal to a threshold that converts inexactly',
       { ...Item, stock: quantity(1001, 'g'), threshold: quantity(1.001, 'kg') },
-      1001,
+      1008,
     ],
     [
       'a threshold in another unit',
       { ...Item, stock: quantity(0.25, 'kg'), threshold: HalfKilo },
-      0.75,
+      12,
+    ],
+    [
+      'a shortfall of 7 rounded up to a whole case',
+      { ...Item, stock: quantity(1, 'kg'), threshold: quantity(4, 'kg') },
+      12,
+    ],
+    [
+      'a shortfall of 24 that is already a whole number of cases',
+      { ...Item, stock: quantity(0, 'kg'), threshold: quantity(12, 'kg') },
+      24,
     ],
   ])('orders for %s', (_label, item, expected) => {
     expect(reorderQuantityOf(item)).toBeCloseTo(expected);
