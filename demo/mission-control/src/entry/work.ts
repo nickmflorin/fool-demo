@@ -1,5 +1,7 @@
 import type { CodeStage, FindingTool, NodeStepKind, RunEvent } from '../events.ts';
 
+import { ruleCard } from '../rule-cards.ts';
+
 export type CallState = 'done' | 'failed' | 'running';
 
 /**
@@ -31,6 +33,10 @@ export type WorkStep =
        * How many of its rules a requirements card released, or null where the log does not say.
        */
       cards: null | number;
+      /**
+       * How many rules hold it, which can be more than the event names.
+       */
+      count: number;
       file: string;
       id: string;
       isReleased: boolean;
@@ -178,6 +184,21 @@ export const openNotice = (steps: readonly WorkStep[], stage: CodeStage): null |
 };
 
 /**
+ * Returns the steps between two points of a conversation, with each finding beside the notice that
+ * hands it back, however much later it was found.
+ */
+export const stepsWithin = (
+  steps: readonly WorkStep[],
+  { from, to }: { from: number; to: number },
+): readonly WorkStep[] => {
+  const places = new Map(steps.map(({ id }, index) => [id, index]));
+  return steps.filter((step, index) => {
+    const place = (step.kind === 'finding' ? places.get(step.notice ?? '') : undefined) ?? index;
+    return place >= from && place < to;
+  });
+};
+
+/**
  * Tells what the check runner said as an agent stopped. A stop that held nothing says nothing.
  */
 export const runStop = (
@@ -266,7 +287,13 @@ const RuleFile = /\.rule-(?:library|cards)\/(.+)\.md$/;
  */
 export const ruleAt = (path: string): null | string => RuleFile.exec(path)?.at(1) ?? null;
 
-const ruleTitle = (rule: string): string => (rule.split('/').at(-1) ?? rule).replaceAll('-', ' ');
+/**
+ * Names a rule as its own page does, whatever a session calls it.
+ */
+const ruleTitle = (rule: string, given: null | string): string =>
+  ruleCard(rule)?.title ?? given ?? (rule.split('/').at(-1) ?? rule).replaceAll('-', ' ');
+
+const HeldCount = /is held on (\d+) rule\(s\)/;
 
 /**
  * Adds a rule an agent read: to the write that waits on it, and otherwise to the rules it has been
@@ -277,7 +304,7 @@ export const readRule = (
   { id, rule, title }: { id: string; rule: string; title: null | string },
 ): readonly WorkStep[] => {
   const hold = openHold(steps);
-  const named = title ?? ruleTitle(rule);
+  const named = ruleTitle(rule, title);
   if (hold !== undefined) {
     const isNamed = hold.rules.some(entry => entry.id === rule);
     return withStep(steps, {
@@ -305,7 +332,13 @@ export const holdWrite = (
     file,
     id,
     rules,
-  }: { file: string; id: string; rules: readonly { id: string; title: string }[] },
+    text,
+  }: {
+    file: string;
+    id: string;
+    rules: readonly { id: string; title: string }[];
+    text?: string;
+  },
 ): readonly WorkStep[] => {
   const write = steps.findLast(
     (step): step is StepOf<'call'> =>
@@ -313,11 +346,16 @@ export const holdWrite = (
   );
   return withStep(steps, {
     cards: null,
+    count: Math.max(rules.length, Number(HeldCount.exec(text ?? '')?.at(1) ?? 0)),
     file,
     id: write?.id ?? id,
     isReleased: false,
     kind: 'hold',
-    rules: rules.map(rule => ({ ...rule, isRead: false })),
+    rules: rules.map(rule => ({
+      id: rule.id,
+      isRead: false,
+      title: ruleTitle(rule.id, rule.title),
+    })),
     tool: write?.tool ?? 'Edit',
   });
 };

@@ -8,6 +8,7 @@ import {
   initialChat,
   openQuestions,
 } from '../../mission-control/src/entry/conversation.ts';
+import { runningLines } from '../../mission-control/src/render/running.ts';
 import { transcriptOf } from '../../mission-control/src/render/transcript.ts';
 
 type Body = RunEvent extends infer Event
@@ -85,6 +86,102 @@ const Released = { agentId: 'n3', file: File, kind: 'gate.released' } as const s
 
 const stepsOf = (bodies: readonly Body[], agent = 'n3') =>
   conversationOf(said([Session, started('n3'), ...bodies]), 'nick')?.agents.get(agent)?.steps;
+
+const linesOf = (bodies: readonly Body[], room = 40): string[] => {
+  const conversation = conversationOf(said(bodies), 'nick');
+  return conversation === undefined
+    ? []
+    : transcriptOf(conversation, { room, size: 80, spinner: '*' }).lines.map(line =>
+        line.map(({ text }) => text).join(''),
+      );
+};
+
+describe('a write a live session has held', () => {
+  const held = {
+    agentId: 'n3',
+    file: File,
+    kind: 'gate.held',
+    rules: [
+      { id: 'code-quality/testing/spec-placement', title: 'spec placement' },
+      { id: 'code-quality/testing/spec-structure', title: 'spec structure' },
+    ],
+    text: `WRITE GATE: this write to ${File} is held on 29 rule(s) whose cards follow.`,
+  } as const satisfies Body;
+
+  it("counts every rule its hook counts, past those it names, by the rules' own titles", () => {
+    expect(stepsOf([held])?.at(-1)).toMatchObject({
+      count: 29,
+      rules: [{ title: 'Spec Placement' }, { title: 'Spec Structure' }],
+    });
+  });
+
+  it.each([
+    [29, '29 cards handed over, write made again'],
+    [27, '27 cards handed over, 2 read in full, write made again'],
+  ])('says what released it with %i cards handed over', (cards, words) => {
+    expect(
+      linesOf([Session, started('n3'), held, { ...Released, cards }])
+        .join(' ')
+        .replaceAll(/\s+/g, ' '),
+    ).toContain(`+27 more · ${words}`);
+  });
+});
+
+describe('a stop that finds more while its first finding is fixed', () => {
+  const found = (id: string, line: number): Body => ({
+    agentId: 'nick/orchestrator',
+    file: File,
+    id,
+    kind: 'finding.raised',
+    line,
+    message: 'Unexpected any',
+    rule: 'no-explicit-any',
+    severity: 'error',
+    stage: 'stop',
+    tool: 'eslint',
+  });
+
+  const lines = linesOf([
+    Session,
+    {
+      agentId: 'nick/orchestrator',
+      findings: 2,
+      id: 'stop',
+      kind: 'stop.run',
+      scope: 'turn',
+      state: 'held',
+      text: 'check-runner (at-stop) holds the turn on 2 finding(s).',
+    },
+    found('f1', 3),
+    started('n3'),
+    { agentId: 'nick/orchestrator', by: 'agent', id: 'f1', kind: 'finding.fixed', stage: 'stop' },
+    found('f2', 9),
+  ]);
+
+  it("is told once, in its hook's own words, with both findings under it", () => {
+    const notice = lines.findIndex(line => line.includes('holds the turn on 2 finding(s).'));
+    expect(lines.filter(line => line.includes('holds the turn'))).toHaveLength(1);
+    expect(lines.slice(notice + 1, notice + 3)).toStrictEqual([
+      expect.stringContaining('reorder.mts:3'),
+      expect.stringContaining('reorder.mts:9'),
+    ]);
+  });
+});
+
+describe('the agents running now', () => {
+  const agents = [Session, started('n3'), call('n3:c1')];
+
+  it.each([55, 105])('says in full the file each writes in %i columns', size => {
+    const conversation = conversationOf(said(agents), 'nick');
+    const lines =
+      conversation === undefined
+        ? []
+        : runningLines(conversation, { limit: 8, runClock: 9, size, spinner: '*', stopped: null });
+    expect(lines.map(line => line.map(({ text }) => text).join(''))).toContainEqual(
+      expect.stringContaining('Edit(reorder.mts)'),
+    );
+  });
+});
 
 describe('a conversation folded from a run', () => {
   it("keeps each developer's lines in their own conversation", () => {
@@ -453,15 +550,6 @@ describe('a plan', () => {
 
   const prompt = { developer: 'nick', kind: 'chat.prompt', text: 'proceed' } as const;
   const message = { developer: 'nick', kind: 'chat.message', text: 'Meanwhile.' } as const;
-
-  const linesOf = (bodies: readonly Body[], room = 40): string[] => {
-    const conversation = conversationOf(said(bodies), 'nick');
-    return conversation === undefined
-      ? []
-      : transcriptOf(conversation, { room, size: 80, spinner: '*' }).lines.map(line =>
-          line.map(({ text }) => text).join(''),
-        );
-  };
 
   it('stays last while it is read, and takes its place once the developer answers', () => {
     expect(linesOf([plan(0, 'Change the bound.'), message]).at(-1)).toBe('  Change the bound.');

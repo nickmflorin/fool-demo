@@ -14,13 +14,31 @@ import { Palette, span } from './theme.ts';
 import { callText } from './transcript.ts';
 
 /**
- * Defines the columns the names of the agents running take, and their pull requests or issues.
+ * Defines the columns each part of a row takes: an agent's name, its pull request or issue, its
+ * step and its time.
  */
-const NameColumns = 25;
-const PlaceColumns = 10;
+type Columns = { clock: number; isNarrow: boolean; name: number; place: number; step: number };
 
-const placeOf = ({ issue, pullRequest }: AgentWork): string =>
-  pullRequest === null ? (issue === null ? '' : `issue #${issue}`) : `PR #${pullRequest}`;
+/**
+ * Defines the narrowest list that says in full where each agent works. Below it a row keeps its
+ * room for the step.
+ */
+const WideSize = 80;
+
+const columnsOf = (size: number): Columns => {
+  const isNarrow = size < WideSize;
+  const taken = isNarrow ? { clock: 6, name: 23, place: 5 } : { clock: 8, name: 25, place: 10 };
+  return { ...taken, isNarrow, step: size - 2 - taken.clock - taken.name - taken.place };
+};
+
+const placeOf = ({ issue, pullRequest }: AgentWork, isNarrow: boolean): string => {
+  const number = pullRequest ?? issue;
+  return number === null
+    ? ''
+    : isNarrow
+      ? `#${number}`
+      : `${pullRequest === null ? 'issue' : 'PR'} #${number}`;
+};
 
 /**
  * Says what an agent is on right now, and whether something holds it.
@@ -28,6 +46,7 @@ const placeOf = ({ issue, pullRequest }: AgentWork): string =>
 const currentStep = (
   agent: AgentWork,
   running: readonly AgentWork[],
+  isNarrow: boolean,
 ): { isHeld: boolean; text: string } => {
   const hold = openHold(agent.steps);
   if (hold !== undefined) {
@@ -59,6 +78,9 @@ const currentStep = (
   }
   const launched = running.filter(({ parent }) => parent === agent.id).map(({ type }) => type);
   if (launched.length > 0) {
+    if (isNarrow) {
+      return { isHeld: false, text: `waits for ${plural(launched.length, 'agent')}` };
+    }
     return {
       isHeld: false,
       text: `waits for ${[...new Set(launched)]
@@ -75,7 +97,9 @@ const currentStep = (
     text:
       [
         // An agent the session launched is named by its task in the conversation above.
-        agent.parent === null ? '' : agent.task.replace(/ on #\d+$/, ''),
+        agent.parent === null
+          ? ''
+          : agent.task.replace(/ on #\d+$/, '').replace(isNarrow ? /^\w+: / : '', ''),
         (agent.parent !== null && note?.kind === 'note' ? note.text : agent.status) ?? '',
       ]
         .filter(part => part !== '')
@@ -111,7 +135,7 @@ const besideLines = (
     .sort((a, b) => a - b)
     .at(0);
   const files = runs.map(({ file }) => baseName(file)).join(', ');
-  const room = size - 2 - NameColumns - PlaceColumns - 8;
+  const columns = columnsOf(size);
   const waiting = [
     ...(findings.now === 0 ? [] : [`${plural(findings.now, 'finding')} of the rule judge`]),
     ...(blocks.now === 0 ? [] : [`${plural(blocks.now, 'doc block')}`]),
@@ -123,10 +147,10 @@ const besideLines = (
           [
             { fg: Palette.amber, text: `${spinner} ` },
             { ...KindMarks.rule.style, text: `${KindMarks.rule.icon} ` },
-            { ...Plain, text: fit('rule judge', NameColumns - 2) },
-            { ...Faint, text: fit('behind', PlaceColumns) },
-            { ...Plain, text: fit(clip(`reads ${files}`, room), room) },
-            { ...Faint, text: span(runClock - since).padStart(8) },
+            { ...Plain, text: fit('rule judge', columns.name - 2) },
+            { ...Faint, text: fit(columns.isNarrow ? '' : 'behind', columns.place) },
+            { ...Plain, text: fit(clip(`reads ${files}`, columns.step), columns.step) },
+            { ...Faint, text: span(runClock - since).padStart(columns.clock) },
           ] satisfies Line,
         ]),
     ...(waiting.length === 0
@@ -187,6 +211,7 @@ export const runningLines = (
     },
     { text: ' ' },
   ];
+  const columns = columnsOf(size);
   const rows = Math.max(1, limit - beside.length);
   const shown = running.length > rows ? running.slice(0, rows - 1) : running;
   return [
@@ -196,9 +221,8 @@ export const runningLines = (
       { ...Faint, text: `${since}──` },
     ],
     ...shown.map((agent): Line => {
-      const { isHeld, text } = currentStep(agent, running);
+      const { isHeld, text } = currentStep(agent, running, columns.isNarrow);
       const isNested = agent.parent !== null;
-      const room = size - 2 - NameColumns - PlaceColumns - 8;
       return [
         { fg: Palette.amber, text: `${isHeld ? '⏸' : spinner} ` },
         {
@@ -209,14 +233,14 @@ export const runningLines = (
         {
           ...KindMarks.agent.style,
           bold: !isNested,
-          text: fit(agent.type, NameColumns - (isNested ? 4 : 2)),
+          text: fit(agent.type, columns.name - (isNested ? 4 : 2)),
         },
-        { ...Plain, text: fit(placeOf(agent), PlaceColumns) },
+        { ...Plain, text: fit(placeOf(agent, columns.isNarrow), columns.place) },
         {
           ...(isHeld ? { fg: Palette.amber } : isNested ? Faint : Plain),
-          text: fit(clip(text, room), room),
+          text: fit(clip(text, columns.step), columns.step),
         },
-        { ...Faint, text: span(runClock - agent.startedAt).padStart(8) },
+        { ...Faint, text: span(runClock - agent.startedAt).padStart(columns.clock) },
       ];
     }),
     ...(shown.length === running.length

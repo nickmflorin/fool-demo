@@ -727,7 +727,12 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
       );
     case 'gate.held':
       return withSteps(chat, ownerOf(chat, event.agentId), steps =>
-        holdWrite(steps, { file: event.file, id: `hold:${event.seq}`, rules: event.rules }),
+        holdWrite(steps, {
+          file: event.file,
+          id: `hold:${event.seq}`,
+          rules: event.rules,
+          text: event.text,
+        }),
       );
     case 'gate.released':
       return withSteps(chat, ownerOf(chat, event.agentId), steps => releaseWrite(steps, event));

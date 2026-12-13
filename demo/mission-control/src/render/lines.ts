@@ -28,6 +28,11 @@ export const inline = (text: string, style: Style): Segment[] => {
 };
 
 /**
+ * Returns whether a line goes on from the one above it, under its lead.
+ */
+export const isContinued = (line: Line): boolean => /^ +$/.test(line.at(0)?.text ?? '');
+
+/**
  * Breaks styled text into lines at spaces, the first beginning with `lead` and the rest under its
  * text.
  */
