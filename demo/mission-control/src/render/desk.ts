@@ -227,10 +227,15 @@ export const panelTabs = (id: PanelId, ctx: FrameContext): Tab[] => {
         label: `#${run.pullRequest}`,
       }));
     case 'code':
-      return [
-        { label: 'latest' },
-        ...distinctLabels(writersOf(ctx.state).map(writer => writer.tab)).map(label => ({ label })),
-      ];
+      // With room for the guardrails, every change is on the one page.
+      return isFullSize(ctx)
+        ? []
+        : [
+            { label: 'latest' },
+            ...distinctLabels(writersOf(ctx.state).map(writer => writer.tab)).map(label => ({
+              label,
+            })),
+          ];
     case 'pulls':
       return [
         { label: 'All' },
@@ -1111,7 +1116,7 @@ const drawPanel = (grid: Grid, ctx: FrameContext, id: PanelId, rect: Rect): TabS
       break;
     }
     case 'code': {
-      if (!isOpen(ctx.desk) && isFullSize(ctx)) {
+      if (isFullSize(ctx)) {
         drawGuardrails(grid, ctx, body);
         drawFrame(grid, ctx, id, rect, [], 0);
         drawGuardLegend(grid, ctx, {

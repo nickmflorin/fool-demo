@@ -1,5 +1,5 @@
 import type { FindingRow } from '../activity.ts';
-import type { ChangeTrail, NoteTone, Owed } from '../guardrails.ts';
+import type { ChangeTrail, Guardrails, NoteTone, Owed } from '../guardrails.ts';
 import type { FrameContext } from './context.ts';
 import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
@@ -11,9 +11,11 @@ import { CodeStages } from '../events.ts';
 import { lookup } from '../lookup.ts';
 import { tally } from '../outcome.ts';
 import { isBuilder } from '../skills.ts';
+import { waiting } from '../tree.ts';
 import { baseName, plural } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
+import { isOpen } from './context.ts';
 import { fit } from './grid.ts';
 import { cellsOf, findingsOn, isFiring, isJudged, isTold, Later, loudest } from './guard-cells.ts';
 import { guardLegend, GuardMarks, markedName } from './marks.ts';
@@ -99,6 +101,11 @@ const BandRows = 8;
  */
 const FeedRows = 6;
 
+/**
+ * Defines the rows the feeds take where the panel fills the screen.
+ */
+const OpenFeedRows = 15;
+
 const cellSegments = ({ at, mark, text }: Cell, display: number, w: number): Segment[] => {
   const style = display - at < FreshSeconds ? FreshStyle[mark] : GuardMarks[mark].style;
   return [
@@ -170,7 +177,12 @@ const fleetsOf = (ctx: FrameContext): Fleet[] => {
             Number(litUp(b.change, ctx.display)) - Number(litUp(a.change, ctx.display)) ||
             a.change.started - b.change.started,
         );
-      const open = atWork.length > 0 ? atWork : own.slice(0, 1);
+      // Filling the screen, the panel has room for every change drawn out.
+      const open = isOpen(ctx.desk)
+        ? [...atWork, ...own.filter(entry => !atWork.includes(entry))]
+        : atWork.length > 0
+          ? atWork
+          : own.slice(0, 1);
       return {
         login,
         open,
@@ -533,6 +545,35 @@ const drawLedgers = (
 };
 
 /**
+ * Defines how many columns a plan is read in, so the whole of one fits a developer's band.
+ */
+const PlanColumns = 3;
+
+/**
+ * Draws a developer's plan in columns, read down the left one first, with what its last revision
+ * changed in green.
+ */
+const drawPlan = (
+  grid: Grid,
+  rect: Rect,
+  lines: Guardrails['plans'][string]['lines'],
+  color: string,
+): void => {
+  const w = Math.floor(rect.w / PlanColumns);
+  lines.slice(0, Math.max(0, rect.h) * PlanColumns).forEach(({ isChanged, text }, index) => {
+    grid.segments(
+      rect.x + Math.floor(index / rect.h) * w,
+      rect.y + (index % rect.h),
+      [
+        { fg: color, text: index < rect.h ? '│ ' : '  ' },
+        { fg: isChanged ? Palette.green : Palette.muted, text: fit(text, w - 4) },
+      ],
+      w,
+    );
+  });
+};
+
+/**
  * Draws one developer's band: each change under way beneath the session or the agent it belongs to,
  * then the finished ones on a row each.
  */
@@ -552,16 +593,25 @@ const drawFleet = (
       ({ developer, finished, type }) =>
         developer === fleet.login && finished === null && isBuilder(type),
     );
-    grid.segments(rect.x, rect.y, [
-      ...name,
-      {
-        fg: Palette.muted,
-        text:
-          builders.length > 0
-            ? 'the plan is approved, and each agent reads its rules before it writes'
-            : 'no code yet: the plan comes first',
-      },
-    ]);
+    const plan = lookup(ctx.state.activity.guardrails.plans, fleet.login);
+    const isWaiting = plan !== undefined && waiting(ctx.state.tree, plan.id);
+    grid.segments(
+      rect.x,
+      rect.y,
+      [
+        ...name,
+        isWaiting
+          ? { bold: true, fg: Palette.amber, text: '⏸ no code before this plan is approved' }
+          : {
+              fg: Palette.muted,
+              text:
+                builders.length > 0
+                  ? 'the plan is approved, and each agent reads its rules before it writes'
+                  : 'no code yet: the plan comes first',
+            },
+      ],
+      rect.w,
+    );
     builders.slice(0, rect.h - 1).forEach(({ id }, index) => {
       grid.segments(rect.x, rect.y + 1 + index, [
         { fg: color, text: '│ ' },
@@ -569,6 +619,10 @@ const drawFleet = (
         { bold: true, fg: Palette.amber, text: `  ${spinner(ctx.display)} reading` },
       ]);
     });
+    if (plan !== undefined) {
+      const top = 1 + builders.length;
+      drawPlan(grid, { ...rect, h: rect.h - top - 1, y: rect.y + top }, plan.lines, color);
+    }
     return;
   }
   let used = 0;
@@ -727,9 +781,9 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
     rect.w,
   );
   caught.slice(0, rect.h - 1).forEach(({ finding, login }, index) => {
-    const isOpen = finding.fixed === null;
+    const isUnfixed = finding.fixed === null;
     const ending = finding.fixed === null ? 'being fixed' : FixedBy[finding.fixed.by];
-    const mark = GuardMarks[isOpen ? 'finding' : 'fixed'];
+    const mark = GuardMarks[isUnfixed ? 'finding' : 'fixed'];
     const parts: Segment[] = [
       { fg: developerColor(ctx.state, login), text: '■ ' },
       { ...mark.style, text: `${mark.icon} ` },
@@ -744,10 +798,10 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
       [
         ...parts,
         {
-          fg: isOpen ? Palette.red : Palette.muted,
+          fg: isUnfixed ? Palette.red : Palette.muted,
           text: fit(finding.message, rect.w - segmentsWidth(parts) - ending.length - 2),
         },
-        { fg: isOpen ? Palette.amber : Palette.green, text: `  ${ending}` },
+        { fg: isUnfixed ? Palette.amber : Palette.green, text: `  ${ending}` },
       ],
       rect.w,
     );
@@ -827,8 +881,10 @@ export const drawGuardrails = (grid: Grid, ctx: FrameContext, rect: Rect): void 
     grid.put(x, rect.y + 1, fit(what, w), { fg: Palette.muted });
   }
   const bandH = Math.min(
-    fleets.length > 1 ? BandRows : rect.h,
-    Math.floor((rect.h - 2 - FeedRows) / Math.max(1, fleets.length)),
+    fleets.length > 1 && !isOpen(ctx.desk) ? BandRows : rect.h,
+    Math.floor(
+      (rect.h - 2 - (isOpen(ctx.desk) ? OpenFeedRows : FeedRows)) / Math.max(1, fleets.length),
+    ),
   );
   const feedH = rect.h - 2 - bandH * fleets.length;
   fleets.forEach((fleet, index) => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RunEvent, RunEventBody } from '../../mission-control/src/events.ts';
+import type { Desk } from '../../mission-control/src/render/context.ts';
 
 import { initialDesk } from '../../mission-control/src/render/context.ts';
 import { drawDesk } from '../../mission-control/src/render/desk.ts';
@@ -72,7 +73,7 @@ const wrote = (writer: string, path: string): RunEventBody => ({
   tool: 'Edit',
 });
 
-const frameAfter = (...bodies: RunEventBody[]): string[] => {
+const frameOn = (desk: Desk, bodies: readonly RunEventBody[]): string[] => {
   const entries = [...Cast, ...bodies].map((body, index) => {
     const event: RunEvent = {
       ...body,
@@ -86,7 +87,7 @@ const frameAfter = (...bodies: RunEventBody[]): string[] => {
   drawDesk(grid, {
     cols: 213,
     conversation: true,
-    desk: initialDesk(),
+    desk,
     display: entries.length,
     displayDuration: entries.length,
     factor: 1,
@@ -104,6 +105,8 @@ const frameAfter = (...bodies: RunEventBody[]): string[] => {
   });
   return grid.toPlain().split('\n');
 };
+
+const frameAfter = (...bodies: RunEventBody[]): string[] => frameOn(initialDesk(), bodies);
 
 const rowWith = (rows: readonly string[], words: string): string =>
   rows.find(row => row.includes(words)) ?? '';
@@ -203,6 +206,53 @@ describe('the guardrails panel', () => {
       },
     );
     expect(rowWith(rows, '■ NICK  ◉')).toContain('#5 Grams to ounces');
+  });
+
+  it('draws the commit of a change where the panel fills the screen', () => {
+    const rows = frameOn({ ...initialDesk(), focus: 'code', level: 'panel' }, [
+      wrote(agentId, file),
+      {
+        agentId: sessionId,
+        files: [file],
+        findings: 0,
+        id: 'commit-4',
+        kind: 'commit.run',
+        restaged: [],
+        sha: 'c9c97ec',
+        state: 'committed',
+      },
+    ]);
+    expect(rowWith(rows, 'COMMITTED')).toContain('COMMITTED c9c97ec');
+    expect(rowWith(rows, 'SKILL FLOW')).toBe('');
+  });
+
+  it('shows a developer with no code yet the plan that waits for them, agents and all', () => {
+    const planning = 'nick/plan';
+    const rows = frameAfter(
+      {
+        depth: 1,
+        developer: 'nick',
+        id: planning,
+        kind: 'node.started',
+        label: '#4 Low-stock boundary',
+        name: 'issue-planning',
+        node: 'skill',
+        parent: 'nick',
+      },
+      {
+        developer: 'nick',
+        id: planning,
+        issue: 4,
+        kind: 'chat.plan',
+        lines: ['Plan for #4', 'Files', 'Tests', 'Agents', '- test-writer: pantry.test.mts'].map(
+          text => ({ isChanged: false, text }),
+        ),
+        revision: 0,
+      },
+      { id: planning, kind: 'node.state', state: 'held' },
+    );
+    expect(rowWith(rows, '■ NICK')).toContain('⏸ no code before this plan is approved');
+    expect(rowWith(rows, 'test-writer: pantry')).toContain('│ ');
   });
 
   it('keeps the legend of the marks on screen', () => {

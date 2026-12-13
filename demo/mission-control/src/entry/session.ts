@@ -176,26 +176,34 @@ export const showTiles = ({
 };
 
 /**
- * Flips to the next view: the tiles, the panels, the agents, and the tiles again. Both views of the
- * run open on every developer at once.
+ * Defines the three views in the order tab goes through them.
  */
-export const flipView = ({
-  engine,
-  entry,
-}: Pick<ConversationSession, 'engine' | 'entry'>): void => {
-  if (!entry.isPanelView) {
-    engine.desk.tabs = { ...engine.desk.tabs, tree: undefined };
-    engine.desk.view = 'panels';
-    entry.isPanelView = true;
-    return;
-  }
-  switch (engine.desk.view) {
+const Views = ['tiles', 'panels', 'agents'] as const;
+
+/**
+ * Flips to the next view, or the one before it: the tiles, the panels, the agents, and the tiles
+ * again. Both views of the run open on every developer at once.
+ */
+export const flipView = (
+  { engine, entry }: Pick<ConversationSession, 'engine' | 'entry'>,
+  step: -1 | 1 = 1,
+): void => {
+  const next =
+    Views.at(
+      (Views.indexOf(entry.isPanelView ? engine.desk.view : 'tiles') + step) % Views.length,
+    ) ?? 'tiles';
+  switch (next) {
     case 'agents':
-      showTiles({ engine, entry });
-      return;
     case 'panels':
+      if (!entry.isPanelView) {
+        engine.desk.tabs = { ...engine.desk.tabs, tree: undefined };
+      }
       engine.desk.level = 'grid';
-      engine.desk.view = 'agents';
+      engine.desk.view = next;
+      entry.isPanelView = true;
+      return;
+    case 'tiles':
+      showTiles({ engine, entry });
   }
 };
 
@@ -215,9 +223,9 @@ export const resumeOnWords = (session: ConversationSession): void => {
 };
 
 /**
- * Takes a key while the conversations are open: tab flips the view, and the tiles take the rest
- * while they show. Returns what is left for the screen around it, or null where the panels show and
- * take the key themselves.
+ * Takes a key while the conversations are open: tab flips the view, and shift and tab flips it
+ * back, and the tiles take the rest while they show. Returns what is left for the screen around it,
+ * or null where the panels show and take the key themselves.
  */
 export const conversationKey = (
   session: ConversationSession,
@@ -226,8 +234,8 @@ export const conversationKey = (
   now: number,
   page: number,
 ): EntryMove | null => {
-  if (key.tab && !key.shift) {
-    flipView(session);
+  if (key.tab) {
+    flipView(session, key.shift ? -1 : 1);
     return 'handled';
   }
   if (session.entry.isPanelView) {
@@ -296,7 +304,7 @@ const stopWords = ({ halt, run }: EngineHost, isBusy: boolean): string =>
  */
 export const drawConversation = (
   { engine, entry, live }: Pick<ConversationSession, 'engine' | 'entry' | 'live'>,
-  size: { cols: number; now: number; profile: ProfileBadge; rows: number },
+  size: { cols: number; isKeyed?: boolean; now: number; profile: ProfileBadge; rows: number },
 ): Grid =>
   renderEntry({
     ...size,
@@ -328,6 +336,7 @@ export const entryHelp = (isRealTime: boolean): { keys: KeyHint[]; title: string
       'tab',
       'the diagnostics: what the conversations set off; again for the agents, as a flowchart',
     ],
+    ['⇧tab', 'the agents; again for the diagnostics'],
     ['m', 'the menu: start over, seed, reset, mode, mouse and quit'],
     ['ctrl+c', 'quit'],
   ],
