@@ -19,14 +19,17 @@ export const Terminal = {
  * Defines one hue per developer, dealt in the order the log names them, for the small marks that
  * say whose work a row is. None is a status color.
  */
-export const DeveloperColors = [
-  '#4aa8ff',
-  '#f472b6',
-  '#a78bfa',
-  '#2dd4bf',
-  '#e879f9',
-  '#94a3b8',
-] as const;
+export const DeveloperColors = ['#4aa8ff', '#f472b6', '#94a3b8', '#e879f9'] as const;
+
+/**
+ * Defines the hue of each kind of thing a view names. A session takes its developer's, and these
+ * stay clear of every developer's hue and of the status colors.
+ */
+export const KindColors = {
+  agent: '#ffffff',
+  rule: '#b18cff',
+  skill: '#2ee6d6',
+} as const;
 
 /**
  * Defines the names the renderers draw with, each mapped onto the terminal palette by what it
@@ -63,7 +66,11 @@ const rgbOf = (hex: string): [number, number, number] => {
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 };
 
-const Allowed: readonly string[] = [...Object.values(Terminal), ...DeveloperColors];
+const Allowed: readonly string[] = [
+  ...Object.values(Terminal),
+  ...Object.values(KindColors),
+  ...DeveloperColors,
+];
 
 const nearestCache = new Map<string, string>();
 
