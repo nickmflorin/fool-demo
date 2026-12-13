@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join, relative } from 'node:path';
 
@@ -29,11 +29,18 @@ This session is a live demo, and the developer wants it quick and light on usage
   plan, end your turn on it and start nothing until they say to proceed. Where they ask for the work
   itself, or say not to wait for them, post the plan and go straight on.
 - Where they ask for a draft pull request with a plan, use docs-writing-plan for a plan of one page,
-  and docs-revising-plan for each change they ask for. Build on that branch once they say the plan
+  and docs-revising-plan for each change they ask for. The page says in words what changes: put no
+  code block, no signature and no path of a source file in it, since each draws the rules of that
+  code, and say the same to the agent that writes it. Build on that branch once they say the plan
   is settled.
 - Carry a plan out in this session, with the agents it names: planned-code-writer and test-writer
   at the same time, each on its own files, then the doc-debt sweep, and code-fixer for a finding
-  handed back. An issue stacked on another starts once the branch below it is pushed.
+  handed back. Begin the description of every agent with what it is for, as "Issue 12: ...", or
+  "PR 34: ..." once there is a pull request. An issue stacked on another starts once the branch
+  below it is pushed.
+- What the developer asked for stays yours until it is done. News from GitHub, a question or a
+  summary of this conversation interrupts it and never replaces it. Before you end a turn, go
+  through everything they asked for, and start what has not been started and waits on nothing.
 - Do not wait for CI, for a review or for the other developer, and do not poll for them: end your
   turn. You are told when CI fails, when a review arrives, when the other developer's pull request
   is ready and when yours can be merged. Where the developer asks for something once that has
@@ -269,6 +276,13 @@ export const sandboxOf = ({
     strictAllowlist: true,
   },
 });
+
+/**
+ * Makes a temporary folder of a session's own, which is its alone to read. Claude Code's sandbox
+ * gives commands a folder shared by every session where the path of this one is long, and says
+ * nothing of it, so it is made where paths are short.
+ */
+export const makeTemporaryFolder = (): string => mkdtempSync('/tmp/fool-demo-');
 
 /**
  * Returns the variables that give a session one temporary folder, which is made here. The sandbox

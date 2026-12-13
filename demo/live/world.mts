@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -40,7 +41,7 @@ import { Masker } from './mask.mts';
 import { Notices } from './notices.mts';
 import { SessionView } from './session-view.mts';
 import { LiveSession } from './session.mts';
-import { keptEnvironment, lockedIn, temporaryFolderIn } from './settings.mts';
+import { keptEnvironment, lockedIn, makeTemporaryFolder, temporaryFolderIn } from './settings.mts';
 
 /**
  * Defines a run of real Claude sessions, driven the way a simulated one is.
@@ -120,6 +121,10 @@ interface LiveDeveloper {
   folders: readonly string[];
   proxy: GitHubProxy;
   session: LiveSession | null;
+  /**
+   * The temporary folder of their session.
+   */
+  temporary: string;
 }
 
 /**
@@ -252,12 +257,13 @@ class LiveRun implements LiveWorld {
       upstream,
     });
     const path = checkoutIn(directory, repository);
+    const temporary = makeTemporaryFolder();
     const kept = keptEnvironment(environment);
     const own = {
       ...kept,
       ...proxy.environment,
       ...identity,
-      ...temporaryFolderIn(join(proxy.directory, 'tmp')),
+      ...temporaryFolderIn(temporary),
       ...packageEnvironmentIn(directory),
     };
     const apart = accounts
@@ -265,7 +271,8 @@ class LiveRun implements LiveWorld {
       .map(({ login }) => join(LiveDirectory, login));
     const folders = [
       yarnFolderIn(directory),
-      ...['cache', 'tmp'].map(name => join(proxy.directory, name)),
+      join(proxy.directory, 'cache'),
+      temporary,
       '/tmp',
       '/private/tmp',
       tmpdir(),
@@ -296,6 +303,7 @@ class LiveRun implements LiveWorld {
       folders,
       proxy,
       session: null,
+      temporary,
     };
   }
 
@@ -386,9 +394,10 @@ class LiveRun implements LiveWorld {
       clearTimeout(this.#polling);
     }
     await Promise.all(
-      [...this.#developers.values()].map(async ({ confinement, proxy, session }) => {
+      [...this.#developers.values()].map(async ({ confinement, proxy, session, temporary }) => {
         await session?.stop();
         await Promise.all([confinement.close(), proxy.close()]);
+        rmSync(temporary, { force: true, recursive: true });
       }),
     );
     process.off('exit', this.#kill);

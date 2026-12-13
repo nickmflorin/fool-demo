@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -6,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import type { StreamMessage } from '../../live/stream.mts';
 import type { RunEventBody } from '../../mission-control/src/events.ts';
 
-import { SessionView } from '../../live/session-view.mts';
+import { LiveDirectory } from '../../live/checkout.mts';
+import { SessionView, withoutPaths } from '../../live/session-view.mts';
 
 type BodyOf<Kind extends RunEventBody['kind']> = Extract<RunEventBody, { kind: Kind }>;
 
@@ -127,6 +129,55 @@ describe('the work tree of a live session', () => {
       'skill:issue-planning',
       'skill:ai-sweeping-doc-debt',
     ]);
+  });
+
+  it('has no path of this machine in anything it tells', () => {
+    const clone = join(LiveDirectory, 'nickmflorin', 'fool-demo');
+    const worktree = join(clone, '.claude', 'worktrees', 'one');
+    expect(
+      [
+        `git -C ${worktree} status --short`,
+        `git -C "${clone}" log`,
+        `changed ${worktree}/packages/units/src/money.mts and ${clone}/README.md`,
+        `this session works in ${clone}, and reaches ${worktree}`,
+        `cat ${homedir()}/notes.md`,
+      ].map(withoutPaths),
+    ).toStrictEqual([
+      'git status --short',
+      'git log',
+      'changed packages/units/src/money.mts and README.md',
+      'this session works in the repository, and reaches the repository',
+      'cat ~/notes.md',
+    ]);
+  });
+
+  it.each([
+    ['Issue 97: write the code', '', 97, null],
+    ['Write the code', 'You own reorder.mts, for issue 97.', 97, null],
+    ['PR 107: fix the comment', 'On pull request #107.', null, 107],
+    ['Write the code', 'Issue 98 is stacked on issue 97.', null, null],
+  ])('says what an agent is for where that is certain: %s', (description, prompt, issue, pull) => {
+    const { view } = open();
+    view.take({
+      message: {
+        content: [{ id: 'call', input: { description, prompt }, name: 'Agent', type: 'tool_use' }],
+      },
+      type: 'assistant',
+    });
+    const told = view.take({
+      description,
+      subagent_type: 'planned-code-writer',
+      subtype: 'task_started',
+      task_id: 'one',
+      tool_use_id: 'call',
+      type: 'system',
+    });
+    expect(
+      of(
+        told.map(({ body }) => body),
+        'agent.launched',
+      ),
+    ).toMatchObject([{ issue, pullRequest: pull }]);
   });
 
   it('names a file whole, however deep the checkout is', () => {

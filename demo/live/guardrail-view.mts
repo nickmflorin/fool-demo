@@ -31,6 +31,11 @@ type Body<K extends RunEventBody['kind']> = Extract<RunEventBody, { kind: K }>;
 const ExcerptLines = 4;
 
 /**
+ * Checks whether a file is code, which is all the judge reads.
+ */
+const isCode = (file: string): boolean => /\.[cm]?[jt]sx?$/.test(file);
+
+/**
  * Defines how many rules the judge holds a file to.
  */
 const JudgedRules = 5;
@@ -88,7 +93,10 @@ export class GuardrailView {
    * True where something was written since a turn's stop last passed.
    */
   #hasNewWrites = false;
-  readonly #held = new Map<string, { id: string; write: HeldWrite }>();
+  readonly #held = new Map<
+    string,
+    { agentId: string; file: string; id: string; write: HeldWrite }
+  >();
   /**
    * How many declarations of each file owe their prose.
    */
@@ -132,8 +140,11 @@ export class GuardrailView {
   /**
    * Tells what an agent ended with: a stop that nothing holds any more.
    */
-  public agentEnded(agentId: string): void {
-    this.#passes(agentId, 'agent');
+  public agentEnded(agentId: string, hasWritten: boolean): void {
+    this.#letGo(held => held.agentId === agentId);
+    if (hasWritten) {
+      this.#passes(agentId, 'agent');
+    }
   }
 
   /**
@@ -191,7 +202,7 @@ export class GuardrailView {
         });
         return;
       }
-      for (const file of /^rule-diff: /m.test(text) ? files : []) {
+      for (const file of /^rule-diff: /m.test(text) ? files.filter(isCode) : []) {
         this.#judged(agentId, file, 'commit', []);
       }
       this.#settle(isRoot ? null : agentId);
@@ -232,7 +243,7 @@ export class GuardrailView {
     titleOf: (rule: string) => string,
   ): string {
     const id = this.#held.get(`${agentId}:${file}`)?.id ?? this.#nextId('hold');
-    this.#held.set(`${agentId}:${file}`, { id, write });
+    this.#held.set(`${agentId}:${file}`, { agentId, file, id, write });
     this.#tell({
       agentId,
       file,
@@ -251,6 +262,7 @@ export class GuardrailView {
     if (this.#holds(root, 'turn', text)) {
       return;
     }
+    this.#letGo(held => held.agentId === root);
     if (this.#hasNewWrites) {
       this.#hasNewWrites = false;
       this.#passes(root, 'turn');
@@ -277,19 +289,20 @@ export class GuardrailView {
     this.#hasNewWrites = true;
     this.#writers.set(file, agentId);
     const held = this.#held.get(`${agentId}:${file}`);
-    if (held === undefined) {
-      return null;
+    if (held !== undefined) {
+      this.#held.delete(`${agentId}:${file}`);
+      this.#tell({
+        agentId,
+        cards: held.write.cards,
+        file,
+        id: held.id,
+        kind: 'gate.released',
+        reads: held.write.reads,
+      });
     }
-    this.#held.delete(`${agentId}:${file}`);
-    this.#tell({
-      agentId,
-      cards: held.write.cards,
-      file,
-      id: held.id,
-      kind: 'gate.released',
-      reads: held.write.reads,
-    });
-    return `released: ${basename(file)}`;
+    // Where somebody else wrote the file in the end, nobody waits on it any more.
+    this.#letGo(entry => entry.file === file);
+    return held === undefined ? null : `released: ${basename(file)}`;
   }
 
   #holds(agentId: string, scope: 'agent' | 'turn', text: string): boolean {
@@ -327,6 +340,23 @@ export class GuardrailView {
       stage,
       state: findings.length === 0 ? 'passed' : 'failed',
     });
+  }
+
+  /**
+   * Releases the writes that are still held and will not be made, by no card and no read.
+   */
+  #letGo(isOver: (held: { agentId: string; file: string }) => boolean): void {
+    for (const [key, held] of [...this.#held].filter(([, entry]) => isOver(entry))) {
+      this.#held.delete(key);
+      this.#tell({
+        agentId: held.agentId,
+        cards: 0,
+        file: held.file,
+        id: held.id,
+        kind: 'gate.released',
+        reads: 0,
+      });
+    }
   }
 
   #nextId(of: string): string {

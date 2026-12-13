@@ -2,7 +2,7 @@ import type { ChatChoice, CiFailure, NodeKind, RunEvent } from '../events.ts';
 import type { TimedEvent } from '../player.ts';
 import type { AgentWork, CallState, StepOf, WorkStep } from './work.ts';
 
-import { readable } from '../words.ts';
+import { readable, withoutMachine } from '../words.ts';
 
 import {
   adviseWrite,
@@ -419,6 +419,11 @@ const endNode = (chat: Chat, { id, state, summary }: EventOf<'node.ended'>, at: 
 };
 
 /**
+ * Defines a call that commits, which the run tells step by step.
+ */
+const CommitCall = /^git (?:-C \S+ )?commit\b/;
+
+/**
  * Defines the calls the run tells another way too: a skill and an agent as nodes, and a hook or a
  * review stage as a check, a finding or a step.
  */
@@ -456,10 +461,12 @@ const called = (
         // A launch a hook denied has no agent to tell it, so it is told as a call.
         break;
       case 'running':
-        return result === undefined ? chat : withAgent(chat, id, () => ({ status: result }));
+        return result === undefined
+          ? chat
+          : withAgent(chat, id, () => ({ status: withoutMachine(result) }));
     }
   }
-  if (ToldElsewhere.has(tool)) {
+  if (ToldElsewhere.has(tool) || (tool === 'Bash' && CommitCall.test(detail))) {
     return chat;
   }
   const agent = id.slice(0, Math.max(0, id.lastIndexOf(':')));
@@ -480,10 +487,10 @@ const called = (
   return withSteps(chat, owner, steps =>
     withCall(steps, {
       change: null,
-      detail,
+      detail: tool === 'Bash' ? withoutMachine(detail) : detail,
       id,
       kind: 'call',
-      result: result === undefined ? null : readable(result),
+      result: result === undefined ? null : withoutMachine(readable(result)),
       state,
       tool,
     }),
@@ -556,9 +563,13 @@ const stepped = (chat: Chat, { id, seq, state, step, text }: EventOf<'node.step'
       break;
     case 'gate':
       return chat;
+    case 'note':
+      if (/^CI (?:passed|failed) on/.test(text)) {
+        return chat;
+      }
+      break;
     case 'ci':
     case 'merge':
-    case 'note':
     case 'push':
     case 'rebase':
     case 'review':
