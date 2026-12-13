@@ -3,6 +3,7 @@ import type { TimedEvent } from '../player.ts';
 import type { AgentWork, CallState, StepOf, WorkStep } from './work.ts';
 
 import {
+  adviseWrite,
   changeFile,
   holdWrite,
   openFindings,
@@ -603,7 +604,6 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
     case 'developer.joined':
     case 'developer.left':
     case 'fix.applied':
-    case 'gate.advised':
     case 'guard':
     case 'human.input':
     case 'issue.state':
@@ -725,6 +725,8 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
           tool: event.tool,
         }),
       );
+    case 'gate.advised':
+      return withSteps(chat, ownerOf(chat, event.agentId), steps => adviseWrite(steps, event));
     case 'gate.held':
       return withSteps(chat, ownerOf(chat, event.agentId), steps =>
         holdWrite(steps, {

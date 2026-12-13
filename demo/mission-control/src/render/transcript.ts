@@ -349,6 +349,26 @@ const holdLines = (
   ),
 ];
 
+/**
+ * Lays out what a held write's hook only advises, after what it is held on.
+ */
+const adviceLines = ({ advice }: StepOf<'hold'>, lead: string, size: number): Line[] =>
+  advice.flatMap(({ text, titles }) =>
+    wrapLine(
+      { text: under(lead) },
+      [
+        // The line above names the file already.
+        { ...Faint, text: text.replace(/(attach on write) for .*/s, '$1') },
+        ...titles.flatMap((title): Segment[] => [
+          { text: ' ' },
+          { ...KindMarks.rule.style, text: KindMarks.rule.icon },
+          { ...Faint, text: `\u00a0${title.replaceAll(' ', '\u00a0')}` },
+        ]),
+      ],
+      size,
+    ),
+  );
+
 const dimLines = (text: string, lead: string, size: number): Line[] =>
   wrapLine({ ...Faint, text: `${lead}✓ ` }, inline(text, Faint), size);
 
@@ -550,6 +570,7 @@ const stepLines = (
       return [
         ...holdLines(step, lead, frame.size),
         ...(isDetailed ? requirementLines(step, lead, frame.size) : []),
+        ...adviceLines(step, lead, frame.size),
       ];
     case 'note':
       return step.state === 'failed'
