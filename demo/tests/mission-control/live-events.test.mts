@@ -598,6 +598,20 @@ describe('a finding its session dismisses', () => {
     expect(state.activity.logLines.map(({ text }) => text).join('\n')).not.toContain('fixed');
   });
 
+  it('is no problem of the story, which goes back to the code', () => {
+    const building = [...Opening, node('p1', 'skill', 'issue-planning', '97'), writer()];
+    const found: RunEventBody = { ...raised, agentId: 'w1', stage: 'stop' };
+    const wrong: RunEventBody = { ...dismissed, agentId: 'w1', stage: 'stop' };
+    expect(stepsOf(after(...building, found))).toContain('now Fixes 0 of 1 problem');
+    expect(stepsOf(after(...building, found, wrong))).toStrictEqual([
+      'done Picks up issue #97',
+      'now Writes the code',
+    ]);
+    expect(stepsOf(after(...building, found, { ...found, id: 'f2' }, wrong))).toContain(
+      'now Fixes 0 of 1 problem',
+    );
+  });
+
   it('counts as fixed where it was', () => {
     const fixed: RunEventBody = {
       agentId: Session,

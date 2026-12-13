@@ -8,6 +8,7 @@ import type { Line } from './lines.ts';
 import { ToolName } from '../activity.ts';
 import { plansInReview } from '../entry/conversation.ts';
 import { stepsWithin } from '../entry/work.ts';
+import { tally } from '../outcome.ts';
 import { ruleCard } from '../rule-cards.ts';
 import { baseName, plainResult, plural, singularCounts } from '../words.ts';
 
@@ -692,22 +693,19 @@ const stepsLines = (
  */
 const tallyOf = ({ endedAt, startedAt, steps }: AgentWork): string => {
   const held = steps.filter(({ kind }) => kind === 'hold').length;
-  const marks = steps.flatMap(step =>
-    step.kind === 'finding' ? [FindingMarks[step.fixedBy ?? 'open']] : [],
+  const {
+    clean = 0,
+    finding = 0,
+    fixed = 0,
+  } = tally(
+    steps.flatMap(step => (step.kind === 'finding' ? [FindingMarks[step.fixedBy ?? 'open']] : [])),
   );
-  const found = (
-    [
-      ['fixed', 'fixed'],
-      ['clean', 'dismissed'],
-      ['finding', 'left open'],
-    ] as const
-  ).map(([mark, words]) => ({ count: marks.filter(each => each === mark).length, words }));
   return [
     ...(steps.length === 0 ? [] : [plural(steps.length, 'step')]),
     ...(held === 0 ? [] : [`${plural(held, 'write')} held`]),
-    ...found.flatMap(({ count, words }) =>
-      count === 0 ? [] : [`${plural(count, 'finding')} ${words}`],
-    ),
+    ...(fixed === 0 ? [] : [`${plural(fixed, 'finding')} fixed`]),
+    ...(clean === 0 ? [] : [`${clean} dismissed`]),
+    ...(finding === 0 ? [] : [`${plural(finding, 'finding')} left open`]),
     ...(endedAt === null ? [] : [span(endedAt - startedAt)]),
   ].join(' · ');
 };

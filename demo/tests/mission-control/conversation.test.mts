@@ -565,7 +565,7 @@ describe('a check that steps in', () => {
     ])
       .join(' ')
       .replaceAll(/\s+/g, ' ');
-    expect(lines).toContain('1 finding fixed · 1 finding dismissed · 1 finding left open');
+    expect(lines).toContain('1 finding fixed · 1 dismissed · 1 finding left open');
   });
 
   it('names the check that found a finding, and says when it was dismissed', () => {
