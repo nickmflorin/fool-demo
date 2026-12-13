@@ -455,6 +455,7 @@ const drawTile = (
       isFocused
         ? { bold: true, fg: Palette.accent, text: `▶ ${tile.name} ` }
         : { ...Faint, text: `${tile.name} ` },
+      { ...(isFocused ? Plain : Faint), text: `@${tile.login} ` },
     ],
     rect.w - 2,
   );

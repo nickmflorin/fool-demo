@@ -161,13 +161,19 @@ export interface ShowPosition {
 }
 
 /**
+ * Defines who plays the agents: live sessions, a recording of them that a rehearsal of LIVE plays
+ * back, or the engine.
+ */
+export type AgentSource = 'live' | 'recorded' | 'scripted';
+
+/**
  * The active run profile as the header shows it.
  */
 export interface ProfileBadge {
   /**
-   * Whether the agents are a recording or live sessions; absent where the screen does not say.
+   * Who plays the agents; absent where the screen does not say.
    */
-  agents?: 'live' | 'scripted';
+  agents?: AgentSource;
   /**
    * Whether CI is the local stand-in or GitHub Actions; absent where the screen does not say.
    */

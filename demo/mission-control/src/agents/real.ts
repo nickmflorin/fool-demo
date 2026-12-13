@@ -2,7 +2,9 @@ import type { RunProfile } from '../profiles.ts';
 import type { LiveSource } from './live.ts';
 
 import { openLiveWorld } from '../../../live/open.mts';
-import { repositoryOf } from '../control/real.ts';
+import { profileArgs, repositoryOf } from '../control/real.ts';
+
+import { boardPreparer } from './board.ts';
 
 export interface RealSourceOptions {
   /**
@@ -14,15 +16,17 @@ export interface RealSourceOptions {
 }
 
 /**
- * Builds the source of real agents, which work on the repository the active profile names. They
- * open on the board as it stands.
+ * Builds the source of real agents, which work on the repository the active profile names. The
+ * board goes back to its start as they open.
  */
 export const createRealSource = ({
   environment,
   profile,
   repoRoot,
 }: RealSourceOptions): LiveSource => ({
+  isRehearsal: false,
   openWorld: () => openLiveWorld({ environment, profile: profile().name }),
-  prepareBoard: null,
+  prepareBoard: (onLine, signal) =>
+    boardPreparer(repoRoot, profileArgs(repoRoot, profile()))(onLine, signal),
   repository: () => repositoryOf(repoRoot, profile()),
 });

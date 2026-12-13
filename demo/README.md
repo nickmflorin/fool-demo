@@ -81,7 +81,8 @@ In `live` the agents do the work, and the demo adds one failing check:
   until the first one merges and its base becomes `main`.
 - **Issue numbers**: GitHub gives every reseed new ones, so a saved prompt names an issue by its
   key, as in "pick up issue {{grams-to-ounces}}". `withIssueNumbers` in `scenario/seeded-issues.mts`
-  fills in the number, and `scenario issues` lists them.
+  fills in the number, and `scenario issues` lists them. `{{presenter}}` and `{{teammate}}` name the
+  two developers by the login their tiles and their pull requests show.
 
 ### Live run checklist
 
@@ -94,14 +95,19 @@ Run these in order from the main checkout, on an up-to-date `main`:
    `gh auth switch --user <presenter>`, or `gh auth login`.
 4. The teammate's token must be in `~/.config/fool-demo/peer-token`, mode 600. Never print it. The
    seed skips the teammate's four issues without it.
-5. `yarn workspace @larder/demo scenario reset` prints what it would close and delete on real
-   GitHub. Read that, then add `--yes`.
-6. `yarn workspace @larder/demo scenario seed`, then `yarn workspace @larder/demo scenario issues`
-   for the number of each issue.
-7. `yarn workspace @larder/demo start`. It opens one conversation for the presenter and one for the
-   Teammate, and starts the simulated CI itself.
-8. Type a request in either conversation and answer `y` to start the agents. Each developer's
+5. `yarn workspace @larder/demo start`. Once the board is ready, a conversation opens for the
+   presenter and one for the Teammate, with the simulated CI started beside them.
+6. `yarn workspace @larder/demo scenario issues`, in another terminal, for the number of each issue.
+7. Type a request in either conversation and answer `y` to start the agents. Each developer's
    session is signed in to GitHub as that developer.
+
+Opening LIVE puts the board back to its start without asking:
+
+- **What it does**: it says how many pull requests the last run left open, closes them and that
+  run's issues on real GitHub, and files the ten issues again.
+- **Opening LIVE again closes the last run's pull requests**, unless the command carries
+  `--keep-board`.
+- **`--keep-board`** leaves the board as it is, which is how to come back to a run after leaving it.
 
 Two things happen only when a prompt says so:
 

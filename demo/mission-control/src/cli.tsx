@@ -43,6 +43,7 @@ const usage = `Usage:
       \`snapshot <file.jsonl> --at 30\` is the flow map of that log
 
   Shared: [--fake] keeps the stand-in for Seed, Reset, status and the live agents
+          [--keep-board] leaves the board as it is when LIVE opens
           [--profiles <dir>] [--duration 55] [--max-gap 3] [--speed <x>]`;
 
 const fail = (message: string): never => {
@@ -50,7 +51,7 @@ const fail = (message: string): never => {
   process.exit(2);
 };
 
-const Switches = new Set(['ansi', 'fake', 'help', 'seeded']);
+const Switches = new Set(['ansi', 'fake', 'help', 'keep-board', 'seeded']);
 
 const parse = (argv: string[]) => {
   const positional: string[] = [];
@@ -126,10 +127,11 @@ const environment = process.env;
 /**
  * Defines the agents LIVE talks to: real ones, or under `--fake` a stand-in that starts none.
  */
+const liveSource = args.switches.has('fake')
+  ? createStandInSource()
+  : createRealSource({ environment, profile: () => profiles.active(), repoRoot });
 const liveAgents = createLiveAgents(
-  args.switches.has('fake')
-    ? createStandInSource()
-    : createRealSource({ environment, profile: () => profiles.active(), repoRoot }),
+  args.switches.has('keep-board') ? { ...liveSource, prepareBoard: null } : liveSource,
   join(repoRoot, '.store', '.data.local', 'mission-control', 'runs'),
 );
 const [command = 'start', ...rest] = args.positional;

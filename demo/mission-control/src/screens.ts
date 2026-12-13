@@ -294,6 +294,7 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
         'live',
         options,
         menuQuestion('again', {
+          isRehearsal: false,
           isUnderWay: true,
           originOf: () => null,
           profile: profileOf(options),
@@ -308,7 +309,7 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
         'live',
         'scripted',
         options,
-        startQuestion(() => 'owner/repository'),
+        startQuestion({ isRehearsal: false, originOf: () => 'owner/repository' }),
       );
     case 'open-live': {
       const at = options.at ?? 1.4;
