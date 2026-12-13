@@ -92,6 +92,11 @@ describe('reorderQuantityOf', () => {
       { ...Item, stock: quantity(0, 'kg'), threshold: quantity(12, 'kg') },
       24,
     ],
+    [
+      'a case size of 1 rounding a fractional shortfall up',
+      { ...Item, caseSize: 1, stock: quantity(0.5, 'kg') },
+      2,
+    ],
   ])('orders for %s', (_label, item, expected) => {
     expect(reorderQuantityOf(item)).toBeCloseTo(expected);
   });
