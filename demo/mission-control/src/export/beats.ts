@@ -1,7 +1,9 @@
+import type { Chat, ProposedPlan } from '../entry/conversation.ts';
 import type { RunEvent } from '../events.ts';
+import type { TimedEvent } from '../player.ts';
 import type { BoardState } from '../state.ts';
 
-import { plannedIssue } from '../entry/conversation.ts';
+import { foldChat, initialChat } from '../entry/conversation.ts';
 import { planOf } from '../live-events.ts';
 import { lookup } from '../lookup.ts';
 import { developerName } from '../render/theme.ts';
@@ -86,6 +88,12 @@ interface Planning {
 
 const NoPlan: Planning = { isAsked: false, isTold: false, isUnderWay: false, told: 0 };
 
+const plansOf = ({ conversations }: Chat, developer: string): ProposedPlan[] =>
+  conversations
+    .filter(({ login }) => login === developer)
+    .flatMap(({ entries }) => entries)
+    .filter((entry): entry is ProposedPlan => entry.kind === 'plan');
+
 /**
  * Returns the reader of a run's beats. It takes the events since it was last called, with the board
  * as they left it, and tells each moment once.
@@ -98,14 +106,33 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
   const merged = new Set<number>();
   const checked = new Map<number, 'failed' | 'passed' | 'started'>();
   const plans = new Map<string, Planning>();
+  const heard: TimedEvent[] = [];
+  let chat = initialChat([]);
   let hasRuns = false;
 
   const notes = (developer: string, change: Partial<Planning>): void => {
     plans.set(developer, { ...(plans.get(developer) ?? NoPlan), ...change });
   };
 
-  const planBeat = (id: string, developer: string, who: string, about: string): Beat => {
-    const kind = PlanBeats[planned.has(id) ? 'revised' : 'first'];
+  /**
+   * Folds one more event into the conversation, and returns the plans it added to a developer's.
+   * The tiles draw the same conversation, so a plan has its cue exactly where a tile shows one.
+   */
+  const plansGiven = (event: RunEvent, developer: string): ProposedPlan[] => {
+    const before = plansOf(chat, developer).length;
+    heard.push({ displayAt: 0, event, logAt: 0 });
+    chat = foldChat(chat, heard);
+    return plansOf(chat, developer).slice(before);
+  };
+
+  const planBeat = (
+    id: string,
+    developer: string,
+    who: string,
+    about: string,
+    isRevised = planned.has(id),
+  ): Beat => {
+    const kind = PlanBeats[isRevised ? 'revised' : 'first'];
     planned.add(id);
     awaiting.add(developer);
     notes(developer, { isTold: true, told: (plans.get(developer)?.told ?? 0) + 1 });
@@ -189,20 +216,26 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
         : `${developerName(state, node.developer)} ${node.name} ${node.label ?? ''}`.trimEnd();
     };
     return events.flatMap((event): Beat[] => {
+      if (event.kind === 'run.started') {
+        chat = initialChat(
+          (event.developers ?? []).map(({ login, name }) => ({ id: login, name })),
+        );
+        heard.length = 0;
+      }
+      const given = plansGiven(event, 'developer' in event ? (event.developer ?? '') : '');
       switch (event.kind) {
-        case 'chat.message': {
-          const issue = plannedIssue(event.text);
-          return issue === null
-            ? []
-            : [
-                planBeat(
-                  `${event.developer}/#${issue}`,
-                  event.developer,
-                  developerName(state, event.developer),
-                  `the plan for #${issue}, in the conversation`,
-                ),
-              ];
-        }
+        case 'chat.message':
+          return given.map(({ id, issue, revision }) => {
+            const draft = /^pull\/(\d+)\//.exec(id)?.at(1);
+            const place = draft === undefined ? 'in the conversation' : `on draft #${draft}`;
+            return planBeat(
+              id,
+              event.developer,
+              developerName(state, event.developer),
+              `the plan for #${issue}, ${place}`,
+              revision > 0,
+            );
+          });
         case 'chat.plan':
           return [
             planBeat(

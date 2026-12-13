@@ -240,11 +240,6 @@ export const planIn = (
 };
 
 /**
- * Returns the issue a live session's message gives the plan for, or null where it gives none.
- */
-export const plannedIssue = (text: string): null | number => planIn(text, [])?.plan.issue ?? null;
-
-/**
  * Defines the skills whose report gives a plan that stands on a draft pull request.
  */
 const DraftPlanSkills: ReadonlySet<string> = new Set(['docs-revising-plan', 'docs-writing-plan']);

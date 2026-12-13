@@ -249,4 +249,36 @@ describe('the beats of a live run, which tells less than the engine', () => {
       beatsOf([{ ...skill, label: '11 --tests none --no-verify' }]).map(({ detail }) => detail),
     ).toStrictEqual(['nick self-reviews #11']);
   });
+
+  it('finds a plan on a draft pull request in the report that closes its skill', () => {
+    const report = (words: string): RunEventBody =>
+      says(`Draft PR #108 ${words}.\nIt lists what expires in a window.\nSay what to change.`);
+
+    const beats = beatsOf(
+      [
+        {
+          agentCap: 24,
+          developers: [{ login: 'nick', name: 'Nick' }],
+          kind: 'run.started',
+          label: 'LIVE RUN',
+          product: 'larder',
+          runDate: '2026-12-12',
+          scenario: 'live',
+          session: 'live',
+          teammate: 'peer',
+          you: 'nick',
+        },
+      ],
+      [asks('open a draft PR with a plan for issue 103')],
+      [started('docs-writing-plan', 'nick/p', 'skill')],
+      [report('holds the plan for issue 103'), TurnOver],
+      [asks('also say what happens with no date')],
+      [started('docs-revising-plan', 'nick/r', 'skill')],
+      [report('now covers no date'), TurnOver],
+    );
+    expect(beats).toStrictEqual([
+      { detail: 'Nick: the plan for #103, on draft #108', kind: 'plan-waiting' },
+      { detail: 'Nick: the plan for #103, on draft #108', kind: 'plan-revised' },
+    ]);
+  });
 });
