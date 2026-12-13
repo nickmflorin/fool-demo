@@ -111,6 +111,6 @@ No other plan relates to this one.
 
 ## Amendment Log
 
-- Dec 12 2026: the developer asked the plan to say what happens to an item with no expiry date, so
-  the Design section and the fourth `Done When` item now state that it is left out and raises no
-  error; expiring-items-Dec122026.md.
+- Dec 12 2026: the plan states what happens to an item with no expiry date: it is left out and
+  raises no error, in the Design section and the fourth `Done When` item;
+  expiring-items-Dec122026.md.
