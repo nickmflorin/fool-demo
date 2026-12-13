@@ -1,16 +1,21 @@
+import type { Trail } from './fill.ts';
 import type { Measure } from './items.ts';
-import type { Item } from './layout.ts';
+import type { Item, PlacedBox } from './layout.ts';
+import type { HeldRule } from '../guardrails.ts';
 import type { FrameContext } from '../render/context.ts';
 import type { Rect } from '../render/effects.ts';
 import type { Grid, Segment, Style } from '../render/grid.ts';
 import type { MarkedKind } from '../render/marks.ts';
 import type { TreeKind, TreeNode, WorkTree } from '../tree.ts';
 
-import { clip, fit, width } from '../render/grid.ts';
-import { GuardMarks, KindMarks } from '../render/marks.ts';
+import { nodeAt } from '../flow.ts';
+import { lookup } from '../lookup.ts';
+import { clip, fit, width, wrap } from '../render/grid.ts';
+import { GuardMarks, KindMarks, markedName } from '../render/marks.ts';
 import { developerColor, Palette, span } from '../render/theme.ts';
 import { ancestry, readsOnly, rulesLoaded, spinner } from '../render/tree.ts';
-import { shownState, waiting } from '../tree.ts';
+import { ruleCard } from '../rule-cards.ts';
+import { shownState } from '../tree.ts';
 import { plainStep, plural } from '../words.ts';
 
 import { isQuiet, startedBy } from './items.ts';
@@ -145,56 +150,141 @@ const borderOf = (ctx: ChartContext, node: TreeNode): Style => {
 };
 
 /**
- * Defines how many of its latest steps a box tells, newest first.
+ * Defines how many of its latest steps a box tells, newest first, and how many of the rules it
+ * read.
  */
-const MostSteps = 6;
+const MostTold = { rules: 6, steps: { agent: 8, session: 3, skill: 3, step: 0 } } as const;
+
+/**
+ * Defines how much of a rule a held box quotes: its first requirements, each cut to two lines.
+ */
+const Quoted = { bullets: 2, lines: 2 } as const;
+
+/**
+ * Returns the model an agent runs on and the effort it runs at, as its own events name them.
+ */
+export const tierOf = (ctx: ChartContext, node: TreeNode): string =>
+  [node.model, lookup(ctx.state.activity.dossiers, node.id)?.effort].filter(Boolean).join(' · ');
 
 const idleWords = (node: TreeNode): string =>
   node.parent === null ? 'talks to Claude' : 'at work';
 
 /**
- * Lists what a node's box says, the most needed first.
+ * Lists the rules a node met, each once: those holding it now, and those it has read.
  */
-const linesOf = (ctx: ChartContext, node: TreeNode, isClosed: boolean): Segment[][] => {
+const rulesOf = (ctx: ChartContext, node: TreeNode): { holding: HeldRule[]; read: string[] } => {
+  const met = ctx.state.activity.guardrails.rules.filter(({ agentId }) => agentId === node.id);
+  const findings = Object.values(ctx.state.activity.findings)
+    .filter(({ agentId, fixed }) => agentId === node.id && fixed === null)
+    .map(({ rule }) => ({ id: rule, title: ruleCard(rule)?.title ?? rule }));
+  const waits = met.filter(({ file, released }) => file !== null && released === null);
+  return {
+    holding: waits.length > 0 ? waits : findings,
+    read: [
+      ...new Set(
+        met
+          .filter(({ read, released }) => read !== null || released !== null)
+          .map(({ title }) => title),
+      ),
+    ],
+  };
+};
+
+const holdLines = (ctx: ChartContext, node: TreeNode, held: string, w: number): Segment[][] => {
+  const { holding } = rulesOf(ctx, node);
+  const rule = holding.at(0);
+  const others = holding.slice(1);
+  return [
+    [{ bold: true, fg: Palette.amber, text: held }],
+    ...(rule === undefined
+      ? []
+      : [
+          [
+            ...markedName('rule', rule.title),
+            {
+              fg: Palette.muted,
+              text: others.length === 0 ? '' : ` and ${plural(others.length, 'more rule')}`,
+            },
+          ],
+          ...(ruleCard(rule.id)?.bullets ?? []).slice(0, Quoted.bullets).flatMap(bullet => {
+            const lines = wrap(bullet, w - 2);
+            return lines.slice(0, Quoted.lines).map((line, index): Segment[] => [
+              { fg: Palette.muted, text: index === 0 ? '• ' : '  ' },
+              {
+                fg: Palette.text,
+                text:
+                  index === Quoted.lines - 1 && lines.length > Quoted.lines
+                    ? `${clip(line, w - 4).trimEnd()}…`.replace('……', '…')
+                    : line,
+              },
+            ]);
+          }),
+        ]),
+  ];
+};
+
+/**
+ * Lists what a node's box says in `w` columns, the most needed first.
+ */
+export const linesOf = (
+  ctx: ChartContext,
+  node: TreeNode,
+  isClosed: boolean,
+  w: number,
+): Segment[][] => {
   const target = targetOf(ctx.state.tree, node);
   const mark = stateMark(ctx, node);
   const time = timeOf(ctx, node);
   if (isClosed || node.ended !== null) {
-    const said = [target, node.summary ?? node.detail].filter(Boolean).join(' · ');
+    const number =
+      node.parent === null || /#\d/.test(titleOf(node))
+        ? null
+        : numberOf({ label: target, name: '' });
+    const said = (
+      isClosed
+        ? [
+            number === null ? '' : `#${number}`,
+            node.summary ?? (number === null ? target : node.detail),
+          ]
+        : [target, node.summary ?? node.detail]
+    )
+      .filter(Boolean)
+      .join(' · ');
     return [
       [mark, { fg: Palette.muted, text: ` ${said === '' ? time : said}` }],
       ...(isClosed || said === ''
         ? []
-        : [[{ fg: Palette.muted, text: [time, node.model].filter(Boolean).join(' · ') }]]),
+        : [[{ fg: Palette.muted, text: [time, tierOf(ctx, node)].filter(Boolean).join(' · ') }]]),
     ];
   }
   const held = heldBy(ctx, node);
-  const loaded = rulesLoaded(node);
+  const { read } = rulesOf(ctx, node);
+  // The rules are counted only where they are not named below.
+  const loaded = read.length > 0 ? 0 : rulesLoaded(node);
   return [
     [
       mark,
-      {
-        bold: true,
-        fg: Palette.text,
-        text: ` ${target || (node.detail ?? idleWords(node))}`,
-      },
+      { bold: true, fg: Palette.text, text: ` ${target || (node.detail ?? idleWords(node))}` },
     ],
-    ...(held === null ? [] : [[{ bold: true, fg: Palette.amber, text: held }]]),
+    ...(held === null ? [] : holdLines(ctx, node, held, w)),
     [
       {
         fg: Palette.muted,
-        text: [time, node.model, loaded > 0 ? plural(loaded, 'rule') : null]
+        text: [time, tierOf(ctx, node), loaded > 0 ? plural(loaded, 'rule') : null]
           .filter(Boolean)
           .join(' · '),
       },
     ],
     ...startedBy(ctx.state.tree, node, ctx.display)
       .steps.reverse()
-      .slice(0, MostSteps)
+      .slice(0, MostTold.steps[node.kind])
       .map((step, index): Segment[] => [
         stateMark(ctx, step),
         { fg: index === 0 ? Palette.text : Palette.muted, text: ` ${plainStep(step.name)}` },
       ]),
+    ...read
+      .slice(-MostTold.rules)
+      .map(title => markedName('rule', title, { bold: false, fg: Palette.muted })),
   ];
 };
 
@@ -256,16 +346,42 @@ const tidy = (parts: readonly Segment[], room: number): Segment[] => {
 };
 
 /**
+ * Returns the name of a box that stands for one node, or for several as one.
+ */
+const groupTitle = (nodes: readonly TreeNode[]): string => {
+  const [title = '', ...others] = new Set(nodes.map(titleOf));
+  return others.length > 0
+    ? `${nodes.length} earlier`
+    : nodes.length > 1
+      ? `${title} ×${nodes.length}`
+      : title;
+};
+
+/**
+ * Returns what a finished box says: what its node came to, or what each of several worked on.
+ */
+const groupWords = (ctx: ChartContext, nodes: readonly TreeNode[]): string =>
+  nodes
+    .map(node =>
+      nodes.length === 1
+        ? (node.summary ?? node.detail ?? (targetOf(ctx.state.tree, node) || timeOf(ctx, node)))
+        : targetOf(ctx.state.tree, node).replace(/^lens: /, ''),
+    )
+    .filter(Boolean)
+    .join(' · ');
+
+/**
  * Draws one node's box: its name in the top edge, then what it is on, how long it has run and what
- * it came to. `told` are the finished forks it names in its own lines, having no box of their own.
+ * it came to. A box that stands for several names them together.
  */
 export const drawNodeBox = (
   grid: Grid,
   ctx: ChartContext,
-  { h, w, x, y }: Rect,
+  { also, h, w, x, y }: PlacedBox,
   node: TreeNode,
-  { isSelected, told }: { isSelected: boolean; told: readonly TreeNode[] },
+  isSelected: boolean,
 ): void => {
+  const nodes = [node, ...(also ?? []).flatMap(id => nodeAt(ctx.state.tree, id) ?? [])];
   const isClosed = node.parent !== null && isQuiet(ctx.state.tree, node, ctx.display);
   const style = isSelected ? { ...borderOf(ctx, node), bold: true } : borderOf(ctx, node);
   const {
@@ -288,19 +404,17 @@ export const drawNodeBox = (
       [
         {
           ...(isClosed ? { fg: Palette.muted } : titleStyle(ctx, node)),
-          text: ` ${KindMarks[MarkedKinds[node.kind]].icon} ${titleOf(node)} `,
+          text: ` ${KindMarks[MarkedKinds[node.kind]].icon} ${groupTitle(nodes)} `,
         },
       ],
       w - 3,
     ),
     w - 3,
   );
-  const lines = [
-    ...linesOf(ctx, node, isClosed),
-    ...told.map((fork): Segment[] => [
-      { fg: Palette.muted, text: `✓ ${titleOf(fork)} ${fork.summary ?? ''}` },
-    ]),
-  ];
+  const lines =
+    also === undefined
+      ? linesOf(ctx, node, isClosed, w - 4)
+      : [[stateMark(ctx, node), { fg: Palette.muted, text: ` ${groupWords(ctx, nodes)}` }]];
   lines.slice(0, h - 2).forEach((line, index) => {
     grid.segments(x + 2, y + 1 + index, tidy(line, w - 4), w - 4);
   });
@@ -335,15 +449,71 @@ export const drawJoint = (
 };
 
 /**
- * Lists the finished forks of a node that the chart gives no box.
+ * Defines how much of what a node started a trail leaves out to take less room: nothing, the
+ * skills whose agents are there, then the agents another agent launched too.
  */
-export const toldBy = (
+const TrailDetail = ['all', 'agents', 'outermost'] as const;
+
+/**
+ * Lists the finished work under a node that has no box, in the order it started. Agents of one kind
+ * launched together are one entry.
+ */
+const trailNodes = (
   ctx: ChartContext,
   node: TreeNode,
-  placed: ReadonlySet<string>,
-): TreeNode[] =>
-  isQuiet(ctx.state.tree, node, ctx.display)
-    ? []
-    : startedBy(ctx.state.tree, node, ctx.display).forks.filter(
-        fork => !placed.has(fork.id) && node.parent !== null && !waiting(ctx.state.tree, fork.id),
-      );
+  hasBox: ReadonlySet<string>,
+  detail: (typeof TrailDetail)[number],
+): TreeNode[][] =>
+  startedBy(ctx.state.tree, node, ctx.display)
+    .forks.filter(({ id }) => !hasBox.has(id))
+    .reduce<TreeNode[][]>((groups, fork) => {
+      const last = groups.at(-1);
+      if (last?.at(0)?.name === fork.name && last.at(0)?.parent === fork.parent) {
+        last.push(fork);
+      } else {
+        groups.push([fork]);
+      }
+      return groups;
+    }, [])
+    .flatMap(group => {
+      const inner = group.flatMap(fork => trailNodes(ctx, fork, hasBox, detail));
+      const [{ kind }] = group;
+      const everyOne = [group, ...inner];
+      switch (kind) {
+        case 'agent':
+        case 'session':
+        case 'step':
+          return { agents: everyOne, all: everyOne, outermost: [group] }[detail];
+        case 'skill': {
+          const agents = inner.length > 0 ? inner : [group];
+          return { agents, all: everyOne, outermost: agents }[detail];
+        }
+      }
+    });
+
+/**
+ * Defines the columns a chip takes around its name and around its words.
+ */
+const ChipEdges = { name: 7, words: 6 } as const;
+
+const WidestChip = 30;
+
+/**
+ * Lists the ways to string out the finished work a node started, from the fullest to the shortest.
+ */
+export const trailOf = (ctx: ChartContext, node: TreeNode, hasBox: ReadonlySet<string>): Trail => ({
+  from: node.id,
+  options: TrailDetail.flatMap(detail => {
+    const groups = trailNodes(ctx, node, hasBox, detail);
+    return [WidestChip, 0].map(wide =>
+      groups.map(([first, ...others]) => ({
+        also: others.map(({ id }) => id),
+        id: first.id,
+        w: Math.max(
+          ChipEdges.name + width(groupTitle([first, ...others])),
+          Math.min(wide, ChipEdges.words + width(groupWords(ctx, [first, ...others]))),
+        ),
+      })),
+    );
+  }),
+});

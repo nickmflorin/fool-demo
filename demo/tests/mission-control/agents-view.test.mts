@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Item, PlacedBox } from '../../mission-control/src/agents-view/layout.ts';
 import type { TreeNode, WorkTree } from '../../mission-control/src/tree.ts';
 
+import { fillChart } from '../../mission-control/src/agents-view/fill.ts';
 import { itemOf, stagesUnder } from '../../mission-control/src/agents-view/items.ts';
 import { FoldedId, layoutChart } from '../../mission-control/src/agents-view/layout.ts';
 import { crossingsIn } from '../../mission-control/src/agents-view/links.ts';
@@ -15,6 +16,7 @@ const Half = { h: 26, w: 169, x: 44, y: 1 };
 const item = (id: string, over: Partial<Item> = {}): Item => ({
   id,
   isClosed: false,
+  isDone: false,
   keepsForks: false,
   least: 24,
   lines: 2,
@@ -162,6 +164,89 @@ describe('layoutChart', () => {
   });
 });
 
+describe('layoutChart, from one picture to the next', () => {
+  const place = (boxes: readonly PlacedBox[], id: string): number[] => {
+    const { x, y } = boxOf(boxes, id);
+    return [x, y];
+  };
+
+  it('moves nothing when one of two agents at work is done', () => {
+    const at = (tester: Partial<Item>): Item =>
+      item('root', {
+        stages: [[item('issue', { stages: [[item('writer'), item('tester', tester)]] })]],
+      });
+
+    const before = layoutChart(at({}), Half);
+    const after = layoutChart(at({ isDone: true }), Half, before.boxes);
+    expect(after.boxes).toStrictEqual(before.boxes);
+  });
+
+  it('keeps a branch where it was when the one before it is over', () => {
+    const branch = (id: string, isClosed = false): Item =>
+      item(id, isClosed ? { isClosed, lines: 1 } : { stages: [[item(`${id}/writer`)]] });
+
+    const before = layoutChart(item('root', { stages: [[branch('one'), branch('two')]] }), Half);
+    const after = layoutChart(
+      item('root', { stages: [[branch('one', true), branch('two')]] }),
+      Half,
+      before.boxes,
+    );
+    expect(place(after.boxes, 'two')).toStrictEqual(place(before.boxes, 'two'));
+    expect(place(after.boxes, 'two/writer')).toStrictEqual(place(before.boxes, 'two/writer'));
+  });
+});
+
+describe('fillChart', () => {
+  const chart = {
+    boxes: [
+      { h: 4, id: 'writer', w: 30, x: 44, y: 1 },
+      { h: 4, id: 'under', w: 30, x: 44, y: 12 },
+    ],
+    folded: [],
+    wires: [],
+  };
+
+  const chips = (...ids: string[]): { also: string[]; id: string; w: number }[] =>
+    ids.map(id => ({ also: [], id, w: 20 }));
+
+  it('grows a box to what it has to say, and never into another', () => {
+    const { boxes } = fillChart(chart, Half, id => (id === 'writer' ? 30 : null), []);
+    expectSound(boxes);
+    expect(boxOf(boxes, 'writer')).toMatchObject({ h: 10, w: 64, x: 44, y: 1 });
+    expect(boxOf(boxes, 'under')).toStrictEqual(chart.boxes[1]);
+  });
+
+  it('strings finished work out in order beside what started it', () => {
+    const { boxes, wires } = fillChart(chart, Half, () => null, [
+      { from: 'writer', options: [chips('first', 'second')] },
+    ]);
+    expectSound(boxes);
+    expect(boxOf(boxes, 'first').y).toBe(1);
+    expect(boxOf(boxes, 'second').x).toBeGreaterThan(boxOf(boxes, 'first').x);
+    expect(wires.map(({ to }) => to)).toStrictEqual(['first', 'second']);
+  });
+
+  it('counts the oldest in one box where they do not all fit', () => {
+    const ids = Array.from({ length: 12 }, (_chip, index) => `chip-${index}`);
+    const { boxes } = fillChart(chart, Half, () => null, [
+      { from: 'writer', options: [chips(...ids)] },
+    ]);
+    expectSound(boxes);
+    const counted = boxOf(boxes, 'chip-0');
+    expect(counted.also?.length).toBeGreaterThan(0);
+    expect(boxes.map(({ id }) => id)).toContain('chip-11');
+    expect(boxes.length - 2 + (counted.also?.length ?? 0)).toBe(12);
+  });
+
+  it('adds nothing where there is no room', () => {
+    expect(
+      fillChart({ ...chart, boxes: [{ ...Half, id: 'writer' }] }, Half, () => 90, [
+        { from: 'writer', options: [chips('first')] },
+      ]).boxes,
+    ).toHaveLength(1);
+  });
+});
+
 const node = (id: string, over: Partial<TreeNode> = {}): TreeNode => ({
   children: [],
   depth: 0,
@@ -247,6 +332,23 @@ describe('itemOf', () => {
     const measured = itemOf(tree, skill, 60, () => ({ keepsForks: false, least: 20, lines: 2 }));
     expect(measured.isClosed).toBe(false);
     expect(measured.stages.flat().map(({ id }) => id)).toStrictEqual(['issue']);
+  });
+});
+
+describe('itemOf, for a row with one fork over', () => {
+  it('keeps the place of what is over until the whole row is', () => {
+    const parent = node('issue', { children: ['writer', 'tester'], kind: 'session' });
+
+    const treeWith = (tester: Partial<TreeNode>): WorkTree =>
+      treeOf(parent, node('writer', { ended: 5, state: 'done' }), node('tester', tester));
+
+    const closedIn = (tree: WorkTree): boolean[] =>
+      itemOf(tree, parent, 60, () => ({ keepsForks: false, least: 20, lines: 2 }))
+        .stages.flat()
+        .map(({ isClosed }) => isClosed);
+
+    expect(closedIn(treeWith({}))).toStrictEqual([false, false]);
+    expect(closedIn(treeWith({ ended: 9, state: 'done' }))).toStrictEqual([]);
   });
 });
 

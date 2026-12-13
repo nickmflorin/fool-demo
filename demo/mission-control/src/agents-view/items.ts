@@ -10,6 +10,12 @@ import { busy, lastTouched, waiting } from '../tree.ts';
  */
 const LingerSeconds = 2;
 
+/**
+ * Defines the display seconds an open session goes with nothing at work before it counts as idle.
+ * It is long, since a session pauses between one agent and the next.
+ */
+const IdleSeconds = 12;
+
 const RefuterType = 'pr-finding-refuter';
 
 /**
@@ -57,7 +63,7 @@ export const isQuiet = (tree: WorkTree, node: TreeNode, display: number): boolea
     case 'step':
       return false;
     case 'session':
-      return display - lastTouched(tree, node.id) >= LingerSeconds;
+      return display - lastTouched(tree, node.id) >= IdleSeconds;
   }
 };
 
@@ -106,17 +112,35 @@ export type Measure = (
 ) => Pick<Item, 'keepsForks' | 'least' | 'lines'>;
 
 /**
- * Turns a node and everything it forked into what the layout places.
+ * Turns a node and everything it forked into what the layout places. Work that is over keeps its
+ * place while what it ran beside goes on, so nothing moves until the whole row is over.
  */
-export const itemOf = (tree: WorkTree, node: TreeNode, display: number, measure: Measure): Item => {
-  const isClosed = node.parent !== null && isQuiet(tree, node, display);
+export const itemOf = (
+  tree: WorkTree,
+  node: TreeNode,
+  display: number,
+  measure: Measure,
+  keepsPlace = false,
+): Item => {
+  const isDone = node.parent !== null && isQuiet(tree, node, display);
+  const isClosed = isDone && !keepsPlace;
   return {
     id: node.id,
     isClosed,
+    isDone,
     stages: isClosed
       ? []
       : stagesUnder(tree, node, display).map(stage =>
-          stage.map(fork => itemOf(tree, fork, display, measure)),
+          stage.map(fork =>
+            itemOf(
+              tree,
+              fork,
+              display,
+              measure,
+              keepsPlace ||
+                (node.parent !== null && stage.some(beside => !isQuiet(tree, beside, display))),
+            ),
+          ),
         ),
     touched: isClosed ? lastTouched(tree, node.id) : node.started,
     ...measure(node, isClosed),

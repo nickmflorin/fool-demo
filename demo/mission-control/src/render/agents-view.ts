@@ -11,14 +11,17 @@ import {
   drawJoint,
   drawNodeBox,
   heldBy,
+  linesOf,
   MarkedKinds,
   measure,
   stateMark,
   targetOf,
+  tierOf,
   titleOf,
-  toldBy,
+  trailOf,
 } from '../agents-view/boxes.ts';
-import { itemOf, startedBy } from '../agents-view/items.ts';
+import { fillChart } from '../agents-view/fill.ts';
+import { isQuiet, itemOf, startedBy } from '../agents-view/items.ts';
 import { FoldedId, layoutChart } from '../agents-view/layout.ts';
 import { crossingsIn, numberOf } from '../agents-view/links.ts';
 import { cellsOn, routeBetween } from '../agents-view/route.ts';
@@ -35,7 +38,7 @@ import { ancestry, drawLines, followedAgent, rulesLoaded, treeLines } from './tr
 import { Wires } from './wires.ts';
 
 const TreeWidth = 44;
-const DetailRows = 7;
+const DetailRows = 8;
 
 /**
  * Defines the columns from which the work tree has a column of its own beside the chart.
@@ -57,7 +60,7 @@ const laidOut = new Map<string, FittedChart>();
 
 const MostLaidOut = 64;
 
-const layoutOnce = (item: Item, rect: Rect): FittedChart => {
+const layoutOnce = (item: Item, rect: Rect, before: readonly PlacedBox[]): FittedChart => {
   const key = JSON.stringify([item, rect]);
   const known = laidOut.get(key);
   if (known !== undefined) {
@@ -66,20 +69,58 @@ const layoutOnce = (item: Item, rect: Rect): FittedChart => {
   if (laidOut.size >= MostLaidOut) {
     laidOut.clear();
   }
-  const chart = layoutChart(item, rect);
+  const chart = layoutChart(item, rect, before);
   laidOut.set(key, chart);
   return chart;
 };
 
 /**
+ * Defines where the last picture of each size is kept: how far its divider was moved and where its
+ * boxes were, so the next one moves them only where it has to.
+ */
+const lastDrawn = new Map<string, { boxes: readonly PlacedBox[]; shift: number }>();
+
+/**
  * Lays one developer's half out, or nothing where their session has not started.
  */
-const chartOf = (ctx: ChartContext, developer: string, rect: Rect): FittedChart => {
+const chartOf = (
+  ctx: ChartContext,
+  developer: string,
+  rect: Rect,
+  before: readonly PlacedBox[],
+): FittedChart => {
   const { tree } = ctx.state;
   const root = nodeAt(tree, rootAt(tree, developer) ?? '');
   return root === undefined || root.started > ctx.display
     ? { boxes: [], cost: 0, folded: [], wires: [] }
-    : layoutOnce(itemOf(tree, root, ctx.display, measure), rect);
+    : layoutOnce(itemOf(tree, root, ctx.display, measure), rect, before);
+};
+
+/**
+ * Uses the room a half has left: boxes at work say more, and finished agents keep boxes of their
+ * own.
+ */
+const filledHalf = (ctx: ChartContext, half: Half): Half => {
+  const { tree } = ctx.state;
+  const hasBox = new Set(half.chart.boxes.map(({ id }) => id));
+  const nodes = half.chart.boxes.flatMap(({ id }) => nodeAt(tree, id) ?? []);
+  return {
+    ...half,
+    chart: fillChart(
+      half.chart,
+      half.rect,
+      (id, w) => {
+        const node = nodeAt(tree, id);
+        return node === undefined || node.parent === null || isQuiet(tree, node, ctx.display)
+          ? null
+          : linesOf(ctx, node, false, w - 4).length;
+      },
+      nodes
+        .filter(({ parent }) => parent !== null)
+        .sort((a, b) => Number(a.ended !== null) - Number(b.ended !== null))
+        .map(node => trailOf(ctx, node, hasBox)),
+    ),
+  };
 };
 
 const regionsOf = ({
@@ -95,43 +136,58 @@ const regionsOf = ({
 };
 
 /**
+ * Defines what moving the divider costs, against what an arrangement leaves unsaid: moving it moves
+ * everything under it.
+ */
+const DividerCost = { away: 0.4, move: 4 } as const;
+
+/**
  * Splits the chart's rows between the developers: evenly, unless one needs more to say all it has.
  */
 const halvesOf = (ctx: ChartContext): Half[] => {
   const { area, treeW } = regionsOf(ctx);
   const developers = ctx.state.tree.developers.map(({ login }) => login);
   const rows = area.h - (developers.length - 1);
+  const even = Math.floor(rows / Math.max(1, developers.length));
+  const key = JSON.stringify([developers, area]);
+  const last = lastDrawn.get(key);
 
-  const draw = (heights: readonly number[]): { cost: number; halves: Half[] } => {
-    let y = area.y;
-    let cost = 0;
-    const halves = developers.map((developer, index): Half => {
-      const h = heights.at(index) ?? 0;
+  const draw = (shift: number): { cost: number; halves: Half[]; shift: number } => {
+    const halves = developers.map((developer, index) => {
+      const h =
+        index === 0
+          ? even + shift
+          : index === 1
+            ? rows - even * (developers.length - 1) - shift
+            : even;
+      const y = area.y + index * (even + 1) + (index === 0 ? 0 : shift);
       const rect = { h, w: area.w - treeW, x: area.x + treeW, y };
-      const { cost: own, ...chart } = chartOf(ctx, developer, rect);
-      cost += own;
-      const tree = treeW === 0 ? null : { h, w: treeW - 2, x: area.x, y };
-      y += h + 1;
-      return { chart, developer, rect, tree };
+      return {
+        chart: chartOf(ctx, developer, rect, last?.boxes ?? []),
+        developer,
+        rect,
+        tree: treeW === 0 ? null : { h, w: treeW - 2, x: area.x, y },
+      };
     });
-    return { cost, halves };
+    return {
+      cost:
+        halves.reduce((sum, { chart }) => sum + chart.cost, 0) +
+        Math.abs(shift) * DividerCost.away +
+        (last === undefined || last.shift === shift ? 0 : DividerCost.move),
+      halves,
+      shift,
+    };
   };
 
-  const even = Math.floor(rows / Math.max(1, developers.length));
-  if (developers.length !== 2) {
-    return draw(developers.map(() => even)).halves;
-  }
-  return [0, 4, -4, 8, -8]
-    .filter(shift => even - Math.abs(shift) >= 10)
-    .map(shift => ({
-      shift,
-      ...draw([even + shift, rows - even - shift]),
-    }))
-    .reduce((best, option) =>
-      option.cost + Math.abs(option.shift) * 0.4 < best.cost + Math.abs(best.shift) * 0.4
-        ? option
-        : best,
-    ).halves;
+  const best = (developers.length === 2 ? [0, 4, -4, 8, -8] : [0])
+    .filter(shift => even - Math.abs(shift) >= 10 || shift === 0)
+    .map(draw)
+    .reduce((least, option) => (option.cost < least.cost ? option : least));
+  lastDrawn.set(key, {
+    boxes: best.halves.flatMap(({ chart }) => chart.boxes),
+    shift: best.shift,
+  });
+  return best.halves.map(half => filledHalf(ctx, half));
 };
 
 /**
@@ -155,7 +211,11 @@ const focusedNode = (ctx: ChartContext & Pick<FrameContext, 'desk'>): TreeNode |
  */
 const boxFor = (ctx: ChartContext, halves: readonly Half[], id: string): PlacedBox | undefined => {
   const node = nodeAt(ctx.state.tree, id);
-  const boxes = new Map(halves.flatMap(({ chart }) => chart.boxes.map(box => [box.id, box])));
+  const boxes = new Map(
+    halves.flatMap(({ chart }) =>
+      chart.boxes.flatMap(box => [box.id, ...(box.also ?? [])].map(told => [told, box] as const)),
+    ),
+  );
   return node === undefined
     ? undefined
     : ancestry(ctx.state.tree, node)
@@ -206,7 +266,6 @@ export const agentsKey = (
 const drawHalf = (grid: Grid, ctx: FrameContext, half: Half, focus: string | undefined): void => {
   const { tree } = ctx.state;
   const wires = new Wires();
-  const placed = new Set(half.chart.boxes.map(({ id }) => id));
   // Live connectors go on last, so a bus shared with finished work keeps the live color.
   const styled = half.chart.wires
     .map(wire => {
@@ -225,10 +284,7 @@ const drawHalf = (grid: Grid, ctx: FrameContext, half: Half, focus: string | und
   for (const box of half.chart.boxes) {
     const node = nodeAt(tree, box.id);
     if (node !== undefined) {
-      drawNodeBox(grid, ctx, box, node, {
-        isSelected: box.id === focus,
-        told: toldBy(ctx, node, placed),
-      });
+      drawNodeBox(grid, ctx, box, node, box.id === focus);
     } else if (box.id === FoldedId) {
       grid.box(box.x, box.y, box.w, box.h, { fg: Palette.faint });
       grid.put(
@@ -281,15 +337,20 @@ const drawCrossings = (
   for (const crossing of crossingsIn(ctx.state, ctx.display)) {
     const from = boxFor(ctx, halves, crossing.node);
     const written = writerOf(ctx, crossing);
-    const to = written === undefined ? undefined : boxFor(ctx, halves, written.id);
+    const session = nodeAt(ctx.state.tree, rootAt(ctx.state.tree, crossing.author) ?? '');
+    // A box with no free edge to reach is told by its developer's session instead.
+    const ends = [written, session].flatMap(node =>
+      node === undefined ? [] : (boxFor(ctx, halves, node.id) ?? []),
+    );
+    const target = ends.at(0);
     if (
       nodeAt(ctx.state.tree, crossing.node)?.ended !== null ||
       from === undefined ||
-      to === undefined
+      target === undefined
     ) {
       continue;
     }
-    const isDown = from.y < to.y;
+    const isDown = from.y < target.y;
 
     const edge = (box: PlacedBox, isBottom: boolean, dx: number): Point => ({
       x: box.x + Math.min(box.w - 3, Math.max(2, Math.floor(box.w * dx))),
@@ -297,8 +358,10 @@ const drawCrossings = (
     });
 
     const start = edge(from, isDown, 0.8);
-    const route = routeBetween(start, edge(to, !isDown, 0.8), area, boxes, taken);
-    if (route === null) {
+    const route = ends
+      .map(to => routeBetween(start, edge(to, !isDown, 0.8), area, boxes, taken))
+      .find(found => found !== null);
+    if (route === undefined) {
       continue;
     }
     // The line starts on the box's own edge, which is drawn over it.
@@ -308,21 +371,40 @@ const drawCrossings = (
     const style: Style = { bold: true, fg: developerColor(ctx.state, crossing.reviewer) };
     wires.path(path, style, isDown ? '▼' : '▲');
     wires.draw(grid);
+    labelPath(grid, path, ` reviews #${crossing.pullRequest} `, style, taken);
     cellsOn(path).forEach(cell => taken.add(cell));
-    labelPath(grid, path, ` reviews #${crossing.pullRequest} `, style);
   }
   return starts;
 };
 
-const labelPath = (grid: Grid, path: readonly Point[], text: string, style: Style): void => {
-  const run = path
+/**
+ * Writes a line's words on its longest level stretch that no other line crosses.
+ */
+const labelPath = (
+  grid: Grid,
+  path: readonly Point[],
+  text: string,
+  style: Style,
+  taken: ReadonlySet<string>,
+): void => {
+  const spot = path
     .slice(1)
     .map((to, index) => ({ from: path.at(index) ?? to, to }))
-    .find(({ from, to }) => from.y === to.y && Math.abs(from.x - to.x) > text.length + 2);
-  if (run !== undefined) {
-    const x = Math.min(run.from.x, run.to.x);
-    const size = Math.abs(run.from.x - run.to.x);
-    grid.put(x + Math.floor((size - text.length) / 2) + 1, run.from.y, text, style);
+    .filter(({ from, to }) => from.y === to.y)
+    .sort((a, b) => Math.abs(b.from.x - b.to.x) - Math.abs(a.from.x - a.to.x))
+    .flatMap(({ from, to }) => {
+      const x = Math.min(from.x, to.x) + 1;
+      const spare = Math.abs(from.x - to.x) - text.length - 1;
+      return Array.from({ length: Math.max(0, spare) }, (_start, index) => ({
+        x: x + index,
+        y: from.y,
+      })).sort((a, b) => Math.abs(a.x - x - spare / 2) - Math.abs(b.x - x - spare / 2));
+    })
+    .find(({ x, y }) =>
+      Array.from(text).every((_letter, index) => !taken.has(`${x + index},${y}`)),
+    );
+  if (spot !== undefined) {
+    grid.put(spot.x, spot.y, text, style);
   }
 };
 
@@ -412,7 +494,11 @@ const drawDetail = (
     [
       {
         fg: Palette.muted,
-        text: [span((node.endedLog ?? ctx.runClock) - node.startedLog), node.model, node.summary]
+        text: [
+          span((node.endedLog ?? ctx.runClock) - node.startedLog),
+          tierOf(ctx, node),
+          node.summary,
+        ]
           .filter(Boolean)
           .join(' · '),
       },

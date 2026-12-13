@@ -11,6 +11,10 @@ export interface Item {
    */
   isClosed: boolean;
   /**
+   * Whether it is over though what it ran beside is not, so it keeps its place while there is room.
+   */
+  isDone: boolean;
+  /**
    * Whether its forks keep their boxes once they are over, as a review's readers do while it runs.
    */
   keepsForks: boolean;
@@ -35,6 +39,10 @@ export interface Point {
 }
 
 export interface PlacedBox extends Rect {
+  /**
+   * The other nodes the box stands for, where it tells several as one.
+   */
+  also?: readonly string[];
   id: string;
 }
 
@@ -345,42 +353,31 @@ const fork = (from: readonly Point[], row: Row, x: number, y: number): Wire[] =>
 };
 
 /**
- * Hangs the stages a node forked under its box, each stage fed by the one before.
+ * Hangs the stages a node forked under its box, each stage fed by the one before. The box stays at
+ * the left whatever it forks, so it never moves for what comes under it.
  */
 const hang = (
   item: Item,
   size: { cost: number; h: number; w: number },
   rows: readonly Row[],
-): Variant => {
-  const w = Math.max(size.w, ...rows.map(row => row.w));
-  const [first] = rows;
-  const firstX = Math.floor((w - first.w) / 2);
-  const entries = first.entries.map(({ x }) => x + firstX);
-  const center = Math.floor((Math.min(...entries) + Math.max(...entries)) / 2);
-  const boxX = Math.max(0, Math.min(w - size.w, center - Math.floor(size.w / 2)));
-  return {
-    box: { h: size.h, w: size.w, x: boxX, y: 0 },
-    cost: size.cost + rows.reduce((sum, { cost }) => sum + cost, 0),
-    h: size.h + rows.reduce((sum, { h }) => sum + h + ForkRows, 0),
-    place: (x, y) => {
-      const pieces = [boxVariant(item, size).place(x + boxX, y)];
-      let top = y + size.h;
-      let from: Point[] = [{ x: x + middle(boxX, size.w), y: top - 1 }];
-      for (const row of rows) {
-        const rowX = x + Math.floor((w - row.w) / 2);
-        top += ForkRows;
-        pieces.push(
-          { boxes: [], folded: [], wires: fork(from, row, rowX, top) },
-          row.place(rowX, top),
-        );
-        top += row.h;
-        from = row.exits.map(exit => ({ x: rowX + exit, y: top - 1 }));
-      }
-      return merge(...pieces);
-    },
-    w,
-  };
-};
+): Variant => ({
+  box: { h: size.h, w: size.w, x: 0, y: 0 },
+  cost: size.cost + rows.reduce((sum, { cost }) => sum + cost, 0),
+  h: size.h + rows.reduce((sum, { h }) => sum + h + ForkRows, 0),
+  place: (x, y) => {
+    const pieces = [boxVariant(item, size).place(x, y)];
+    let top = y + size.h;
+    let from: Point[] = [{ x: middle(x, size.w), y: top - 1 }];
+    for (const row of rows) {
+      top += ForkRows;
+      pieces.push({ boxes: [], folded: [], wires: fork(from, row, x, top) }, row.place(x, top));
+      top += row.h;
+      from = row.exits.map(exit => ({ x: x + exit, y: top - 1 }));
+    }
+    return merge(...pieces);
+  },
+  w: Math.max(size.w, ...rows.map(row => row.w)),
+});
 
 /**
  * Puts a node's box to the left of the one thing it started, joined by an arrow, over what that
@@ -392,22 +389,21 @@ const chain = (
   next: Item,
   after: Variant,
 ): Variant => {
-  const shift = Math.max(0, size.w + ChainGap - after.box.x);
-  const boxX = shift + after.box.x - ChainGap - size.w;
+  const shift = size.w + ChainGap;
   return {
-    box: { h: size.h, w: size.w, x: boxX, y: 0 },
+    box: { h: size.h, w: size.w, x: 0, y: 0 },
     cost: size.cost + after.cost,
     h: Math.max(size.h, after.h),
     place: (x, y) =>
-      merge(boxVariant(item, size).place(x + boxX, y), after.place(x + shift, y), {
+      merge(boxVariant(item, size).place(x, y), after.place(x + shift, y), {
         boxes: [],
         folded: [],
         wires: [
           {
             head: '▶',
             points: [
-              { x: x + boxX + size.w - 1, y: y + 1 },
-              { x: x + shift + after.box.x - 1, y: y + 1 },
+              { x: x + size.w - 1, y: y + 1 },
+              { x: x + shift - 1, y: y + 1 },
             ],
             to: next.id,
           },
@@ -460,8 +456,14 @@ const drawnWith = (item: Item, stages: readonly (readonly Item[])[], bounds: Bou
 };
 
 /**
+ * Defines what it costs a finished fork to give up its place for a small box wherever there is
+ * room: little once its whole row is over, and much while what it ran beside is still at work.
+ */
+const ToldCost = { alone: 0.4, beside: 3 } as const;
+
+/**
  * Lists the ways to draw a node with everything it forked. Forks that are over can give up their
- * boxes, oldest first, and are then told in the node's own box.
+ * places, oldest first.
  */
 const variantsOf = (item: Item, bounds: Bounds): Variant[] => {
   const stages = item.stages.filter(stage => stage.length > 0);
@@ -471,17 +473,21 @@ const variantsOf = (item: Item, bounds: Bounds): Variant[] => {
   }
   const closed = stages
     .flat()
-    .filter(({ isClosed }) => isClosed)
-    .sort((a, b) => a.touched - b.touched);
+    .filter(({ isClosed, isDone }) => isClosed || isDone)
+    .sort((a, b) => Number(b.isClosed) - Number(a.isClosed) || a.touched - b.touched);
   return worthKeeping(
     Array.from({ length: closed.length + 1 }, (_fork, told) => {
       const gone = new Set(closed.slice(0, told));
+      const toldCost = [...gone].reduce(
+        (sum, { isClosed }) => sum + (isClosed ? ToldCost.alone : ToldCost.beside),
+        0,
+      );
       const left = stages
         .map(stage => stage.filter(child => !gone.has(child)))
         .filter(stage => stage.length > 0);
-      return drawnWith({ ...item, lines: item.lines + told }, left, bounds).map(variant => ({
+      return drawnWith(item, left, bounds).map(variant => ({
         ...variant,
-        cost: variant.cost + told,
+        cost: variant.cost + toldCost,
       }));
     }).flat(),
     bounds,
@@ -538,9 +544,10 @@ const finishedRows = (items: readonly Item[], room: Bounds): Row[] => {
 
 /**
  * Draws a developer's session at the left with its finished branches under it, and the branches
- * still running on a rail to its right.
+ * still running on a rail to its right. They may keep the column the first of them was in, though
+ * the branch before it is over, and the rail's rows, though only one is left.
  */
-const rootVariants = (root: Item, bounds: Bounds): Variant[] => {
+const rootVariants = (root: Item, bounds: Bounds, was: ReadonlyMap<string, Point>): Variant[] => {
   const branches = root.stages.flat();
   const open = branches.filter(({ isClosed }) => !isClosed);
   const closed = branches.filter(({ isClosed }) => isClosed).sort((a, b) => a.touched - b.touched);
@@ -552,25 +559,38 @@ const rootVariants = (root: Item, bounds: Bounds): Variant[] => {
     bounds,
   );
   const [only, ...more] = open;
-  const isRail = more.length > 0;
-  const railRows = isRail ? 3 : 0;
-  const railed = towers.flatMap((tower): Variant[] => {
+  const kept = was.get(open.at(0)?.id ?? '');
+  const places = towers.flatMap(tower => {
     const left = Math.max(size.w, tower.w);
-    const x0 = left + (isRail ? 2 : ChainGap);
+    return (more.length > 0 ? [true] : [false, true]).flatMap(isRail =>
+      [...new Set([left + ChainGap, Math.max(left + ChainGap, kept?.x ?? 0)])].map(x0 => ({
+        isRail,
+        left,
+        tower,
+        x0,
+      })),
+    );
+  });
+  const railed = places.flatMap(({ isRail, left, tower, x0 }): Variant[] => {
+    const railRows = isRail ? 3 : 0;
     const room: Bounds = { h: bounds.h - railRows, w: bounds.w - x0 };
     const rows: Row[] =
       open.length === 0
         ? []
-        : isRail
+        : more.length > 0
           ? rowVariants(open, room)
           : worthKeeping(variantsOf(only, room), room).map(v => ({
               ...rowOf(only.id, v),
-              entries: [{ head: '▶' as const, to: only.id, x: v.box.x - 1 }],
+              entries: [
+                isRail
+                  ? { head: '▼' as const, to: only.id, x: middle(0, v.box.w) }
+                  : { head: '▶' as const, to: only.id, x: -1 },
+              ],
             }));
 
     const finish = (row: null | Row): Variant => ({
       box: { h: size.h, w: size.w, x: 0, y: 0 },
-      cost: tower.cost + (row?.cost ?? 0),
+      cost: tower.cost + (row?.cost ?? 0) + (isRail && more.length === 0 ? 0.5 : 0),
       h: Math.max(size.h + (tower.h > 0 ? 1 + tower.h : 0), (row?.h ?? 0) + railRows),
       place: (x, y) => {
         const start = { x: x + size.w - 1, y: y + 1 };
@@ -619,15 +639,51 @@ const rootVariants = (root: Item, bounds: Bounds): Variant[] => {
 };
 
 /**
+ * Defines what moving one box costs, against what an arrangement leaves unsaid. A viewer loses
+ * their place each time a box jumps.
+ */
+const MoveCost = 0.8;
+
+/**
+ * Defines how many arrangements are weighed against the one on screen.
+ */
+const MostWeighed = 80;
+
+/**
  * Places a developer's session and everything it forked in the room there is. Work under way keeps
  * its boxes; finished branches shrink first, then fold, and only where even that is not enough
- * does the oldest branch still at work shrink too.
+ * does the oldest branch still at work shrink too. Boxes stay where `before` had them unless moving
+ * them says enough more.
  */
-export const layoutChart = (root: Item, rect: Rect): FittedChart => {
+export const layoutChart = (
+  root: Item,
+  rect: Rect,
+  before: readonly PlacedBox[] = [],
+): FittedChart => {
   const bounds: Bounds = { h: rect.h, w: rect.w };
-  const best = worthKeeping(rootVariants(root, bounds), bounds).at(0);
-  if (best !== undefined) {
-    return { ...best.place(rect.x, rect.y), cost: best.cost };
+  const was = new Map(before.map(({ id, x, y }) => [id, { x, y }]));
+  const best = rootVariants(
+    root,
+    bounds,
+    new Map([...was].map(([id, { x, y }]) => [id, { x: x - rect.x, y: y - rect.y }])),
+  )
+    .filter(({ h, w }) => h <= bounds.h && w <= bounds.w)
+    .sort((a, b) => a.cost - b.cost || a.w * a.h - b.w * b.h)
+    .slice(0, before.length === 0 ? 1 : MostWeighed)
+    .map(({ cost, place }) => {
+      const pieces = place(rect.x, rect.y);
+      const moved = pieces.boxes.filter(({ id, x, y }) => {
+        const at = was.get(id);
+        return at !== undefined && (at.x !== x || at.y !== y);
+      }).length;
+      return { chart: { ...pieces, cost }, weight: cost + moved * MoveCost };
+    })
+    .reduce<null | { chart: FittedChart; weight: number }>(
+      (least, option) => (least === null || option.weight < least.weight ? option : least),
+      null,
+    );
+  if (best !== null) {
+    return best.chart;
   }
   const branches = root.stages.flat();
   const oldest = branches
@@ -651,6 +707,7 @@ export const layoutChart = (root: Item, rect: Rect): FittedChart => {
       ],
     },
     rect,
+    before,
   );
   return { ...fitted, cost: fitted.cost + 20 };
 };

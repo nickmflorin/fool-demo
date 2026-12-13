@@ -117,7 +117,10 @@ export const drawInspector = (
       { bold: true, fg: Palette.title, text: agent.type },
       { text: '  ' },
       { bg: ModelColor(agent.model), bold: true, fg: Palette.ink, text: ` ${agent.model} ` },
-      { fg: Palette.muted, text: ` ${dossier?.effort ?? 'medium'} effort` },
+      {
+        fg: Palette.muted,
+        text: typeof dossier?.effort === 'string' ? ` ${dossier.effort} effort` : '',
+      },
       { fg: color, text: `  ${developerName(ctx.state, agent.developer)}'s fleet` },
     ],
     w,
