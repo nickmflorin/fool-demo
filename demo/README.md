@@ -122,39 +122,41 @@ never on one the Teammate opened:
   line.
 - **Plant it by hand**: `yarn workspace @larder/demo ci plant <pull request>`, if none appeared.
 
+### What a real run has confirmed
+
+Preset 1 ran once in full on real GitHub, on 2026-12-12, from the first prompt to three merged pull
+requests in 25 minutes 28 seconds. A script typed both developers' prompts and said yes to what the
+sessions asked. The run confirmed:
+
+- **Planning first**: the presenter's session ended its turn on a plan in the conversation, the
+  Teammate's on a plan in a draft pull request, and the writers of each plan started together.
+- **The guardrails**: the write gate held writes, commits were refused, the rule judge answered
+  inside the hooks, and a doc-debt sweep started the prose writer.
+- **Both accounts**: each opened, reviewed and merged pull requests, and the Teammate asked for
+  changes, then approved on a second look.
+- **The confinement**: `Operation not permitted` is nowhere in the stream, and `yarn install` worked
+  in the worktrees.
+
 ### What no real session has confirmed
 
-No LIVE run starts until the video is being made, so each of these is checked by specs, or by a
-check that runs no session, and by nothing more. Walk through the list on the day, with the first
-short run:
+Each of these is checked by specs, or by a check that runs no session, and by nothing more:
 
-- **The whole way in one go**: no run has gone from the first prompt to all three pull requests
-  merged. The furthest, on the simulated GitHub, merged two of them and approved the third.
-- **Planning first**: the sessions' instructions name `issue-planning`, `docs-writing-plan` and
-  `docs-revising-plan`, and the agents that carry a plan out. Watch that a session ends its turn on
-  the plan, and that both writers start at once.
-- **The last merge of a stack**: the author of a stacked pull request is told once the one below it
-  has merged, and is to make main its base and rebase it.
-- **The confinement through a whole run**: nine minutes of one ran in it, before the network, the
-  sign-in to the proxy and the folders were closed further. Look for `Operation not permitted` in
-  the stream.
-- **`yarn install` in a worktree**, which now runs in the confinement alone.
+- **A stacked pull request**: the issue that was to be stacked got its pull request only after the
+  one below it had merged, so it was opened on main. The author of a stacked pull request is told
+  once the one below it has merged, and is to make main its base and rebase it.
 - **The settings of a worktree**: a session is refused every call once a worktree holds settings
   that differ from the checkout's. A branch that changes them would stop its session. Whether Claude
   Code reads such a file between the worktree being made and the next call is not known.
 - **The memory of the `claude` process**, which holds this machine's sign-in: a confined program
   could not attach to a stand-in for it. That was never tried on the real program, and it holds only
   while System Integrity Protection is on.
-- **The rule judge inside a session's hooks**: it answers one question put to it directly, and no
-  session has used it.
-- **A second look at a pull request** that raises nothing new.
-- **The guardrails on screen**: the events are read from the words the hooks print, and were checked
-  against the streams of two recorded runs. Neither run held a write for its prose or held a turn of
-  the main session, so those two openings come from the hooks' source alone.
-- **The `--fake` recording**: it was made before the sessions planned first, so it shows agents and
-  a flow that LIVE no longer has. Record a new one from the first good run.
-- **Real GitHub and the real tokens**: nothing has run on either. Watch which repository an id is
-  found to belong to, whether the Teammate can review, and how long its CI takes.
+- **Two openings on screen**: no agent of the run was refused a block it wrote, and no turn of a
+  main session was held by the checks. How those two read comes from the hooks' source alone.
+
+The `--fake` recording is cut from that run, with a file for each developer: the presenter's goes
+from the plan to the review of the pull request, and the Teammate's from the plan on a draft to its
+first change. The board beside it is a fresh one, so its pull requests are told by the sessions
+alone.
 
 ### Choosing a profile
 
