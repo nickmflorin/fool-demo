@@ -111,9 +111,12 @@ export const shownName = (node: TreeNode): string => {
   switch (node.kind) {
     case 'agent':
       /* The rules a slice holds are counted on the line itself, so the role keeps only its name
-         ("rules A"), and a lens is named by what it reads for. */
+         ("rules A"), and a lens is named by what it reads for. The review it is under names the
+         pull request. */
       return RoleAgents.has(node.name) && node.label !== null && node.label !== ''
-        ? plainStep(node.label.split(' · ')[0] ?? node.label).replace(/^lens: /, '')
+        ? plainStep(node.label.split(' · ')[0] ?? node.label)
+            .replace(/^lens: /, '')
+            .replace(/^PR #?\d+: (.)/i, (_opening, first: string) => first.toUpperCase())
         : node.name;
     case 'session':
     case 'skill':
