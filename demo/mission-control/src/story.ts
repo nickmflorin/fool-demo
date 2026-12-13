@@ -392,6 +392,44 @@ const ofAgent = (story: Story, agentId: null | string): ((flow: StoryFlow) => bo
 };
 
 /**
+ * Returns a step as the flow it joins tells it: the first review of an agent's work is its own.
+ */
+const inOwnWords = (flow: StoryFlow, step: StoryStep): StoryStep =>
+  flow.byAgent && step.text === 'Gets reviewed' ? { ...step, text: 'Reviews its own work' } : step;
+
+/**
+ * Returns the story with one flow where a pull request was told before the issue it closes: the
+ * work on the issue, then what its pull request went through since.
+ */
+const joined = (
+  story: Story,
+  { issue, pullRequest }: Pick<Extract<RunEvent, { kind: 'pr.state' }>, 'issue' | 'pullRequest'>,
+): Story => ({
+  ...story,
+  lanes: story.lanes.map(lane => {
+    const work = lane.flows.find(flow => issue !== null && flow.issue === issue);
+    const opened = lane.flows.find(flow => flow.pullRequest === pullRequest && flow !== work);
+    return work === undefined || opened === undefined
+      ? lane
+      : {
+          ...lane,
+          flows: lane.flows.flatMap(flow =>
+            flow === opened
+              ? []
+              : flow === work
+                ? [
+                    opened.steps.reduce(
+                      (to, step) => withStep(to, inOwnWords(to, step), opened.since),
+                      work,
+                    ),
+                  ]
+                : [flow],
+          ),
+        };
+  }),
+});
+
+/**
  * Returns the story one event adds to. Every change a viewer can follow comes from this one table
  * of events and the stage table above.
  */
@@ -580,7 +618,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
     }
     case 'pr.state':
       return update(
-        story,
+        joined(story, event),
         flow =>
           flow.pullRequest === event.pullRequest ||
           (event.issue !== null && flow.issue === event.issue),

@@ -296,6 +296,14 @@ export const initialActivity = (): Activity => ({
 });
 
 /**
+ * Returns what failed in CI by the words of its stage, for a run whose jobs the log does not tell.
+ */
+const failedOn = ({ pullRequests }: BoardState, pullRequest: number): string => {
+  const told = /^CI failed: (.+)$/.exec(lookup(pullRequests, pullRequest)?.text ?? '')?.at(1);
+  return told?.split(' (').at(0) ?? 'a step failed';
+};
+
+/**
  * Defines how many of an agent's last calls are kept.
  */
 const MostCalls = 12;
@@ -802,7 +810,7 @@ export const reduceActivity = (
         activity = toast(activity, {
           display,
           pullRequest: event.pullRequest,
-          text: first === undefined ? 'a step failed' : failureLine(first),
+          text: first === undefined ? failedOn(after, event.pullRequest) : failureLine(first),
           title: `CI failed on #${event.pullRequest}`,
           tone: 'bad',
         });

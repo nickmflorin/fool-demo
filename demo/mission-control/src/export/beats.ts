@@ -4,7 +4,7 @@ import type { TimedEvent } from '../player.ts';
 import type { BoardState } from '../state.ts';
 
 import { foldChat, initialChat } from '../entry/conversation.ts';
-import { planOf } from '../live-events.ts';
+import { issueAt, rebasedIn } from '../live-events.ts';
 import { lookup } from '../lookup.ts';
 import { developerName } from '../render/theme.ts';
 import { isBuilder } from '../skills.ts';
@@ -87,6 +87,11 @@ interface Planning {
 }
 
 const NoPlan: Planning = { isAsked: false, isTold: false, isUnderWay: false, told: 0 };
+
+/**
+ * Defines how the stage of a failed CI run opens, before what failed.
+ */
+const FailedWords = 'CI failed: ';
 
 const plansOf = ({ conversations }: Chat, developer: string): ProposedPlan[] =>
   conversations
@@ -204,12 +209,41 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
     }
   };
   return (events, state) => {
+    // GitHub's board says what failed beside the check, which says only that it did.
+    const withReason = (beat: Beat, pullRequest: number): Beat => {
+      switch (beat.kind) {
+        case 'agents-start':
+        case 'ci-passed':
+        case 'commit-passed':
+        case 'commit-refused':
+        case 'merge':
+        case 'plan-revised':
+        case 'plan-waiting':
+        case 'rebase':
+        case 'review-posted':
+        case 'review-started':
+        case 'stop-held':
+          return beat;
+        case 'ci-failed': {
+          const told = events.findLast(
+            event =>
+              event.kind === 'pr.stage' &&
+              event.pullRequest === pullRequest &&
+              event.text.startsWith(FailedWords),
+          );
+          return told?.kind === 'pr.stage'
+            ? { ...beat, detail: `${beat.detail}: ${told.text.slice(FailedWords.length)}` }
+            : beat;
+        }
+      }
+    };
+
     const whose = (id: string): string => {
       const node = lookup(state.tree.nodes, id);
       if (node?.name.endsWith('orchestrator') === true) {
         // A live session is named for its developer, so the plan says what it works on.
-        const issue = planOf(state, node.developer)?.issue;
-        return `${developerName(state, node.developer)}${issue === undefined ? '' : ` #${issue}`}`;
+        const issue = issueAt(state, node.developer);
+        return `${developerName(state, node.developer)}${issue === null ? '' : ` #${issue}`}`;
       }
       return node === undefined
         ? id
@@ -258,10 +292,23 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
             case 'yours':
               return planGiven(event.developer, developerName(state, event.developer));
           }
+        case 'chat.tool': {
+          const pullRequest = rebasedIn(state, event);
+          return pullRequest === null || event.state !== 'running'
+            ? []
+            : [
+                {
+                  detail: `${developerName(state, event.developer)} rebases #${pullRequest}`,
+                  kind: 'rebase',
+                },
+              ];
+        }
         case 'check.run':
           return hasRuns || !isCiCheck(event) || event.pullRequest === null
             ? []
-            : checkBeats(event.pullRequest, event.state);
+            : checkBeats(event.pullRequest, event.state).map(beat =>
+                withReason(beat, event.pullRequest ?? 0),
+              );
         case 'code.written':
           switch (event.stage) {
             case 'held':
@@ -374,7 +421,6 @@ export const createBeats = (): ((events: readonly RunEvent[], state: BoardState)
         case 'caption':
         case 'chat.answered':
         case 'chat.question':
-        case 'chat.tool':
         case 'ci.job':
         case 'ci.step':
         case 'decision':

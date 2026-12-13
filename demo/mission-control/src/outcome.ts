@@ -183,7 +183,12 @@ export const developerTotals = (state: BoardState, login: string): DeveloperTota
     fixed: sum(({ answered }) => answered.fixed),
     merged: own.filter(({ merged }) => merged).length,
     opened: own.length,
-    problems: sum(({ written }) => written?.fixed ?? 0),
+    problems: Object.values(state.activity.findings).filter(
+      ({ agentId, fixed }) =>
+        fixed !== null &&
+        agentId !== null &&
+        lookup(state.tree.nodes, agentId)?.developer === login,
+    ).length,
     reviews: state.activity.reviewCards.filter(
       ({ pullRequest, reviewer }) =>
         reviewer === login && lookup(state.pullRequests, pullRequest)?.author !== login,

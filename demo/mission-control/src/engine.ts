@@ -326,7 +326,17 @@ export const drawEngine = (run: EngineRun, ui: EngineUi): Grid => {
       const y = ui.rows - 1;
       const room = (grid.footerRight ?? ui.cols) - 1;
       grid.put(0, y, ' '.repeat(room));
-      grid.segments(1, y, promptSegments(run.world, prompt, true), room - 1);
+      // A recorded question was answered already, so it names no keys, nor lists its choices.
+      const [asked = ''] = prompt.text.split(/\s+1\. /);
+      grid.segments(
+        1,
+        y,
+        (run.isReplay
+          ? promptSegments(run.world, { ...prompt, text: asked }, false)
+          : promptSegments(run.world, prompt, true)
+        ).map(part => ({ ...part, bold: part.bold === true })),
+        room - 1,
+      );
     }
   }
   return grid;

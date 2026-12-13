@@ -10,7 +10,7 @@ import type { GuardMark } from './marks.ts';
 import { ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
 import { rootAt } from '../flow.ts';
-import { planOf } from '../live-events.ts';
+import { issueAt } from '../live-events.ts';
 import { lookup } from '../lookup.ts';
 import { tally } from '../outcome.ts';
 import { isBuilder } from '../skills.ts';
@@ -195,6 +195,19 @@ const fleetsOf = (ctx: FrameContext): Fleet[] => {
     });
 };
 
+const isAtCommit = ({ stage }: FindingRow): boolean => {
+  switch (stage) {
+    case 'after-write':
+    case 'ci':
+    case 'push':
+    case 'stop':
+    case 'write-gate':
+      return false;
+    case 'commit':
+      return true;
+  }
+};
+
 /**
  * Returns the lanes this run has anything for. A real session's log may never say when a file is
  * formatted or judged, and an empty lane for it would read as something that failed to happen. A
@@ -213,7 +226,14 @@ const lanesOf = (ctx: FrameContext): Lane[] => {
       case 'format':
         return ctx.isRealTime !== true || files.some(({ format }) => format !== null);
       case 'judge':
-        return ctx.isRealTime !== true || files.some(({ judge }) => judge !== null);
+        // Once it has judged a write the lane stays, so the lanes do not shift back and forth.
+        return (
+          ctx.isRealTime !== true ||
+          files.some(({ judge }) => judge !== null) ||
+          Object.values(ctx.state.activity.findings).some(
+            finding => isJudged(finding) && !isAtCommit(finding),
+          )
+        );
     }
   });
 };
@@ -448,13 +468,14 @@ const workName = (ctx: FrameContext, id: string, { developer, name }: TreeNode):
   if (!name.endsWith('orchestrator')) {
     return name;
   }
-  const authors = new Set(
-    lookup(ctx.state.activity.guardrails.trails, id)?.files.map(({ author }) => author),
-  );
+  const change = lookup(ctx.state.activity.guardrails.trails, id);
+  const pushedTo = change?.pushed?.pullRequest ?? null;
+  const authors = new Set(change?.files.map(({ author }) => author));
   const issue =
-    ctx.state.agents.find(agent => authors.has(agent.id) && agent.issue !== null)?.issue ??
-    planOf(ctx.state, developer)?.issue;
-  return issue === undefined
+    (pushedTo === null ? null : lookup(ctx.state.pullRequests, pushedTo)?.issue) ??
+    ctx.state.agents.findLast(agent => authors.has(agent.id) && agent.issue !== null)?.issue ??
+    issueAt(ctx.state, developer, change?.touched);
+  return issue === null
     ? 'the session itself'
     : `#${issue} ${lookup(ctx.state.issues, issue)?.title ?? ''}`.trimEnd();
 };
@@ -526,7 +547,8 @@ const drawSummary = (
  */
 const docThread = (ctx: FrameContext, { by, now, settledBy }: Owed): Segment[] => {
   const who = settledBy ?? by;
-  return who === null
+  // Nothing owed and nobody named as settling it says no more than the count does.
+  return who === null || (now === 0 && settledBy === null)
     ? []
     : [
         {
