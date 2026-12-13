@@ -515,6 +515,7 @@ const FindingToolName: Record<FindingTool, string> = {
   rules: 'The rule check',
   tests: 'A test',
   typescript: 'TypeScript',
+  validators: 'The documentation check',
 };
 
 const FindingWhere: Record<CodeStage, string> = {
@@ -1458,6 +1459,13 @@ const reduceEvent = (
               { login: event.developer, name: event.name, prompts: 0 },
             ],
           };
+    case 'finding.dismissed':
+      return (
+        changeSystem(state, `finding:${event.id}`, display, ({ text }) => ({
+          state: 'good',
+          text: `${text}. Dismissed`,
+        })) ?? state
+      );
     case 'finding.fixed': {
       const changed = changeSystem(state, `finding:${event.id}`, display, entry => ({
         state: 'good',

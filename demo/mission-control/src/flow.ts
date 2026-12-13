@@ -2,6 +2,7 @@ import type { SkillId } from './skills.ts';
 import type { BoardState } from './state.ts';
 import type { TreeNode, WorkTree } from './tree.ts';
 
+import { numberOf } from './agents-view/links.ts';
 import { lookup } from './lookup.ts';
 import { isBuilder, stageOf } from './skills.ts';
 
@@ -89,6 +90,17 @@ const isAgent = ({ kind }: TreeNode): boolean => {
   }
 };
 
+const isSkill = ({ kind }: TreeNode): boolean => {
+  switch (kind) {
+    case 'agent':
+    case 'session':
+    case 'step':
+      return false;
+    case 'skill':
+      return true;
+  }
+};
+
 const presentAt = (nodes: readonly TreeNode[], display: number): TreeNode[] =>
   nodes.filter(node => isAgent(node) && (node.ended === null || node.ended > display));
 
@@ -149,27 +161,57 @@ export const skillVisits = (
   );
 
   const about = (node: TreeNode, words: readonly (null | string)[]) => {
-    const label = words.flatMap(text => /#\d+/.exec(text ?? '')?.[0] ?? []).at(0);
-    const number = Number(label?.slice(1));
+    const number = words
+      .map(text => numberOf({ label: text, name: '' }))
+      .find(found => found !== null);
     return {
       developer: node.developer,
-      label: label ?? nameOf.get(node.developer) ?? '',
-      work: label === undefined ? node.developer : `issue ${issueOf.get(number) ?? number}`,
+      label: number === undefined ? (nameOf.get(node.developer) ?? '') : `#${number}`,
+      work: number === undefined ? node.developer : `issue ${issueOf.get(number) ?? number}`,
     };
+  };
+
+  /* Returns the writing a node's agents did, a visit for each time they wrote and then pushed: a
+     live session goes on from one issue to the next. */
+  const writingOf = (node: TreeNode, launched: readonly TreeNode[], round = 0): Visit[] => {
+    const first = launched.find(({ name }) => isBuilder(name));
+    if (first === undefined) {
+      return [];
+    }
+    const written = writtenAt(tree, node, first.started, display);
+
+    const isLater = ({ started }: TreeNode): boolean =>
+      written !== null && started > written.display;
+    return [
+      {
+        ...about(node, [first.label, node.name, node.label]),
+        agents: written === null ? presentAt(launched, display) : [],
+        arrived: first.started,
+        arrivedLog: first.startedLog,
+        ended: written?.display ?? null,
+        endedLog: written?.log ?? null,
+        id: `${node.id}:implementation${round === 0 ? '' : `:${round}`}`,
+        launched: launched.filter(agent => !isLater(agent)),
+        skill: 'implementation' as const,
+      },
+      ...writingOf(node, launched.filter(isLater), round + 1),
+    ];
   };
 
   const visitOf = (node: TreeNode): Visit[] => {
     const launched = isAgent(node) ? [] : launchedUnder(tree, node, display);
-    // What a pull request's own skills write is that stage's work, whichever agent they launch.
-    const first = node.name.startsWith('pr-')
-      ? undefined
-      : launched.find(({ name }) => isBuilder(name));
     const skill = isAgent(node) ? undefined : stageOf(node.name);
-    const written = first === undefined ? null : writtenAt(tree, node, first.started, display);
+    // What a skill that is no stage launches is told with the session's own.
+    if (isSkill(node) && skill === undefined) {
+      return [];
+    }
+    // What a pull request's own skills write is that stage's work, whichever agent they launch.
+    const writing = node.name.startsWith('pr-') ? [] : writingOf(node, launched);
+    const first = writing.at(0);
     const ended =
       first === undefined
         ? endOf(node, display)
-        : { display: first.started, log: first.startedLog };
+        : { display: first.arrived, log: first.arrivedLog };
     return [
       ...(skill === undefined
         ? []
@@ -186,21 +228,7 @@ export const skillVisits = (
               skill,
             },
           ]),
-      ...(first === undefined
-        ? []
-        : [
-            {
-              ...about(node, [first.label, node.name, node.label]),
-              agents: written === null ? presentAt(launched, display) : [],
-              arrived: first.started,
-              arrivedLog: first.startedLog,
-              ended: written?.display ?? null,
-              endedLog: written?.log ?? null,
-              id: `${node.id}:implementation`,
-              launched,
-              skill: 'implementation' as const,
-            },
-          ]),
+      ...writing,
     ];
   };
 

@@ -83,6 +83,10 @@ const Committed = /^\[[^\]\n]*?\b([0-9a-f]{7,40})\] /m;
 const Located = /^(\S+?\.\w+):(\d+)(?::\d+)? (?:- )?(.+?) \(([^()]+)\)$/gm;
 const Judged = /^(\S+?\.\w+): ([\w-]+(?:\/[\w-]+)+): (.+?)(?: \(requirement: .*\))?$/gm;
 
+const FailedValidator = /^(\S+:check) exited \d+:\n((?:(?!^\S+:check exited ).*\n?)*)/gm;
+const ValidatorLine = /^❌ (\S+\.\w+): (.+)$/gm;
+const Dismissal = /^Dismissed until the file is committed: (\S+\.\w+): (\S+)$/gm;
+
 const listed = (pattern: RegExp, text: string): string[] =>
   [...text.matchAll(pattern)].map(match => match.at(1) ?? '');
 
@@ -176,8 +180,37 @@ export const formattedIn = (text: string): string[] =>
 const toolOf = (rule: string): FindingTool => (rule.startsWith('jsdoc/') ? 'jsdoc' : 'eslint');
 
 /**
+ * Lists what the repository's own validators report, each by the file it names and under the name
+ * of the validator.
+ */
+const validatorFindingsIn = (text: string): ReportedFinding[] =>
+  [...text.matchAll(FailedValidator)].flatMap(([, rule = '', report = '']) =>
+    [...report.matchAll(ValidatorLine)].map(([, file = '', message = '']) => ({
+      file,
+      line: null,
+      message,
+      rule,
+      tool: 'validators' as const,
+    })),
+  );
+
+/**
+ * Describes a finding of the rule judge that a session set aside as wrong.
+ */
+export interface DismissedFinding {
+  file: string;
+  rule: string;
+}
+
+/**
+ * Lists the findings a command dismissed, as it reports them.
+ */
+export const dismissedIn = (text: string): DismissedFinding[] =>
+  [...text.matchAll(Dismissal)].map(([, file = '', rule = '']) => ({ file, rule }));
+
+/**
  * Lists the problems the checks of a stop or a commit report: the linter's and the spelling
- * checker's by their line, and the rule judge's by file and rule.
+ * checker's by their line, the rule judge's by file and rule, and a validator's by file.
  */
 export const findingsIn = (text: string): ReportedFinding[] => [
   ...[...text.matchAll(Located)].map(([, file = '', line = '', message = '', rule = '']) => {
@@ -197,6 +230,7 @@ export const findingsIn = (text: string): ReportedFinding[] => [
     rule,
     tool: 'rules' as const,
   })),
+  ...validatorFindingsIn(text),
 ];
 
 /**

@@ -819,6 +819,14 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
       return withSteps(chat, ownerOf(chat, event.agentId), steps => changeFile(steps, event));
     case 'commit.run':
       return withSteps(chat, ownerOf(chat, event.agentId), steps => runCommit(steps, event));
+    case 'finding.dismissed':
+      return withSteps(chat, ownerOf(chat, event.agentId), steps =>
+        steps.map(step =>
+          step.kind === 'finding' && step.id === event.id
+            ? { ...step, fixedBy: 'dismissed' }
+            : step,
+        ),
+      );
     case 'finding.fixed':
       return withSteps(chat, ownerOf(chat, event.agentId), steps =>
         steps.map(step =>

@@ -5,9 +5,10 @@ import { ruleCard } from '../rule-cards.ts';
 export type CallState = 'done' | 'failed' | 'running';
 
 /**
- * Defines who settled a finding: the agent it was handed to, or a tool by itself.
+ * Defines who settled a finding: the agent it was handed to, a tool by itself, or the session that
+ * dismissed it.
  */
-export type FixedBy = Extract<RunEvent, { kind: 'finding.fixed' }>['by'];
+export type FixedBy = 'dismissed' | Extract<RunEvent, { kind: 'finding.fixed' }>['by'];
 
 export interface HeldRule {
   id: string;

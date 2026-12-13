@@ -1,3 +1,4 @@
+import type { GuardMark } from './marks.ts';
 import type { ChatEntry, Conversation, ProposedPlan } from '../entry/conversation.ts';
 import type { AgentWork, FixedBy, StepOf, WorkStep, WriteChange } from '../entry/work.ts';
 import type { CodeStage } from '../events.ts';
@@ -113,9 +114,18 @@ const RewriteWords = {
 
 type Notice = (typeof HoldWords | typeof RewriteWords)[CodeStage];
 
+const FindingMarks = {
+  agent: 'fixed',
+  autofix: 'fixed',
+  dismissed: 'clean',
+  formatter: 'fixed',
+  open: 'finding',
+} as const satisfies Record<'open' | FixedBy, GuardMark>;
+
 const FixedWords = {
   agent: 'fixed by the agent',
   autofix: 'fixed automatically',
+  dismissed: 'dismissed',
   formatter: 'fixed by the formatter',
 } as const satisfies Record<FixedBy, string>;
 
@@ -126,6 +136,7 @@ const FixedWords = {
 const noticeOf = ({ fixedBy, stage }: StepOf<'finding'>): Notice => {
   switch (fixedBy) {
     case 'agent':
+    case 'dismissed':
     case null:
       return HoldWords[stage];
     case 'autofix':
@@ -134,7 +145,7 @@ const noticeOf = ({ fixedBy, stage }: StepOf<'finding'>): Notice => {
   }
 };
 
-const withMark = (mark: 'finding' | 'fixed' | 'held', lead: string): Segment => ({
+const withMark = (mark: GuardMark, lead: string): Segment => ({
   ...GuardMarks[mark].style,
   text: `${lead}${GuardMarks[mark].icon} `,
 });
@@ -148,7 +159,7 @@ const findingLines = (
   size: number,
 ): Line[] =>
   wrapLine(
-    withMark(fixedBy === null ? 'finding' : 'fixed', lead),
+    withMark(FindingMarks[fixedBy ?? 'open'], lead),
     [
       {
         ...Plain,
