@@ -6,5 +6,5 @@ lands: its checklist, its status lines and its amendment log.
 
 ## Plans
 
-No plan has been written yet. The `docs-writing-plan` skill scaffolds a plan and adds its entry
-here.
+1. [List the Items That Expire Within a Number of Days](./expiring-items-Dec122026.md): a pantry
+   query for the items that expire within a number of days of a date
