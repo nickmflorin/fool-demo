@@ -22,7 +22,7 @@ const Usage = `Films Mission Control to video frames, 30 a second.
     --mode autonomous|manual   who submits the actions (autonomous)
     --seed <n>                 the engine's seed (the profile's, else 7)
     --speeds <timeline>        video time at each speed, as 0:20s@x20,0:14s@x60 (the last holds;
-                               x20, or x6 with --preset)
+                               x6 for a film that opens on conversations, else x20)
     --keys <cues>              keys pressed at video times, as 0:41s:tab,0:43s:x,0:44s:enter
     --spotlight <spans>        darkens all but the picked panel, as 0:41s-0:52s,1:10s-1:20s; ↑↓
                                picks one, and an opened panel is never darkened around
@@ -146,6 +146,9 @@ if (flag('title-card')) {
   const until = value('until');
   const started = Date.now();
   const presetName = value('preset');
+  const hasConversations =
+    presetName !== undefined || (recording !== null && recording.developers.length > 0);
+
   const { cues, output } = await exportRun({
     answerAfter: read(parseTime, value('answer-after') ?? '3'),
     cols: FilmColumns,
@@ -169,7 +172,7 @@ if (flag('title-card')) {
     runProfile: profile,
     scenario: scenarioNamed(value('scenario')),
     seed: value('seed') === undefined ? undefined : Number(value('seed')),
-    speeds: read(parseSpeeds, value('speeds') ?? (presetName === undefined ? '0s@x20' : '0s@x6')),
+    speeds: read(parseSpeeds, value('speeds') ?? (hasConversations ? '0s@x6' : '0s@x20')),
     spotlights: read(parseSpotlights, value('spotlight') ?? ''),
     typeAt: (value('type-at') ?? '')
       .split(',')
