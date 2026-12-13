@@ -82,21 +82,40 @@ describe('a live run', () => {
     ]).toStrictEqual(['LIVE RUN', 'REHEARSAL', 'SIMULATED RUN', 'SIMULATED RUN']);
   });
 
-  it('tells a session from plan to pull request, one turn for each thing said', async () => {
+  it('tells a session from plan to reviewed pull request, a turn for each thing said', async () => {
     expect.hasAssertions();
     const { gather, live } = await opened();
-    live.say(Nick, 'pick up issue 1 with a plan');
+    live.say(Nick, 'read issue 1 and plan the implementation');
     const planned = await gather(events => turnsOf(events, Nick).length === 3);
     expect(turnsOf(planned, Nick)).toStrictEqual(['yours', 'working', 'yours']);
     expect(JSON.stringify(planned.findLast(({ kind }) => kind === 'chat.message'))).toContain(
-      'plan for issue #1',
+      'Plan for #1',
     );
-    live.say(Nick, 'yes');
+    live.say(Nick, 'also cover a threshold of zero');
+    await gather(events => turnsOf(events, Nick).at(-1) === 'yours');
+    live.say(Nick, 'looks good, proceed');
     const written = await gather(events => turnsOf(events, Nick).at(-1) === 'yours');
     expect(eventsOf(written, 'node.step').map(({ text }) => text)).toContain(
       'created pull request #11',
     );
+    expect(eventsOf(written, 'agent.launched').map(({ agentType }) => agentType)).toContain(
+      'pr-finding-refuter',
+    );
     expect(turnsOf(planned, Teammate)).toStrictEqual(['yours']);
+  });
+
+  it('plays a session of their own for the Teammate, who plans on a draft', async () => {
+    expect.hasAssertions();
+    const { gather, live } = await opened();
+    live.say(Teammate, 'open a draft PR with a plan for issue 7');
+    const planned = await gather(events => turnsOf(events, Teammate).length === 3);
+    expect(eventsOf(planned, 'agent.launched').map(({ agentType }) => agentType)).toStrictEqual([
+      'design-writer',
+    ]);
+    expect(eventsOf(planned, 'node.step').map(({ text }) => text)).toContain(
+      'created pull request #12',
+    );
+    expect(turnsOf(planned, Nick)).toStrictEqual(['yours']);
   });
 
   it('tells nothing once it is stopped', async () => {
