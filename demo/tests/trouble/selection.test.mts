@@ -28,15 +28,12 @@ const injection = (change: Partial<LedgerInjection>): LedgerInjection => ({
   ...change,
 });
 
-const context = { agentKey: 'agent-1', agentType: 'issue-implementer', file: File, write: 2 };
+const context = { agentKey: 'agent-1', agentType: 'planned-code-writer', file: File, write: 2 };
 const byRate = { maxPerAgent: 3, rate: 0.5, schedule: null };
 
 describe('scheduledFor', () => {
   const schedule = {
-    injections: [
-      { agent: 'issue-implementer', defect: 'misspelling', write: 2 },
-      { write: 4 },
-    ],
+    injections: [{ agent: 'planned-code-writer', defect: 'misspelling', write: 2 }, { write: 4 }],
   };
 
   it('fires on the agent type and write the entry names', () => {
@@ -46,20 +43,26 @@ describe('scheduledFor', () => {
   });
 
   it('fires an entry with no agent for any agent', () => {
-    expect(scheduledFor(schedule, { ...context, agentType: 'lead', write: 4 })).toEqual({ write: 4 });
+    expect(scheduledFor(schedule, { ...context, agentType: 'lead', write: 4 })).toStrictEqual({
+      write: 4,
+    });
   });
 });
 
 describe('chooseDefect', () => {
   it('takes the named defect where it fits', () => {
-    expect(chooseDefect(SampleSource, File, { named: 'loose-equality', planted: 0 })?.defect.id).toBe(
-      'loose-equality',
-    );
+    expect(
+      chooseDefect(SampleSource, File, { named: 'loose-equality', planted: 0 })?.defect.id,
+    ).toBe('loose-equality');
   });
 
   it('rotates by what the session already planted', () => {
-    expect(chooseDefect(SampleSource, File, { planted: 0 })?.defect.id).toBe(WriteTimeDefects[0]?.id);
-    expect(chooseDefect(SampleSource, File, { planted: 1 })?.defect.id).toBe(WriteTimeDefects[1]?.id);
+    expect(chooseDefect(SampleSource, File, { planted: 0 })?.defect.id).toBe(
+      WriteTimeDefects[0]?.id,
+    );
+    expect(chooseDefect(SampleSource, File, { planted: 1 })?.defect.id).toBe(
+      WriteTimeDefects[1]?.id,
+    );
   });
 
   it('falls through to the next defect that fits', () => {
@@ -73,8 +76,12 @@ describe('chooseDefect', () => {
 describe('decide', () => {
   it('plants by rate below the threshold and not above it', () => {
     const ledger = emptyLedger('s');
-    expect(decide(SampleSource, context, { ledger, random: () => 0.2, settings: byRate })).not.toBeNull();
-    expect(decide(SampleSource, context, { ledger, random: () => 0.7, settings: byRate })).toBeNull();
+    expect(
+      decide(SampleSource, context, { ledger, random: () => 0.2, settings: byRate }),
+    ).not.toBeNull();
+    expect(
+      decide(SampleSource, context, { ledger, random: () => 0.7, settings: byRate }),
+    ).toBeNull();
   });
 
   it('stops at the per-agent cap', () => {
@@ -98,9 +105,11 @@ describe('decide', () => {
       schedule: { injections: [{ defect: 'unused-variable', write: 2 }] },
     };
     const ledger = emptyLedger('s');
+    expect(decide(SampleSource, context, { ledger, random: () => 0.99, settings })?.defect.id).toBe(
+      'unused-variable',
+    );
     expect(
-      decide(SampleSource, context, { ledger, random: () => 0.99, settings })?.defect.id,
-    ).toBe('unused-variable');
-    expect(decide(SampleSource, { ...context, write: 1 }, { ledger, random: () => 0, settings })).toBeNull();
+      decide(SampleSource, { ...context, write: 1 }, { ledger, random: () => 0, settings }),
+    ).toBeNull();
   });
 });

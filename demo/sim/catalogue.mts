@@ -10,6 +10,7 @@ const TopicOfFolder: Record<string, string> = {
   architecture: 'Architecture',
   'code-organization': 'Code Organization',
   commenting: 'Commenting',
+  documentation: 'Documentation',
   'error-handling': 'Error Handling',
   style: 'Style',
   testing: 'Testing',
@@ -29,6 +30,7 @@ export const LibraryCounts: Readonly<Record<string, number>> = {
   Architecture: 7,
   'Code Organization': 12,
   Commenting: 19,
+  Documentation: 22,
   'Error Handling': 4,
   Style: 10,
   Testing: 7,
@@ -52,6 +54,12 @@ export const RuleBook: Record<string, readonly Rule[]> = {
     rule('code-quality/code-organization/relative-imports', 'Relative Imports'),
   ],
   Commenting: [rule('code-quality/style/commenting/comments', 'Comments')],
+  Documentation: [
+    rule('documentation/prose-style', 'Prose Style'),
+    rule('documentation/complete-sentences', 'Complete Sentences'),
+    rule('documentation/section-structure', 'Section Structure'),
+    rule('documentation/document-placement', 'Document Placement'),
+  ],
   'Error Handling': [
     rule('code-quality/error-handling/custom-errors', 'Custom Errors'),
     rule('code-quality/error-handling/result-pattern', 'Result Pattern'),

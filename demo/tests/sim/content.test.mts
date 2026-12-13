@@ -116,8 +116,8 @@ describe('the team run the video narrates', () => {
     ).toStrictEqual([]);
   });
 
-  it("first holds the presenter's work on a source file, on two error-handling rules", () => {
-    const first = eventsOf(teamRun(), 'gate.held').at(0);
+  it("first holds the presenter's source on two error-handling rules", () => {
+    const first = eventsOf(teamRun(), 'gate.held').find(({ file }) => !file.includes('/tests/'));
     expect(first?.file).toBe('packages/pantry/src/reorder.mts');
     expect(first?.rules.slice(0, 2).map(({ id }) => id)).toStrictEqual([
       'code-quality/error-handling/custom-errors',
@@ -162,7 +162,7 @@ describe('the team run the video narrates', () => {
 
   it('pauses on the first self-review, then on the planted CI failure', () => {
     expect(eventsOf(teamRun(), 'run.paused').map(event => event.reason)).toStrictEqual([
-      'review posted on #21',
+      'review posted on #20',
       'CI failed on #26: shopping list > totals the lines, then rounds once',
     ]);
   });

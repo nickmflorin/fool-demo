@@ -19,7 +19,7 @@ let root: string;
 
 const writePayload = (toolUseId: string, file = File) => ({
   agent_id: 'agent-1',
-  agent_type: 'issue-implementer',
+  agent_type: 'planned-code-writer',
   cwd: root,
   hook_event_name: 'PostToolUse',
   session_id: 'session-1',
@@ -163,7 +163,7 @@ describe('the trouble tap', () => {
       writeFileSync(
         join(root, 'schedule.json'),
         JSON.stringify({
-          injections: [{ agent: 'issue-implementer', defect: 'misspelling', write: 2 }],
+          injections: [{ agent: 'planned-code-writer', defect: 'misspelling', write: 2 }],
         }),
       );
       writeState(root, { enabled: true, schedule: join(root, 'schedule.json') });

@@ -13,7 +13,7 @@ import type {
 import { openPrsOf, refusalOf, textOf } from './actions.mts';
 import { needsReviewFrom } from './autopilot.mts';
 import { Narrator } from './narrator.mts';
-import { readPrompt, readReply, readYesAnd, refusedMergeIn } from './phrases.mts';
+import { readProceed, readPrompt, readReply, readYesAnd, refusedMergeIn } from './phrases.mts';
 import { Nick } from './scenario.mts';
 import { wait } from './scheduler.mts';
 
@@ -37,7 +37,7 @@ const OtherWords = ['colleague', 'teammate'];
  */
 const PauseSeconds = 1;
 
-const PlanWaits = 'The plan still waits: tell me to start, or what to change.';
+const PlanWaits = 'The plan still waits: say what to change, or say proceed.';
 
 const StillStands = ' My question still stands.';
 
@@ -51,8 +51,22 @@ type ReviewWatch =
   | { by: 'author'; issues: null | readonly number[]; name: string; reviewer: DeveloperId }
   | { by: 'number'; pr: number; reviewer: DeveloperId };
 
+/**
+ * Returns what a session says it will do first about the issues it was asked to work on.
+ */
+const openingOf = (
+  issues: string,
+  { planFirst, planOnPr }: Partial<Record<Option | WorkOption, boolean>>,
+): string => {
+  if (planOnPr === true) {
+    return `I'll write the plan for ${issues} and open a draft pull request that holds only that.`;
+  }
+  return planFirst === true
+    ? `I'll read ${issues} and write the plan. Nothing changes until you say proceed.`
+    : `I'll plan ${issues} and go straight on.`;
+};
+
 const WorkNotes = [
-  ['planFirst', "I'll write a plan for you to approve before I change anything"],
   ['stack', "I'll stack each pull request on the one before it"],
   ['draft', "I'll open it as a draft"],
   ['selfReview', "I'll review my own work before anyone else reads it"],
@@ -276,13 +290,7 @@ export class Conversation {
         for (const said of reading.actions) {
           this.#carryOut(id, said);
         }
-        if (reading.missed.length > 0) {
-          this.#sim.tell(
-            id,
-            `I didn't act on ${reading.missed.map(part => `"${part}"`).join(' or ')}: ` +
-              `I don't know how to do that part.${about === null ? '' : StillStands}`,
-          );
-        }
+        this.#tellMissed(id, reading.missed, about === null ? '' : StillStands);
         break;
       case 'unread':
         if (heard) {
@@ -323,6 +331,7 @@ export class Conversation {
         const { options = {} } = said;
         const wanted = [
           'planFirst',
+          'planOnPr',
           'stack',
           'draft',
           'selfReview',
@@ -404,6 +413,20 @@ export class Conversation {
     const meant = named.length === 0 ? plans : named;
     if (meant.length === 0) {
       return false;
+    }
+    for (const plan of meant.length === 1 ? meant : []) {
+      const proceed = readProceed(text, plan.issue, {
+        openOf: name => this.#openOf(this.#nameMeant(id, name)),
+        own: [],
+      });
+      if (proceed !== null) {
+        plan.answered = { options: proceed.options, verdict: 'approved' };
+        for (const said of proceed.actions) {
+          this.#carryOut(id, said);
+        }
+        this.#tellMissed(id, proceed.missed);
+        return true;
+      }
     }
     const more = readYesAnd(text);
     if (more !== null) {
@@ -578,10 +601,20 @@ export class Conversation {
             ? [` ${said.issues.length > 1 ? note.replace('it once', 'each once') : note}.`]
             : [],
         );
-        this.#sim.tell(developer, `I'll pick up ${issues}.${notes.join('')}`);
+        this.#sim.tell(developer, `${openingOf(issues, options)}${notes.join('')}`);
       }
     }
     this.#sim.start(action, { by: 'presenter', under: null }, textOf(action));
+  }
+
+  #tellMissed(id: DeveloperId, missed: readonly string[], after = ''): void {
+    if (missed.length > 0) {
+      this.#sim.tell(
+        id,
+        `I didn't act on ${missed.map(part => `"${part}"`).join(' or ')}: ` +
+          `I don't know how to do that part.${after}`,
+      );
+    }
   }
 
   /**

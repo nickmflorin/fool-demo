@@ -42,8 +42,8 @@ local fake GitHub serves it. Marks:
   no `mcp__github__` tool loads (checked in the live session's init message), and clears
   `GITHUB_PAT`. With no `mcp__github__` tool in the session, the repository's tool-selection rule
   counts the server as unavailable and sends every GitHub action to the API. pr-merging and
-  issues-implementing name that fallback themselves. Pointing the server at the fake was rejected:
-  it is GitHub's hosted HTTPS server, so the fake would have to speak MCP over TLS too.
+  issue-planning name that fallback themselves. Pointing the server at the fake was rejected: it is
+  GitHub's hosted HTTPS server, so the fake would have to speak MCP over TLS too.
 - **Telling agents**: the sandbox's `CLAUDE.local.md` says GitHub here is a fake and pushes stay
   local. Without it, the live session saw a github.com origin beside a fake `gh` and held its push.
 - **Identity**: `GH_TOKEN=fake:<login>` acts as that login, then `FAKE_GITHUB_ACTOR`, else the
@@ -124,7 +124,7 @@ server gone:
 | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `pull_request_read`, `issue_read`, `get_me`, `search_pull_requests`, `list_pull_requests` | pr-reviewing, pr-watching-ci, pr-merging, pr-addressing, pr-reviewer agent | the general rule: no `mcp__github__` tool, so reads go through `gh api`                                |
 | `merge_pull_request`                                                                      | pr-merging; integration-batch                                              | pr-merging: `gh pr merge --squash --match-head-commit` (explicit); integration-batch: the general rule |
-| `create_pull_request`                                                                     | issues-implementing; integration-branch                                    | issues-implementing: `gh api` (explicit); integration-branch: the general rule                         |
+| `create_pull_request`                                                                     | issue-planning; integration-branch                                         | issue-planning: `gh api` (explicit); integration-branch: the general rule                              |
 | `update_pull_request`, `issue_write`                                                      | integration-\*, pr-managing landing, docs-syncing-plan                     | the general rule (`gh api` PATCH)                                                                      |
 
 ## 6. Not Covered Yet

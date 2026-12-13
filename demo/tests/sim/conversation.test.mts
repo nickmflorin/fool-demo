@@ -1,28 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { SimEvent } from '../../sim/events.mts';
 import type { SayAction, World } from '../../sim/types.mts';
 
 import { Issues } from '../../scenario/content.mts';
-import { readPrompt, readReply } from '../../sim/phrases.mts';
+import { readProceed, readPrompt, readReply } from '../../sim/phrases.mts';
 import { Nick, Teammate } from '../../sim/scenario.mts';
 import { createWorld } from '../../sim/world.mts';
 
-import { eventsOf, named, run, runUntil } from './helpers.mts';
+import { eventsOf, named, run, runUntil, startedOf } from './helpers.mts';
+import { playPresetOne, PresetOne } from './preset-one.mts';
 
 const Minute = 60;
-
-const PresetOne = {
-  nick:
-    'pick up issue 1 and get a PR open and self reviewed, then stack issue 2 on top of it and ' +
-    'get both self reviewed and ready to go. Meanwhile my teammate @nicksfriend-ai is working ' +
-    'on issue 7, listing the items that expire within a number of days. Once their PR is open ' +
-    'and in the review queue, please review it',
-  teammate:
-    'pick up issue 7, get a draft PR open and do a self review. @nickmflorin is fixing the ' +
-    'low-stock boundary in issue 1 and rounding reorders up to whole cases in issue 2. Once ' +
-    'their PRs are open and ready for review, please review them',
-} as const;
 
 const conversation = (): World =>
   createWorld({ mode: 'manual', scenario: 'conversation', seed: 7 });
@@ -99,6 +88,16 @@ describe('who is in a conversation', () => {
   });
 });
 
+/**
+ * Lists the plans a developer was shown, each as its lines.
+ */
+const plansOf = (events: readonly SimEvent[], developer: string): string[] =>
+  eventsOf(events, 'chat.plan')
+    .filter(plan => plan.developer === developer)
+    .map(({ lines }) => lines.map(({ text }) => text).join('\n'));
+
+const Started = expect.stringMatching(/^On it\. planned-code-writer takes the code/) as string;
+
 describe('a plan to approve', () => {
   /**
    * Plays a developer's prompt until Claude has written its plan and ended its turn.
@@ -110,13 +109,18 @@ describe('a plan to approve', () => {
     return events;
   };
 
-  it('writes the plan as text, asks nothing, and hands the turn over', () => {
+  it('writes the plan, asks nothing, and hands the turn over', () => {
     const world = conversation();
     const events = planned(world);
-    expect(messagesOf(events, Nick).at(-1)).toMatch(/^Plan for #3\n1\. /);
-    expect(eventsOf(events, 'chat.question')).toStrictEqual([]);
-    expect(world.prompts()).toStrictEqual([]);
-    expect(eventsOf(run(world, 20 * Minute), 'code.written')).toStrictEqual([]);
+    const [plan = ''] = plansOf(events, Nick);
+    expect(plan).toMatch(/^Plan for #3: .*\n\(branch feat\/3-\S+, base main\)\nChange: /);
+    expect(plan.split('\n')).toStrictEqual(expect.arrayContaining(['Files', 'Tests', 'Agents']));
+    expect(plan).toContain('- planned-code-writer: ');
+    expect([
+      ...eventsOf(events, 'chat.question'),
+      ...world.prompts(),
+      ...eventsOf(run(world, 20 * Minute), 'code.written'),
+    ]).toStrictEqual([]);
   });
 
   it('starts writing once the developer agrees', () => {
@@ -132,7 +136,12 @@ describe('a plan to approve', () => {
     const world = conversation();
     planned(world);
     const events = planned(world, 'keep cents whole');
-    expect(messagesOf(events, Nick).at(-1)).toContain('As you asked: keep cents whole');
+    expect(
+      eventsOf(events, 'chat.plan')
+        .at(-1)
+        ?.lines.filter(({ isChanged }) => isChanged)
+        .map(({ text }) => text),
+    ).toStrictEqual(['Changed: keep cents whole', '- (new) keep cents whole']);
   });
 
   it('frees the issue when the plan is turned down', () => {
@@ -151,7 +160,7 @@ describe('a plan to approve', () => {
     run(world, 10);
     expect(world.available(Nick).issues.find(({ number }) => number === 1)?.owner).toBe(Nick);
     world.say(Nick, 'go ahead with the plan for #3');
-    expect(messagesOf(run(world, 10), Nick)).toContain('Thanks. Writing it now.');
+    expect(messagesOf(run(world, 10), Nick)).toContainEqual(Started);
   });
 
   it('approves the plan and does the rest where a yes asks for more', () => {
@@ -159,8 +168,8 @@ describe('a plan to approve', () => {
     planned(world);
     world.say(Nick, 'yes, and pick up issue 4 too');
     expect(messagesOf(run(world, 10), Nick)).toStrictEqual([
-      "I'll pick up #4.",
-      'Thanks. Writing it now.',
+      "I'll plan #4 and go straight on.",
+      Started,
     ]);
   });
 
@@ -172,7 +181,7 @@ describe('a plan to approve', () => {
       expect.stringContaining('The plan still waits'),
     ]);
     world.say(Nick, 'ok, go ahead');
-    expect(messagesOf(run(world, 10), Nick)).toContain('Thanks. Writing it now.');
+    expect(messagesOf(run(world, 10), Nick)).toContainEqual(Started);
   });
 
   it('asks which plan a change is for where two wait', () => {
@@ -204,7 +213,7 @@ describe('whose move it is', () => {
     const handedOver = events.findIndex(
       event => event.kind === 'chat.turn' && event.developer === Nick && event.state === 'yours',
     );
-    expect(messagesOf(events.slice(0, handedOver), Nick).at(-1)).toMatch(/^Plan for #3/);
+    expect(plansOf(events.slice(0, handedOver), Nick)).toHaveLength(1);
   });
 
   it("stays with Claude while agents run, and is the developer's while only CI does", () => {
@@ -246,83 +255,102 @@ describe('the two developers', () => {
 });
 
 describe('preset 1', () => {
-  it('plays the whole loop: a failed CI run fixed, and all three pull requests merged', () => {
-    const world = conversation();
-    world.say(Nick, PresetOne.nick);
-    run(world, 30);
-    world.say(Teammate, PresetOne.teammate);
-    const events: SimEvent[] = [];
-    while (world.time < 100 * Minute) {
-      events.push(...world.tick(1));
-      for (const prompt of world.prompts()) {
-        world.answer(prompt.id, 'once');
-      }
-    }
-    expect(world.available(Nick).prs.map(({ author, state }) => [author, state])).toStrictEqual([
-      [Nick, 'merged'],
-      [Teammate, 'merged'],
-      [Nick, 'merged'],
-    ]);
-    expect(eventsOf(events, 'ci.run')).toStrictEqual(
-      expect.arrayContaining(
-        [12, 13].map(
-          pullRequest => expect.objectContaining({ pullRequest, state: 'failed' }) as object,
-        ),
-      ),
-    );
-  });
-});
+  const at = new Map<string, number>();
+  let events: SimEvent[];
+  let world: World;
 
-describe("preset 1's timing, which the video's speeds are set against", () => {
-  it('reaches each main beat at the world-minute the video was tuned to', () => {
-    const world = conversation();
-    world.say(Nick, PresetOne.nick);
-    const at = new Map<string, number>();
-
-    const beat = (name: string): void => {
-      if (!at.has(name)) {
+  beforeAll(() => {
+    const beat = (name: string, happened: boolean): void => {
+      if (happened && !at.has(name)) {
         at.set(name, Math.round(world.time / 6) / 10);
       }
     };
 
-    const questions = new Map<string, number>();
-    let spoken = false;
-    let merged = 0;
-    while (world.time < 120 * Minute && merged < 3) {
-      if (!spoken && world.time >= 30) {
-        spoken = true;
-        world.say(Teammate, PresetOne.teammate);
-      }
-      const events = world.tick(1);
-      if (eventsOf(events, 'gate.held').length > 0) {
-        beat('first held write');
-      }
-      if (eventsOf(events, 'review.posted').length > 0) {
-        beat('first review posted');
-      }
-      if (eventsOf(events, 'ci.run').some(({ state }) => state === 'failed')) {
-        beat('first CI failure');
-      }
-      const merges = eventsOf(events, 'pr.state').filter(event => event.merged).length;
-      if (merges > 0) {
-        merged += merges;
-        beat('first merge');
-      }
-      for (const { id } of world.prompts()) {
-        questions.set(id, questions.get(id) ?? world.time);
-        if (world.time - (questions.get(id) ?? 0) >= 30) {
-          world.answer(id, 'once');
-        }
-      }
-    }
-    beat('end');
+    ({ events, world } = playPresetOne((played, told) => {
+      world = played;
+      beat('first plan', eventsOf(told, 'chat.plan').length > 0);
+      beat(
+        'first plan changed',
+        eventsOf(told, 'chat.plan').some(({ revision }) => revision > 0),
+      );
+      beat('first held write', eventsOf(told, 'gate.held').length > 0);
+      beat('first writers', named(told, 'planned-code-writer').length > 0);
+      beat(
+        'first refused commit',
+        eventsOf(told, 'commit.run').some(({ state }) => state === 'refused'),
+      );
+      beat('first review posted', eventsOf(told, 'review.posted').length > 0);
+      beat(
+        'first CI failure',
+        eventsOf(told, 'ci.run').some(({ state }) => state === 'failed'),
+      );
+      beat(
+        'first merge',
+        eventsOf(told, 'pr.state').some(({ merged }) => merged),
+      );
+    }));
+    beat('end', true);
+  });
+
+  it('plays the whole loop: a failed CI run fixed, and all three pull requests merged', () => {
+    expect(world.available(Nick).prs.map(({ author, state }) => [author, state])).toStrictEqual([
+      [Teammate, 'merged'],
+      [Nick, 'merged'],
+      [Nick, 'merged'],
+    ]);
+    expect(
+      new Set(
+        eventsOf(events, 'ci.run')
+          .filter(({ state }) => state === 'failed')
+          .map(({ pullRequest }) => pullRequest),
+      ),
+    ).toStrictEqual(new Set([11, 13]));
+  });
+
+  it('reaches each main beat at the world-minute the video is tuned to', () => {
     expect(Object.fromEntries(at)).toStrictEqual({
-      end: 79.5,
-      'first CI failure': 48.2,
-      'first held write': 1.6,
-      'first merge': 48.2,
-      'first review posted': 22.8,
+      end: 84.7,
+      'first CI failure': 42.5,
+      'first held write': 1.4,
+      'first merge': 62,
+      'first plan': 1.4,
+      'first plan changed': 2.2,
+      'first refused commit': 16.8,
+      'first review posted': 21,
+      'first writers': 2.6,
     });
+  });
+
+  it('plans on a draft pull request that nobody reviews before its code is in', () => {
+    const [opened] = eventsOf(events, 'pr.state').filter(({ pullRequest }) => pullRequest === 11);
+    expect(opened).toMatchObject({ isDraft: true, title: 'docs(plans): plan the expiry window' });
+    const coded = eventsOf(events, 'pr.state').find(
+      ({ pullRequest, title }) => pullRequest === 11 && title.startsWith('feat'),
+    );
+    expect(
+      named(events, 'pr-reviewer').find(({ label }) => label?.startsWith('#11'))?.seq,
+    ).toBeGreaterThan(coded?.seq ?? Infinity);
+  });
+
+  it('shows every agent of the cast by its name, and what it works on', () => {
+    const cast = new Map(
+      startedOf(events)
+        .filter(({ node }) => node === 'agent')
+        .map(({ label, name }) => [name, label]),
+    );
+    expect([...cast.keys()]).toStrictEqual(
+      expect.arrayContaining([
+        'code-fixer',
+        'design-writer',
+        'planned-code-writer',
+        'pr-reviewer',
+        'prose-writer',
+        'test-writer',
+      ]),
+    );
+    for (const name of ['design-writer', 'planned-code-writer', 'prose-writer', 'test-writer']) {
+      expect(cast.get(name)).toMatch(/^#\d+ \S+\.(?:md|mts)(?: \+\d+)?$/);
+    }
   });
 });
 
@@ -551,7 +579,9 @@ describe('a merge asked for in advance', () => {
       played('pick up issue 1 and merge it when it is ready', "don't merge it"),
       Nick,
     );
-    expect(said).toContain("I'll pick up #1. I'll merge it once it is approved and CI passes.");
+    expect(said).toContain(
+      "I'll plan #1 and go straight on. I'll merge it once it is approved and CI passes.",
+    );
     expect(said).not.toContain(merged);
   });
 
@@ -582,7 +612,7 @@ describe('a merge asked for in advance', () => {
     expect(messagesOf(events, Nick)).toContain(
       "Okay, I won't merge the pull request for #1 unless you ask me to.",
     );
-    expect(messagesOf(events, Nick).filter(text => text.startsWith('Revised'))).toStrictEqual([]);
+    expect(plansOf(events, Nick)).toHaveLength(1);
   });
 });
 
@@ -671,31 +701,47 @@ describe('readPrompt', () => {
     });
   });
 
-  it("reads the presets' longer prompts as the actions they carry", () => {
+  it('reads both ways of asking for a plan, and an issue picked up with neither', () => {
     expect([
-      readPrompt(PresetOne.nick, open),
-      readPrompt(PresetOne.teammate, open),
+      readPrompt(PresetOne[Nick][0], open),
+      readPrompt(PresetOne[Teammate][0], open),
       readPrompt('pick up issue 4 and get a draft PR open and do a self review', open),
     ]).toStrictEqual([
-      {
-        actions: [
-          work([1, 2], { selfReview: true, stack: true }),
-          { author: '@nicksfriend-ai', issues: [7], kind: 'review-when-opened' },
-        ],
-        kind: 'read',
-        missed: [],
-      },
-      {
-        actions: [
-          work([7], { draft: true, selfReview: true }),
-          { author: '@nickmflorin', issues: [1, 2], kind: 'review-when-opened' },
-        ],
-        kind: 'read',
-        missed: [],
-      },
+      { actions: [work([1], { planFirst: true })], kind: 'read', missed: [] },
+      { actions: [work([7], { planOnPr: true })], kind: 'read', missed: [] },
       { actions: [work([4], { draft: true, selfReview: true })], kind: 'read', missed: [] },
     ]);
   });
+
+  it('reads a go-ahead with what it asks for beside it, for the planned issue and the rest', () => {
+    expect([
+      readProceed(PresetOne[Nick][2], 1, open),
+      readProceed(PresetOne[Teammate][2], 7, open),
+      readProceed('yes, then plan issue 2', 1, open),
+    ]).toStrictEqual([
+      {
+        actions: [
+          work([2], { selfReview: true, stack: true }),
+          { author: '@nicksfriend-ai', issues: [7], kind: 'review-when-opened' },
+        ],
+        missed: [],
+        options: ['selfReview'],
+      },
+      {
+        actions: [{ author: '@nickmflorin', issues: [1, 2], kind: 'review-when-opened' }],
+        missed: [],
+        options: ['selfReview'],
+      },
+      { actions: [work([2], { planFirst: true })], missed: [], options: [] },
+    ]);
+  });
+
+  it.each(['looks good, proceed', 'also cover a threshold of zero', 'yes but only step one'])(
+    'reads nothing beside the go-ahead in "%s"',
+    text => {
+      expect(readProceed(text, 1, open)).toBeNull();
+    },
+  );
 
   it.each([
     ['fix the CI on PR 20', { kind: 'fix-ci', pr: 20 }],
