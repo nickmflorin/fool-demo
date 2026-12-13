@@ -31,6 +31,17 @@ ${JudgeFinding}
 check-runner (at-commit) refuses the commit on 2 finding(s). Resolve them.
 pre-commit: 7s`;
 
+const RefusedByValidator = `Exit code 1
+check-runner timings: prettier 0.1s, validators 1.4s.
+validators: 1 finding(s).
+validators: \`yarn workspace @tooling/agents validators docs:structure:check\` exited 1
+docs:structure:check exited 1:
+❌ docs/plan.md: Design: paragraph-sentences is 6, above 5
+
+1 structure finding(s). Restructure the section.
+1 of 1 validators failed: docs:structure:check
+check-runner (at-commit) refuses the commit on 1 finding(s). Resolve them.`;
+
 const Committed = `rule-diff: 5 rules over 2 files (1 judged), 3.0s, 900 tokens
 check-runner timings: eslint-typed 2.0s, rule-diff 3.0s.
 pre-commit: 7s
@@ -81,6 +92,7 @@ const opened = () => {
       isError,
     );
   return {
+    bash: (result: string) => call('Bash', { command: 'yarn x' }, result),
     bodies,
     commit: (result: string, isError = false) =>
       call('Bash', { command: 'git commit -m "feat: x"' }, result, isError),
@@ -216,6 +228,41 @@ describe('the guardrails of a live session, in the words its hooks print', () =>
       sha: '147877e',
       state: 'committed',
     });
+  });
+
+  it('finds what a validator refuses a commit for, and fixes it at the commit', () => {
+    const { commit, write } = opened();
+    write('/c/docs/plan.md');
+    const refused = commit(RefusedByValidator, true);
+    expect(of(refused, 'finding.raised')).toMatchObject([
+      {
+        file: 'docs/plan.md',
+        message: 'Design: paragraph-sentences is 6, above 5',
+        rule: 'docs:structure:check',
+        stage: 'commit',
+        tool: 'validators',
+      },
+    ]);
+    expect(of(refused, 'judge.run')).toStrictEqual([]);
+    expect(of(refused, 'commit.run').at(-1)).toMatchObject({ findings: 1, state: 'refused' });
+    expect(of(commit(Committed), 'finding.fixed').map(({ id }) => id)).toStrictEqual(
+      of(refused, 'finding.raised').map(({ id }) => id),
+    );
+  });
+
+  it('tells a finding the session dismissed as dismissed, and the others as fixed', () => {
+    const { bash, commit, edit } = opened();
+    edit('ok');
+    const [linted, judged] = of(commit(RefusedCommit, true), 'finding.raised');
+    const rule = 'code-quality/typescript/type-widening';
+    expect(
+      bash(`Dismissed until the file is committed: ${File}: ${rule}\nRequirement: **One.**`)
+        .map(({ kind }) => kind)
+        .filter(kind => kind.startsWith('finding')),
+    ).toStrictEqual([]);
+    const done = commit(Committed);
+    expect(of(done, 'finding.dismissed')).toMatchObject([{ id: judged.id, reason: null }]);
+    expect(of(done, 'finding.fixed').map(({ id }) => id)).toStrictEqual([linted.id]);
   });
 
   it('finds the doc block a commit is refused for, once, and fixes it at the commit', () => {

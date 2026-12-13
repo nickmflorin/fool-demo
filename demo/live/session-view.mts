@@ -719,6 +719,9 @@ export class SessionView {
     const text = textOf(result.content);
     this.#checked(line, text);
     line.committed?.(text);
+    if (line.tool === 'Bash') {
+      this.#guardrails.dismissed(text);
+    }
     if (result.is_error !== true) {
       const released = line.file === null ? null : this.#guardrails.wrote(line.node, line.file);
       if (released !== null) {
