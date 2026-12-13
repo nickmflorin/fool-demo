@@ -33,7 +33,7 @@ export const SkillId = Object.freeze({
   Handoff: 'handoff',
   IntegrationBatch: 'integration-batch',
   IntegrationBranch: 'integration-branch',
-  IssuesImplementing: 'issues-implementing',
+  IssuePlanning: 'issue-planning',
   ListHandoffs: 'list-handoffs',
   LocalEditingFiles: 'local-editing-files',
   LocalVerifying: 'local-verifying',

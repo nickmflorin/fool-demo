@@ -1,12 +1,12 @@
 ---
 name: backlog-working
 description: >-
-  Work the whole backlog in one session: implement every open issue carrying a label as a draft pull
-  request through issues-implementing, and in the same turn run pr-managing over the developer's
-  already-open pull requests, feeding each new draft into the operation plan as a review unit, under
-  one shared cap on running subagents, until no unit is queued or running and no issue is left. With
-  --autopilot the run asks the developer nothing. Use when the developer says "work the backlog",
-  "work every ready issue and my open PRs", "run the backlog unattended", or invokes
+  Work the whole backlog in one session: plan every open issue carrying a label through
+  issue-planning, implement each one as a draft pull request once the developer says proceed, then
+  run pr-managing over the developer's open pull requests, the new drafts included, until no unit is
+  queued or running. With --autopilot the request itself is the word to proceed, and the run asks
+  the developer nothing. Use when the developer says "work the backlog", "implement the ready
+  issues", "work every ready issue and my open PRs", "run the backlog unattended", or invokes
   /backlog-working. It never merges unless the request names the land action, never marks a draft
   ready on its own, and never starts or stops the run recorder.
 argument-hint:
@@ -18,9 +18,9 @@ argument-hint:
 
 # Work the Backlog
 
-This skill is the conductor of an unattended run. It turns the labeled issues into draft pull
-requests through `issues-implementing`, and runs `pr-managing` over the developer's open pull
-requests and over each new draft as it opens, all from this one session, which owns every pull
+This skill is the conductor of a run over the backlog. It turns the labeled issues into draft pull
+requests through `issue-planning`, one after another, and then runs `pr-managing` over the
+developer's open pull requests and the new drafts, all from this one session, which owns every pull
 request it touches. It merges only where the request names the land action, through `pr-merging`'s
 gate, never marks a draft ready on its own, and never starts or stops the run recorder: a recorded
 run is recorded by a separate `yarn workspace @larder/demo record run` process the operator starts.
@@ -30,11 +30,10 @@ The diagram shows the skill's steps, each arrow pointing from a step to the step
 ```text
 /backlog-working [--autopilot] [--label] [pr-managing flags]
   Step 1   autopilot start, under --autopilot
-  Step 2   in one turn: issues-implementing over the labeled issues
-                        pr-managing over the developer's open pull requests
-           one shared cap on running subagents across both
-  Step 3   each implementer's draft opens ──▶ --unit <n>:review into the next pr-managing:plan
-           ──▶ the pr-managing loop, until nothing is queued or running and no issue is left
+  Step 2   list the issues ──▶ plan each one ──▶ proceed, from the developer or the --autopilot request
+           ──▶ carry out one plan at a time, each ending in a draft pull request
+  Step 3   pr-managing over the developer's open pull requests and the new drafts,
+           until nothing is queued or running
   Step 4   under autopilot, ask nothing: a question is answered by the hook, or parks its pull request
   Step 5   report ──▶ autopilot show ──▶ autopilot stop
 ```
@@ -53,40 +52,51 @@ over:
 yarn workspace @tooling/agents autopilot start --session "$CLAUDE_CODE_SESSION_ID" [--takeover <pull request>]...
 ```
 
-## 2. Start Both Halves in One Turn
+## 2. Plan and Implement the Issues
 
-Start both halves in the same turn, so neither waits for the other:
+List the open issues carrying the label, and drop every entry that carries a `pull_request` key,
+since the endpoint returns pull requests too:
 
-- **The issues**: run `.claude/skills/issues-implementing/SKILL.md` over the open issues carrying
-  the label, unassigned or assigned to the signed-in user as its step 2 selects them, with
-  `--max-subagents` and `--autopilot` passed through. Autopilot is already started, so that skill's
-  own start is skipped.
-- **The open pull requests**: run `.claude/skills/pr-managing/SKILL.md` over the developer's open
-  pull requests, with the request's actions and flags: review, address, fix CI and rebase as named,
-  and land only where the request names land.
+```bash
+gh api --paginate 'repos/{owner}/{repo}/issues?state=open&labels=<label>&per_page=100'
+```
 
-One cap binds both halves: the request's `--max-subagents`, or `review.parallel.maxSubagents` in
-`pr-workflow.config.mts` where it names none. Running implementers and running `pr-managing` units
-count against it together, so pass `pr-managing:plan` a cap lowered by the implementers running at
-each call, and launch an implementer only where a slot is free after the plan's units.
+Take an issue only where nobody is assigned or the signed-in user is among its assignees, and skip
+one an open pull request already closes. The report names each issue left out, with the reason.
 
-## 3. Feed Each Draft Into the Operation Plan
+Plan each issue by steps 1 to 3 of `.claude/skills/issue-planning/SKILL.md`, all in one reply, and
+wait for the developer to say proceed. Under `--autopilot` the request is that word, so post the
+plans and go on. An **Open question** in a plan then goes through `AskUserQuestion`, per step 4.
 
-As each implementer's draft pull request opens, add it to the run:
+Carry the plans out by step 4 of that skill, one issue at a time, because this session enters each
+issue's worktree and never switches worktrees while an agent runs. Record each issue on the status
+board as it is queued, as its code is being written and as its pull request opens, keyed by the
+issue's number until then:
 
-1. **Record ownership** with `pr-attention check <n>`, as `pr-managing` does for every pull request
-   it is asked for.
-2. **Add its review unit** as `--unit <n>:review` to the next `pr-managing:plan` call, after the
-   units already given, so the plan's queue keeps its order.
-3. **Plan again** with every running unit in `--running` and every finished one in `--done`, and
-   start what the plan lists as starting now.
+```bash
+yarn workspace @tooling/agents pr-managing:status record --session "$CLAUDE_CODE_SESSION_ID" \
+  --pull-request <issue> --issue <issue> --title "<issue title>" --operation implement \
+  --step <queued | writing> --event "<queued | writing>"
+```
 
-The self-review of a new draft is addressed by the plan's `address` unit, as with any of the
-developer's own pull requests. A draft stays a draft: this skill marks none ready on its own, and a
-step that would mark one ready runs only where the request names it.
+Once the issue's pull request `<n>` opens, drop the issue's entry and record the pull request:
 
-Continue the `pr-managing` loop at each event until no unit is queued or running and
-`issues-implementing` has no issue queued or running.
+```bash
+yarn workspace @tooling/agents pr-managing:status drop --session "$CLAUDE_CODE_SESSION_ID" \
+  --pull-request <issue>
+yarn workspace @tooling/agents pr-managing:status record --session "$CLAUDE_CODE_SESSION_ID" \
+  --pull-request <n> --issue <issue> --title "<title>" --operation implement --step done \
+  --event "draft pull request opened"
+```
+
+## 3. Manage the Pull Requests
+
+Leave the last issue's worktree, then run `.claude/skills/pr-managing/SKILL.md` over the developer's
+open pull requests with the request's actions and flags: review, address, fix CI and rebase as
+named, and land only where the request names land. Each new draft takes a `review` unit whatever the
+request named, and its self-review is addressed as that of any of the developer's own pull requests.
+
+A draft stays a draft: a step that would mark one ready runs only where the request names it.
 
 ## 4. Ask Nothing Under Autopilot
 
