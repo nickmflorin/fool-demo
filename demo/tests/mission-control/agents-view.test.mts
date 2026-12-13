@@ -422,9 +422,12 @@ describe('plainResult', () => {
     expect(plainResult('2 findings fixed', 'Fix PR 12')).toBe('2 findings fixed');
   });
 
-  it.each(['', 'Head: c32ab78', '| Row | Verdict |', 'Review PR 12'])('drops "%s"', summary => {
-    expect(plainResult(summary, 'Review PR 12')).toBeNull();
-  });
+  it.each(['', 'Head: c32ab78', '| Row | Verdict |', '{', 'Review PR 12'])(
+    'drops "%s"',
+    summary => {
+      expect(plainResult(summary, 'Review PR 12')).toBeNull();
+    },
+  );
 });
 
 describe('the calls a node made', () => {

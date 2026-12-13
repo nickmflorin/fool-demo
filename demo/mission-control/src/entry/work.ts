@@ -249,7 +249,7 @@ export const runCommit = (
     case 'refused':
       return withStep(
         steps.map(step =>
-          step.kind === 'finding' && step.stage === 'commit' && step.fixedBy === null
+          step.kind === 'finding' && step.stage === 'commit' && step.notice === null
             ? { ...step, notice: id }
             : step,
         ),
@@ -296,7 +296,10 @@ export const ruleAt = (path: string): null | string => RuleFile.exec(path)?.at(1
  * Names a rule as its own page does, whatever a session calls it.
  */
 const ruleTitle = (rule: string, given: null | string): string =>
-  ruleCard(rule)?.title ?? given ?? (rule.split('/').at(-1) ?? rule).replaceAll('-', ' ');
+  (ruleCard(rule)?.title ?? given ?? (rule.split('/').at(-1) ?? rule).replaceAll('-', ' ')).replace(
+    / \(code = .*\)$/,
+    '',
+  );
 
 const HeldCount = /is held on (\d+) rule\(s\)/;
 
@@ -328,6 +331,25 @@ export const readRule = (
 };
 
 /**
+ * Adds to a held write the rules its hook only advises.
+ */
+export const adviseWrite = (
+  steps: readonly WorkStep[],
+  { file, rules, text }: Omit<Extract<RunEvent, { kind: 'gate.advised' }>, 'agentId'>,
+): readonly WorkStep[] => {
+  const hold = openHold(steps, file);
+  return hold === undefined
+    ? steps
+    : withStep(steps, {
+        ...hold,
+        advice: [
+          ...hold.advice,
+          { text, titles: rules.map(({ id, title }) => ruleTitle(id, title)) },
+        ],
+      });
+};
+
+/**
  * Turns the write under way on a file into one the write gate holds, so it stays told as held once
  * it is made again.
  */
@@ -349,7 +371,8 @@ export const holdWrite = (
     (step): step is StepOf<'call'> =>
       step.kind === 'call' && step.state === 'running' && step.detail === file,
   );
-  return withStep(steps, {
+  // A write held again met the rules it was first held on, and only the last hold is released.
+  return withStep(releaseWrite(steps, { file }), {
     advice: [],
     cards: null,
     count: Math.max(rules.length, Number(HeldCount.exec(text ?? '')?.at(1) ?? 0)),
@@ -366,28 +389,9 @@ export const holdWrite = (
   });
 };
 
-/**
- * Adds to a held write the rules its hook only advises.
- */
-export const adviseWrite = (
-  steps: readonly WorkStep[],
-  { file, rules, text }: Omit<Extract<RunEvent, { kind: 'gate.advised' }>, 'agentId'>,
-): readonly WorkStep[] => {
-  const hold = openHold(steps, file);
-  return hold === undefined
-    ? steps
-    : withStep(steps, {
-        ...hold,
-        advice: [
-          ...hold.advice,
-          { text, titles: rules.map(({ id, title }) => ruleTitle(id, title)) },
-        ],
-      });
-};
-
 export const releaseWrite = (
   steps: readonly WorkStep[],
-  { cards, file }: Omit<Extract<RunEvent, { kind: 'gate.released' }>, 'agentId'>,
+  { cards, file }: Pick<Extract<RunEvent, { kind: 'gate.released' }>, 'cards' | 'file'>,
 ): readonly WorkStep[] => {
   const hold = openHold(steps, file);
   return hold === undefined
