@@ -118,8 +118,8 @@ interface Change {
 }
 
 /**
- * Describes one developer's changes: those under way, the longest at work first so no row hops, and
- * the finished ones, newest first.
+ * Describes one developer's changes: those under way, one at its commit first and then the longest
+ * at work, so a row moves for a commit alone, and the finished ones, newest first.
  */
 interface Fleet {
   login: string;
@@ -127,6 +127,19 @@ interface Fleet {
   owed: Partial<Record<'doc-blocks' | 'findings', Owed>>;
   past: Change[];
 }
+
+const litUp = ({ commit }: ChangeTrail, display: number): boolean => {
+  switch (commit?.state) {
+    case 'committed':
+      return display - commit.display < LandedSeconds;
+    case 'refused':
+    case 'restaged':
+    case 'started':
+      return true;
+    case undefined:
+      return false;
+  }
+};
 
 const fleetsOf = (ctx: FrameContext): Fleet[] => {
   const picked = treeDeveloper(ctx.state, treeTab(ctx));
@@ -152,7 +165,11 @@ const fleetsOf = (ctx: FrameContext): Fleet[] => {
       const own = changes.filter(entry => entry.login === login);
       const atWork = own
         .filter(({ change, isOver }) => !isOver || ctx.display - change.touched < LandedSeconds)
-        .sort((a, b) => a.change.started - b.change.started);
+        .sort(
+          (a, b) =>
+            Number(litUp(b.change, ctx.display)) - Number(litUp(a.change, ctx.display)) ||
+            a.change.started - b.change.started,
+        );
       const open = atWork.length > 0 ? atWork : own.slice(0, 1);
       return {
         login,
@@ -217,19 +234,6 @@ const counter = (label: string, now: number, peak: number): Segment[] => {
     },
     { fg: Palette.muted, text: peak > now ? ` of ${peak}` : '' },
   ];
-};
-
-const litUp = ({ commit }: ChangeTrail, display: number): boolean => {
-  switch (commit?.state) {
-    case 'committed':
-      return display - commit.display < LandedSeconds;
-    case 'refused':
-    case 'restaged':
-    case 'started':
-      return true;
-    case undefined:
-      return false;
-  }
 };
 
 /**

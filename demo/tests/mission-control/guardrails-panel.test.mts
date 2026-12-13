@@ -176,6 +176,35 @@ describe('the guardrails panel', () => {
     expect(footer).toMatch(/tab agents.*← conversations/);
   });
 
+  it('gives the rows to the change whose commit is refused, over one longer at work', () => {
+    const later = 'nick/issue-5';
+    const rows = frameAfter(
+      wrote(agentId, file),
+      {
+        depth: 1,
+        developer: 'nick',
+        id: later,
+        kind: 'node.started',
+        label: 'feat/5-units',
+        name: '#5 Grams to ounces',
+        node: 'session',
+        parent: 'nick',
+      },
+      wrote(later, 'packages/units/src/quantity.mts'),
+      {
+        agentId: later,
+        files: ['packages/units/src/quantity.mts'],
+        findings: 1,
+        id: 'commit-5',
+        kind: 'commit.run',
+        restaged: [],
+        sha: null,
+        state: 'refused',
+      },
+    );
+    expect(rowWith(rows, '■ NICK  ◉')).toContain('#5 Grams to ounces');
+  });
+
   it('keeps the legend of the marks on screen', () => {
     expect(rowWith(frameAfter(), 'SKILL FLOW')).toContain('◉ session  ● agent  ◆ skill  § rule');
   });
