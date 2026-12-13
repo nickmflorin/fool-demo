@@ -26,14 +26,21 @@ import { RunSurroundings } from '../recorder/model/index.mts';
 import { Issues } from '../scenario/content.mts';
 
 import { commitIdentityOf, LiveStartError } from './accounts.mts';
-import { LiveDirectory, prepareCheckout } from './checkout.mts';
+import {
+  checkoutIn,
+  LiveDirectory,
+  packageEnvironmentIn,
+  prepareCheckout,
+  yarnFolderIn,
+} from './checkout.mts';
+import { Confinement } from './confinement.mts';
 import { LiveBoard } from './github/board.mts';
 import { GitHubProxy } from './github/proxy.mts';
 import { Masker } from './mask.mts';
 import { Notices } from './notices.mts';
 import { SessionView } from './session-view.mts';
 import { LiveSession } from './session.mts';
-import { keptEnvironment, temporaryFolderIn } from './settings.mts';
+import { keptEnvironment, lockedIn, temporaryFolderIn } from './settings.mts';
 
 /**
  * Defines a run of real Claude sessions, driven the way a simulated one is.
@@ -87,7 +94,9 @@ export interface LiveWorldOptions {
 interface LiveDeveloper {
   account: LiveAccount;
   checkout: Checkout;
+  confinement: Confinement;
   environment: Readonly<Record<string, string>>;
+  folders: readonly string[];
   proxy: GitHubProxy;
   session: LiveSession | null;
 }
@@ -193,7 +202,11 @@ class LiveRun implements LiveWorld {
         await board.read(new Date(StartMs).toISOString()),
       );
     } catch (error) {
-      await Promise.all([...developers.values()].map(async ({ proxy }) => proxy.close()));
+      await Promise.all(
+        [...developers.values()].map(async ({ confinement, proxy }) =>
+          Promise.all([confinement.close(), proxy.close()]),
+        ),
+      );
       throw error instanceof LiveStartError
         ? error
         : new LiveStartError('GitHub could not be read. Check the connection and try again.', {
@@ -211,20 +224,38 @@ class LiveRun implements LiveWorld {
   ): Promise<LiveDeveloper> {
     const identity = await commitIdentityOf(account, upstream.api);
     const proxy = await GitHubProxy.start({ repository, token: account.token, upstream });
+    const directory = join(LiveDirectory, account.login);
+    const path = checkoutIn(directory, repository);
+    const kept = keptEnvironment(environment);
     const own = {
-      ...keptEnvironment(environment),
+      ...kept,
       ...proxy.environment,
       ...identity,
       ...temporaryFolderIn(join(proxy.directory, 'tmp')),
+      ...packageEnvironmentIn(directory),
     };
+    const folders = [
+      yarnFolderIn(directory),
+      '/tmp',
+      '/private/tmp',
+      tmpdir(),
+      join(homedir(), '.claude', 'projects', path.replaceAll(/[^a-zA-Z0-9]/g, '-')),
+    ];
+    const confinement = await Confinement.start({
+      folders: [path, ...folders],
+      judgeEnvironment: kept,
+      locked: lockedIn(path),
+      sockets: [proxy.socket],
+    });
     const checkout = prepare({
-      directory: join(LiveDirectory, account.login),
+      confinement,
+      directory,
       environment: own,
       repository,
     });
     // It is waited for where the session starts, and a failure is told there.
     checkout.ready.catch(() => undefined);
-    return { account, checkout, environment: own, proxy, session: null };
+    return { account, checkout, confinement, environment: own, folders, proxy, session: null };
   }
 
   public addDeveloper(): Developer {
@@ -314,9 +345,9 @@ class LiveRun implements LiveWorld {
       clearTimeout(this.#polling);
     }
     await Promise.all(
-      [...this.#developers.values()].map(async ({ proxy, session }) => {
+      [...this.#developers.values()].map(async ({ confinement, proxy, session }) => {
         await session?.stop();
-        await proxy.close();
+        await Promise.all([confinement.close(), proxy.close()]);
       }),
     );
     process.off('exit', this.#kill);
@@ -406,19 +437,10 @@ class LiveRun implements LiveWorld {
   #start(developer: LiveDeveloper): LiveSession {
     return LiveSession.start({
       checkout: developer.checkout,
+      confinement: developer.confinement.environment,
       developer: { id: developer.account.login, name: developer.account.name },
       environment: developer.environment,
-      folders: [
-        '/tmp',
-        '/private/tmp',
-        tmpdir(),
-        join(
-          homedir(),
-          '.claude',
-          'projects',
-          developer.checkout.path.replaceAll(/[^a-zA-Z0-9]/g, '-'),
-        ),
-      ],
+      folders: developer.folders,
       launch: this.#options.launch ?? query,
       level: this.#options.level,
       masker: this.#masker,

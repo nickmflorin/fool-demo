@@ -26,6 +26,10 @@ export interface LiveSessionOptions {
    * The session's own clone of the repository. The session starts once it is ready.
    */
   checkout: Checkout;
+  /**
+   * What has Claude Code run every command and hook confined.
+   */
+  confinement: Readonly<Record<string, string>>;
   developer: { id: string; name: string };
   environment: Readonly<Record<string, string>>;
   /**
@@ -358,6 +362,7 @@ export class LiveSession {
       env: {
         ...this.#options.environment,
         ...levelEnvironment(this.#options.level),
+        ...this.#options.confinement,
         CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
         // cspell:ignore CLAUDEAI -- the variable is Claude Code's own.
         ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
@@ -390,6 +395,8 @@ export class LiveSession {
       model: this.#options.level.model,
       permissionMode: 'default',
       sandbox: sandboxOf({ folders, socket: this.#options.socket }),
+      // Given here too, where no settings file of the checkout can change it.
+      settings: { env: { ...this.#options.confinement } },
       settingSources: ['project', 'local'],
       spawnClaudeCodeProcess: ({ args, command, cwd, env }) => {
         // A group of its own, so that ending it ends every command it started.

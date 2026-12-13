@@ -58,6 +58,30 @@ const opened = () => {
 };
 
 describe('what a live session is told of GitHub', () => {
+  it('tells the author once that the work below a stacked pull request has merged', () => {
+    const { notices } = opened();
+
+    const after = (state: PullRequest['state']) =>
+      notices
+        .after(
+          {
+            issues: [],
+            pullRequests: [
+              pull({ state }),
+              pull({ baseRefName: 'fix/one', headRefName: 'fix/two', number: 13 }),
+            ],
+            viewer: Nick,
+          },
+          [],
+          { answered: new Set(), verdicts: new Map() },
+        )
+        .map(({ note }) => note);
+
+    expect(after('OPEN')).not.toContain('#13 is based on merged work');
+    expect(after('MERGED')).toContain('#13 is based on merged work');
+    expect(after('MERGED')).not.toContain('#13 is based on merged work');
+  });
+
   it('tells the author that CI failed, once for each time it does', () => {
     const { after } = opened();
     expect(after({ checks: 'PENDING' })).toStrictEqual([]);

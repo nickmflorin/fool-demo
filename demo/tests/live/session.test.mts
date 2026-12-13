@@ -27,6 +27,7 @@ const started = () => {
 
   const session = LiveSession.start({
     checkout: { path: '/checkout', ready: Promise.resolve() },
+    confinement: {},
     developer: { id: 'nick', name: 'Nick' },
     environment: { GH_TOKEN: 'held-by-the-demo' },
     folders: ['/tmp'],
