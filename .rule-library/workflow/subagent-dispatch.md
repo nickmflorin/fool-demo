@@ -43,9 +43,6 @@ Work that breaks any of these is split before it is dispatched.
   workspace that fixes a finding writes the spec that pins it, taking the testing rules at its first
   spec write, while the workspace's fixes and specs together stay within the five-file limit above.
   Past that limit the specs go to the `test-writer` agent.
-- **Under `issues-implementing`, the `issue-implementer` writes the specs of the issue it
-  implements**, taking the testing rules at its first spec write. <!-- <--- DEMO ONLY --->
-  issues-implementing: who writes an implemented issue's specs -->
 - **Prose passes and spec passes are batched: one `prose-writer` pass and one `test-writer` pass per
   commit and per workspace, never one per code piece.**
 - Where the work has a plan document, each package (its files, the constructs it adds and the agent
@@ -403,10 +400,11 @@ Correct: the brief carries the edited instructions to an agent the session runs 
   type. It is pinned to Sonnet at `medium`, so a call that names no pair runs there, and its
   declared tiers admit Sonnet and Opus at `low` and `medium` only, so a call that names Opus at
   `medium` for a piece needing judgment runs there.
-- **A code piece goes to `planned-code-writer` for new code a plan designs, to `code-fixer` for a
-  fix, or to `code-mover` for a move, never to `worker`.** Each declares the four tools a code piece
-  uses (`Read`, `Edit`, `Write`, `Bash`), where `worker` keeps every tool apart from `Artifact` and
-  starts larger by the whole tool list, a cost every later call replays.
+- **A code piece goes to `planned-code-writer` for code a plan designs, a bug's fix in an issue's
+  plan included, to `code-fixer` for any other fix, or to `code-mover` for a move, never to
+  `worker`.** Each declares the four tools a code piece uses (`Read`, `Edit`, `Write`, `Bash`),
+  where `worker` keeps every tool apart from `Artifact` and starts larger by the whole tool list, a
+  cost every later call replays.
 - **A change to a pull request's branch made for an orchestrating session goes to `pr-writer`**,
   launched with worktree isolation, one unit to a launch and one writer to a pull request at a time.
 - **A pull request's branch is changed through a `pr-writer` that the session owning the pull

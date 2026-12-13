@@ -1,5 +1,5 @@
 ---
-applyTo: '**/*seed*.*,**/*fixture*.*,**/seed/**,**/fixtures/**'
+applyTo: '**/*seed*.*,**/*fixture*.*,**/fixtures/**,**/seed/**'
 description:
   'Seed and fixture data for anything that renders a collection covers 0, 1, 5, 50 and 500 records'
 excludeAgent: 'code-review'

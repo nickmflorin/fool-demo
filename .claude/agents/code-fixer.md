@@ -5,7 +5,7 @@ description:
   that pins each fix when the brief says to: a review comment answered, a defect corrected, a lint
   or type finding resolved, a small behavior change that is already decided. Use it for a fix whose
   design the brief settles, or a design-level finding of a self-review that is not a big decision.
-  Never for new code that a plan designs, which is the planned-code-writer agent, never for a move,
+  Never for code that a plan designs, which is the planned-code-writer agent, never for a move,
   which is the code-mover agent, and never for a step that still needs a big decision, which stays
   with the session that has the conversation. It runs no checker and reports each file it changed
   with the finding it fixed; the session that launched it reviews and commits.'

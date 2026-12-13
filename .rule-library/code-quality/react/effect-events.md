@@ -5,9 +5,9 @@ description:
   effect'
 paths:
   - '**/*.tsx'
-  - '**/use-*.ts'
 select:
   acts: ['fence', 'design-document']
+  anticipates: ['**/use-*.ts']
   exclude: ['<spec-file>']
 enforcement:
   - type: 'review'

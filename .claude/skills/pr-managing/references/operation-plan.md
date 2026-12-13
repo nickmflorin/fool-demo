@@ -277,5 +277,6 @@ The step is one of its operation's steps, in order:
 | `verify`    | `queued`, `planning`, `checking`, `fixing`, `done`   |
 
 <!-- <--- DEMO ONLY ---> implement: an issue-implementing unit, for unattended runs -->
-An `implement` unit is an issue's, and `pr-managing:plan` refuses one: the `issues-implementing`
-skill starts it, keyed on the board by the issue's number until its draft pull request opens.
+
+An `implement` unit is an issue's, and `pr-managing:plan` refuses one: the `backlog-working` skill
+records it, keyed on the board by the issue's number until its draft pull request opens.

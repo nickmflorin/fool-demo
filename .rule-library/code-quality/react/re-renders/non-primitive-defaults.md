@@ -4,9 +4,9 @@ description:
   constant'
 paths:
   - '**/*.tsx'
-  - '**/use-*.ts'
 select:
   acts: ['fence', 'design-document']
+  anticipates: ['**/use-*.ts']
 enforcement:
   - type: 'review'
     'on': ['production']
