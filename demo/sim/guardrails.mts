@@ -253,6 +253,28 @@ export class Guardrails {
   }
 
   /**
+   * Holds a stop on what its checks left and on what the judge found, where there is any.
+   */
+  public stopHeld(agentId: string, problems: number, scope: 'agent' | 'turn' = 'agent'): void {
+    const findings =
+      problems + this.#stoppedRuns(agentId, scope).filter(({ finding }) => finding !== null).length;
+    if (findings > 0) {
+      this.#sim.emit('hook', {
+        agentId,
+        findings,
+        id: `${agentId}-stop`,
+        kind: 'stop.run',
+        scope,
+        state: 'held',
+        text:
+          `check-runner (${StopTriggers[scope]}) holds the turn on ` +
+          `${String(findings)} finding(s).`,
+      });
+      this.#sim.nodeState(agentId, 'held', `at stop · ${counted(findings, 'finding')}`);
+    }
+  }
+
+  /**
    * Ends a stop: what held it is fixed. A turn's stop covers what every agent of the session wrote.
    */
   public stopped(agentId: string, scope: 'agent' | 'turn' = 'agent'): void {
@@ -270,33 +292,15 @@ export class Guardrails {
     });
   }
 
-  /**
-   * Starts a stop, which the problems of its checks and the judge's findings hold.
-   */
-  public stopping(agentId: string, problems: number, scope: 'agent' | 'turn' = 'agent'): void {
-    const tell = (state: 'held' | 'started', findings: number, text?: string): void => {
-      this.#sim.emit('hook', {
-        agentId,
-        findings,
-        id: `${agentId}-stop`,
-        kind: 'stop.run',
-        scope,
-        state,
-        ...(text === undefined ? {} : { text }),
-      });
-    };
-
-    tell('started', 0);
-    const findings =
-      problems + this.#stoppedRuns(agentId, scope).filter(({ finding }) => finding !== null).length;
-    if (findings > 0) {
-      tell(
-        'held',
-        findings,
-        `check-runner (${StopTriggers[scope]}) holds the turn on ${String(findings)} finding(s).`,
-      );
-      this.#sim.nodeState(agentId, 'held', `at stop · ${counted(findings, 'finding')}`);
-    }
+  public stopping(agentId: string, scope: 'agent' | 'turn' = 'agent'): void {
+    this.#sim.emit('hook', {
+      agentId,
+      findings: 0,
+      id: `${agentId}-stop`,
+      kind: 'stop.run',
+      scope,
+      state: 'started',
+    });
   }
 
   /**
