@@ -245,12 +245,57 @@ const planIn = (
 export const plannedIssue = (text: string): null | number => planIn(text, [])?.plan.issue ?? null;
 
 /**
+ * Defines the skills whose report gives a plan that stands on a draft pull request.
+ */
+const DraftPlanSkills: ReadonlySet<string> = new Set(['docs-revising-plan', 'docs-writing-plan']);
+
+/**
+ * Reads the report a live session closes a plan page with, which names the pull request the plan
+ * stands on. A revision reports what changed and not the whole plan, so it has an id of its own and
+ * leaves the plan before it in full.
+ */
+const draftPlanIn = (text: string, entries: readonly ChatEntry[]): null | ProposedPlan => {
+  const asked = entries.slice(entries.findLastIndex(({ kind }) => kind === 'prompt'));
+  const skill = asked.findLast(entry => entry.kind === 'skill');
+  const said = text.split('\n').filter(line => line.trim() !== '');
+  const pullRequest = /\b(?:PR|pull request)\b[^\n]*?#(\d+)/i.exec(text)?.at(1);
+  if (
+    skill?.kind !== 'skill' ||
+    !DraftPlanSkills.has(skill.name) ||
+    said.length < PlanLines ||
+    pullRequest === undefined
+  ) {
+    return null;
+  }
+  const id = `pull/${pullRequest}/`;
+  const earlier = entries.filter(
+    (entry): entry is ProposedPlan => entry.kind === 'plan' && entry.id.startsWith(id),
+  );
+  const named = [text, ...asked.flatMap(entry => (entry.kind === 'prompt' ? entry.text : []))]
+    .map(words => /\bissue #?(\d+)/i.exec(words)?.at(1))
+    .find(number => number !== undefined);
+  const issue = earlier.at(0)?.issue ?? Number(named);
+  return Number.isNaN(issue)
+    ? null
+    : {
+        id: `${id}${earlier.length}`,
+        issue,
+        kind: 'plan',
+        lines: [`Plan for #${issue} on draft PR #${pullRequest}`, ...said].map(line => ({
+          isChanged: false,
+          text: line,
+        })),
+        revision: earlier.length,
+      };
+};
+
+/**
  * Returns what a session's message adds to the conversation: its words, and the plan it gives.
  */
 const messageOf = (text: string, entries: readonly ChatEntry[]): readonly ChatEntry[] => {
   const found = planIn(text, entries);
   return found === null
-    ? [{ kind: 'message', text }]
+    ? [draftPlanIn(text, entries) ?? { kind: 'message', text }]
     : [
         ...(found.before === '' ? [] : [{ kind: 'message' as const, text: found.before }]),
         found.plan,
