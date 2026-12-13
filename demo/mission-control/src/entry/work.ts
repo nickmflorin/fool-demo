@@ -28,6 +28,10 @@ export type WorkStep =
       kind: 'finding';
       line: null | number;
       message: string;
+      /**
+       * The run's second it was raised at, which the findings of one hook's run share.
+       */
+      raisedAt: number;
       stage: CodeStage;
       tool: FindingTool | null;
     }

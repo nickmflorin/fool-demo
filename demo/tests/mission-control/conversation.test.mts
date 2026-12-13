@@ -279,6 +279,13 @@ describe('a check that steps in', () => {
     ]);
   });
 
+  it('keeps when each finding was raised, so two stops are never told as one', () => {
+    expect(stepsOf([raised, { ...raised, id: 'f2' }])).toMatchObject([
+      { id: 'f1', raisedAt: 20 },
+      { id: 'f2', raisedAt: 30 },
+    ]);
+  });
+
   it('settles a failed check that named no finding when the check passes', () => {
     expect(stepsOf([ran('failed', '1 to fix'), ran('passed')])).toMatchObject([
       { check: 'lint', fixedBy: 'agent', kind: 'finding' },

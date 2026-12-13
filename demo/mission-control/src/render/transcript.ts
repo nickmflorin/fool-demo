@@ -59,9 +59,10 @@ export const callText = ({ detail, tool }: StepOf<'call'>): string =>
 
 /**
  * Defines what each moment's checks say where a finding is left for the agent, in the hooks' words.
+ * Only the formatter runs after a write, and it rewrites what it finds.
  */
 const HoldWords = {
-  'after-write': 'check-runner (after-write) reports',
+  'after-write': 'check-runner rewrote',
   ci: 'CI fails on',
   commit: 'check-runner (at-commit) refuses the commit on',
   push: 'check-runner (at-push) refuses the push on',
@@ -263,7 +264,7 @@ const stepLines = (
 };
 
 /**
- * Lays out steps in order, with findings one after another that a hook told together as one notice.
+ * Lays out steps in order, with the findings one run of a hook raised as one notice.
  */
 const stepsLines = (
   steps: readonly WorkStep[],
@@ -277,6 +278,7 @@ const stepsLines = (
       const last = group.at(-1);
       return last?.kind === 'finding' &&
         step.kind === 'finding' &&
+        last.raisedAt === step.raisedAt &&
         noticeOf(last) === noticeOf(step)
         ? [...groups.slice(0, -1), [...group, step]]
         : [...groups, [step]];

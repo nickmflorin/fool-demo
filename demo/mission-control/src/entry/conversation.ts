@@ -375,6 +375,7 @@ const called = (
 const checked = (
   chat: Chat,
   { agentId, check, detail, file, seq, stage, state }: EventOf<'check.run'>,
+  raisedAt: number,
 ): Chat => {
   switch (stage) {
     case 'after-write':
@@ -403,6 +404,7 @@ const checked = (
               kind: 'finding',
               line: null,
               message: `${check}: ${detail ?? 'failed'}`,
+              raisedAt,
               stage,
               tool: null,
             }),
@@ -584,7 +586,7 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
         isYourMove: event.state === 'yours',
       }));
     case 'check.run':
-      return checked(chat, event);
+      return checked(chat, event, logAt);
     case 'ci.run':
       return event.state === 'started'
         ? withChecks(chat, event.pullRequest, { failures: [] })
@@ -616,6 +618,7 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
           kind: 'finding',
           line: event.line,
           message: event.message,
+          raisedAt: logAt,
           stage: event.stage,
           tool: event.tool,
         }),
