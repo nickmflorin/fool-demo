@@ -130,6 +130,11 @@ const refusalOf = ({ reason }: Extract<Verdict, { allowed: false }>): string =>
  */
 export const NotTheDeveloper = '[News from GitHub, not the developer speaking.]';
 
+/**
+ * Defines how it ends, so that news does not take the place of what the session was doing.
+ */
+const GoOn = 'Then go on with whatever the developer asked for that is not done yet.';
+
 const Recommended = /\(recommended\)/i;
 const Declines = /^(?:not now|no\b|don['’]t|do not|ignore|skip|leave|hold|later|never)/i;
 
@@ -227,7 +232,7 @@ export class LiveSession {
    */
   public notify(text: string, note: string): void {
     this.#tell(this.#view.notice(note));
-    this.#inbox.push(`${NotTheDeveloper} ${text}`);
+    this.#inbox.push(`${NotTheDeveloper} ${text} ${GoOn}`);
     this.#wake();
   }
 

@@ -140,6 +140,11 @@ const Checks = {
   SUCCESS: CheckSteps.passed,
 } as const satisfies Record<string, Step>;
 
+const IsOpen = { CLOSED: false, MERGED: false, OPEN: true } as const satisfies Record<
+  PullRequest['state'],
+  boolean
+>;
+
 /**
  * Defines the step a pull request is at, by its state on GitHub and what its checks say.
  */
@@ -207,6 +212,10 @@ export class LiveBoard {
    * The pull requests whose author asked the developer who wanted changes to look again.
    */
   readonly #answered = new Set<number>();
+  /**
+   * The pull requests that have been open while the run was.
+   */
+  readonly #ofThisRun = new Set<number>();
   readonly #options: LiveBoardOptions;
   /**
    * What each pull request looked like when its reviews were last read.
@@ -332,7 +341,12 @@ export class LiveBoard {
       pr.reviewThreads.nodes,
       pr.reviewDecision,
     ]);
+    // One that was over before the run opened is an earlier run's.
+    if (IsOpen[pr.state]) {
+      this.#ofThisRun.add(pr.number);
+    }
     if (
+      !this.#ofThisRun.has(pr.number) ||
       pr.reviews.totalCount === 0 ||
       (this.#read.get(pr.number) === looks && !this.#waitsForAnother(pr.number))
     ) {
