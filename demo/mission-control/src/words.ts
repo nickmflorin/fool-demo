@@ -87,3 +87,27 @@ export const plainRule = (rule: string): string => (rule === 'prettier' ? 'forma
  * Returns a path's file name.
  */
 export const baseName = (path: string): string => path.split('/').pop() ?? path;
+
+/**
+ * Returns Markdown a session wrote as a tile can show it: a link as its words, a table's row as its
+ * cells, and no code fence. A pictograph is left out, since a terminal draws it two cells wide and
+ * moves the rest of its row.
+ */
+export const readable = (markdown: string): string =>
+  markdown
+    .split('\n')
+    .filter(line => !/^\s*(?:```|\|?(?:\s*:?-{3,}:?\s*\|)+)/.test(line))
+    .map(line =>
+      line
+        .replace(/^\s*\|(.+)\|\s*$/, (_, cells: string) =>
+          cells
+            .split('|')
+            .map(cell => cell.trim())
+            .join(' · '),
+        )
+        .replaceAll(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replaceAll('✅', '✓')
+        .replaceAll('❌', '✗')
+        .replaceAll(/\p{Emoji_Presentation}\uFE0F?\s?/gu, ''),
+    )
+    .join('\n');
