@@ -67,8 +67,19 @@ const declineOf = (sim: Sim, severity: Severity): CommentSeed['reply'] => {
   }
 };
 
+/**
+ * Returns the files of a pull request a finding can be about: the specs for one the test reviewer
+ * raises, and the source for any other, or every file where there are none of those.
+ */
+const filesFor = ({ files }: PrState, seed: FindingSeed): readonly string[] => {
+  const isOfSpecs = GenericFindings.tests.includes(seed);
+  const fitting = files.filter(file => file.includes('/tests/') === isOfSpecs);
+  return fitting.length === 0 ? files : fitting;
+};
+
 const genericComment = (sim: Sim, pr: PrState, seed: FindingSeed): CommentSeed => {
-  const file = pr.files[sim.rng.int(0, Math.max(0, pr.files.length - 1))] ?? 'src/index.mts';
+  const files = filesFor(pr, seed);
+  const file = files[sim.rng.int(0, Math.max(0, files.length - 1))] ?? 'src/index.mts';
   const reply = declineOf(sim, seed.severity);
   return {
     body: seed.body,
@@ -140,7 +151,10 @@ const planOf = (sim: Sim, reviewer: DeveloperId, pr: PrState): ReviewPlan => {
     pr.firstReview = null;
     return plan;
   }
-  const pool = sim.rng.shuffled(Object.values(GenericFindings).flat());
+  const raised = new Set(pr.threads.map(({ title }) => title));
+  const pool = sim.rng
+    .shuffled(Object.values(GenericFindings).flat())
+    .filter(({ title }) => !raised.has(title));
   if (self) {
     const count = sim.rng.int(2, 3);
     return {

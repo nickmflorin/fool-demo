@@ -280,6 +280,7 @@ export function* settlePlanPage(
         sim.nodeState(skill, 'running');
         sim.nodeStep(skill, 'note', `plan changed: ${answer.change}`);
         yield* writeFile(sim, session, pr.number, page, {
+          change: [`+- ${PlanDate}: ${answer.change}`],
           gate: null,
           pace: 'fix',
           tool: 'Edit',

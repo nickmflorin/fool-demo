@@ -47,6 +47,10 @@ export interface Thread {
   resolved: boolean;
   reviewer: DeveloperId;
   severity: Severity;
+  /**
+   * A few words naming what it is about.
+   */
+  title: string;
 }
 
 export interface CiRun {
@@ -426,6 +430,7 @@ export class Sim {
       line: number;
       reply: Thread['reply'];
       severity: Severity;
+      title: string;
     },
   ): Thread {
     this.#threadCount += 1;
