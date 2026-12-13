@@ -364,8 +364,10 @@ const drawTile = (
   lines.slice(start, end).forEach((line, index) => grid.segments(x, from + 1 + index, line, size));
   const prompt = promptAt === null ? undefined : lines[promptAt];
   if (prompt !== undefined && promptAt !== null && promptAt < start && tile.scroll === 0) {
-    // What was asked stays in sight while its answer grows past the top.
+    /* What was asked stays in sight while its answer grows past the top, apart from the line cut
+       short under it. */
     grid.put(x, from + 1, ' '.repeat(size), Plain);
+    grid.put(x, from + 2, ' '.repeat(size), Plain);
     const isCut = (lines[promptAt + 1]?.length ?? 0) > 0;
     grid.segments(x, from + 1, isCut ? [...prompt, { ...Faint, text: ' …' }] : prompt, size);
   }
