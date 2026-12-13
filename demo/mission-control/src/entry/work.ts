@@ -30,22 +30,6 @@ export interface WriteChange {
 export type WorkStep =
   | {
       /**
-       * How many of its rules a requirements card released, or null where the log does not say.
-       */
-      cards: null | number;
-      /**
-       * How many rules hold it, which can be more than the event names.
-       */
-      count: number;
-      file: string;
-      id: string;
-      isReleased: boolean;
-      kind: 'hold';
-      rules: readonly HeldRule[];
-      tool: string;
-    }
-  | {
-      /**
        * The checks that passed on it.
        */
       checks: readonly string[];
@@ -92,6 +76,27 @@ export type WorkStep =
       raisedAt: number;
       stage: CodeStage;
       tool: FindingTool | null;
+    }
+  | {
+      /**
+       * What its hook says of rules that attach to the write without holding it, each with the
+       * titles of those it names.
+       */
+      advice: readonly { text: string; titles: readonly string[] }[];
+      /**
+       * How many of its rules a requirements card released, or null where the log does not say.
+       */
+      cards: null | number;
+      /**
+       * How many rules hold it, which can be more than the event names.
+       */
+      count: number;
+      file: string;
+      id: string;
+      isReleased: boolean;
+      kind: 'hold';
+      rules: readonly HeldRule[];
+      tool: string;
     }
   | { agent: string; id: string; kind: 'agent' }
   | {
@@ -345,6 +350,7 @@ export const holdWrite = (
       step.kind === 'call' && step.state === 'running' && step.detail === file,
   );
   return withStep(steps, {
+    advice: [],
     cards: null,
     count: Math.max(rules.length, Number(HeldCount.exec(text ?? '')?.at(1) ?? 0)),
     file,
@@ -358,6 +364,25 @@ export const holdWrite = (
     })),
     tool: write?.tool ?? 'Edit',
   });
+};
+
+/**
+ * Adds to a held write the rules its hook only advises.
+ */
+export const adviseWrite = (
+  steps: readonly WorkStep[],
+  { file, rules, text }: Omit<Extract<RunEvent, { kind: 'gate.advised' }>, 'agentId'>,
+): readonly WorkStep[] => {
+  const hold = openHold(steps, file);
+  return hold === undefined
+    ? steps
+    : withStep(steps, {
+        ...hold,
+        advice: [
+          ...hold.advice,
+          { text, titles: rules.map(({ id, title }) => ruleTitle(id, title)) },
+        ],
+      });
 };
 
 export const releaseWrite = (

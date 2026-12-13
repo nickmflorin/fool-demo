@@ -127,6 +127,32 @@ describe('a write a live session has held', () => {
   });
 });
 
+describe('a held write whose hook advises more rules', () => {
+  const advised = (text: string, rules: { id: string; title: string }[]): Body => ({
+    agentId: 'n3',
+    file: File,
+    id: 'advice',
+    kind: 'gate.advised',
+    rules,
+    text,
+  });
+
+  it.each([
+    [
+      advised(`WRITE ADVISORY: 1 rule(s) attach on write for ${File}`, [
+        { id: 'code-quality/reuse-before-creating', title: 'Reuse Before Creating' },
+      ]),
+      'WRITE ADVISORY: 1 rule(s) attach on write §\u00a0Reuse\u00a0Before\u00a0Creating',
+    ],
+    [
+      advised(`WRITE SCOPE: 14 further rule(s) attach on write for ${File}, and the part`, []),
+      'WRITE SCOPE: 14 further rule(s) attach on write',
+    ],
+  ])("says so in its hook's words, once the write is made again too", (advice, words) => {
+    expect(linesOf([Session, started('n3'), Held, advice, Released]).join('\n')).toContain(words);
+  });
+});
+
 describe('a stop that finds more while its first finding is fixed', () => {
   const found = (id: string, line: number): Body => ({
     agentId: 'nick/orchestrator',
