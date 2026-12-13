@@ -39,6 +39,11 @@ describe('needsReorder', () => {
       true,
     ],
     [
+      'stock at a fractional threshold in another unit',
+      { ...Item, stock: quantity(1001, 'g'), threshold: quantity(1.001, 'kg') },
+      true,
+    ],
+    [
       'stock above a threshold of zero',
       { ...Item, stock: quantity(1, 'kg'), threshold: quantity(0, 'kg') },
       false,

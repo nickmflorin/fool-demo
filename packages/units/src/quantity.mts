@@ -25,14 +25,21 @@ export const quantity = (amount: number, unit: Unit): Quantity => {
   return { amount, unit };
 };
 
+/**
+ * Defines the scale to which a converted amount is rounded.
+ *
+ * Multiplying by one base factor and dividing by another leaves IEEE 754 floating-point error, so
+ * 1.001 kg converts to 1000.9999999999999 g and two equal quantities compare as unequal. Rounding
+ * to ten decimal places removes that error.
+ */
+const ConversionRoundingFactor = 1e10;
+
 export const convert = (value: Quantity, to: Unit): Quantity => {
   if (dimensionOf(value.unit) !== dimensionOf(to)) {
     throw new UnitMismatchError({ from: value.unit, to });
   }
-  return quantity(
-    (value.amount * UnitModels[value.unit].baseFactor) / UnitModels[to].baseFactor,
-    to,
-  );
+  const amount = (value.amount * UnitModels[value.unit].baseFactor) / UnitModels[to].baseFactor;
+  return quantity(Math.round(amount * ConversionRoundingFactor) / ConversionRoundingFactor, to);
 };
 
 export const add = (left: Quantity, right: Quantity): Quantity =>

@@ -49,6 +49,7 @@ describe('convert', () => {
     ['grams to kilograms', 500, 'g', 'kg', 0.5],
     ['liters to milliliters', 2, 'l', 'ml', 2000],
     ['milliliters to liters', 250, 'ml', 'l', 0.25],
+    ['a fractional amount without floating-point error', 1.001, 'kg', 'g', 1001],
     ['a unit to itself', 3, 'count', 'count', 3],
   ])('converts %s', (_label, amount, from, to, expected) => {
     expect(convert(quantity(amount, from), to)).toStrictEqual({ amount: expected, unit: to });
@@ -104,6 +105,7 @@ describe('compare', () => {
     ['a smaller left', 1, 'kg', 2000, 'g', -1],
     ['a larger left', 2, 'l', 500, 'ml', 1],
     ['equal quantities in different units', 1, 'kg', 1000, 'g', 0],
+    ['equal fractional quantities in different units', 1001, 'g', 1.001, 'kg', 0],
     ['equal quantities in one unit', 4, 'count', 4, 'count', 0],
   ])('orders %s', (_label, leftAmount, leftUnit, rightAmount, rightUnit, expected) => {
     expect(compare(quantity(leftAmount, leftUnit), quantity(rightAmount, rightUnit))).toBe(
