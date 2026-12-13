@@ -71,6 +71,11 @@ work tree, and steps tabs elsewhere. Hovering names what a click does at the foo
 
 ### Conversations in LIVE
 
+Opening LIVE puts the real board back to its start without asking: it says how many pull requests an
+earlier run left, closes them, and files the ten issues again, step by step on screen, before
+anything can be typed. `--keep-board` leaves the board as it is, which is how to come back to a run
+after leaving it. A switch to LIVE in the menu asks first.
+
 In LIVE the same two conversations are held with real Claude sessions, one a developer. None starts
 before the presenter sends something and answers `y` to the question that follows; any other key
 puts the words back in the input. Every line of the menu that leaves the conversations, quitting

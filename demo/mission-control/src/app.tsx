@@ -14,7 +14,7 @@ import type { MenuAction, MenuQuestion } from './menu.ts';
 import type { MouseEvent } from './mouse.ts';
 import type { TimelineOptions } from './player.ts';
 import type { ProfileStore, RunProfile } from './profiles.ts';
-import type { Desk, PanelId, ProfileBadge } from './render/context.ts';
+import type { Desk, PanelId } from './render/context.ts';
 import type { ControlModel, ControlPhase } from './render/control.ts';
 import type { Grid, Segment } from './render/grid.ts';
 import type { DeskMove } from './render/nav.ts';
@@ -24,6 +24,7 @@ import type { Show } from './segments.ts';
 import type { BoardState } from './state.ts';
 import type { Key } from 'ink';
 
+import { shownProfile } from './agents/live.ts';
 import { applyLine, startRun } from './control/state.ts';
 import { drawEngine, engineRepo, stepEngine } from './engine.ts';
 import { releaseWords, returnWords } from './entry/host.ts';
@@ -392,12 +393,7 @@ export const App = ({
     stopping: false,
     watcher: directLive ? newWatcher(liveFile) : null,
   });
-  const badge = (): ProfileBadge => ({
-    agents: model.profile.agents,
-    ci: model.profile.ci,
-    github: model.profile.github,
-    name: model.profile.name,
-  });
+  const badge = () => shownProfile(model.profile, liveAgents.isRehearsal);
 
   /**
    * Returns the engine run on screen.
@@ -649,13 +645,15 @@ export const App = ({
     checkStatus(true);
   };
 
-  const menuLines = () =>
-    menuItems({
+  const menuLines = () => {
+    const next = nextMode(profiles.list(), model.profile);
+    return menuItems({
       isAlone,
       mouse: mouse === null ? null : model.mouse,
-      next: nextMode(profiles.list(), model.profile),
+      next: next === null ? null : shownProfile(next, liveAgents.isRehearsal),
       profile: model.profile,
     });
+  };
 
   /**
    * Does what a line of the menu says, for every line that leaves the screen.
@@ -703,9 +701,10 @@ export const App = ({
       case 'reset':
       case 'seed':
         menu.question = menuQuestion(action, {
+          isRehearsal: liveAgents.isRehearsal,
           isUnderWay: (model.conversation?.entry.sent ?? 0) > 0,
           originOf: liveAgents.repository,
-          profile: model.profile,
+          profile: { agents: badge().agents, github: model.profile.github },
           resetsNext: liveAgents.resetsBoard && opensLive(nextMode(profiles.list(), model.profile)),
         });
         if (menu.question === null) {
@@ -724,7 +723,14 @@ export const App = ({
    */
   const askToStart = ({ entry }: ConversationSession): void => {
     if (model.menu === null && (entry.held?.length ?? 0) > 0) {
-      openMenu('', false, startQuestion(liveAgents.repository));
+      openMenu(
+        '',
+        false,
+        startQuestion({
+          isRehearsal: liveAgents.isRehearsal,
+          originOf: liveAgents.repository,
+        }),
+      );
     }
   };
 

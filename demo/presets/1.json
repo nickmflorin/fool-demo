@@ -7,7 +7,7 @@
       "name": "Nick",
       "turns": [
         {
-          "prompt": "pick up issue {{low-stock-boundary}} and get a PR open, self reviewed, stack on top of it for issue {{reorder-case-size}}, get them self reviewed and ready to go, and at the same time please review my colleague's PR once he opens it"
+          "prompt": "pick up issue {{low-stock-boundary}} and get a PR open and self reviewed, then stack issue {{reorder-case-size}} on top of it and get both self reviewed and ready to go. Meanwhile my teammate {{teammate}} is working on issue {{expiry-window}}, listing the items that expire within a number of days. Once their PR is open and in the review queue, please review it"
         }
       ]
     },
@@ -15,7 +15,7 @@
       "name": "Teammate",
       "turns": [
         {
-          "prompt": "pick up issue {{expiry-window}}, get a draft PR open and do a self review, and review Nick's PR once it's ready"
+          "prompt": "pick up issue {{expiry-window}}, get a draft PR open and do a self review. {{presenter}} is fixing the low-stock boundary in issue {{low-stock-boundary}} and rounding reorders up to whole cases in issue {{reorder-case-size}}. Once his PRs are open and ready for review, please review them"
         }
       ]
     }

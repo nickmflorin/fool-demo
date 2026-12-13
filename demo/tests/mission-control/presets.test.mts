@@ -5,13 +5,15 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { typingTimes } from '../../mission-control/src/entry/presenter.ts';
-import { loadPreset, numberPrompts } from '../../mission-control/src/entry/presets.ts';
+import { fillPrompts, loadPreset } from '../../mission-control/src/entry/presets.ts';
 import { promptSeconds } from '../../mission-control/src/entry/typing.ts';
 
 const turn = (prompt: string, delay?: number) => ({
   ...(delay === undefined ? {} : { delay }),
   prompt,
 });
+
+const names = { presenter: '@nick', teammate: '@friend' };
 
 type Turn = ReturnType<typeof turn>;
 
@@ -67,14 +69,16 @@ describe('a preset', () => {
 
   describe('the issues a prompt names', () => {
     it('are written with the numbers the board gave them', () => {
-      const numbered = numberPrompts(load(preset([turn('pick up {{expiry-window}}')], [])), [
-        { key: 'expiry-window', number: 81 },
-      ]);
+      const numbered = fillPrompts(
+        load(preset([turn('pick up {{expiry-window}}')], [])),
+        [{ key: 'expiry-window', number: 81 }],
+        names,
+      );
       expect(numbered.developers.at(0)?.turns.at(0)?.prompt).toBe('pick up 81');
     });
 
     it('must be on the board', () => {
-      expect(() => numberPrompts(load(preset([turn('pick up {{gone}}')], [])), [])).toThrow(
+      expect(() => fillPrompts(load(preset([turn('pick up {{gone}}')], [])), [], names)).toThrow(
         'Preset spec, Nick: No seeded issue has the key "gone".',
       );
     });

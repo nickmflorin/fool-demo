@@ -1,4 +1,5 @@
 import type { RunProfile } from './profiles.ts';
+import type { AgentSource, ProfileBadge } from './render/context.ts';
 
 /**
  * Defines what the menu can do.
@@ -30,21 +31,22 @@ export interface MenuSetting {
   /**
    * The mode the menu switches to, or null where there is only one.
    */
-  next: null | RunProfile;
-  profile: RunProfile;
+  next: null | (ProfileBadge & { agents: AgentSource });
+  profile: Pick<ProfileBadge, 'name'>;
 }
 
 const AgentWords = {
   live: 'real agents',
+  recorded: 'recorded agents',
   scripted: 'simulated agents',
-} as const satisfies Record<RunProfile['agents'], string>;
+} as const satisfies Record<AgentSource, string>;
 
 const GitHubWords = {
   real: 'real GitHub',
   simulated: 'simulated GitHub',
 } as const satisfies Record<RunProfile['github'], string>;
 
-const modeName = (profile: RunProfile): string => profile.name.toUpperCase();
+const modeName = (profile: Pick<ProfileBadge, 'name'>): string => profile.name.toUpperCase();
 
 /**
  * Defines what the menu asks before a line that cannot be taken back.
@@ -68,6 +70,10 @@ export interface MenuQuestion {
  */
 export interface MenuMoment {
   /**
+   * Whether LIVE is rehearsed on a recording, with no repository behind it.
+   */
+  isRehearsal: boolean;
+  /**
    * Whether either developer has been asked for something.
    */
   isUnderWay: boolean;
@@ -76,7 +82,7 @@ export interface MenuMoment {
    * names it.
    */
   originOf: () => null | string;
-  profile: Pick<RunProfile, 'agents' | 'github'>;
+  profile: Pick<RunProfile, 'github'> & { agents: AgentSource };
   /**
    * Whether the mode the menu switches to puts its board back to the start as it opens.
    */
@@ -91,8 +97,9 @@ const repositoryName = (originOf: () => null | string): string =>
  */
 const Losses = {
   live: 'The agents stop now. What they already pushed stays on GitHub.',
+  recorded: 'The recording stops now. No repository was touched.',
   scripted: 'What Nick and the Teammate are doing now will be lost.',
-} as const satisfies Record<RunProfile['agents'], string>;
+} as const satisfies Record<AgentSource, string>;
 
 /**
  * Returns the question before a line that stops agents at work, or null where none are.
@@ -104,6 +111,7 @@ const stopQuestion = (
 ): MenuQuestion | null => {
   switch (profile.agents) {
     case 'live':
+    case 'recorded':
       return isUnderWay
         ? {
             action,
@@ -138,9 +146,12 @@ export const menuQuestion = (action: MenuAction, moment: MenuMoment): MenuQuesti
       return moment.resetsNext
         ? {
             action,
-            asks: `Switch to LIVE and reset ${repositoryName(moment.originOf)}?`,
-            means:
-              'It closes the demo’s pull requests and issues there, then files ten new issues.',
+            asks: moment.isRehearsal
+              ? 'Switch to LIVE and rehearse the reset?'
+              : `Switch to LIVE and reset ${repositoryName(moment.originOf)}?`,
+            means: moment.isRehearsal
+              ? 'The steps play as they would for real. No repository is touched.'
+              : 'It closes the demo’s pull requests and issues there, then files ten new issues.',
             title: 'SWITCH TO LIVE',
             yes: 'switch and reset',
           }
@@ -170,12 +181,20 @@ export const menuQuestion = (action: MenuAction, moment: MenuMoment): MenuQuesti
 };
 
 /**
- * Returns the question before the first words reach real agents.
+ * Returns the question before the first words reach real agents, or the recording that rehearses
+ * them.
  */
-export const startQuestion = (originOf: () => null | string): MenuQuestion => ({
+export const startQuestion = ({
+  isRehearsal,
+  originOf,
+}: Pick<MenuMoment, 'isRehearsal' | 'originOf'>): MenuQuestion => ({
   action: 'start-agents',
-  asks: `Start real agents for Nick and the Teammate on ${repositoryName(originOf)}?`,
-  means: 'They will open real pull requests.',
+  asks: isRehearsal
+    ? 'Start the recorded agents for Nick and the Teammate?'
+    : `Start real agents for Nick and the Teammate on ${repositoryName(originOf)}?`,
+  means: isRehearsal
+    ? 'This is a rehearsal. No repository is touched.'
+    : 'They will open real pull requests.',
   title: 'START THE AGENTS',
   yes: 'start them',
 });

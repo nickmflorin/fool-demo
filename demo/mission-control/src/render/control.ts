@@ -236,6 +236,28 @@ export const planIsEmpty = ({ closes, deletesBranches, discardsCommits }: PlanLi
     discardsCommits.length ===
   0;
 
+/**
+ * Returns what opening LIVE says an earlier run left on the board, or nothing where no pull request
+ * of one is open.
+ */
+export const earlierRunWords = (plan: null | PlanLine, w: number): Segment[] => {
+  const numbers = plan?.closes.pullRequests ?? [];
+  return numbers.length === 0
+    ? []
+    : [
+        {
+          bold: true,
+          fg: Palette.amber,
+          text: `An earlier run left ${plural(numbers.length, 'pull request')} open. `,
+        },
+        {
+          fg: Palette.text,
+          text: numbers.length === 1 ? 'It is closed first: ' : 'They are closed first: ',
+        },
+        { fg: Palette.muted, text: fit(numbers.map(number => `#${number}`).join(' '), w - 70) },
+      ];
+};
+
 const drawPlan = (grid: Grid, model: ControlModel, rect: Rect): void => {
   const plan = model.run.plan;
   panel(grid, rect, [{ bold: true, fg: Palette.amber, text: 'THIS WILL REMOVE' }], {
@@ -509,13 +531,20 @@ export const renderControl = (model: ControlModel): Grid => {
   const endH =
     model.phase === 'done' || model.phase === 'failed' ? 4 + endLines(model, w).length : 0;
   const total = (planning ? planH : stepsH) + (endH > 0 ? endH + 1 : 0);
-  const top = Math.max(2, Math.floor((rows - 1 - total) / 2));
+  const top = Math.max(4, Math.floor((rows - 1 - total) / 2));
   if (model.command === 'seed' && model.phase === 'confirm') {
     drawSeedConfirm(grid, model, { h: 8, w, x, y: top });
   } else if (planning) {
     drawPlan(grid, model, { h: planH, w, x, y: top });
   } else {
     drawChecklist(grid, model, { h: stepsH, w, x, y: top });
+    switch (model.command) {
+      case 'open':
+        centered(grid, top - 2, earlierRunWords(model.run.plan, w), x, w);
+        break;
+      case 'reset':
+      case 'seed':
+    }
     if (endH > 0) {
       drawEnd(grid, model, { h: endH, w, x, y: top + stepsH + 1 });
     }
