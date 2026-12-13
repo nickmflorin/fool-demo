@@ -5,21 +5,21 @@ import type { Rect } from './effects.ts';
 import type { Grid, Segment, Style } from './grid.ts';
 import type { Cell, ChangeCells, FileLane } from './guard-cells.ts';
 import type { GuardMark } from './marks.ts';
-import type { Writer } from './writers.ts';
 
 import { ToolName } from '../activity.ts';
 import { CodeStages } from '../events.ts';
 import { lookup } from '../lookup.ts';
 import { tally } from '../outcome.ts';
+import { isBuilder } from '../skills.ts';
 import { baseName, plural } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
 import { fit } from './grid.ts';
 import { cellsOf, findingsOn, isFiring, isJudged, isTold, Later, loudest } from './guard-cells.ts';
-import { guardLegend, GuardMarks } from './marks.ts';
+import { guardLegend, GuardMarks, markedName } from './marks.ts';
 import { developerColor, developerName, Palette, span } from './theme.ts';
 import { spinner, treeDeveloper, treeTab } from './tree.ts';
-import { ownerOf, writerName, writersOf } from './writers.ts';
+import { ownerOf, writerName, writerOf } from './writers.ts';
 
 type LaneId = 'commit' | 'push' | FileLane;
 
@@ -84,15 +84,20 @@ const FreshSeconds = 2.5;
 const LandedSeconds = 6;
 
 /**
- * Defines the fewest rows a change takes, so its commit has room to say what it settled: all of it
- * where one agent writes, and how it ended where several share the band.
+ * Defines the fewest rows a change takes, so its commit has room to say how it ended.
  */
-const CommitRows = { alone: 4, shared: 3 } as const;
+const CommitRows = 3;
 
 /**
- * Returns how many rows the feeds under the lanes take, their heading included.
+ * Defines the most rows a developer's band takes. Past it the room goes to the feeds under it, so
+ * no row stands empty.
  */
-const feedRows = (h: number): 6 | 7 => (h >= 26 ? 7 : 6);
+const BandRows = 8;
+
+/**
+ * Defines the fewest rows the feeds under the lanes take, their heading included.
+ */
+const FeedRows = 6;
 
 const cellSegments = ({ at, mark, text }: Cell, display: number, w: number): Segment[] => {
   const style = display - at < FreshSeconds ? FreshStyle[mark] : GuardMarks[mark].style;
@@ -102,9 +107,14 @@ const cellSegments = ({ at, mark, text }: Cell, display: number, w: number): Seg
   ];
 };
 
+/**
+ * Describes one change and whose commit it becomes: a session's, or an agent's own.
+ */
 interface Change {
   change: ChangeTrail;
-  writer: Writer;
+  id: string;
+  isOver: boolean;
+  login: string;
 }
 
 /**
@@ -120,20 +130,28 @@ interface Fleet {
 
 const fleetsOf = (ctx: FrameContext): Fleet[] => {
   const picked = treeDeveloper(ctx.state, treeTab(ctx));
-  const changes = writersOf(ctx.state)
-    .flatMap((writer): Change[] => {
-      const change = lookup(ctx.state.activity.guardrails.trails, writer.id);
-      return change === undefined || change.files.length === 0 ? [] : [{ change, writer }];
+  const changes = Object.entries(ctx.state.activity.guardrails.trails)
+    .flatMap(([id, change]): Change[] => {
+      const writer = writerOf(ctx.state, id);
+      // A session goes on to its reviews after the push, when there is no change of its own left.
+      return writer === undefined || change.files.length === 0
+        ? []
+        : [
+            {
+              change,
+              id,
+              isOver: writer.isOver || change.pushed !== null,
+              login: writer.developer,
+            },
+          ];
     })
     .sort((a, b) => b.change.touched - a.change.touched);
   return ctx.state.tree.developers
     .filter(({ login }) => picked === null || login === picked)
     .map(({ login }) => {
-      const own = changes.filter(({ writer }) => writer.developer === login);
+      const own = changes.filter(entry => entry.login === login);
       const atWork = own
-        .filter(
-          ({ change, writer }) => !writer.isOver || ctx.display - change.touched < LandedSeconds,
-        )
+        .filter(({ change, isOver }) => !isOver || ctx.display - change.touched < LandedSeconds)
         .sort((a, b) => a.change.started - b.change.started);
       const open = atWork.length > 0 ? atWork : own.slice(0, 1);
       return {
@@ -288,26 +306,100 @@ const drawCommit = (
   }
 };
 
+type FileRow = ChangeCells['files'][number];
+
 /**
- * Draws one change under its writer's name: a row a file, the commit they join and its push.
+ * Describes one row of a change: an agent's name over the files it wrote, or one of the files.
+ */
+type ChangeRow = { by: string[] } | { file: FileRow };
+
+/**
+ * Lists the rows of a change: each agent that wrote files of it over those files, with whoever took
+ * one over after it. A change its own agent commits has one writer, whom its heading names already.
+ */
+const rowsOf = (files: readonly FileRow[], changeId: string): ChangeRow[] =>
+  [...Map.groupBy(files, ({ trail }) => trail.author)].flatMap(([author, own]): ChangeRow[] => [
+    ...(author === changeId
+      ? []
+      : [{ by: [...new Set([author, ...own.map(({ trail }) => trail.by)])] }]),
+    ...own.map(file => ({ file })),
+  ]);
+
+/**
+ * Builds the name of whoever wrote a file: the session itself, or one of its agents.
+ */
+const authorNamed = (ctx: FrameContext, id: string): Segment[] => {
+  switch (lookup(ctx.state.tree.nodes, id)?.kind) {
+    case 'agent':
+    case 'skill':
+    case 'step':
+    case undefined: {
+      const writer = writerOf(ctx.state, id);
+      return writer === undefined
+        ? []
+        : markedName('agent', writer.role === '' ? writer.label.slice(2) : writer.role);
+    }
+    case 'session':
+      return markedName('session', 'the session itself');
+  }
+};
+
+/**
+ * Builds the agents of a row by name: the one that wrote its files, then who works on them since.
+ */
+const agentsNamed = (ctx: FrameContext, ids: readonly string[]): Segment[] =>
+  ids.flatMap((id, index) => [
+    { fg: Palette.muted, text: index === 0 ? '' : '  then ' },
+    ...authorNamed(ctx, id),
+  ]);
+
+/**
+ * Draws one change: each agent's files under its name, the one commit they join and its push.
  */
 const drawChange = (
   grid: Grid,
   ctx: FrameContext,
   rect: Rect,
   lanes: readonly PlacedLane[],
-  { cells, change, color }: { cells: ChangeCells; change: ChangeTrail; color: string },
+  {
+    cells,
+    change,
+    color,
+    rows,
+  }: { cells: ChangeCells; change: ChangeTrail; color: string; rows: readonly ChangeRow[] },
 ): void => {
   const nameW = Math.round(rect.w * FileShare) - 4;
-  // A change with more files than rows keeps the ones touched last.
-  const files = cells.files.slice(-rect.h);
+  const commit = lanes.find(({ id }) => id === 'commit');
   for (let row = 0; row < rect.h; row += 1) {
     grid.put(rect.x, rect.y + row, '│', { fg: color });
-    const name = files.at(row)?.name;
-    if (row < files.length && name !== undefined) {
-      grid.put(rect.x + 2, rect.y + row, fit(name, nameW), { fg: Palette.text });
-    }
   }
+  rows.forEach((entry, row) => {
+    const y = rect.y + row;
+    if ('by' in entry) {
+      grid.segments(
+        rect.x + 2,
+        y,
+        agentsNamed(ctx, entry.by),
+        (commit?.x ?? rect.x + rect.w) - rect.x - 10,
+      );
+      return;
+    }
+    grid.put(rect.x + 2, y, fit(entry.file.name, nameW), { fg: Palette.text });
+    for (const { id, w, x } of lanes) {
+      switch (id) {
+        case 'commit':
+        case 'push':
+          break;
+        case 'format':
+        case 'gate':
+        case 'judge':
+        case 'stop':
+        case 'written':
+          grid.segments(x, y, cellSegments(entry.file.cells[id], ctx.display, w), w);
+          break;
+      }
+    }
+  });
   for (const { id, w, x } of lanes) {
     switch (id) {
       case 'commit':
@@ -318,14 +410,29 @@ const drawChange = (
       case 'judge':
       case 'stop':
       case 'written':
-        files.forEach((file, row) => {
-          grid.segments(x, rect.y + row, cellSegments(file.cells[id], ctx.display, w), w);
-        });
         break;
       case 'push':
         drawStack(grid, ctx, { h: rect.h, w, x, y: rect.y }, cells.push);
         break;
     }
+  }
+};
+
+/**
+ * Builds the name a change goes by: the session whose commit it is with the issue it builds, or the
+ * agent that commits it itself.
+ */
+const changeName = (ctx: FrameContext, id: string, style: Style = {}): Segment[] => {
+  const node = lookup(ctx.state.tree.nodes, id);
+  const writer = writerOf(ctx.state, id);
+  switch (node?.kind) {
+    case 'agent':
+    case 'skill':
+    case 'step':
+    case undefined:
+      return writer === undefined ? [] : writerName(ctx.state, writer, style);
+    case 'session':
+      return markedName('session', node.name, style);
   }
 };
 
@@ -352,53 +459,72 @@ const drawSummary = (
   ctx: FrameContext,
   rect: Rect,
   lanes: readonly PlacedLane[],
-  { change, isLast, writer }: Change & { isLast: boolean },
+  { change, id: changeId, isLast, login }: Change & { isLast: boolean },
 ): void => {
   grid.segments(
     rect.x,
     rect.y,
     [
-      { fg: developerColor(ctx.state, writer.developer), text: isLast ? '└ ' : '├ ' },
-      ...writerName(ctx.state, writer, { bold: false, fg: Palette.muted }),
+      { fg: developerColor(ctx.state, login), text: isLast ? '└ ' : '├ ' },
+      ...changeName(ctx, changeId, { bold: false, fg: Palette.muted }),
     ],
     Math.round(rect.w * FileShare) - 2,
   );
-  const cells = cellsOf(ctx, change, writer.id);
+  const cells = cellsOf(ctx, change, changeId);
   for (const { id, w, x } of lanes) {
     grid.segments(x, rect.y, cellSegments(laneCell(cells, id), ctx.display, w), w);
   }
 };
 
 /**
- * Draws what a developer still owes before a commit can land: the findings to settle and the doc
- * blocks to write.
+ * Builds who the doc blocks a change owes are with: the agent that left them, as code agents write
+ * none, then the prose writer that settles them.
+ */
+const docThread = (ctx: FrameContext, { by, now, settledBy }: Owed): Segment[] => {
+  const who = settledBy ?? by;
+  return who === null
+    ? []
+    : [
+        {
+          fg: Palette.muted,
+          text:
+            settledBy === null ? '  left by ' : now > 0 ? '  being written by ' : '  written by ',
+        },
+        ...agentsNamed(ctx, [who]),
+      ];
+};
+
+/**
+ * Draws what a change still owes before its commit can land: the findings to settle, and the doc
+ * blocks with whoever they wait on.
  */
 const drawLedgers = (
   grid: Grid,
+  ctx: FrameContext,
   { w, x, y }: Pick<Rect, 'w' | 'x' | 'y'>,
-  { 'doc-blocks': docs, findings }: Fleet['owed'],
   caught: readonly FindingRow[],
+  docs: Owed | undefined,
 ): void => {
   grid.segments(
     x,
     y,
     [
-      ...counter(
-        'to settle',
-        findings?.now ?? caught.filter(({ fixed }) => fixed === null).length,
-        findings?.peak ?? caught.length,
-      ),
+      ...counter('to settle', caught.filter(({ fixed }) => fixed === null).length, caught.length),
       ...(docs === undefined
         ? []
-        : [{ text: '   ' }, ...counter('doc blocks owed', docs.now, docs.peak)]),
+        : [
+            { text: '   ' },
+            ...counter('doc blocks owed', docs.now, docs.peak),
+            ...docThread(ctx, docs),
+          ]),
     ],
     w,
   );
 };
 
 /**
- * Draws one developer's band: each change under way beneath the name of the agent writing it, then
- * the finished ones on a row each.
+ * Draws one developer's band: each change under way beneath the session or the agent it belongs to,
+ * then the finished ones on a row each.
  */
 const drawFleet = (
   grid: Grid,
@@ -412,38 +538,64 @@ const drawFleet = (
     { bold: true, fg: color, text: `■ ${developerName(ctx.state, fleet.login).toUpperCase()}  ` },
   ];
   if (fleet.open.length === 0) {
+    const builders = ctx.state.agents.filter(
+      ({ developer, finished, type }) =>
+        developer === fleet.login && finished === null && isBuilder(type),
+    );
     grid.segments(rect.x, rect.y, [
       ...name,
-      { fg: Palette.muted, text: 'no code yet: the agents are still reading' },
+      {
+        fg: Palette.muted,
+        text:
+          builders.length > 0
+            ? 'the plan is approved, and each agent reads its rules before it writes'
+            : 'no code yet: the plan comes first',
+      },
     ]);
+    builders.slice(0, rect.h - 1).forEach(({ id }, index) => {
+      grid.segments(rect.x, rect.y + 1 + index, [
+        { fg: color, text: '│ ' },
+        ...authorNamed(ctx, id),
+        { bold: true, fg: Palette.amber, text: `  ${spinner(ctx.display)} reading` },
+      ]);
+    });
     return;
   }
   let used = 0;
   const summed: Change[] = [];
-  const fewest = fleet.open.length > 1 ? CommitRows.shared : CommitRows.alone;
-  fleet.open.forEach(({ change, writer }, index) => {
-    const h = Math.min(rect.h - used - 1, Math.max(fewest, change.files.length));
-    if (index > 0 && h < fewest) {
-      summed.push({ change, writer });
+  fleet.open.forEach((entry, index) => {
+    const docs = fleet.owed['doc-blocks'];
+    const owed = docs?.change === entry.id ? docs : undefined;
+    const cells = cellsOf(ctx, entry.change, entry.id, owed);
+    const room = rect.h - used - 1;
+    const named = rowsOf(cells.files, entry.id);
+    // With too few rows for the names, the files alone stay, the ones touched last.
+    const rows =
+      named.length <= room ? named : cells.files.slice(-Math.max(1, room)).map(file => ({ file }));
+    const h = Math.max(CommitRows, rows.length);
+    if (index > 0 && h > room) {
+      summed.push(entry);
       return;
     }
     grid.segments(rect.x, rect.y + used, [
       ...(index === 0 ? name : [{ fg: color, text: '│ ' }]),
-      ...writerName(ctx.state, writer),
+      ...changeName(ctx, entry.id),
     ]);
-    const ledger = lanes.find(({ title }) => title === 'BACKGROUND JUDGE') ?? lanes.at(2);
-    if (index === 0 && ledger !== undefined) {
-      drawLedgers(
-        grid,
-        { w: rect.w, x: ledger.x, y: rect.y + used },
-        fleet.owed,
-        findingsOn(ctx, change, writer.id),
-      );
-    }
+    const from = lanes.find(lane => lane.id === 'written')?.x ?? rect.x;
+    // The heading over the commit's own lane is the bracket's.
+    const to = lanes.find(lane => lane.id === 'commit')?.x ?? rect.x + rect.w;
+    drawLedgers(
+      grid,
+      ctx,
+      { w: to - from - 2, x: from, y: rect.y + used },
+      findingsOn(ctx, entry.change, entry.id),
+      owed,
+    );
     drawChange(grid, ctx, { ...rect, h, y: rect.y + used + 1 }, lanes, {
-      cells: cellsOf(ctx, change, writer.id, index === 0 ? fleet.owed['doc-blocks'] : undefined),
-      change,
+      cells,
+      change: entry.change,
       color,
+      rows,
     });
     used += h + 1;
   });
@@ -461,9 +613,7 @@ const drawFleet = (
  * Returns how many guardrails are at work in each lane now.
  */
 const firingIn = (ctx: FrameContext, fleets: readonly Fleet[]): Record<LaneId, number> => {
-  const all = fleets
-    .flatMap(({ open }) => open)
-    .map(({ change, writer }) => cellsOf(ctx, change, writer.id));
+  const all = fleets.flatMap(({ open }) => open).map(({ change, id }) => cellsOf(ctx, change, id));
   const count = (cells: readonly Cell[]): number => cells.filter(isFiring).length;
 
   const onFiles = (id: FileLane): number =>
@@ -597,40 +747,52 @@ const drawCaught = (grid: Grid, ctx: FrameContext, rect: Rect, logins: readonly 
 const DiffColor: Partial<Record<string, string>> = { '+': Palette.green, '-': Palette.red };
 
 /**
- * Draws the lines the last write changed, where the log carries them.
+ * Draws the lines each developer's last write changed, where the log carries them, the newest
+ * first.
  */
 const drawLatest = (grid: Grid, ctx: FrameContext, rect: Rect, fleets: readonly Fleet[]): void => {
-  const write = fleets
-    .flatMap(({ login, open }) =>
-      open.flatMap(({ change }) => change.files.map(file => ({ file, login }))),
+  const writes = fleets
+    .flatMap(({ login, open, past }) =>
+      [...open, ...past]
+        .flatMap(({ change }) => change.files.map(file => ({ file, login })))
+        .filter(({ file }) => file.excerpt.length > 0)
+        .sort((a, b) => (b.file.written?.display ?? 0) - (a.file.written?.display ?? 0))
+        .slice(0, 1),
     )
-    .filter(({ file }) => file.excerpt.length > 0)
-    .sort((a, b) => (b.file.written?.display ?? 0) - (a.file.written?.display ?? 0))
-    .at(0);
-  grid.segments(
-    rect.x,
-    rect.y,
-    [
-      heading('THE LATEST CHANGE  '),
-      ...(write === undefined
-        ? []
-        : [
-            { fg: developerColor(ctx.state, write.login), text: '■ ' },
-            { bold: true, fg: Palette.text, text: baseName(write.file.file) },
-          ]),
-    ],
-    rect.w,
-  );
-  write?.file.excerpt.slice(0, rect.h - 1).forEach((line, index) => {
-    grid.put(rect.x, rect.y + 1 + index, fit(line, rect.w), {
-      fg: DiffColor[line.slice(0, 1)] ?? Palette.muted,
+    .sort((a, b) => (b.file.written?.display ?? 0) - (a.file.written?.display ?? 0));
+  grid.segments(rect.x, rect.y, [heading('THE LATEST CHANGES')]);
+  let y = rect.y + 1;
+  const end = rect.y + rect.h;
+  writes.forEach(({ file, login }, index) => {
+    // The rows are shared out, and what the first leaves over goes to the next.
+    const share = Math.floor((end - y) / (writes.length - index));
+    if (share < 2) {
+      return;
+    }
+    grid.segments(
+      rect.x,
+      y,
+      [
+        { fg: developerColor(ctx.state, login), text: '■ ' },
+        { bold: true, fg: Palette.text, text: baseName(file.file) },
+        { fg: Palette.muted, text: ' by ' },
+        ...authorNamed(ctx, file.by),
+      ],
+      rect.w,
+    );
+    const lines = file.excerpt.slice(0, share - 1);
+    lines.forEach((line, row) => {
+      grid.put(rect.x + 2, y + 1 + row, fit(line, rect.w - 2), {
+        fg: DiffColor[line.slice(0, 1)] ?? Palette.muted,
+      });
     });
+    y += lines.length + 1;
   });
 };
 
 /**
  * Draws the guardrails at work: a lane for each moment a change is checked, a row for each file
- * under way beneath the agent writing it, both developers at once, and under them what just
+ * under way beneath the agent that wrote it, both developers at once, and under them what just
  * happened, what was caught and the code last written.
  */
 export const drawGuardrails = (grid: Grid, ctx: FrameContext, rect: Rect): void => {
@@ -654,8 +816,11 @@ export const drawGuardrails = (grid: Grid, ctx: FrameContext, rect: Rect): void 
     );
     grid.put(x, rect.y + 1, fit(what, w), { fg: Palette.muted });
   }
-  const feedH = feedRows(rect.h);
-  const bandH = Math.floor((rect.h - 2 - feedH) / Math.max(1, fleets.length));
+  const bandH = Math.min(
+    fleets.length > 1 ? BandRows : rect.h,
+    Math.floor((rect.h - 2 - FeedRows) / Math.max(1, fleets.length)),
+  );
+  const feedH = rect.h - 2 - bandH * fleets.length;
   fleets.forEach((fleet, index) => {
     drawFleet(grid, ctx, { ...rect, h: bandH, y: rect.y + 2 + index * bandH }, lanes, fleet);
   });

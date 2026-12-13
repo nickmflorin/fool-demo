@@ -106,6 +106,20 @@ describe('the guardrails of a change', () => {
   });
 });
 
+describe('a write held at the gate', () => {
+  it('counts the rules the gate does where the log lists fewer', () => {
+    const held: RunEventBody = {
+      agentId,
+      file,
+      id: 'hold-1',
+      kind: 'gate.held',
+      rules: [{ id: 'code-quality/error-handling/custom-errors', title: 'Custom Errors' }],
+      text: `WRITE GATE: this write to ${file} is held on 3 rule(s) whose cards follow.`,
+    };
+    expect(guardsAfter(held).trails[agentId].files[0].hold?.total).toBe(3);
+  });
+});
+
 describe('what a developer owes', () => {
   it('keeps the most there was after it drains to nothing', () => {
     expect(guardsAfter(owed(1), owed(3), owed(1), owed(0)).owed.nick['doc-blocks']).toMatchObject({

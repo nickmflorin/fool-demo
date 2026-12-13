@@ -3,6 +3,7 @@ import type { AgentRow } from './state.ts';
 import type { ShownState, TreeNode, WorkTree } from './tree.ts';
 
 import { nodeAt } from './flow.ts';
+import { isBuilder } from './skills.ts';
 import { plainStep, plural } from './words.ts';
 
 /**
@@ -34,7 +35,7 @@ export const flowKindOf = (node: TreeNode): FlowKind | null => {
   if (node.name === 'pr-reviewer') {
     return 'review';
   }
-  if (node.name === 'issue-implementer' || node.name === 'code-fixer') {
+  if (isBuilder(node.name) || node.name === 'code-fixer') {
     return 'write';
   }
   if (node.name === 'pr-rebasing') {

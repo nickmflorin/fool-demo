@@ -1086,3 +1086,25 @@ export const runningAgents = (tree: WorkTree, developer: null | string): number 
       (developer === null || node.developer === developer) &&
       node.state !== 'held',
   ).length;
+
+/**
+ * Returns whose commit an agent's writes go into: the session it works for, or its own where a pull
+ * request skill launched it, as each fix on a pull request is a commit of its own.
+ */
+export const changeOwnerOf = (tree: WorkTree, agentId: string): string => {
+  const ownerAt = (id: null | string): string => {
+    const node = id === null ? undefined : lookup(tree.nodes, id);
+    switch (node?.kind) {
+      case 'agent':
+      case 'step':
+        return ownerAt(node.parent);
+      case 'session':
+        return node.id;
+      case 'skill':
+        return node.name.startsWith('pr-') ? agentId : ownerAt(node.parent);
+      case undefined:
+        return agentId;
+    }
+  };
+  return ownerAt(agentId);
+};

@@ -152,14 +152,16 @@ export const writerOf = (state: BoardState, id: string): undefined | Writer => {
  * Returns everyone with code of their own in the run, a first write still held at the gate
  * included, the agents first.
  */
-export const writersOf = (state: BoardState): Writer[] =>
-  [...new Set([...state.agents.map(({ id }) => id), ...Object.keys(state.tree.nodes)])]
-    .filter(
-      id =>
-        (lookup(state.activity.dossiers, id)?.writes.length ?? 0) > 0 ||
-        (lookup(state.activity.guardrails.trails, id)?.files.length ?? 0) > 0,
-    )
+export const writersOf = (state: BoardState): Writer[] => {
+  const atWork = new Set(
+    Object.values(state.activity.guardrails.trails).flatMap(({ files }) =>
+      files.map(({ by }) => by),
+    ),
+  );
+  return [...new Set([...state.agents.map(({ id }) => id), ...Object.keys(state.tree.nodes)])]
+    .filter(id => (lookup(state.activity.dossiers, id)?.writes.length ?? 0) > 0 || atWork.has(id))
     .flatMap(id => writerOf(state, id) ?? []);
+};
 
 /**
  * Defines the mark a writer goes by: a developer's own session is one, and everything else that

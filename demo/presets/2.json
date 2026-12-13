@@ -7,12 +7,17 @@
       "name": "Nick",
       "turns": [
         {
-          "prompt": "pick up issue {{shopping-list-endpoint}} and create a plan for me to approve"
+          "prompt": "open a draft PR with a plan for issue {{shopping-list-endpoint}}"
         },
         {
           "when": "your move",
           "delay": 6,
-          "prompt": "yes, go ahead"
+          "prompt": "also say what a full pantry answers"
+        },
+        {
+          "when": "your move",
+          "delay": 6,
+          "prompt": "the plan is settled, start"
         }
       ]
     },
@@ -20,7 +25,12 @@
       "name": "Teammate",
       "turns": [
         {
-          "prompt": "pick up issue {{grams-to-ounces}} and get a draft PR open and do a self review"
+          "prompt": "read issue {{grams-to-ounces}} and plan the implementation"
+        },
+        {
+          "when": "your move",
+          "delay": 6,
+          "prompt": "looks good, proceed with a draft PR and a self review"
         }
       ]
     }
