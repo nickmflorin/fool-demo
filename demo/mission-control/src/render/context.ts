@@ -89,6 +89,10 @@ export interface Desk {
   seek: null | { delta: number };
   tabs: Partial<Record<PanelId, number>>;
   tree: TreeView;
+  /**
+   * Which of the run's two views shows: the grid of panels, or the agents' flowchart.
+   */
+  view: 'agents' | 'panels';
 }
 
 /**
@@ -134,6 +138,7 @@ export const initialDesk = (): Desk => ({
   seek: null,
   tabs: {},
   tree: initialTreeView(),
+  view: 'panels',
 });
 
 export const nextPanel = (

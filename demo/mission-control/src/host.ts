@@ -4,8 +4,9 @@ import type { Desk } from './render/context.ts';
 import type { BoardState } from './state.ts';
 import type { Key } from 'ink';
 
-import { talks, withSpeed } from './engine.ts';
+import { engineRunClock, talks, withSpeed } from './engine.ts';
 import { formKey } from './render/action.ts';
+import { agentsKey } from './render/agents-view.ts';
 import { deskKey } from './render/nav.ts';
 import { steerTree } from './render/tree.ts';
 
@@ -134,6 +135,23 @@ export const engineKey = (
     // A developer at the wheel works in real time, so manual starts at ×1; +/- still change it.
     engine.run = withSpeed({ ...engine.run, mode }, mode === 'manual' ? 1 : engine.run.speed);
     return 'handled';
+  }
+  switch (engine.desk.view) {
+    case 'agents':
+      return agentsKey(
+        {
+          cols,
+          desk: engine.desk,
+          display: engine.run.clock,
+          rows,
+          runClock: engineRunClock(engine.run),
+          state: engine.run.state,
+        },
+        input,
+        key,
+      );
+    case 'panels':
+      break;
   }
   return deskKey(engine, input, key, engine.run.state, engine.run.clock, cols, rows);
 };

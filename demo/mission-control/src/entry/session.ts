@@ -161,29 +161,48 @@ export const startLiveConversation = (
   );
 
 /**
- * Flips between the tiles and the panels, with the developer focused in one focused in the other.
+ * Goes back to the tiles from either view of the run, with the developer focused there in focus.
  */
-export const flipView = ({
+export const showTiles = ({
   engine: { desk, run },
   entry,
 }: Pick<ConversationSession, 'engine' | 'entry'>): void => {
+  const login =
+    (desk.tabs.tree ?? null) === entry.panelTab
+      ? null
+      : treeDeveloper(run.state, treeTab({ desk, state: run.state }));
+  if (login !== null) {
+    focusDeveloper(entry, login);
+  }
+  entry.isPanelView = false;
+  desk.view = 'panels';
+};
+
+/**
+ * Flips to the next view: the tiles, the panels, the agents, and the tiles again. The developer
+ * focused in the tiles is focused in the panels.
+ */
+export const flipView = ({
+  engine,
+  entry,
+}: Pick<ConversationSession, 'engine' | 'entry'>): void => {
   if (entry.isPanelView) {
-    const login =
-      (desk.tabs.tree ?? null) === entry.panelTab
-        ? null
-        : treeDeveloper(run.state, treeTab({ desk, state: run.state }));
-    if (login !== null) {
-      focusDeveloper(entry, login);
+    switch (engine.desk.view) {
+      case 'agents':
+        showTiles({ engine, entry });
+        return;
+      case 'panels':
+        engine.desk.level = 'grid';
+        engine.desk.view = 'agents';
+        return;
     }
-    entry.isPanelView = false;
-    return;
   }
   const login = entry.tiles.at(entry.focus)?.login;
-  const tab = run.state.tree.developers.findIndex(developer => developer.login === login);
+  const tab = engine.run.state.tree.developers.findIndex(developer => developer.login === login);
   if (tab >= 0) {
-    desk.tabs = { ...desk.tabs, tree: tab };
+    engine.desk.tabs = { ...engine.desk.tabs, tree: tab };
   }
-  entry.panelTab = desk.tabs.tree ?? null;
+  entry.panelTab = engine.desk.tabs.tree ?? null;
   entry.isPanelView = true;
 };
 
@@ -312,7 +331,7 @@ export const entryHelp = (isRealTime: boolean): { keys: KeyHint[]; title: string
     ...(isRealTime ? [] : [['+ -', 'run faster or slower'] as const]),
     ['esc', 'clear the input; while a prompt types itself, drop the script for your own words'],
     ['space', 'carry on, while the run is paused; sending something does too'],
-    ['tab', 'the panels: what the conversations set off'],
+    ['tab', 'the panels: what the conversations set off; again for the agents, as a flowchart'],
     ['m', 'the menu: start over, seed, reset, mode, mouse and quit'],
     ['ctrl+c', 'quit'],
   ],

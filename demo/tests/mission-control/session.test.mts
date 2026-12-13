@@ -14,7 +14,7 @@ import {
   startLiveConversation,
   tickConversation,
 } from '../../mission-control/src/entry/session.ts';
-import { tickView } from '../../mission-control/src/host.ts';
+import { engineKey, tickView } from '../../mission-control/src/host.ts';
 import { NoKey } from '../../mission-control/src/keys.ts';
 
 import { scriptedLiveWorld } from './live-world.mts';
@@ -327,19 +327,42 @@ describe('m in a tile', () => {
 });
 
 describe('flipping between the views', () => {
-  it('opens the panels on the focused developer, and comes back to the same tile', () => {
+  it('goes to the panels, the agents and back to the same tile', () => {
     const session = open();
     press(session, '', { rightArrow: true });
     type(session, 'pick up issue 4');
     play(session, 0, 5);
     press(session, '', { tab: true });
-    expect(session.entry.isPanelView).toBe(true);
+    expect([session.entry.isPanelView, session.engine.desk.view]).toStrictEqual([true, 'panels']);
     expect(
       session.engine.run.state.tree.developers.at(session.engine.desk.tabs.tree ?? -1)?.login,
     ).toBe('nicksfriend-ai');
     press(session, '', { tab: true });
+    expect([session.entry.isPanelView, session.engine.desk.view]).toStrictEqual([true, 'agents']);
+    press(session, '', { tab: true });
     expect(session.entry.isPanelView).toBe(false);
     expect(session.entry.focus).toBe(1);
+  });
+
+  it('picks a box with the arrows in the agents view, and follows again on f', () => {
+    const session = open('1');
+    play(session, 0, 30);
+    press(session, '', { tab: true });
+    press(session, '', { tab: true });
+    const { desk } = session.engine;
+    const left = { ...NoKey, leftArrow: true };
+    expect(engineKey(session.engine, '', left, 213, 63)).toBe('handled');
+    expect(desk.tree.follow).toBe(false);
+    expect(session.engine.run.state.tree.nodes[desk.tree.cursor ?? '']).toBeDefined();
+    expect(engineKey(session.engine, 'f', NoKey, 213, 63)).toBe('handled');
+    expect(desk.tree.follow).toBe(true);
+  });
+
+  it('leaves the agents view on esc', () => {
+    const session = open('1');
+    press(session, '', { tab: true });
+    press(session, '', { tab: true });
+    expect(engineKey(session.engine, '', { ...NoKey, escape: true }, 213, 63)).toBe('out');
   });
 
   it('leaves every other key to the panels while they show', () => {

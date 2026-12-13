@@ -47,6 +47,7 @@ export const ScreenNames = [
   'live-board',
   'live-waiting',
   'entry',
+  'entry-agents',
   'entry-plan',
   'entry-panels',
 ] as const;
@@ -89,6 +90,7 @@ const profileOf = (options: ScreenOptions): RunProfile => {
   }
   return profile;
 };
+
 const badgeOf = (options: ScreenOptions) => ({
   agents: profileOf(options).agents,
   ci: profileOf(options).ci,
@@ -196,7 +198,7 @@ const runScreen = (name: ScreenName, options: ScreenOptions): Grid => {
 const entryScreen = (
   preset: string,
   options: ScreenOptions,
-  view: 'panels' | 'tiles' = 'tiles',
+  view: 'agents' | 'panels' | 'tiles' = 'tiles',
 ): Grid =>
   entryFrameAt(
     preset,
@@ -257,6 +259,8 @@ export const renderScreen = (name: ScreenName, options: ScreenOptions): Grid => 
       return runScreen(name, options);
     case 'entry':
       return entryScreen('1', options);
+    case 'entry-agents':
+      return entryScreen('1', options, 'agents');
     case 'entry-panels':
       return entryScreen('1', options, 'panels');
     case 'entry-plan':

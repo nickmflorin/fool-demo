@@ -22,7 +22,7 @@ import { createEnding, createPresenter } from '../entry/presenter.ts';
 import {
   conversationKey,
   drawConversation,
-  flipView,
+  showTiles,
   startConversation,
   tickConversation,
 } from '../entry/session.ts';
@@ -127,7 +127,7 @@ const pressKey = (
           return;
         case 'out':
           if (session !== null) {
-            flipView(session);
+            showTiles(session);
           }
       }
   }
@@ -362,6 +362,7 @@ export const exportTitle = async (options: TitleOptions): Promise<string> => {
     const at = frame / options.fps;
     const fade = Math.max(0, Math.min(1, at - options.subtitleAt));
     const pixels = Buffer.alloc(width * height * 3);
+
     const blit = (mask: Buffer, top: number, gray: number): void => {
       for (const [i, level] of mask.entries()) {
         const value = Math.round((level / 255) * gray);
@@ -373,6 +374,7 @@ export const exportTitle = async (options: TitleOptions): Promise<string> => {
         }
       }
     };
+
     blit(title, titleY, 255);
     if (subtitle !== null && fade > 0) {
       blit(subtitle, subtitleY, Math.round(215 * fade));
