@@ -7,14 +7,14 @@ import type { FrameContext } from '../render/context.ts';
 import type { Rect } from '../render/effects.ts';
 import type { Grid, Segment, Style } from '../render/grid.ts';
 import type { MarkedKind } from '../render/marks.ts';
-import type { TreeKind, TreeNode, WorkTree } from '../tree.ts';
+import type { TreeKind, TreeNode } from '../tree.ts';
 
 import { nodeAt } from '../flow.ts';
 import { lookup } from '../lookup.ts';
 import { clip, fit, width, wrap } from '../render/grid.ts';
 import { GuardMarks, KindMarks, markedName } from '../render/marks.ts';
 import { developerColor, Palette, span } from '../render/theme.ts';
-import { ancestry, readsOnly, rulesLoaded, spinner } from '../render/tree.ts';
+import { readsOnly, rulesLoaded, spinner, targetOf } from '../render/tree.ts';
 import { ruleCard } from '../rule-cards.ts';
 import { shownState } from '../tree.ts';
 import { plainStep, plural } from '../words.ts';
@@ -46,53 +46,6 @@ export const titleOf = (node: TreeNode): string => {
       return node.name;
     case 'session':
       return node.parent === null ? (node.name.split(' · ')[0] ?? node.name) : node.name;
-  }
-};
-
-/**
- * Returns a label in plain words. A skill's can be the arguments it was typed with, of which only
- * the number says anything to a viewer.
- */
-const labelOf = (node: TreeNode, label: string): string => {
-  switch (node.kind) {
-    case 'agent':
-    case 'session':
-    case 'step':
-      return plainStep(label);
-    case 'skill': {
-      const number = label.includes('#') ? null : numberOf({ label, name: '' });
-      return number === null
-        ? /[0-9a-f]{7,}\.{2,3}[0-9a-f]{7,}/.test(label)
-          ? ''
-          : plainStep(label)
-        : `#${number}`;
-    }
-  }
-};
-
-/**
- * Returns what a node works on, in plain words, or nothing where the log does not say.
- */
-export const targetOf = (tree: WorkTree, node: TreeNode): string => {
-  if (node.label !== null && !node.name.endsWith(node.label)) {
-    const label = labelOf(node, node.label);
-    if (label !== '') {
-      return label;
-    }
-  }
-  switch (node.kind) {
-    case 'agent':
-    case 'skill': {
-      // An agent given no label works on what the session or the skill around it does.
-      const around = ancestry(tree, node)
-        .slice(0, -1)
-        .map(numberOf)
-        .findLast(number => number !== null);
-      return around === undefined ? '' : `#${around}`;
-    }
-    case 'session':
-    case 'step':
-      return '';
   }
 };
 

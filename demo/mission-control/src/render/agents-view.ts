@@ -15,7 +15,6 @@ import {
   MarkedKinds,
   measure,
   stateMark,
-  targetOf,
   tierOf,
   titleOf,
   trailOf,
@@ -35,7 +34,7 @@ import { drawFooter, drawHeader, segmentsWidth } from './chrome.ts';
 import { clip } from './grid.ts';
 import { kindLegend, markedName } from './marks.ts';
 import { developerColor, Palette, span } from './theme.ts';
-import { ancestry, drawLines, followedAgent, rulesLoaded, treeLines } from './tree.ts';
+import { ancestry, drawLines, followedAgent, rulesLoaded, targetOf, treeLines } from './tree.ts';
 import { Wires } from './wires.ts';
 
 const TreeWidth = 44;

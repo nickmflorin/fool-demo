@@ -529,6 +529,22 @@ describe('the calls a node made', () => {
     expect(dossiers['agent-1'].calls.map(({ text }) => text)).toStrictEqual(['reads reorder.mts']);
     expect(dossiers['nick'].calls.map(({ text }) => text)).toStrictEqual(['Open the pull request']);
   });
+
+  it('tells the rule files a reviewer reads as one, however many, beside its other calls', () => {
+    const {
+      activity: { dossiers },
+    } = [
+      call('reader:diff', { detail: 'git diff a...b', tool: 'Bash' }),
+      ...Array.from({ length: 14 }, (_file, index) =>
+        call(`reader:${index}`, { detail: `review-107/rules-${index}.md`, tool: 'Read' }),
+      ),
+      call('reader:again', { detail: 'review-107/rules-3.md', tool: 'Read' }),
+    ].reduce((state, event) => reduce(state, event, 0, 0), initialState());
+    expect(dossiers['reader'].calls.map(({ text }) => text)).toStrictEqual([
+      'git diff a...b',
+      'reads 14 rule files',
+    ]);
+  });
 });
 
 describe('routeBetween', () => {
