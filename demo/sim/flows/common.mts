@@ -329,6 +329,7 @@ export function* writeFile(
     });
     const { cards, ...hold } = sim.guards.hold(file, preview);
     sim.emit('hook', { agentId, file, kind: 'gate.held', ...hold });
+    sim.guards.advises(agentId, file);
     sim.emit('hook', {
       agentId,
       check: 'rules',
