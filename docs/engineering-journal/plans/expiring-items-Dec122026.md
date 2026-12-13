@@ -25,6 +25,9 @@ small `addDays(from, days)` helper that computes in UTC on YYYY-MM-DD strings, s
 stays a string comparison. `Pantry.expiringWithin(from, days)` filters `this.list()` with the
 predicate, as `lowStock` does with `needsReorder`.
 
+An item with no expiry date is never listed: the predicate is false for it before any date is
+compared, as `isExpired` is.
+
 The contracts the phase adds are:
 
 ```text
