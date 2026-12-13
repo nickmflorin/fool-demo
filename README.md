@@ -119,7 +119,7 @@ agents' own work brings it about.
 | ------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Rule library | `.rule-library/` (329 files), mirrored in `.github/instructions/` for Copilot          | The written conventions: how code, tests, docs, commits and reviews are done                      |
 | Hooks        | Registered in `.claude/settings.json` (43 registrations), code in `tooling/agents/src` | Guardrails that run on every agent action and can refuse it, hold it or add advice                |
-| Agents       | `.claude/agents/` (28)                                                                 | Specialists with one job each: writing code, writing tests, reviewing, resolving conflicts        |
+| Agents       | `.claude/agents/` (27)                                                                 | Specialists with one job each: writing code, writing tests, reviewing, resolving conflicts        |
 | Skills       | `.claude/skills/` (61)                                                                 | Whole workflows an agent follows step by step, such as reviewing or landing a pull request        |
 | Tooling      | `tooling/`                                                                             | The code behind the rules, hooks and checks: the rule builder, validators, git and GitHub runners |
 
@@ -133,17 +133,17 @@ Two mechanisms do most of the safety work:
 
 ### A pull request's life
 
-| Step        | What happens                                                  | Skill or agent                                            |
-| ----------- | ------------------------------------------------------------- | --------------------------------------------------------- |
-| Issue       | The backlog is read and ready issues are picked up            | `backlog-working`, `issues-implementing`                  |
-| Implement   | The change is written on its own branch                       | `issue-implementer`, `planned-code-writer`, `test-writer` |
-| Draft       | A draft pull request is opened and linked to its issue        | `issues-implementing`                                     |
-| Self-review | The author's own change is reviewed and the findings fixed    | `pr-self-reviewing`, `pr-reviewer`                        |
-| Peer review | A teammate's pull request is reviewed and findings posted     | `pr-reviewing`, `pr-peer-reviewing`                       |
-| Fix         | Review feedback is answered: fixed, or declined with a reason | `pr-addressing`, `code-fixer`                             |
-| CI          | Failing checks are read and fixed until green                 | `pr-watching-ci`, `pr-fixing-ci`                          |
-| Rebase      | The branch is brought up to date, conflicts resolved          | `pr-rebasing`, `conflict-resolver`                        |
-| Merge       | The pull request merges once every check and review is clear  | `pr-landing`, `pr-merging`                                |
+| Step        | What happens                                                  | Skill or agent                                       |
+| ----------- | ------------------------------------------------------------- | ---------------------------------------------------- |
+| Issue       | The issue is read and its implementation planned and agreed   | `issue-planning`, `backlog-working`                  |
+| Implement   | The change is written on its own branch                       | `planned-code-writer`, `test-writer`, `prose-writer` |
+| Draft       | A draft pull request is opened and linked to its issue        | `issue-planning`                                     |
+| Self-review | The author's own change is reviewed and the findings fixed    | `pr-self-reviewing`, `pr-reviewer`                   |
+| Peer review | A teammate's pull request is reviewed and findings posted     | `pr-reviewing`, `pr-peer-reviewing`                  |
+| Fix         | Review feedback is answered: fixed, or declined with a reason | `pr-addressing`, `code-fixer`                        |
+| CI          | Failing checks are read and fixed until green                 | `pr-watching-ci`, `pr-fixing-ci`                     |
+| Rebase      | The branch is brought up to date, conflicts resolved          | `pr-rebasing`, `conflict-resolver`                   |
+| Merge       | The pull request merges once every check and review is clear  | `pr-landing`, `pr-merging`                           |
 
 `pr-managing` runs this across many pull requests at once, handing each one's work to a `pr-writer`
 agent in its own isolated checkout.
@@ -185,7 +185,8 @@ claude
 ```
 
 ```text
-/issues-implementing     implement the ready issues
+/issue-planning <number> plan one issue, then implement it when you say proceed
+/backlog-working         work every ready issue and your open pull requests
 /pr-managing             drive several open pull requests at once
 /pr-reviewing <number>   review one pull request
 /pr-landing <number>     take one pull request through to merged
