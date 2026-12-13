@@ -186,23 +186,23 @@ const agentParts = (agents: ProfileBadge['agents']): Segment[] => {
   }
 };
 
+const RehearsalTag: readonly Segment[] = [
+  { bg: Palette.amber, bold: true, fg: Palette.ink, text: ' REHEARSAL ' },
+  { text: ' ' },
+];
+
 /**
- * Builds the tag a rehearsal of LIVE carries for as long as it is open, since all else on screen
- * looks like the real thing.
+ * Defines the tag a rehearsal of LIVE carries for as long as it is open, since all else on screen
+ * looks like the real thing: one whose agents are a recording, or whose GitHub is simulated.
  */
-const rehearsalTag = (agents: ProfileBadge['agents']): Segment[] => {
-  switch (agents) {
-    case 'live':
-    case 'scripted':
-    case undefined:
-      return [];
-    case 'recorded':
-      return [
-        { bg: Palette.amber, bold: true, fg: Palette.ink, text: ' REHEARSAL ' },
-        { text: ' ' },
-      ];
-  }
-};
+const RehearsalTags = {
+  live: { real: [], simulated: RehearsalTag },
+  recorded: { real: RehearsalTag, simulated: RehearsalTag },
+  scripted: { real: [], simulated: [] },
+} as const satisfies Record<
+  NonNullable<ProfileBadge['agents']>,
+  Record<ProfileBadge['github'], readonly Segment[]>
+>;
 
 /**
  * Builds the mode's word, then a badge for each part of the demo saying whether it is real or
@@ -213,7 +213,7 @@ export const profileSegments = (profile: ProfileBadge | undefined): Segment[] =>
     ? []
     : [
         { bold: true, fg: Palette.white, text: ` ${modeWord(profile)} ` },
-        ...rehearsalTag(profile.agents),
+        ...(profile.agents === undefined ? [] : RehearsalTags[profile.agents][profile.github]),
         part(profile.github === 'real', 'REAL GITHUB', 'SIMULATED GITHUB'),
         ...ciParts(profile.ci),
         ...agentParts(profile.agents),

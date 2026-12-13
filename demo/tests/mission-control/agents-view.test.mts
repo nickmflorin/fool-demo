@@ -4,7 +4,7 @@ import type { Item, PlacedBox } from '../../mission-control/src/agents-view/layo
 import type { TreeNode, WorkTree } from '../../mission-control/src/tree.ts';
 
 import { fillChart } from '../../mission-control/src/agents-view/fill.ts';
-import { itemOf, stagesUnder } from '../../mission-control/src/agents-view/items.ts';
+import { isQuiet, itemOf, stagesUnder } from '../../mission-control/src/agents-view/items.ts';
 import { FoldedId, layoutChart } from '../../mission-control/src/agents-view/layout.ts';
 import { crossingsIn, numberOf } from '../../mission-control/src/agents-view/links.ts';
 import { cellsOn, routeBetween } from '../../mission-control/src/agents-view/route.ts';
@@ -114,6 +114,41 @@ describe('layoutChart', () => {
     expectSound(boxes);
     expect(boxes.filter(({ id }) => /^#1\/[a-f]$/.test(id))).toHaveLength(6);
     expect(boxes.map(({ id }) => id)).toContain('#2/writer');
+  });
+
+  it('keeps every reader of a live review, whose rule readers work beside the lead', () => {
+    const readers = (kind: string, count: number): Item[] =>
+      Array.from({ length: count }, (_reader, index) => item(`${kind}-${index}`, { lines: 4 }));
+
+    const lead = item('lead', { keepsForks: true, lines: 4, stages: [readers('lens', 5)] });
+    const root = item('root', {
+      stages: [
+        [item('planning', { isClosed: true, isDone: true })],
+        [
+          item('self-review', { stages: [[lead, ...readers('rules', 3)]] }),
+          item('code-review', { stages: [[item('reader')]] }),
+        ],
+      ],
+    });
+    const { boxes } = layoutChart(root, { ...Half, w: 150 });
+    expectSound(boxes);
+    expect(boxes.filter(({ id }) => /^(?:lens|rules)-/.test(id))).toHaveLength(8);
+  });
+
+  it('starts each connector at the box it leaves, where columns are of unequal height', () => {
+    const closed = ['a', 'b', 'c', 'd', 'e'].map(id => item(id, { isClosed: true }));
+    const review = item('review', { keepsForks: true, stages: [closed, [item('refuter')]] });
+    const { boxes, wires } = layoutChart(item('root', { stages: [[review]] }), { ...Half, w: 90 });
+    const starts = wires.filter(({ to }) => to === 'refuter').map(({ points }) => points.at(0));
+    expect(starts.length).toBeGreaterThan(1);
+    expect(
+      starts.filter(
+        start =>
+          !boxes.some(
+            ({ h, w, x, y }) => start?.y === y + h - 1 && start.x >= x && start.x < x + w,
+          ),
+      ),
+    ).toStrictEqual([]);
   });
 
   it('ends a connector at every box but the first', () => {
@@ -356,6 +391,24 @@ describe('itemOf', () => {
     const measured = itemOf(tree, skill, 60, () => ({ keepsForks: false, least: 20, lines: 2 }));
     expect(measured.isClosed).toBe(false);
     expect(measured.stages.flat().map(({ id }) => id)).toStrictEqual(['issue']);
+  });
+});
+
+describe('isQuiet, for a skill its session left open', () => {
+  const treeWith = (next: Partial<TreeNode>): WorkTree =>
+    treeOf(
+      node('root', { children: ['sweep', 'review'], kind: 'session', parent: null }),
+      node('sweep', { children: ['prose'], kind: 'skill', started: 1 }),
+      node('prose', { ended: 10, parent: 'sweep', started: 2, state: 'done', touched: 10 }),
+      node('review', { kind: 'skill', ...next }),
+    );
+
+  it.each([
+    ['went on to something else', 12, true],
+    ['only ran something beside it', 5, false],
+  ])('answers whether the session %s', (_case, started, expected) => {
+    const tree = treeWith({ started });
+    expect(isQuiet(tree, tree.nodes['sweep'] ?? node('none'), 20)).toBe(expected);
   });
 });
 

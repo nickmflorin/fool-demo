@@ -65,13 +65,20 @@ const developersIn = (events: readonly RunEvent[]): Developer[] =>
       }))
     : [];
 
-// cspell:ignore toolu
 /**
- * Tells whether a run had real Claude sessions in it. The log of one names each tool call as
- * Claude's API did, and the recording a rehearsal plays has those names replaced.
+ * Returns what the header says of a run: what its log does, or, where the log does not say, a
+ * rehearsal, so nothing is called real on a guess.
  */
-const hadRealSessions = (events: readonly RunEvent[]): boolean =>
-  events.some(event => event.kind === 'chat.tool' && /(?:^|:)toolu_/.test(event.id));
+const badgeOf = (
+  started: EventOf<'run.started'> | undefined,
+  profiles: Readonly<Record<RunProfile['agents'], RunProfile>>,
+): ProfileBadge => {
+  if (started?.reality === undefined) {
+    return shownProfile(profiles[started?.scenario === 'live' ? 'live' : 'scripted'], true);
+  }
+  const { agents, ci, github, profile } = started.reality;
+  return { agents, ci, github, name: profile };
+};
 
 /**
  * Returns the seconds from a log's first event to another.
@@ -131,12 +138,12 @@ export const readRecording = (
   profiles: Readonly<Record<RunProfile['agents'], RunProfile>>,
 ): Recording => {
   const events = withPausePoints(loadLog(file));
-  const isRealTime = eventsOf(events, 'run.started').at(0)?.scenario === 'live';
+  const started = eventsOf(events, 'run.started').at(0);
   return {
     developers: developersIn(events),
     events,
-    isRealTime,
-    profile: shownProfile(profiles[isRealTime ? 'live' : 'scripted'], !hadRealSessions(events)),
+    isRealTime: started?.scenario === 'live',
+    profile: badgeOf(started, profiles),
     words: wordsIn(events),
   };
 };

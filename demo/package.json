@@ -46,7 +46,6 @@
     "start": "tsx mission-control/src/cli.tsx",
     "mission-control": "tsx mission-control/src/cli.tsx",
     "mission-control:check": "tsx mission-control/scripts/check-frames.ts",
-    "mission-control:scenario": "tsx mission-control/scripts/build-scenario.ts",
     "mission-control:export": "tsx mission-control/scripts/export.ts",
     "mission-control:simulate": "tsx mission-control/scripts/simulate-live.ts",
     "sim": "node sim/command/exec.mts",

@@ -1,4 +1,3 @@
-// cspell:ignore toolu
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,7 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { ConversationSession } from '../../mission-control/src/entry/session.ts';
-import type { RunEventBody } from '../../mission-control/src/events.ts';
+import type { RunEventBody, RunReality } from '../../mission-control/src/events.ts';
 import type { Recording } from '../../mission-control/src/export/recording.ts';
 import type { SpeedSpan } from '../../mission-control/src/export/timeline.ts';
 import type { RunProfile } from '../../mission-control/src/profiles.ts';
@@ -24,6 +23,7 @@ import { landing, secondsUntil, speedAt } from '../../mission-control/src/export
 import { createTypist } from '../../mission-control/src/export/typist.ts';
 import { NoKey } from '../../mission-control/src/keys.ts';
 import { BuiltInProfiles } from '../../mission-control/src/profiles.ts';
+import { profileSegments } from '../../mission-control/src/render/chrome.ts';
 
 const profileNamed = (wanted: string): RunProfile => {
   const profile = BuiltInProfiles.find(({ name }) => name === wanted);
@@ -35,9 +35,11 @@ const profileNamed = (wanted: string): RunProfile => {
 
 const Profiles = { live: profileNamed('live'), scripted: profileNamed('dev') };
 
+const Real: RunReality = { agents: 'live', ci: 'simulated', github: 'real', profile: 'live' };
+
 const StartMs = Date.parse('2026-12-11T14:00:00.000Z');
 
-const started = (scenario: string): RunEventBody => ({
+const started = (scenario: string, reality?: RunReality): RunEventBody => ({
   agentCap: 24,
   developers: [
     { login: 'nick', name: 'Nick' },
@@ -46,6 +48,7 @@ const started = (scenario: string): RunEventBody => ({
   kind: 'run.started',
   label: 'SIMULATED RUN',
   product: 'larder',
+  ...(reality === undefined ? {} : { reality }),
   repo: 'nick/larder',
   runDate: '2026-12-11',
   scenario,
@@ -97,10 +100,10 @@ const recordingOf = (...events: (readonly [number, RunEventBody])[]): Recording 
 };
 
 const Talk = [
-  [0, started('live')],
+  [0, started('live', Real)],
   [20, said('nick', 'read issue 1 and plan the implementation')],
   [20, turn('nick', 'working')],
-  [60, read('toolu_01A')],
+  [60, read('call-1')],
   [90, turn('nick', 'yours')],
   [100, said('nick', 'looks good, proceed')],
   [130, turn('nick', 'yours')],
@@ -147,13 +150,16 @@ const promptsShown = ({ entry }: ConversationSession): string[] =>
   );
 
 describe('what a log says of its own run', () => {
-  it('calls the agents and GitHub real only where a real session made the tool calls', () => {
+  it('calls real what the log says was', () => {
     expect(recordingOf(...Talk).profile).toStrictEqual({
       agents: 'live',
       ci: 'simulated',
       github: 'real',
       name: 'live',
     });
+  });
+
+  it('calls nothing real in a live log that does not say', () => {
     expect(
       recordingOf([0, started('live')], [1, said('nick', 'hi')], [2, read('call-1')]).profile,
     ).toStrictEqual({
@@ -162,6 +168,17 @@ describe('what a log says of its own run', () => {
       github: 'simulated',
       name: 'live',
     });
+  });
+
+  it('tags a run of real agents on a simulated GitHub as the rehearsal it is', () => {
+    const { profile } = recordingOf([0, started('live', { ...Real, github: 'simulated' })]);
+    const words = profileSegments(profile).map(({ text }) => text.trim());
+    expect(words).toStrictEqual(
+      expect.arrayContaining(['REHEARSAL', 'SIMULATED GITHUB', 'REAL AGENTS']),
+    );
+    expect(profileSegments(recordingOf(...Talk).profile).map(({ text }) => text)).not.toContain(
+      ' REHEARSAL ',
+    );
   });
 
   it('calls a log of the simulated engine simulated, whatever it is asked for', () => {
