@@ -138,8 +138,9 @@ const Checkouts = new RegExp(
 export const withoutPaths = (text: string): string =>
   text
     .replaceAll(new RegExp(`\\bgit -C (["']?)${Checkouts.source}\\1(?=\\s)`, 'g'), 'git')
+    // A worktree named whole comes first, or what is left of it would read as a folder in it.
+    .replaceAll(new RegExp(`${Checkouts.source}(?![\\w/-])`, 'g'), 'the repository')
     .replaceAll(new RegExp(`${Checkouts.source}/`, 'g'), '')
-    .replaceAll(Checkouts, 'the repository')
     .replaceAll(homedir(), '~');
 
 const DetailLength = 160;
