@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readable } from '../../mission-control/src/words.ts';
+import { readable, withoutHome } from '../../mission-control/src/words.ts';
 
 describe('readable', () => {
   it('keeps the words of a link and drops its address', () => {
@@ -29,4 +29,31 @@ describe('readable', () => {
     const text = '#11 → 3 files · ✓ 2 * 3 [x]\n\n- one\n---';
     expect(readable(text)).toBe(text);
   });
+});
+
+describe('withoutHome', () => {
+  const checkout = '/Users/someone/.local/share/demo/live/nick/larder';
+
+  it.each([
+    ['a git command', `git -C ${checkout}/.claude/worktrees/97-fix diff a...b`, 'git diff a...b'],
+    ['a git command cut short', 'Running git -C /Users/someone/.local/sha…', 'Running git…'],
+    [
+      'a file of a worktree',
+      `I changed \`${checkout}/.claude/worktrees/97-fix/src/a.mts\`.`,
+      'I changed `src/a.mts`.',
+    ],
+    ['a file of a checkout', `reads ${checkout}/src/a.mts`, 'reads src/a.mts'],
+    ['a file outside one', 'reads /home/someone/notes/a.md, b.md', 'reads a.md, b.md'],
+    ['a home folder', 'ls /Users/someone', 'ls ~'],
+    ['a folder of sessions', 'ls ~/.claude/projects/-Users-someone-repos', 'ls ~'],
+  ])('leaves no folder of the machine in %s', (_case, text, expected) => {
+    expect(withoutHome(text)).toBe(expected);
+  });
+
+  it.each(['packages/pantry/src/a.mts', '/code-review', 'https://example.com/home/a', '1/2 done'])(
+    'leaves "%s" as it is',
+    text => {
+      expect(withoutHome(text)).toBe(text);
+    },
+  );
 });

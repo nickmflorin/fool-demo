@@ -246,6 +246,68 @@ const end = (
   });
 };
 
+/**
+ * Ends the writes a node still has held. A write it gave up is never told as released, and it would
+ * otherwise look held for the rest of the run.
+ */
+const giveUpHolds = (tree: WorkTree, id: string, log: number, display: number): WorkTree => {
+  const next = childrenOf(tree, id).reduce((all, child) => {
+    switch (child.state) {
+      case 'held':
+        switch (child.step) {
+          case 'check':
+          case 'ci':
+          case 'merge':
+          case 'note':
+          case null:
+          case 'push':
+          case 'rebase':
+          case 'review':
+            return all;
+          case 'gate':
+            return end(all, child.id, 'done', null, log, display);
+        }
+      case 'done':
+      case 'failed':
+      case 'queued':
+      case 'retrying':
+      case 'running':
+        return all;
+    }
+  }, tree);
+  const node = lookup(next.nodes, id);
+  if (next === tree || node?.ended !== null) {
+    return next;
+  }
+  switch (node.state) {
+    case 'done':
+    case 'failed':
+    case 'queued':
+    case 'retrying':
+    case 'running':
+      return next;
+    case 'held':
+      return withNode(next, { ...node, detail: null, state: 'running' });
+  }
+};
+
+/**
+ * Returns the session or the agent that started what hangs under a node, which is the node itself
+ * unless it is a skill.
+ */
+const callerAt = (tree: WorkTree, id: string): string => {
+  const node = lookup(tree.nodes, id);
+  switch (node?.kind) {
+    case 'agent':
+    case 'session':
+    case 'step':
+    case undefined:
+      return id;
+    case 'skill':
+      return node.parent === null ? id : callerAt(tree, node.parent);
+  }
+};
+
 const HandStep: Record<Stage, NodeStepKind> = {
   address: 'push',
   ci: 'ci',
@@ -416,7 +478,7 @@ export const reduceTree = (
           };
     case 'node.ended':
       return end(
-        tree,
+        giveUpHolds(tree, event.id, log, display),
         event.id,
         event.state,
         plainResult(event.summary ?? '', lookup(tree.nodes, event.id)?.label ?? null),
@@ -431,7 +493,10 @@ export const reduceTree = (
         : { ...initialTree(), developers: tree.developers, native: true };
       const parent = event.parent === null ? undefined : base.nodes[event.parent];
       return start(
-        base,
+        // Whoever starts an agent has handed the work on.
+        event.node === 'agent' && event.parent !== null
+          ? giveUpHolds(base, callerAt(base, event.parent), log, display)
+          : base,
         {
           depth: event.depth,
           developer: event.developer,
@@ -448,7 +513,13 @@ export const reduceTree = (
       );
     }
     case 'node.state':
-      return setState(tree, event.id, event.state, event.detail ?? null, display);
+      return setState(
+        event.state === 'queued' ? giveUpHolds(tree, event.id, log, display) : tree,
+        event.id,
+        event.state,
+        event.detail ?? null,
+        display,
+      );
     case 'node.step':
       return step(tree, event.id, event.step, event.text, event.state, log, display);
     case 'run.finished':

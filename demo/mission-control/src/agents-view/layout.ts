@@ -324,21 +324,25 @@ const rowVariants = (items: readonly Item[], bounds: Bounds): Row[] => {
   if (items.length < 2) {
     return apart;
   }
-  const leaves = items.filter(isLeaf);
-  if (leaves.length < items.length) {
-    return leaves.length < 2
+  if (!items.every(isLeaf)) {
+    // Those that forked nothing share columns only with their neighbors, so the order holds.
+    const runs = items.flatMap((item, index) => {
+      if (!isLeaf(item)) {
+        return [[item]];
+      }
+      if (items.slice(0, index).slice(-1).some(isLeaf)) {
+        return [];
+      }
+      const next = items.findIndex((other, at) => at > index && !isLeaf(other));
+      return [items.slice(index, next < 0 ? undefined : next)];
+    });
+    return runs.length === items.length
       ? apart
       : worthKeeping(
           [
             ...apart,
             ...inOneRow(
-              [
-                rowVariants(
-                  items.filter(item => !isLeaf(item)),
-                  bounds,
-                ),
-                rowVariants(leaves, bounds),
-              ],
+              runs.map(run => rowVariants(run, bounds)),
               bounds,
             ),
           ],

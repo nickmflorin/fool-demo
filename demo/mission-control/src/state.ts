@@ -20,7 +20,7 @@ import { reduceGuardrails } from './guardrails.ts';
 import { lookup } from './lookup.ts';
 import { initialStory, reduceStory } from './story.ts';
 import { changeOwnerOf, initialTree, reduceTree } from './tree.ts';
-import { baseName, plural, singularCounts } from './words.ts';
+import { baseName, plural, singularCounts, withoutHome } from './words.ts';
 
 export type Tone =
   | 'accent'
@@ -1122,23 +1122,23 @@ const ConflictFile = /^[^\s]*[./][^\s]*$/;
  * about a file that does not exist.
  */
 const readable = (raw: RunEvent): RunEvent => {
-  const event = inSingular(raw) as RunEvent;
+  const event = inPlainWords(raw) as RunEvent;
   return event.kind === 'pr.state' && event.conflict !== '' && !ConflictFile.test(event.conflict)
     ? { ...event, conflict: '' }
     : event;
 };
 
 /**
- * Returns a value with every string in it read through `singularCounts`, so no source's
- * `1 reviews posted` reaches the screen.
+ * Returns a value with every string in it read through `singularCounts` and `withoutHome`, so
+ * neither a source's `1 reviews posted` nor a folder of this machine reaches the screen.
  */
-const inSingular = (value: unknown): unknown =>
+const inPlainWords = (value: unknown): unknown =>
   typeof value === 'string'
-    ? singularCounts(value)
+    ? withoutHome(singularCounts(value))
     : Array.isArray(value)
-      ? value.map(inSingular)
+      ? value.map(inPlainWords)
       : value !== null && typeof value === 'object'
-        ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, inSingular(item)]))
+        ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, inPlainWords(item)]))
         : value;
 
 export const reduce = (

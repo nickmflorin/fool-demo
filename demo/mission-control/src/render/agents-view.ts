@@ -382,7 +382,8 @@ const drawCrossings = (
 };
 
 /**
- * Writes a line's words on its longest level stretch that no other line crosses.
+ * Writes a line's words on its longest level stretch that no other line crosses, or beside an
+ * upright one where no level one is long enough.
  */
 const labelPath = (
   grid: Grid,
@@ -391,9 +392,8 @@ const labelPath = (
   style: Style,
   taken: ReadonlySet<string>,
 ): void => {
-  const spot = path
-    .slice(1)
-    .map((to, index) => ({ from: path.at(index) ?? to, to }))
+  const stretches = path.slice(1).map((to, index) => ({ from: path.at(index) ?? to, to }));
+  const onLevel = stretches
     .filter(({ from, to }) => from.y === to.y)
     .sort((a, b) => Math.abs(b.from.x - b.to.x) - Math.abs(a.from.x - a.to.x))
     .flatMap(({ from, to }) => {
@@ -407,6 +407,20 @@ const labelPath = (
     .find(({ x, y }) =>
       Array.from(text).every((_letter, index) => !taken.has(`${x + index},${y}`)),
     );
+  const besideUpright = stretches
+    .filter(({ from, to }) => from.x === to.x)
+    .flatMap(({ from, to }) =>
+      Array.from({ length: Math.abs(from.y - to.y) }, (_row, index) => ({
+        x: from.x + 1,
+        y: Math.min(from.y, to.y) + index,
+      })),
+    )
+    .find(
+      ({ x, y }) =>
+        x + text.length <= grid.cols &&
+        Array.from(text).every((_letter, index) => grid.charAt(x + index, y) === ' '),
+    );
+  const spot = onLevel ?? besideUpright;
   if (spot !== undefined) {
     grid.put(spot.x, spot.y, text, style);
   }

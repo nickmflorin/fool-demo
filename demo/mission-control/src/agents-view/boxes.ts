@@ -20,7 +20,7 @@ import { shownState } from '../tree.ts';
 import { plainStep, plural } from '../words.ts';
 
 import { isQuiet, startedBy } from './items.ts';
-import { numberOf } from './links.ts';
+import { isReview, numberOf } from './links.ts';
 
 /**
  * Defines what the boxes depend on: the run, the moment and the size of the screen.
@@ -405,9 +405,10 @@ const roomFor = (node: TreeNode): Pick<Item, 'keepsForks' | 'lines'> => {
         lines: node.name === 'pr-reviewer' ? 4 : readsOnly(node) ? 3 : 6,
       };
     case 'session':
-    case 'skill':
     case 'step':
       return { keepsForks: false, lines: 2 };
+    case 'skill':
+      return { keepsForks: isReview(node), lines: 2 };
   }
 };
 
