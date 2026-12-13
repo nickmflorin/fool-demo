@@ -46,7 +46,8 @@ const ComparisonTolerance = 1e-9;
 export const compare = (left: Quantity, right: Quantity): -1 | 0 | 1 => {
   const converted = convert(right, left.unit);
   const difference = left.amount - converted.amount;
-  if (Math.abs(difference) <= ComparisonTolerance * Math.max(left.amount, converted.amount)) {
+  const scale = Math.max(Math.abs(left.amount), Math.abs(converted.amount));
+  if (Math.abs(difference) <= ComparisonTolerance * scale) {
     return 0;
   }
   if (difference < 0) {
