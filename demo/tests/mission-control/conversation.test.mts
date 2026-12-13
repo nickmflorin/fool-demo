@@ -8,6 +8,7 @@ import {
   initialChat,
   openQuestions,
 } from '../../mission-control/src/entry/conversation.ts';
+import { transcriptOf } from '../../mission-control/src/render/transcript.ts';
 
 type Body = RunEvent extends infer Event
   ? Event extends RunEvent
@@ -413,5 +414,43 @@ describe('what runs and runs up beside the agents', () => {
         call('n3:1', { result: '3 lines' }),
       ]),
     ).toMatchObject([{ change: { added: 2, removed: 1 }, kind: 'call', state: 'done' }]);
+  });
+});
+
+describe('a plan', () => {
+  const plan = (revision: number, text: string): BodyOf<'chat.plan'> => ({
+    developer: 'nick',
+    id: 'plan-1',
+    issue: 1,
+    kind: 'chat.plan',
+    lines: [{ isChanged: revision > 0, text }],
+    revision,
+  });
+
+  const prompt = { developer: 'nick', kind: 'chat.prompt', text: 'proceed' } as const;
+  const message = { developer: 'nick', kind: 'chat.message', text: 'Meanwhile.' } as const;
+
+  const linesOf = (bodies: readonly Body[]): string[] => {
+    const conversation = conversationOf(said(bodies), 'nick');
+    return conversation === undefined
+      ? []
+      : transcriptOf(conversation, { room: 40, size: 80, spinner: '*' }).lines.map(line =>
+          line.map(({ text }) => text).join(''),
+        );
+  };
+
+  it('stays last while it is read, and takes its place once the developer answers', () => {
+    expect(linesOf([plan(0, 'Change the bound.'), message]).at(-1)).toBe('  Change the bound.');
+    expect(linesOf([plan(0, 'Change the bound.'), message, prompt]).at(-1)).toBe('> proceed');
+  });
+
+  it('gives a revised plan in full and the one before it in a line', () => {
+    const lines = linesOf([plan(0, 'Change the bound.'), prompt, plan(1, 'Cover zero.')]);
+    expect(lines.filter(line => line.includes('Plan for #1'))).toStrictEqual([
+      expect.stringContaining('revised below'),
+      expect.stringContaining('1 line changed'),
+    ]);
+    expect(lines).not.toContain('  Change the bound.');
+    expect(lines).toContain('+ Cover zero.');
   });
 });

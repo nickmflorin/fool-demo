@@ -405,6 +405,7 @@ export const reduceStory = (story: Story, event: RunEvent, display: number): Sto
     case 'caption':
     case 'chat.answered':
     case 'chat.message':
+    case 'chat.plan':
     case 'chat.prompt':
     case 'chat.question':
     case 'chat.tool':

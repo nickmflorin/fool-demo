@@ -548,6 +548,23 @@ export type RunEventBody =
       text: string;
       tone: CaptionTone;
     }
+  | {
+      developer: string;
+      /**
+       * The plan's name, which each revision of it repeats.
+       */
+      id: string;
+      issue: number;
+      kind: 'chat.plan';
+      /**
+       * The plan line by line, each with whether this revision changed it.
+       */
+      lines: { isChanged: boolean; text: string }[];
+      /**
+       * How many times it was revised, zero for the first.
+       */
+      revision: number;
+    }
   | { developer: string; kind: 'chat.message' | 'chat.prompt'; text: string }
   | {
       developer: string;

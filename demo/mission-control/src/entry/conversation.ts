@@ -17,6 +17,8 @@ import {
   withStep,
 } from './work.ts';
 
+type EventOf<Kind extends RunEvent['kind']> = Extract<RunEvent, { kind: Kind }>;
+
 /**
  * Defines one entry of a developer's conversation with Claude.
  */
@@ -47,6 +49,13 @@ export type ChatEntry =
       summary: null | string;
     }
   | { failures: readonly string[]; kind: 'ci'; pullRequest: number; state: 'failed' | 'passed' }
+  | {
+      id: string;
+      issue: number;
+      kind: 'plan';
+      lines: EventOf<'chat.plan'>['lines'];
+      revision: number;
+    }
   | { id: string; kind: 'agent' }
   | { kind: 'message' | 'prompt'; text: string };
 
@@ -68,6 +77,7 @@ export interface Owed {
 }
 
 export type OpenQuestion = Extract<ChatEntry, { kind: 'question' }>;
+export type ProposedPlan = Extract<ChatEntry, { kind: 'plan' }>;
 
 /**
  * Defines everything one developer and Claude have said to each other, and the work it set off.
@@ -148,8 +158,6 @@ export const initialChat = (
 });
 
 const AllChoices: readonly ChatChoice[] = ['y', 'a', 'n'];
-
-type EventOf<Kind extends RunEvent['kind']> = Extract<RunEvent, { kind: Kind }>;
 
 /**
  * Defines whose work an event is: a developer's session, or an agent it set off.
@@ -601,6 +609,14 @@ const told = (chat: Chat, { event, logAt }: TimedEvent): Chat => {
       return CiReport.test(event.text)
         ? chat
         : withEntry(chat, event.developer, { kind: 'message', text: event.text });
+    case 'chat.plan':
+      return withEntry(chat, event.developer, {
+        id: event.id,
+        issue: event.issue,
+        kind: 'plan',
+        lines: event.lines,
+        revision: event.revision,
+      });
     case 'chat.prompt':
       return updated(
         withEntry(chat, event.developer, { kind: 'prompt', text: event.text }),
@@ -721,6 +737,14 @@ export const foldChat = (chat: Chat, events: readonly TimedEvent[]): Chat =>
   events.length === chat.count
     ? chat
     : { ...events.slice(chat.count).reduce(told, chat), count: events.length };
+
+/**
+ * Returns the plan the developer is reading now: the last one proposed since they last typed.
+ */
+export const planInReview = ({ entries }: Conversation): ProposedPlan | undefined =>
+  entries
+    .slice(entries.findLastIndex(({ kind }) => kind === 'prompt') + 1)
+    .findLast((entry): entry is ProposedPlan => entry.kind === 'plan');
 
 /**
  * Returns the questions still waiting on the developer, the one to answer first at the front.

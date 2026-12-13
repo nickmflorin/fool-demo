@@ -1,9 +1,11 @@
-import type { ChatEntry, Conversation } from '../entry/conversation.ts';
+import type { ChatEntry, Conversation, ProposedPlan } from '../entry/conversation.ts';
 import type { AgentWork, FixedBy, StepOf, WorkStep, WriteChange } from '../entry/work.ts';
 import type { CodeStage } from '../events.ts';
 import type { Segment, Style } from './grid.ts';
 import type { Line } from './lines.ts';
 
+import { planInReview } from '../entry/conversation.ts';
+import { ruleCard } from '../rule-cards.ts';
 import { baseName, plural, singularCounts } from '../words.ts';
 
 import { segmentsWidth } from './chrome.ts';
@@ -19,7 +21,7 @@ const Passed: Style = { fg: Palette.green };
 
 /**
  * Defines how much of the work under way is told: its last steps, and how many of the last writes
- * among them show the lines they changed.
+ * and holds among them show the lines they changed and what the rules ask for.
  */
 interface Depth {
   details: number;
@@ -191,6 +193,64 @@ const noticeLines = (
 };
 
 /**
+ * Lays out a plan, with the lines its last revision changed marked. One revised since takes a line.
+ */
+const planLines = (
+  { issue, lines, revision }: ProposedPlan,
+  isLatest: boolean,
+  mark: Segment,
+  size: number,
+): Line[] => {
+  const changed = lines.filter(({ isChanged }) => isChanged).length;
+  const title: Line = [mark, { ...Strong, text: `Plan for #${issue}` }];
+  return isLatest
+    ? [
+        [
+          ...title,
+          ...(revision === 0
+            ? []
+            : [{ ...Passed, text: ` · revised, ${plural(changed, 'line')} changed` }]),
+        ],
+        ...lines.flatMap(({ isChanged, text }) => {
+          const bullet = /^\s*(?:(?:\d+\.|[-•*])\s+)?/.exec(text)?.at(0) ?? '';
+          return wrapLine(
+            isChanged
+              ? { ...Passed, bold: true, text: `+ ${bullet}` }
+              : { ...Plain, text: `  ${bullet}` },
+            inline(text.slice(bullet.length), isChanged ? Passed : Plain),
+            size,
+          );
+        }),
+      ]
+    : [[...title, { ...Faint, text: ' · revised below' }]];
+};
+
+/**
+ * Defines the most requirements of a rule that a held write shows.
+ */
+const RequirementsShown = 3;
+
+/**
+ * Lays out what one of the rules a write is held on asks for, in its card's own words: the one to
+ * read next, or the first once all are read.
+ */
+const requirementLines = ({ rules }: StepOf<'hold'>, lead: string, size: number): Line[] => {
+  const card = [...rules.filter(({ isRead }) => !isRead), ...rules.filter(({ isRead }) => isRead)]
+    .map(({ id }) => ruleCard(id))
+    .find(found => found !== undefined && found.bullets.length > 0);
+  return card === undefined
+    ? []
+    : [
+        [{ ...Faint, text: `${under(lead)}⎿  ` }, ...markedName('rule', card.title)],
+        ...card.bullets
+          .slice(0, RequirementsShown)
+          .flatMap(bullet =>
+            wrapLine({ ...Faint, text: `${under(lead)}   • ` }, [{ ...Plain, text: bullet }], size),
+          ),
+      ];
+};
+
+/**
  * Defines the most rules a held write names.
  */
 const HeldRulesShown = 6;
@@ -214,8 +274,11 @@ const holdLines = (
     [
       ...rules.slice(0, HeldRulesShown).flatMap(({ isRead, title }, index): Segment[] => [
         ...(index === 0 ? [] : [{ ...Faint, text: '  ' }]),
-        // Spaces that do not break keep a rule's name and its tick on one line.
-        ...markedName('rule', title.replaceAll(' ', '\u00a0')),
+        // Spaces that do not break keep a rule's mark, its name and its tick on one line.
+        ...markedName('rule', title).map(part => ({
+          ...part,
+          text: part.text.replaceAll(' ', '\u00a0'),
+        })),
         ...(isRead ? [{ ...Passed, text: '\u00a0✓' }] : []),
       ]),
       ...(rules.length > HeldRulesShown
@@ -437,7 +500,10 @@ const stepLines = (
         ? findingLines(step, lead, frame.size)
         : noticeLines(noticeOf(step), [step], lead, frame.size);
     case 'hold':
-      return holdLines(step, lead, frame.size);
+      return [
+        ...holdLines(step, lead, frame.size),
+        ...(isDetailed ? requirementLines(step, lead, frame.size) : []),
+      ];
     case 'note':
       return step.state === 'failed'
         ? wrapLine({ ...Failed, text: `${lead}✗ ` }, inline(step.text, Plain), frame.size)
@@ -476,7 +542,7 @@ const stepsLines = (
   );
   const detailed = new Set(
     steps
-      .filter(step => step.kind === 'call' && step.change !== null)
+      .filter(step => 'isReleased' in step || ('change' in step && step.change !== null))
       .slice(-Math.max(1, details))
       .map(({ id }) => (details === 0 ? '' : id)),
   );
@@ -754,6 +820,11 @@ const entryLines = (
   depth: Depth,
   frame: TranscriptFrame,
 ): Line[] => {
+  const speaker: Segment = {
+    ...KindMarks.session.style,
+    fg: DeveloperColors.at(conversation.mark % DeveloperColors.length),
+    text: `${KindMarks.session.icon} `,
+  };
   switch (entry.kind) {
     case 'agent': {
       const agent = conversation.agents.get(entry.id);
@@ -762,13 +833,13 @@ const entryLines = (
     case 'ci':
       return ciLines(entry, frame.size);
     case 'message':
-      return messageLines(
-        entry.text,
-        {
-          ...KindMarks.session.style,
-          fg: DeveloperColors.at(conversation.mark % DeveloperColors.length),
-          text: `${KindMarks.session.icon} `,
-        },
+      return messageLines(entry.text, speaker, frame.size);
+    case 'plan':
+      return planLines(
+        entry,
+        conversation.entries.findLast(other => other.kind === 'plan' && other.id === entry.id) ===
+          entry,
+        speaker,
         frame.size,
       );
     case 'prompt':
@@ -805,6 +876,7 @@ const isSaid = (entry: ChatEntry): boolean => {
     case 'work':
       return false;
     case 'message':
+    case 'plan':
     case 'prompt':
     case 'question':
       return true;
@@ -822,22 +894,28 @@ export interface Transcript {
 /**
  * Lays out a conversation as Claude Code prints one. What was said stands apart on blank lines,
  * work that is over takes one line, and work under way shows as many of its last steps as leave the
- * conversation since it began on screen.
+ * conversation since it began on screen. A plan being read stays last, below whatever runs.
  */
 export const transcriptOf = (conversation: Conversation, frame: TranscriptFrame): Transcript => {
+  const plan = planInReview(conversation);
+  const entries =
+    plan === undefined
+      ? conversation.entries
+      : [...conversation.entries.filter(entry => entry !== plan), plan];
+
   const height = (blocks: readonly (readonly Line[])[]): number =>
     blocks.reduce((sum, block) => sum + block.length, 0);
 
   const layOut = (depth: Depth): readonly (readonly Line[])[] =>
-    conversation.entries.map((entry, index) => {
+    entries.map((entry, index) => {
       const lines = entryLines(
         entry,
         conversation,
-        index === conversation.entries.length - 1,
+        entry === conversation.entries.at(-1),
         depth,
         frame,
       );
-      const before = index === 0 ? undefined : conversation.entries.at(index - 1);
+      const before = index === 0 ? undefined : entries.at(index - 1);
       const isApart =
         before === undefined ||
         isSaid(entry) ||
@@ -847,14 +925,14 @@ export const transcriptOf = (conversation: Conversation, frame: TranscriptFrame)
       return lines.length === 0 ? [] : isApart ? [[], ...lines] : lines;
     });
 
-  const lastSaid = conversation.entries.findLastIndex(isSaid);
-  const firstRunning = conversation.entries.findIndex(entry => isRunning(entry, conversation));
+  const lastSaid = entries.findLastIndex(isSaid);
+  const firstRunning = entries.findIndex(entry => isRunning(entry, conversation));
   const liveFrom = Math.max(0, firstRunning < 0 ? lastSaid : Math.min(firstRunning, lastSaid));
   const least = Depths[Depths.length - 1];
   const blocks = layOut(
     Depths.find(depth => height(layOut(depth).slice(liveFrom)) <= frame.room) ?? least,
   );
-  const prompt = conversation.entries.findLastIndex(({ kind }) => kind === 'prompt');
+  const prompt = entries.findLastIndex(({ kind }) => kind === 'prompt');
   return {
     lines: blocks.flat(),
     promptAt: prompt < 0 ? null : height(blocks.slice(0, prompt)) + 1,
