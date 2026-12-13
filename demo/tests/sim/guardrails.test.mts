@@ -55,6 +55,16 @@ describe('the guardrails around a simulated run', () => {
     }
   });
 
+  it('advises on every held write of code, with rules that do not hold it', () => {
+    const held = eventsOf(events, 'gate.held').filter(({ file }) => !file.endsWith('.md'));
+    const advised = eventsOf(events, 'gate.advised');
+    expect(advised.map(({ file }) => file)).toStrictEqual(held.map(({ file }) => file));
+    const holding = new Set(held.flatMap(({ rules }) => rules.map(({ id }) => id)));
+    expect(advised.flatMap(({ rules }) => rules).filter(({ id }) => holding.has(id))).toStrictEqual(
+      [],
+    );
+  });
+
   it('raises everything a stop is held on at the moment it is held', () => {
     const holds = new Map(
       eventsOf(events, 'stop.run')
