@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { readable, withoutHome } from '../../mission-control/src/words.ts';
+import { withoutMachineIn } from '../../mission-control/src/state.ts';
+import { readable, withoutMachine } from '../../mission-control/src/words.ts';
 
 describe('readable', () => {
   it('keeps the words of a link and drops its address', () => {
     expect(readable('See [the review](https://example.com/pull/11).')).toBe('See the review.');
+  });
+
+  it('names a pull request by its number', () => {
+    expect(readable('It is open: https://github.com/larder/larder/pull/108')).toBe(
+      'It is open: #108',
+    );
   });
 
   it("shows a table's rows as their cells, with no rule under the header", () => {
@@ -31,7 +38,8 @@ describe('readable', () => {
   });
 });
 
-describe('withoutHome', () => {
+describe('withoutMachine', () => {
+  const liveCheckout = '/Users/someone/.local/share/fool-demo/live/someone/fool-demo';
   const checkout = '/Users/someone/.local/share/demo/live/nick/larder';
 
   it.each([
@@ -47,13 +55,38 @@ describe('withoutHome', () => {
     ['a home folder', 'ls /Users/someone', 'ls ~'],
     ['a folder of sessions', 'ls ~/.claude/projects/-Users-someone-repos', 'ls ~'],
   ])('leaves no folder of the machine in %s', (_case, text, expected) => {
-    expect(withoutHome(text)).toBe(expected);
+    expect(withoutMachine(text)).toBe(expected);
   });
 
   it.each(['packages/pantry/src/a.mts', '/code-review', 'https://example.com/home/a', '1/2 done'])(
     'leaves "%s" as it is',
     text => {
-      expect(withoutHome(text)).toBe(text);
+      expect(withoutMachine(text)).toBe(text);
     },
   );
+
+  it.each([
+    [`git -C ${liveCheckout}/.claude/worktrees/97-reorder diff a...b`, 'git diff a...b'],
+    [`cat ${liveCheckout}/packages/pantry/a.mts`, 'cat packages/pantry/a.mts'],
+    [`cat ${liveCheckout}/.claude/worktrees/97-reorder/a.mts`, 'cat a.mts'],
+    ['ls /Users/someone/Downloads', 'ls Downloads'],
+    ['git diff -- packages/pantry', 'git diff -- packages/pantry'],
+  ])('tells "%s" as "%s"', (given, shown) => {
+    expect(withoutMachine(given)).toBe(shown);
+  });
+});
+
+describe('withoutMachineIn', () => {
+  it("leaves no folder of the machine in an agent's report", () => {
+    const told = withoutMachineIn({
+      at: '2026-12-12T20:00:00.000Z',
+      id: 'writer',
+      kind: 'node.ended',
+      seq: 1,
+      source: 'sessions',
+      state: 'done',
+      summary: 'I changed `/Users/someone/larder/.claude/worktrees/97-fix/src/a.mts`.',
+    });
+    expect(told).toHaveProperty('summary', 'I changed `src/a.mts`.');
+  });
 });

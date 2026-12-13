@@ -20,7 +20,7 @@ import { reduceGuardrails } from './guardrails.ts';
 import { lookup } from './lookup.ts';
 import { initialStory, reduceStory } from './story.ts';
 import { changeOwnerOf, initialTree, reduceTree } from './tree.ts';
-import { baseName, plural, singularCounts, withoutHome } from './words.ts';
+import { baseName, plural, singularCounts, withoutMachine } from './words.ts';
 
 export type Tone =
   | 'accent'
@@ -1122,24 +1122,32 @@ const ConflictFile = /^[^\s]*[./][^\s]*$/;
  * about a file that does not exist.
  */
 const readable = (raw: RunEvent): RunEvent => {
-  const event = inPlainWords(raw) as RunEvent;
+  const event = withWords(raw, singularCounts) as RunEvent;
   return event.kind === 'pr.state' && event.conflict !== '' && !ConflictFile.test(event.conflict)
     ? { ...event, conflict: '' }
     : event;
 };
 
 /**
- * Returns a value with every string in it read through `singularCounts` and `withoutHome`, so
- * neither a source's `1 reviews posted` nor a folder of this machine reaches the screen.
+ * Returns a value with every string in it read through `read`.
  */
-const inPlainWords = (value: unknown): unknown =>
+const withWords = (value: unknown, read: (text: string) => string): unknown =>
   typeof value === 'string'
-    ? withoutHome(singularCounts(value))
+    ? read(value)
     : Array.isArray(value)
-      ? value.map(inPlainWords)
+      ? value.map(item => withWords(item, read))
       : value !== null && typeof value === 'object'
-        ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, inPlainWords(item)]))
+        ? Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [key, withWords(item, read)]),
+          )
         : value;
+
+/**
+ * Returns an event with no folder of this machine in any of its words, which is how a run takes it
+ * in, so no view of the run can show one.
+ */
+export const withoutMachineIn = (event: RunEvent): RunEvent =>
+  withWords(event, withoutMachine) as RunEvent;
 
 export const reduce = (
   state: BoardState,

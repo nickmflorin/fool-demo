@@ -88,7 +88,7 @@ const CheckoutPath = /^.*\/(?:worktrees\/[^/]+|live\/[^/]+\/[^/]+)\/(?=.)/;
  * repository's root, or by its last name outside one, and a git command without the folder it ran
  * in. A film is seen by people who should not learn where its machine keeps things.
  */
-export const withoutHome = (text: string): string =>
+export const withoutMachine = (text: string): string =>
   text
     .replaceAll(/\bgit -C \S+\s+/g, 'git ')
     .replaceAll(/\bgit -C \S+$/gm, 'git…')
@@ -124,9 +124,9 @@ export const plainRule = (rule: string): string => (rule === 'prettier' ? 'forma
 export const baseName = (path: string): string => path.split('/').pop() ?? path;
 
 /**
- * Returns Markdown a session wrote as a tile can show it: a link as its words, a table's row as its
- * cells, and no code fence or color code. A pictograph is left out, since a terminal draws it two
- * cells wide and moves the rest of its row.
+ * Returns Markdown a session wrote as a tile can show it: a link as its words or its number, a
+ * table's row as its cells, and no code fence or color code. A pictograph is left out, since a
+ * terminal draws it two cells wide and moves the rest of its row.
  */
 export const readable = (markdown: string): string =>
   markdown
@@ -141,6 +141,7 @@ export const readable = (markdown: string): string =>
             .join(' · '),
         )
         .replaceAll(/!?\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replaceAll(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/(\d+)/g, '#$1')
         .replaceAll(/\^\[\[[\d;]*m/g, '')
         .replaceAll('✅', '✓')
         .replaceAll('❌', '✗')

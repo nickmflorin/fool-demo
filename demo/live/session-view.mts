@@ -1,4 +1,6 @@
-import { basename, isAbsolute, relative } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename, isAbsolute, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
@@ -106,6 +108,19 @@ const WorkSkills = new Set([
  */
 const BuiltInReview = 'code-review';
 
+/**
+ * Defines where the repository's rules are.
+ */
+const Library = fileURLToPath(new URL('../../.rule-library/', import.meta.url));
+
+const textAt = (path: string): null | string => {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+};
+
 const DetailLength = 160;
 const RuleFile = /\.rule-(?:library|cards)\/(.+)\.md$/;
 
@@ -158,9 +173,14 @@ const linesOf = (input: Readonly<Record<string, unknown>>): number => {
 };
 
 /**
- * Returns a rule's name as words, as "conditional branching".
+ * Returns a rule's title as the library has it, or its name as words where the library has no such
+ * rule.
  */
-const titleOf = (rule: string): string => basename(rule).replaceAll('-', ' ');
+const titleOf = (rule: string): string =>
+  /^# (.+)$/m.exec(textIn(textAt(join(Library, `${rule}.md`))))?.at(1) ??
+  basename(rule)
+    .replaceAll('-', ' ')
+    .replace(/\b[a-z]/g, letter => letter.toUpperCase());
 
 /**
  * Returns the text of a tool's result, which is a string or a list of blocks.
@@ -210,11 +230,19 @@ const IsHarness = { assistant: false, user: true } as const;
 const FinishedAs = { done: 'completed', failed: 'failed' } as const;
 
 /**
- * Returns the number a description names, or null where it names none.
+ * Defines how a text names an issue or a pull request.
  */
-const numberAfter = (pattern: RegExp, text: string): null | number => {
-  const number = pattern.exec(text)?.at(1);
-  return number === undefined ? null : Number(number);
+const Named = {
+  issue: /\bissue\s+#?(\d+)/gi,
+  'pull request': /\b(?:PR|pull request):?\s+#?(\d+)/gi,
+} as const;
+
+/**
+ * Returns the one number a text names, or null where it names none or several.
+ */
+const onlyNumberIn = (pattern: RegExp, text: string): null | number => {
+  const numbers = new Set([...text.matchAll(pattern)].map(match => Number(match.at(1))));
+  return numbers.size === 1 ? Math.max(...numbers) : null;
 };
 
 /**
@@ -271,6 +299,10 @@ export class SessionView {
     return new Set(this.#agents.keys());
   }
   readonly #agents = new Map<string, RunningAgent>();
+  /**
+   * What each agent was launched with, by the call that launched it.
+   */
+  readonly #briefs = new Map<string, string>();
   readonly #checkout: string;
   #depths = new Map<string, number>();
   readonly #developer: string;
@@ -373,6 +405,7 @@ export class SessionView {
       case 'Agent':
       case 'Task':
         // It is told where the agent starts.
+        this.#briefs.set(call.id, textIn(call.input.prompt));
         return;
       case 'Skill':
         if (agentId === undefined) {
@@ -406,7 +439,7 @@ export class SessionView {
         ? { committed: this.#guardrails.commits(node, node === this.#root) }
         : {}),
       detail: shortened(this.#within(value)),
-      file: isWriteTool(call.name) ? this.#within(value) : null,
+      file: isWriteTool(call.name) ? this.#repositoryFile(value) : null,
       id: agentId === undefined ? call.id : `${agentId}:${call.id}`,
       lines: linesOf(call.input),
       node,
@@ -551,6 +584,19 @@ export class SessionView {
     this.#tell({ developer: this.#developer, kind: 'chat.turn', state: turn });
   }
 
+  /**
+   * Returns the issue or the pull request an agent is for, as what it was launched with names it.
+   */
+  #numberOf(
+    { description, tool_use_id }: { description: string; tool_use_id?: string | undefined },
+    what: keyof typeof Named,
+  ): null | number {
+    return (
+      onlyNumberIn(Named[what], description) ??
+      onlyNumberIn(Named[what], this.#briefs.get(tool_use_id ?? '') ?? '')
+    );
+  }
+
   #progressed(id: string, description: string): void {
     const line = this.#agents.get(id)?.line ?? null;
     if (line !== null) {
@@ -629,6 +675,15 @@ export class SessionView {
           default:
         }
     }
+  }
+
+  /**
+   * Returns a file as the repository names it, or null for one that is not the repository's: a note
+   * a session keeps for itself, in a temporary folder or beside its checkout.
+   */
+  #repositoryFile(path: string): null | string {
+    const file = this.#within(path);
+    return isAbsolute(file) || /^\.(?:cache|store)\//.test(file) ? null : file;
   }
 
   /**
@@ -745,10 +800,10 @@ export class SessionView {
       agentType: task.subagent_type,
       description: task.description,
       developer: this.#developer,
-      issue: numberAfter(/\bissue\s+#?(\d+)/i, task.description),
+      issue: this.#numberOf(task, 'issue'),
       kind: 'agent.launched',
       model: this.#model,
-      pullRequest: numberAfter(/\b(?:PR|pull request)\s+#?(\d+)/i, task.description),
+      pullRequest: this.#numberOf(task, 'pull request'),
     });
     this.#state(task.task_id, 'running');
     const line =

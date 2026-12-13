@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -8,6 +8,7 @@ import {
   instructionsFor,
   keptEnvironment,
   levelEnvironment,
+  makeTemporaryFolder,
   sandboxOf,
   strangeSettingsIn,
 } from '../../live/settings.mts';
@@ -23,6 +24,14 @@ describe('the settings of a live session', () => {
         SOME_OTHER_TOKEN: 'secret',
       }),
     ).toStrictEqual({ HOME: '/home/nick', PATH: '/usr/bin' });
+  });
+
+  it('makes a temporary folder whose path the sandbox does not swap for a shared one', () => {
+    const folder = makeTemporaryFolder();
+    // A folder of 21 characters was kept in a real session, and one of 77 was not.
+    expect(folder.length).toBeLessThanOrEqual(21);
+    expect(statSync(folder).mode % 0o1000).toBe(0o700);
+    rmSync(folder, { recursive: true });
   });
 
   it('runs one review in full where it is told to, and every other one small', () => {

@@ -129,6 +129,35 @@ describe('the work tree of a live session', () => {
     ]);
   });
 
+  it.each([
+    ['Issue 97: write the code', '', 97, null],
+    ['Write the code', 'You own reorder.mts, for issue 97.', 97, null],
+    ['PR 107: fix the comment', 'On pull request #107.', null, 107],
+    ['Write the code', 'Issue 98 is stacked on issue 97.', null, null],
+  ])('says what an agent is for where that is certain: %s', (description, prompt, issue, pull) => {
+    const { view } = open();
+    view.take({
+      message: {
+        content: [{ id: 'call', input: { description, prompt }, name: 'Agent', type: 'tool_use' }],
+      },
+      type: 'assistant',
+    });
+    const told = view.take({
+      description,
+      subagent_type: 'planned-code-writer',
+      subtype: 'task_started',
+      task_id: 'one',
+      tool_use_id: 'call',
+      type: 'system',
+    });
+    expect(
+      of(
+        told.map(({ body }) => body),
+        'agent.launched',
+      ),
+    ).toMatchObject([{ issue, pullRequest: pull }]);
+  });
+
   it('names a file whole, however deep the checkout is', () => {
     const view = SessionView.of(
       { id: 'nick', name: 'Nick' },

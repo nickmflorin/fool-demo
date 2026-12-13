@@ -160,7 +160,9 @@ export class Notices {
           text:
             `${by} reviewed your pull request #${number} and left something to answer. ` +
             'Ask the developer with AskUserQuestion whether to answer it now, and on their yes ' +
-            'do it with pr-addressing.',
+            'do it with pr-addressing. Once it is answered and pushed, ask them to look again: ' +
+            `gh api -X POST repos/{owner}/{repo}/pulls/${number}/requested_reviewers ` +
+            `-f "reviewers[]=${change.reviewer}"`,
         },
       ];
     });
