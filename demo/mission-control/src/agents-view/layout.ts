@@ -120,7 +120,10 @@ interface Variant {
 interface Row {
   cost: number;
   entries: readonly { head: Wire['head']; to: string; x: number }[];
-  exits: readonly number[];
+  /**
+   * The column each connector leaves from, and how far down the row its box ends.
+   */
+  exits: readonly { h: number; x: number }[];
   h: number;
   place: (x: number, y: number) => Pieces;
   w: number;
@@ -232,7 +235,10 @@ const comb = (
       to: column.at(0)?.id ?? '',
       x: index * step,
     })),
-    exits: columns.map((_column, index) => middle(index * step + 2, w)),
+    exits: columns.map((column, index) => ({
+      h: column.reduce((sum, { h }) => sum + h, 0),
+      x: middle(index * step + 2, w),
+    })),
     h: Math.max(0, ...columns.map(column => column.reduce((sum, { h }) => sum + h, 0))),
     place: (x, y) => {
       const pieces: Pieces = { boxes: [], folded: [...folded], wires: [] };
@@ -273,7 +279,7 @@ const beside = (parts: readonly Row[]): Row => {
     entries: parts.flatMap(({ entries }, index) =>
       entries.map(entry => ({ ...entry, x: entry.x + at(index) })),
     ),
-    exits: parts.flatMap(({ exits }, index) => exits.map(exit => exit + at(index))),
+    exits: parts.flatMap(({ exits }, index) => exits.map(({ h, x }) => ({ h, x: x + at(index) }))),
     h: Math.max(0, ...parts.map(({ h }) => h)),
     place: (x, y) => merge(...parts.map((part, index) => part.place(x + at(index), y))),
     w: parts.reduce((sum, { w }) => sum + w + 1, -1),
@@ -283,7 +289,7 @@ const beside = (parts: readonly Row[]): Row => {
 const rowOf = (id: string, variant: Variant): Row => ({
   cost: variant.cost,
   entries: [{ head: '▼', to: id, x: middle(variant.box.x, variant.box.w) }],
-  exits: [middle(variant.box.x, variant.box.w)],
+  exits: [{ h: variant.h, x: middle(variant.box.x, variant.box.w) }],
   h: variant.h,
   place: variant.place,
   w: variant.w,
@@ -292,23 +298,52 @@ const rowOf = (id: string, variant: Variant): Row => ({
 const isLeaf = ({ stages }: Item): boolean => stages.every(stage => stage.length === 0);
 
 /**
+ * Puts every way to draw one part of a row beside every way to draw the next.
+ */
+const inOneRow = (parts: readonly (readonly Row[])[], bounds: Bounds): Row[] =>
+  parts.reduce<Row[]>(
+    (rows, options, index) =>
+      index === 0
+        ? [...options]
+        : worthKeeping(
+            rows.flatMap(row => options.map(option => beside([row, option]))),
+            bounds,
+          ),
+    [],
+  );
+
+/**
  * Lists the ways to draw one row of forks: side by side, or where they are many, in a few columns.
+ * Those that forked nothing go into columns beside those that did.
  */
 const rowVariants = (items: readonly Item[], bounds: Bounds): Row[] => {
-  const apart = items
-    .map(item => worthKeeping(variantsOf(item, bounds), bounds).map(v => rowOf(item.id, v)))
-    .reduce<Row[]>(
-      (rows, options, index) =>
-        index === 0
-          ? options
-          : worthKeeping(
-              rows.flatMap(row => options.map(option => beside([row, option]))),
+  const apart = inOneRow(
+    items.map(item => worthKeeping(variantsOf(item, bounds), bounds).map(v => rowOf(item.id, v))),
+    bounds,
+  );
+  if (items.length < 2) {
+    return apart;
+  }
+  const leaves = items.filter(isLeaf);
+  if (leaves.length < items.length) {
+    return leaves.length < 2
+      ? apart
+      : worthKeeping(
+          [
+            ...apart,
+            ...inOneRow(
+              [
+                rowVariants(
+                  items.filter(item => !isLeaf(item)),
+                  bounds,
+                ),
+                rowVariants(leaves, bounds),
+              ],
               bounds,
             ),
-      [],
-    );
-  if (items.length < 2 || !items.every(isLeaf)) {
-    return apart;
+          ],
+          bounds,
+        );
   }
   /* Forks of one kind are drawn to one size, so a fan-out reads as one. */
   const least = Math.max(...items.map(item => item.least));
@@ -318,8 +353,8 @@ const rowVariants = (items: readonly Item[], bounds: Bounds): Row[] => {
   const even = alike.map(size =>
     beside(items.map(item => rowOf(item.id, boxVariant(item, { ...size })))),
   );
-  const columns = [2, 3]
-    .filter(deep => items.length > deep)
+  const columns = [2, 3, 4]
+    .filter(deep => items.length >= deep)
     .flatMap(deep =>
       alike.map(({ cost, h, w }) =>
         comb(
@@ -371,8 +406,8 @@ const hang = (
     for (const row of rows) {
       top += ForkRows;
       pieces.push({ boxes: [], folded: [], wires: fork(from, row, x, top) }, row.place(x, top));
+      from = row.exits.map(exit => ({ x: x + exit.x, y: top + exit.h - 1 }));
       top += row.h;
-      from = row.exits.map(exit => ({ x: x + exit, y: top - 1 }));
     }
     return merge(...pieces);
   },
